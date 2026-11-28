@@ -35,20 +35,7 @@ const groups = computed(() => [
   { id: 'built-in', title: 'Built-in apps', builtIn: true, rows: rows.value?.filter((row) => row.builtIn) ?? [] },
 ].filter((group) => !group.builtIn || group.rows.length > 0))
 
-// "Your apps": its title, and its list, which a delete changes.
-let ownTitle: HTMLElement | null = null
-let ownList: HTMLElement | null = null
-
-function setOwnTitle(element: unknown): void {
-  ownTitle = element instanceof HTMLElement ? element : null
-}
-
-function setOwnList(element: unknown): void {
-  ownList = element instanceof HTMLElement ? element : null
-}
-
-// The one control of a list that failed.
-const tryAgainButton = ref<HTMLButtonElement | null>(null)
+const root = ref<HTMLElement | null>(null)
 
 async function load(): Promise<void> {
   loadError.value = null
@@ -90,18 +77,16 @@ async function deleteApp(name: string, index: number): Promise<void> {
   await load()
   deleting.value = false
   await nextTick()
-  if (loadError.value !== null) {
-    tryAgainButton.value?.focus()
-    return
-  }
-  const trashes = ownList?.querySelectorAll<HTMLButtonElement>('.app-trash') ?? []
-  const next = trashes.length > 0 ? trashes[Math.min(index, trashes.length - 1)] : ownTitle
+  const trashes = root.value?.querySelectorAll<HTMLButtonElement>('[data-group="own"] .app-trash') ?? []
+  const next = trashes.length > 0
+    ? trashes[Math.min(index, trashes.length - 1)]
+    : root.value?.querySelector<HTMLElement>('#apps-own-title, .apps-failed button')
   next?.focus()
 }
 </script>
 
 <template>
-  <div class="settings-section apps-settings">
+  <div ref="root" class="settings-section apps-settings">
     <p class="settings-hint apps-intro">
       An app is a small program that a model makes for you with its <code>apps</code> tool. A UI
       app is a page that you use in a conversation. A script app is code that a model runs for a
@@ -110,7 +95,7 @@ async function deleteApp(name: string, index: number): Promise<void> {
 
     <div v-if="loadError !== null" class="apps-failed" role="alert">
       <p class="settings-error">{{ loadError }}</p>
-      <button ref="tryAgainButton" class="settings-btn settings-btn--sm" @click="load()">Try Again</button>
+      <button class="settings-btn settings-btn--sm" @click="load()">Try Again</button>
     </div>
 
     <p v-else-if="rows === null" class="settings-hint" role="status">Loading the apps…</p>
@@ -126,7 +111,6 @@ async function deleteApp(name: string, index: number): Promise<void> {
       >
         <h3
           :id="`apps-${group.id}-title`"
-          :ref="group.builtIn ? undefined : setOwnTitle"
           class="settings-title settings-card-title apps-group-title"
           tabindex="-1"
         >
@@ -140,7 +124,7 @@ async function deleteApp(name: string, index: number): Promise<void> {
           No apps yet. To make one, ask a model in a conversation, for example: “Make an app that
           trims the silence at the start of a clip.”
         </p>
-        <ul v-else :ref="group.builtIn ? undefined : setOwnList" class="settings-card apps-list">
+        <ul v-else class="settings-card apps-list">
           <li v-for="(row, index) in group.rows" :key="row.name" class="settings-card-row app-row" :data-app="row.name">
             <span class="app-tile" :class="{ 'app-tile--quiet': row.builtIn || 'problem' in row.manifest }" aria-hidden="true">
               <svg viewBox="0 0 16 16">
