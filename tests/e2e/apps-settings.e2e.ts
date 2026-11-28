@@ -96,10 +96,10 @@ describe('Settings › Apps', () => {
     return fs.existsSync(openedLog) ? fs.readFileSync(openedLog, 'utf8').split('\n').filter((line) => line !== '') : []
   }
 
-  // A call of the opener plugin with `path`, as the page of Dez can make
+  // A call of the opener plugin with `target`, as the page of Dez can make
   // one: the scope of the capabilities decides. Gives the error text, or
   // null when the plugin opened the path.
-  async function openPathError (path: string): Promise<string | null> {
+  async function openPathError (target: string): Promise<string | null> {
     return browser.execute(async (wanted: string) => {
       const internals = Reflect.get(window, '__TAURI_INTERNALS__') as {
         invoke: (command: string, args: Record<string, unknown>) => Promise<unknown>
@@ -110,7 +110,7 @@ describe('Settings › Apps', () => {
       } catch (error) {
         return String(error)
       }
-    }, path)
+    }, target)
   }
 
   beforeAll(async () => {
@@ -169,8 +169,9 @@ describe('Settings › Apps', () => {
     const builtInRows = rows.filter((row) => row.group === 'built-in')
     expect(builtInRows.map((row) => row.name)).toStrictEqual(builtIns)
     for (const row of builtInRows) {
-      expect(row).toMatchObject({ kind: 'Script', problem: false, trash: false })
-      expect(row.description).not.toBe('')
+      const manifest = JSON.parse(fs.readFileSync(path.join(builtInDir, row.name, MANIFEST_FILE), 'utf8')) as AppManifest
+      expect(manifest.description).not.toBe('')
+      expect(row).toMatchObject({ kind: 'Script', description: manifest.description, problem: false, trash: false })
     }
   })
 
