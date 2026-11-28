@@ -1,8 +1,9 @@
 import fs from 'node:fs'
+import { Key } from 'webdriverio'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { startApp, type RunningApp } from './harness/app'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { click, openHistoryPanel, screenshotOnFailure, typeInto, waitFor, waitForRowCount } from './harness/dom'
+import { click, openHistoryPanel, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForRowCount, waitForValue } from './harness/dom'
 import {
   conversationFilePath,
   makeConversation,
@@ -10,13 +11,15 @@ import {
   seedAppState,
   seedConversation
 } from './harness/fixtures'
+import { focusEditor, focusedArea, viewPlace } from './harness/thread'
 import type { ConversationData } from '../../src/model/persistence/types'
 
 // Full-text history search, ported from the manual walkthrough in
 // .agents/tasks/full-text-search/STEP-5.md. Drives the real app's history
 // panel through WebDriver: listing, AND multi-term search with <mark>
 // highlights, no-match empty state, mtime-driven re-indexing, the delete
-// flow (UI + on-disk), sort modes, and click-to-open.
+// flow (UI + on-disk), sort modes, click-to-open, and the focus (the search
+// at open, the editor after a close or an open).
 //
 // Lifecycle boundary (decided in TODO-4): the tauri-driver process, temp
 // HOME, and WebDriver session are shared per spec FILE (beforeAll/afterAll)
@@ -51,6 +54,19 @@ function gammaConv (): ConversationData {
     id: 'e2e-gamma',
     title: 'Gamma Conversation',
     sections: [{ role: 'user', nodes: [{ kind: 'text', text: 'quasar light crossed the empty void' }] }]
+  })
+}
+
+// Many paragraphs, so that the view can stand in the middle of the doc
+// while the caret is at the doc start.
+function longConv (): ConversationData {
+  return makeConversation({
+    id: 'e2e-long',
+    title: 'Long Conversation',
+    sections: [{
+      role: 'user',
+      nodes: [{ kind: 'text', text: Array.from({ length: 150 }, (_, i) => `Paragraph ${i + 1} of a long conversation.`).join('\n\n') }]
+    }]
   })
 }
 
@@ -143,6 +159,27 @@ async function getMarkCount (browser: E2EBrowser): Promise<number> {
   return browser.execute(() => document.querySelectorAll('.history-row-mark').length)
 }
 
+async function searchHasFocus (browser: E2EBrowser): Promise<boolean> {
+  return browser.execute(() => document.activeElement?.matches('.history-search') ?? false)
+}
+
+// Open the conversation of the first row whose text (title and preview)
+// holds `text`, once the list shows it, with a click on the row body that
+// sends no mousedown: the focus stays where it is.
+async function openRow (browser: E2EBrowser, text: string): Promise<void> {
+  await browser.waitUntil(
+    () => browser.execute((wanted: string) => {
+      const row = Array.from(document.querySelectorAll<HTMLElement>('.history-row')).find((candidate) =>
+        candidate.textContent?.includes(wanted)
+      )
+      row?.click()
+      return row !== undefined
+    }, text),
+    { timeout: 30_000, timeoutMsg: `no history row with the text ${text}` }
+  )
+  await waitForOverlayGone(browser)
+}
+
 // Wait for the panel to settle on an expected result count: rows when
 // expected > 0, the empty-state block when expected === 0.
 async function waitForResults (browser: E2EBrowser, expected: number): Promise<void> {
@@ -167,15 +204,19 @@ async function waitForOverlayGone (browser: E2EBrowser): Promise<void> {
   )
 }
 
-// Close the panel if it is open, then open it fresh. A freshly mounted panel
-// starts with an empty query and `recent` sort and re-lists from disk, so
-// this gives each test a clean, current view of the seeded fixtures.
-async function reopenHistoryPanel (browser: E2EBrowser): Promise<void> {
+async function closeHistoryPanel (browser: E2EBrowser): Promise<void> {
   const overlay = await browser.$('.history-overlay')
   if (await overlay.isExisting()) {
     await click(browser, '.history-close')
     await waitForOverlayGone(browser)
   }
+}
+
+// Close the panel if it is open, then open it fresh. A freshly mounted panel
+// starts with an empty query and `recent` sort and re-lists from disk, so
+// this gives each test a clean, current view of the seeded fixtures.
+async function reopenHistoryPanel (browser: E2EBrowser): Promise<void> {
+  await closeHistoryPanel(browser)
   await openHistoryPanel(browser)
 }
 
@@ -396,5 +437,78 @@ describe('history full-text search', () => {
       },
       { timeout: 30_000, timeoutMsg: 'opened conversation content did not appear in the editor' }
     )
+  })
+
+  it('gives the search the focus at open, and the editor the focus again at Esc', async () => {
+    await resetFixtures(app.home, standardFixtures())
+    await closeHistoryPanel(browser)
+    await focusEditor(browser)
+    await waitForValue(browser, 'focus before the open', () => focusedArea(browser), 'editor')
+
+    // `openHistoryPanel` clicks with no mousedown, so the editor has the
+    // focus until the panel takes it.
+    await openHistoryPanel(browser)
+    await waitForResults(browser, 3)
+    expect(await searchHasFocus(browser)).toBe(true)
+
+    // Real keys, with no click in the field first.
+    await typeKeys(browser, 'zeppelin')
+    await waitForResults(browser, 2)
+    expect(await browser.execute(() => (document.querySelector('.history-search') as HTMLInputElement).value)).toBe('zeppelin')
+
+    await browser.keys([Key.Escape])
+    await waitForOverlayGone(browser)
+    await waitForValue(browser, 'focus after Esc', () => focusedArea(browser), 'editor')
+  })
+
+  it('gives the editor of an opened conversation the focus, and keeps the view place of its tab', async () => {
+    await resetFixtures(app.home, [
+      { data: longConv(), mtime: MTIME_BASE + 2000 },
+      { data: alphaConv(), mtime: MTIME_BASE + 1000 }
+    ])
+    // No element has the focus when the panel opens (as after a click on
+    // the History button on macOS, which takes no focus): the editor gets
+    // the focus all the same. `openRow` checks no row count or title: the
+    // tab of an earlier test, and the tab that the editor leaves, save
+    // their conversations again, with a title from their text.
+    await closeHistoryPanel(browser)
+    await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur())
+    await waitForValue(browser, 'focus before the open', () => focusedArea(browser), 'body')
+    await openHistoryPanel(browser)
+    await openRow(browser, 'Paragraph 1 of a long conversation')
+    await waitForValue(browser, 'focus after the open', () => focusedArea(browser), 'editor')
+
+    // The view in the middle of the doc, and the caret at the doc start,
+    // out of the view: a focus that scrolled to the caret would move it.
+    await browser.waitUntil(
+      () => browser.execute(() => {
+        const scroller = document.querySelector('.cm-scroller')
+        return (document.querySelector('.cm-content')?.textContent ?? '').includes('Paragraph 1 of') &&
+          scroller !== null && scroller.scrollHeight > scroller.clientHeight * 3
+      }),
+      { timeout: 30_000, timeoutMsg: 'the long conversation did not fill the editor' }
+    )
+    await browser.execute(() => {
+      const scroller = document.querySelector('.cm-scroller') as HTMLElement
+      scroller.scrollTop = Math.round((scroller.scrollHeight - scroller.clientHeight) / 2)
+    })
+    // The top line of the view, and the selection.
+    const placeOf = async (): Promise<{ line: number, anchor: number, head: number }> => {
+      const { line, anchor, head } = await viewPlace(browser)
+      return { line, anchor, head }
+    }
+    const place = await placeOf()
+    expect(place.line).toBeGreaterThan(20)
+    expect(place.head).toBe(0)
+
+    await openHistoryPanel(browser)
+    await openRow(browser, 'the zeppelin autopilot')
+    await waitForValue(browser, 'focus in the other tab', () => focusedArea(browser), 'editor')
+
+    // The tab of the long conversation is open: History switches to it.
+    await openHistoryPanel(browser)
+    await openRow(browser, 'Paragraph 1 of a long conversation')
+    await waitForValue(browser, 'focus after the switch back', () => focusedArea(browser), 'editor')
+    await waitForValue(browser, 'view place of the long conversation', placeOf, place)
   })
 })

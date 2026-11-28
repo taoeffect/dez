@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import sbp from '@sbp/sbp'
-import { inAppFrameHost } from '../apps/appFrameHost'
+import { giveFocusBack } from '../focusBack'
 import { answerConfirm, confirmRequest } from './request'
 
 const cancelButton = ref<HTMLButtonElement | null>(null)
@@ -24,21 +23,10 @@ watch(confirmRequest, (request, previous) => {
     if (!previous) opener = document.activeElement
     confirmButton.value?.focus()
   } else {
-    restoreFocus()
+    giveFocusBack(opener)
+    opener = null
   }
 }, { flush: 'post' })
-
-function restoreFocus() {
-  const element = opener
-  opener = null
-  if (!(element instanceof HTMLElement) || !element.isConnected) return
-  // `dez.editor/focus` puts back the editor's scroll, which WebKit can move
-  // when the editor gets the focus again (focus.ts). An app that runs in
-  // the editor (its frame, a control of its bar) is not the editor: the
-  // keyboard goes back to the app, also while it covers the conversation.
-  if (element.closest('.cm-editor') && !inAppFrameHost(element)) sbp('dez.editor/focus')
-  else element.focus({ preventScroll: true })
-}
 
 // Esc is not here: only the window handler closes modals on Esc
 // (`closeOnEscape` in useKeyboardShortcuts.ts).
