@@ -2,19 +2,20 @@ import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { TIMED_CALL_MIN_MS } from '../../model/chat/duration'
 import type { LiveTimes } from '../../model/streams/types'
+import type { AwaitedJob } from '../../model/tools/jobs'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { streamingSectionField } from '../thread/modelChip'
 
-// The times that count while a reply runs: the reply time on its agent pill
-// (`pillDuration.ts`) and the time of each tool call on its chip
-// (`toolCalls.ts`). They are in no doc text and in no state field: the
-// stream store holds the stamps (`dez.model/streams/liveTimes`), and one
-// ticker of the view changes the drawn text in place. A widget whose `eq`
-// held a live time would make CodeMirror draw a new pill or chip each
-// second, which restarts the busy animations and takes the focus (read
-// `pillThinkingUpdater`, cmEditor.ts). So the `toDOM` of a pill or a chip
-// reads the source at its draw, and the ticker keeps the drawn ones up to
-// date.
+// The live parts of a reply that runs: the reply time on its agent pill
+// (`pillDuration.ts`), and on the chip of each tool call that runs its time
+// and, for a `jobs_wait` call, the jobs that it waits on (`toolCalls.ts`).
+// They are in no doc text and in no state field: the stream store holds
+// them (`dez.model/streams/liveTimes`), and one ticker of the view changes
+// the drawn text in place. A widget whose `eq` held a live part would make
+// CodeMirror draw a new pill or chip each second, which restarts the busy
+// animations and takes the focus (read `pillThinkingUpdater`,
+// cmEditor.ts). So the `toDOM` of a pill or a chip reads the source at its
+// draw, and the ticker keeps the drawn ones up to date.
 
 /** A time that a pill or a chip shows. `live`: it still counts. */
 export interface ShownTime {
@@ -66,6 +67,18 @@ export function callTime(times: LiveTimes | null, sectionId: string | null, call
   return endedAt === null ? shownAfterMinimum(now - startedAt, true) : null
 }
 
+const NO_JOBS: readonly AwaitedJob[] = []
+
+/** The jobs that the call `callId` of the reply that streams into section
+ *  `sectionId` waits on now, while it runs: a `jobs_wait` call that sleeps
+ *  (`CallTime.awaited`). None for any other call, for a call that ended,
+ *  and for another section. */
+export function awaitedJobs(times: LiveTimes | null, sectionId: string | null, callId: string): readonly AwaitedJob[] {
+  if (times?.sectionId !== sectionId || !Object.hasOwn(times.calls, callId)) return NO_JOBS
+  const { endedAt, awaited = NO_JOBS } = times.calls[callId]
+  return endedAt === null ? awaited : NO_JOBS
+}
+
 /** Where a call of a running group is, when its chip must not look busy:
  *  `waiting` (it did not start, and another call of the reply runs). Null
  *  for the call that runs, and while the times do not tell (before the
@@ -100,8 +113,9 @@ export function drawTime(part: HTMLElement, baseClass: string, time: ShownTime, 
 
 const SECOND_MS = 1000
 /** The longest sleep of the ticker. A call that starts changes no doc text
- *  when its block is drawn already (the second call of a group), so the
- *  ticker learns of it at its next read. */
+ *  when its block is drawn already (the second call of a group), and nor
+ *  does a change of the jobs that a wait waits on, so the ticker learns of
+ *  them at its next read. */
 const MAX_TICK_MS = 250
 
 /** The time until the next whole second of a time that counts in `times`,

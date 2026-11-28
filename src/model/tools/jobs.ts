@@ -3,6 +3,7 @@ import { oneLineCut } from '../../utils/oneLineCut'
 import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
 import { tagEscape } from '../chat/tagEscape'
 import type { ToolBlockData } from '../chat/toolBlocks'
+import type { ModelRef } from '../chat/types'
 import { usdText } from '../providers/modelPrices'
 import { argumentWords } from './arguments'
 import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefinition, type ToolParameter } from './types'
@@ -89,6 +90,16 @@ const JOB_LABEL_CHARS = 80
  *  holds. */
 export function jobCallLabel(text: string): string {
   return oneLineCut(text.replace(/"/g, '\''), JOB_LABEL_CHARS)
+}
+
+/** A job that runs and that a `jobs_wait` call waits on, for the chip of
+ *  the call (`awaitedJobsText`, registry.ts): the tool whose call started
+ *  the job, the label of that call (`JobCall.label`), and the model that
+ *  the work calls (`model_invoke`; absent for a job that calls none). */
+export interface AwaitedJob {
+  tool: string
+  label: string
+  model?: ModelRef
 }
 
 /** The result of a call that started the job `jobId` as the job `number`

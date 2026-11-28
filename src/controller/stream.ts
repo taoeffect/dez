@@ -67,6 +67,7 @@ import {
   endStreamCall,
   errorStreamSession,
   finishStreamSession,
+  setStreamCallAwaited,
   setStreamCompacting,
   startStreamCall,
   startStreamSession,
@@ -667,6 +668,7 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
       jobs,
       ...toolAssetWriters(tabId, reply, call.name, takesAssets),
       showApp: (name) => takesAssets() && writeOwnParagraph(tabId, reply, () => appTagText(name)),
+      showAwaitedJobs: (awaited) => setStreamCallAwaited(tabId, reply.sectionId, call.id, awaited),
       // The read of the file sizes takes a moment, so a stop can come
       // during it.
       pictureBudget: async () => {

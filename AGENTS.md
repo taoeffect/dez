@@ -82,7 +82,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/thread/ThreadEditor.vue`: the one CodeMirror `EditorView` (no contenteditable).
 - `view/thread/cmEditor.ts`: doc ⇄ sections, sentinels, state fields, role pill widgets, clipboard format, markdown parsing and styles, `dezTheme`.
 - `view/thread/modelChip.ts`, `thinkingPill.ts`, `pillDuration.ts`: the parts of an agent pill (model, thinking, reply time: live, then final).
-- `view/editor/liveTimes.ts`: the times that count while a reply runs (its pill, its slow tool calls), drawn by one ticker.
+- `view/editor/liveTimes.ts`: the live parts of a reply that runs (the times of its pill and of its slow tool calls, the jobs that a `jobs_wait` call waits on), drawn by one ticker.
 - `view/thread/editorMeasure.ts`: forced CodeMirror re-measures.
 - `view/editor/selectors.ts`: `dez.editor/*`, the active-editor bridge (stream patching, scroll follow, Copy Markdown, the rebuild after a compaction, the cards of a deleted app).
 - `view/editor/find.ts`, `findState.ts`, `findHistory.ts`, `view/thread/FindDropdown.vue`: find and replace.

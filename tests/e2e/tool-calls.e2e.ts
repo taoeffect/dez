@@ -1095,9 +1095,11 @@ describe('tool calls', () => {
     const start = await setup.mock.waitForRequest(browser)
     sendToolCalls(start.reply, [evalCall('call_first_job', untilFile('first')), evalCall('call_second_job', untilFile('second'))])
     const first = await setup.mock.waitForRequest(browser)
+    const firstJob = startedJob(first, 'call_first_job')
+    const secondJob = startedJob(first, 'call_second_job')
     sendToolCalls(first.reply, [
-      openAiToolCall('call_first', 'jobs_wait', { jobs: startedJob(first, 'call_first_job') }),
-      openAiToolCall('call_second', 'jobs_wait', { jobs: startedJob(first, 'call_second_job') }),
+      openAiToolCall('call_first', 'jobs_wait', { jobs: firstJob }),
+      openAiToolCall('call_second', 'jobs_wait', { jobs: secondJob }),
       openAiToolCall('call_quick', 'model_list', { filter: 'tool' }),
     ])
     // The chips of the group, after the two chips of the `js_eval` calls.
@@ -1111,6 +1113,9 @@ describe('tool calls', () => {
     // The name of a running chip tells what its lead shows: the call that
     // runs, and a call that waits.
     expect((await groupChips()).slice(0, 2).map(({ label }) => /, (\w+)$/.exec(label ?? '')?.[1] ?? null)).toEqual(['running', 'waiting'])
+    // The running wait names the jobs that it waits on in place of its
+    // arguments; the call that waits for its turn shows its arguments.
+    await waitForValue(browser, 'the jobs of the running wait', async () => (await groupChips()).slice(0, 2).map(({ summary }) => summary), ['waiting on js_eval', `"${secondJob}"`])
     await release('first')
 
     // A call that ended has its final block at once, while the next call
@@ -1120,6 +1125,7 @@ describe('tool calls', () => {
     const firstMs = (calls.call_first.endedAt ?? NaN) - calls.call_first.startedAt
     const [ended, , third] = await groupTimes()
     expect([ended, third]).toEqual([ran(firstMs), quick])
+    expect((await groupChips())[0].summary).toBe(`"${firstJob}"`)
     await waitForValue(browser, 'second call at 2s', async () => (await groupTimes())[1], running(2))
     await release('second')
 

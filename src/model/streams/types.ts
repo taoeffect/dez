@@ -1,4 +1,5 @@
 import type { ActiveModel, MessagePart, RequestMessage } from '../chat/types'
+import type { AwaitedJob } from '../tools/jobs'
 
 export type StreamStatus = 'idle' | 'streaming' | 'finished' | 'error' | 'cancelled'
 
@@ -39,10 +40,12 @@ export interface StreamStartInput {
 }
 
 /** When one tool call of a reply started, and when it ended: null while it
- *  runs. */
+ *  runs. While a `jobs_wait` call runs, `awaited` holds the jobs that it
+ *  waits on now (`TabJobs.wait`), for its chip. */
 export interface CallTime {
   startedAt: number
   endedAt: number | null
+  awaited?: readonly AwaitedJob[]
 }
 
 export interface StreamSessionState {
@@ -56,9 +59,10 @@ export interface StreamSessionState {
    *  it writes no text until the compaction ends. */
   compacting: boolean
   /** The tool calls of the reply that started, by call id, for the live
-   *  times of their chips. A call that runs and a call that waits for its
-   *  turn both have a `running` block, so only these times tell the view
-   *  which call of the group runs now. */
+   *  parts of their chips (the time, and the jobs that a wait waits on). A
+   *  call that runs and a call that waits for its turn both have a
+   *  `running` block, so only these times tell the view which call of the
+   *  group runs now. */
   callTimes: Record<string, CallTime>
 }
 
@@ -68,7 +72,7 @@ export interface EndedStreamSession extends StreamSessionState {
   finishedAt: number
 }
 
-/** What the view needs for the live times of a reply that runs: the
+/** What the view needs for the live parts of a reply that runs: the
  *  section that it writes, when it started, and its tool calls. */
 export interface LiveTimes {
   sectionId: string

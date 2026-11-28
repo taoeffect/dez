@@ -248,7 +248,8 @@ function onOverlayClick(event: MouseEvent) {
               long the reply took. Each tool call of a reply shows as a chip: click it to see the
               call and its result. The chip of a call that runs longer than a second counts its time
               too, and then keeps the time that the call took. Dez tells the model how long such a
-              call took.
+              call took. While the model waits for its jobs, the chip of the wait names the jobs
+              that still run, for example <code>waiting on ffmpeg</code>.
             </p>
             <p>
               The two numbers in the middle of the bottom bar are the size and the cost of the

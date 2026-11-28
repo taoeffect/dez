@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveTimes } from '../../model/streams/types'
-import { callPhase, callTime, nextTickDelay, replyTime, timeText, timeWords } from './liveTimes'
+import { awaitedJobs, callPhase, callTime, nextTickDelay, replyTime, timeText, timeWords } from './liveTimes'
 
 const START = 1_000_000
 
@@ -45,6 +45,24 @@ describe('callTime', () => {
     expect(callTime(null, 's2', 'c1', now)).toBeNull()
     expect(callTime(TIMES, 's2', 'constructor', now)).toBeNull()
     expect(callTime(TIMES, 's2', '__proto__', now)).toBeNull()
+  })
+})
+
+describe('awaitedJobs', () => {
+  const ffmpeg = { tool: 'video', label: 'ffmpeg -i @a out.mp4' }
+  // `c3` waits on a job; `c1` ended with the list that it had last.
+  const waiting: LiveTimes = {
+    ...TIMES,
+    calls: { ...TIMES.calls, c1: { ...TIMES.calls.c1, awaited: [ffmpeg] }, c3: { ...TIMES.calls.c3, awaited: [ffmpeg] } },
+  }
+
+  it('gives the jobs of a call that runs, and none to a call that ended, a call with no list, or a call of another section', () => {
+    expect(awaitedJobs(waiting, 's2', 'c3')).toStrictEqual([ffmpeg])
+    expect(awaitedJobs(waiting, 's2', 'c1')).toStrictEqual([])
+    expect(awaitedJobs(TIMES, 's2', 'c3')).toStrictEqual([])
+    expect(awaitedJobs(waiting, 's1', 'c3')).toStrictEqual([])
+    expect(awaitedJobs(null, 's2', 'c3')).toStrictEqual([])
+    expect(awaitedJobs(waiting, 's2', 'constructor')).toStrictEqual([])
   })
 })
 

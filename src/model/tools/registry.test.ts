@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { RESERVED_TOOL_ATTRIBUTES } from '../chat/toolBlocks'
-import { callLabel, isIntermediateCall, TOOL_DEFINITIONS, toolDefinition, toolJsonSchema, unknownToolText } from './registry'
+import type { ModelRef } from '../chat/types'
+import type { AwaitedJob } from './jobs'
+import { awaitedJobsText, callLabel, isIntermediateCall, TOOL_DEFINITIONS, toolDefinition, toolJsonSchema, unknownToolText } from './registry'
 import type { ToolDefinition } from './types'
 
 const SAMPLE: ToolDefinition = {
@@ -76,6 +78,53 @@ describe('callLabel', () => {
 
   it('gives no label for a call with no subcommand', () => {
     expect(callLabel('jobs_wait', {})).toBe('')
+  })
+})
+
+describe('awaitedJobsText', () => {
+  const FLUX: ModelRef = { providerId: 'studio', modelId: 'flux-2-pro' }
+  const SKETCH: ModelRef = { providerId: 'studio', modelId: 'sketch' }
+  const modelName = (model: ModelRef): string => (model.modelId === FLUX.modelId ? 'FLUX.2 Pro' : model.modelId)
+  const text = (jobs: AwaitedJob[]): string => awaitedJobsText(jobs, modelName)
+  // The jobs with the labels that their calls give them.
+  const flux: AwaitedJob = { tool: 'model_invoke', label: callLabel('model_invoke', { model: 'studio/flux-2-pro', prompt: 'A red fox' }), model: FLUX }
+  const ffmpeg: AwaitedJob = { tool: 'video', label: callLabel('video', { command: 'ffmpeg', parameters: '{"arguments": "-i @a out.mp4"}' }) }
+  const join: AwaitedJob = { tool: 'video', label: callLabel('video', { command: 'join_clips', parameters: '{"clips": "@a @b"}' }) }
+  const beats: AwaitedJob = { tool: 'apps', label: callLabel('apps', { command: 'invoke', parameters: '{"name": "dez-beats", "parameters": {"clip": "@a"}}' }) }
+  const code: AwaitedJob = { tool: 'js_eval', label: 'return 1 + 1' }
+
+  it('names a model_invoke job by its model, a video job by its subcommand, an apps job by its app, and any other job by its tool', () => {
+    expect([flux, ffmpeg, join, beats, code].map((job) => text([job]))).toStrictEqual([
+      'waiting on model_invoke to FLUX.2 Pro',
+      'waiting on ffmpeg',
+      'waiting on join_clips',
+      'waiting on app dez-beats',
+      'waiting on js_eval',
+    ])
+  })
+
+  it('names a job by its tool when its call tells no more: no model, or a label of another form', () => {
+    expect([
+      { tool: 'model_invoke', label: 'A red fox' },
+      { tool: 'video', label: '' },
+      { tool: 'video', label: 'concat @a @b' },
+      { tool: 'apps', label: '' },
+      { tool: 'apps', label: callLabel('apps', { command: 'invoke', parameters: '{"name": 5}' }) },
+    ].map((job) => text([job]))).toStrictEqual(['waiting on model_invoke', 'waiting on video', 'waiting on video', 'waiting on apps', 'waiting on apps'])
+  })
+
+  it('makes one entry of the jobs of one name, with their count, in the order of the first start of each name', () => {
+    expect(text([flux, ffmpeg, flux, flux])).toBe('waiting on model_invoke to FLUX.2 Pro ×3 and ffmpeg')
+    expect(text([{ ...flux, model: SKETCH }, flux, ffmpeg])).toBe('waiting on model_invoke to sketch, model_invoke to FLUX.2 Pro, and ffmpeg')
+  })
+
+  it('names at most 3 entries, and counts the jobs of the others', () => {
+    expect(text([ffmpeg, code, beats])).toBe('waiting on ffmpeg, js_eval, and app dez-beats')
+    expect(text([ffmpeg, code, beats, join, flux, join])).toBe('waiting on ffmpeg, js_eval, app dez-beats, and 3 more')
+  })
+
+  it('is blank for no job', () => {
+    expect(text([])).toBe('')
   })
 })
 

@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
-import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS } from '../model/tools/jobs'
+import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, type AwaitedJob } from '../model/tools/jobs'
 import { jobInfo } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
 import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type MadeAsset } from './jobs'
@@ -167,6 +167,83 @@ describe('TabJobs', () => {
     // The result is still there for the next reader.
     held.finish({ text: 'Done.' })
     expect((await jobs.wait(running())).map((job) => job.id)).toStrictEqual([id])
+  })
+
+  // For the chip of a `jobs_wait` call (`onWaiting`).
+  describe('the jobs that a wait waits on', () => {
+    const FLUX = { providerId: 'studio', modelId: 'flux' }
+    let told: AwaitedJob[][]
+    const onWaiting = (awaited: AwaitedJob[]) => {
+      told.push(awaited)
+    }
+
+    beforeEach(() => {
+      told = []
+    })
+
+    it('are the named jobs that run, in the order of their starts', async () => {
+      const works = [heldWork(), heldWork(), heldWork()]
+      const ids = [
+        jobs.start('model_invoke', works[0].work, { ...LONG, label: 'A red fox', model: FLUX }).id,
+        jobs.start('video', works[1].work, { ...LONG, label: 'ffmpeg -i @a out.mp4' }).id,
+        jobs.start('js_eval', works[2].work, { ...LONG, label: 'return 1' }).id,
+      ]
+
+      const wait = jobs.wait(running(), { ids: [ids[2], ids[0]], onWaiting })
+      expect(told).toStrictEqual([[{ tool: 'model_invoke', label: 'A red fox', model: FLUX }, { tool: 'js_eval', label: 'return 1' }]])
+
+      works[0].finish({ text: 'Fox.' })
+      await settled()
+      expect(told.at(-1)).toStrictEqual([{ tool: 'js_eval', label: 'return 1' }])
+
+      works[2].finish({ text: '1' })
+      expect((await wait).map((job) => job.id)).toStrictEqual([ids[0], ids[2]])
+      expect(told).toHaveLength(2)
+    })
+
+    it('are every job that runs with `all`, fewer at each end', async () => {
+      const works = [heldWork(), heldWork()]
+      jobs.start('video', works[0].work, { ...LONG, label: 'join_clips @a @b' })
+      jobs.start('video', works[1].work, { ...LONG, label: 'ffmpeg -i @a out.mp4' })
+
+      const wait = jobs.wait(running(), { all: true, onWaiting })
+      works[1].finish({ text: 'Made.' })
+      await settled()
+      works[0].finish({ text: 'Joined.' })
+      await wait
+
+      expect(told).toStrictEqual([
+        [{ tool: 'video', label: 'join_clips @a @b' }, { tool: 'video', label: 'ffmpeg -i @a out.mp4' }],
+        [{ tool: 'video', label: 'join_clips @a @b' }],
+      ])
+    })
+
+    it('are not the jobs of the code of a run that runs, but they are after its end', async () => {
+      const run = heldWork()
+      jobs.start('apps', run.work, { ...LONG, label: 'invoke notes' })
+      const inner = heldWork()
+      run.jobs().start('model_invoke', inner.work, { ...LONG, label: 'A red fox', model: FLUX })
+
+      const wait = jobs.wait(running(), { all: true, onWaiting })
+      run.finish({ text: 'Ran.' })
+      await settled()
+      inner.finish({ text: 'Fox.' })
+      await wait
+
+      expect(told).toStrictEqual([[{ tool: 'apps', label: 'invoke notes' }], [{ tool: 'model_invoke', label: 'A red fox', model: FLUX }]])
+    })
+
+    it('are told to no wait that ends at once', async () => {
+      expect(await jobs.wait(running(), { onWaiting })).toStrictEqual([])
+      const ended = heldWork()
+      const { id } = jobs.start('video', ended.work, LONG)
+      ended.finish({ text: 'Done.' })
+      await settled()
+      jobs.start('video', heldWork().work, LONG)
+
+      expect((await jobs.wait(running(), { onWaiting })).map((job) => job.id)).toStrictEqual([id])
+      expect(told).toStrictEqual([])
+    })
   })
 
   it('ends a job that takes more than its time limit as timed out, with its last state, and aborts its work', async () => {

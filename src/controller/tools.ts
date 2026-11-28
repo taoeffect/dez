@@ -24,7 +24,7 @@ import { APPS_TOOL } from '../model/tools/appsTool'
 import { AUDIO_TOOL, audioClipId, audioClipOf, audioCutPart, audioCutRequest, audioCutResultText, audioLengthText } from '../model/tools/audioTool'
 import { conversationInfoText } from '../model/tools/conversationInfo'
 import { brightnessPlan, contrastPlan, convertPlan, cropPlan, flipPlan, IMAGE_TOOL, imageIdArgument, imageOf, imageResultText, invertPlan, rotatePlan, saturationPlan, scalePlan, unreadableImageText, unwritableFormatError, type ImagePlan } from '../model/tools/imageTool'
-import { cancelledJobIds, isIntermediate, jobCancelText, jobInspectText, jobResultText, jobsListText, jobStartedText, jobsWaitText, unknownJobText, waitedJobIds, type JobResult } from '../model/tools/jobs'
+import { cancelledJobIds, isIntermediate, jobCancelText, jobInspectText, jobResultText, jobsListText, jobStartedText, jobsWaitText, unknownJobText, waitedJobIds, type AwaitedJob, type JobResult } from '../model/tools/jobs'
 import { namedModelTarget, parameterValuesArgument, type ModelTarget } from '../model/tools/modelArguments'
 import { modelCost, modelInfoSelection, modelInfoText, modelInfoTarget, type ModelInfoFacts } from '../model/tools/modelInfo'
 import { invocationInputsText, invocationLabel, MODEL_INVOKE_TOOL, modelInvocation } from '../model/tools/modelInvoke'
@@ -109,6 +109,10 @@ export interface ToolRunContext {
    *  The result of the call must name the app with `shownAppText`
    *  (tools/appShow.ts): a request sends that result and not the tag. */
   showApp(name: string): boolean
+  /** Shows on the chip of the call the jobs that a `jobs_wait` call waits
+   *  on now (`awaitedJobsText`, tools/registry.ts), until the call ends.
+   *  Absent for a call of the code of a script run, which has no chip. */
+  showAwaitedJobs?: (jobs: readonly AwaitedJob[]) => void
   /** What the pictures of the call can cost (streams/pictureBudget.ts): the
    *  limits of a request to the model of the reply, less the images and
    *  the pictures that the context holds now, and less the pictures of the
@@ -425,10 +429,11 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // blocks of this call's group. Its result is never an error result: each
   // part tells in words whether its job failed, and a named job that
   // `job_cancel` cancelled is named as one with no result.
+  // Its chip names the jobs that it waits on (`showAwaitedJobs`).
   async jobs_wait (args, signal, context) {
     const ids = waitedJobIds(args, context.jobs.list().map((job) => job.id)) ?? undefined
     const results: JobResult[] = []
-    for (const job of await context.jobs.wait(signal, { all: args.all === true, ids })) {
+    for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs })) {
       results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, await writeJobAssets(job, context)), call: job.call })
     }
     const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && ids?.includes(job.id)).map((job) => job.id)
