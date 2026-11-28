@@ -65,6 +65,7 @@ export const MODEL_INFO_TOOL: ToolDefinition = {
     + 'with `custom`, it also takes the text of another value of the provider that the list does not hold, such as the id of a voice), '
     + 'or `min` and `max` (each number from `min` to `max` in steps of `step`, else in steps of 1; with `anyNumber`, every number from `min` to `max`); '
     + 'a parameter with none of these is a switch (`true` or `false`). '
+    + 'A parameter can have `help`, the text of the provider\'s docs about it, which can tell more rules than its values. '
     + 'Its `default` is the value that Dez sends when no one chose a value, and its `value` the value that Dez sends now: '
     + 'the one from the `parameters` argument, else the one that the user chose, else the default. '
     + 'With no `value`, Dez sends none and the provider\'s own default applies. '
