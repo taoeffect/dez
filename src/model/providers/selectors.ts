@@ -14,6 +14,7 @@ import { byteSizeText } from '../../utils/byteSize'
 import { seriesText } from '../../utils/seriesText'
 import { ExplainedError, explainedError, rawErrorText, REPORT_ADVICE } from '../../utils/errorText'
 import { fileNameOf } from '../../utils/fileName'
+import { isFresh } from '../../utils/freshness'
 import { secret, type Secret } from '../../utils/secret'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
 import { nativeResponseJson, nativeResponseText, readNativeChunkBytes, type NativeHttpRequest, type NativeHttpResponse, type NativeHttpStreamResult } from '../../utils/protocol/nativeHttp'
@@ -31,7 +32,7 @@ import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
 import type { AnswerCost, ClipJob, ImageJob, InputClipPart, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
-import { cappedModelDocs, isFreshDocs, type ModelDocs } from './modelDocs'
+import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
 import { modelToggles, type ToggleModel } from './modelToggles'
@@ -444,7 +445,7 @@ const MAX_DOC_PAGES = 4
 const MISSING_DOC_STATUSES: ReadonlySet<number> = new Set([404, 410])
 
 // The texts of the doc indexes (`mediaApi.docsIndexUrl`) by URL, with the
-// time of each fetch: an index is good while it is fresh (`isFreshDocs`).
+// time of each fetch: an index is good while it is fresh (DOCS_LIFETIME_MS).
 // A fetch that runs serves every caller of its URL, so a panel that opens
 // the docs of many models fetches the index once.
 const docIndexes = new Map<string, { text: string, at: number }>()
@@ -452,7 +453,7 @@ const docIndexFetches = new Map<string, Promise<string>>()
 
 async function docIndexText(provider: Provider, url: string): Promise<string> {
   const known = docIndexes.get(url)
-  if (known && isFreshDocs(known.at, Date.now())) return known.text
+  if (known && isFresh(known.at, Date.now(), DOCS_LIFETIME_MS)) return known.text
   let pending = docIndexFetches.get(url)
   if (!pending) {
     pending = docResponse(provider, url)

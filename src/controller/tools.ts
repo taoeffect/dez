@@ -12,7 +12,7 @@ import type { ModelCache } from '../model/persistence/types'
 import type { KnownLimit } from '../model/providers/knownLimits'
 import { contextWindowOf } from '../model/providers/modelFamilies'
 import { effectiveParameterValues } from '../model/providers/modelParameters'
-import { isFreshPrice } from '../model/providers/modelPrices'
+import { PRICE_LIFETIME_MS } from '../model/providers/modelPrices'
 import { toggleRows, toggleValue } from '../model/providers/modelToggles'
 import type { ProviderMediaQuote } from '../model/providers/streamTypes'
 import { effectiveRequest, type ModelInfo, type ProviderInfo, type ProviderInputImageRules, type ProviderSettingsDescriptor } from '../model/providers/types'
@@ -35,6 +35,7 @@ import { ToolError, type ArgumentsOf, type SubcommandParameter, type ToolArgumen
 import { ffmpegCall, ffprobeCall, joinClipsCall, VIDEO_TOOL, videoCallLabel, videoInputsText } from '../model/tools/videoTool'
 import { untilAborted } from '../utils/abort'
 import { rawErrorText } from '../utils/errorText'
+import { isFresh } from '../utils/freshness'
 import { checkedAppRun, runAliasCall, runAppFrameJob, runScriptJob } from './appInvoke'
 import { editAppFile, findAppFiles, grepAppFiles, initApp, listAppFolder, listApps, makeAppFolder, moveAppPaths, readAppFile, removeAppPaths, showApp, wcAppFiles, writeAppFile } from './appsTool'
 import { assetInfoResult } from './assetInfo'
@@ -289,7 +290,7 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
     const now = Date.now()
     const providerIds = providers.flatMap((provider) => {
       const entry = checked[provider.id]
-      return provider.configured && entry && !isFreshPrice(entry.lastCheckedAt, now) ? [provider.id] : []
+      return provider.configured && entry && !isFresh(entry.lastCheckedAt, now, PRICE_LIFETIME_MS) ? [provider.id] : []
     })
     if (providerIds.length > 0) {
       await untilAborted(() => sbp('dez.controller/modelCache/refresh', { providerIds }) as Promise<void>, signal)
@@ -325,7 +326,7 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
     const only = selection && 'only' in selection ? selection.only : undefined
     const wantsCost = !only || only.includes('cost')
     let found = await modelInfoLookup(args, context.model)
-    if (wantsCost && (found.entry === undefined || !isFreshPrice(found.lastCheckedAt, Date.now()))) {
+    if (wantsCost && (found.entry === undefined || !isFresh(found.lastCheckedAt, Date.now(), PRICE_LIFETIME_MS))) {
       await untilAborted(() => sbp('dez.controller/modelCache/refresh', { providerIds: [found.provider.id], force: true }) as Promise<void>, signal)
       found = await modelInfoLookup(args, context.model)
     }

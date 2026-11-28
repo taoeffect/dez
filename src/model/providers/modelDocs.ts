@@ -36,15 +36,9 @@ export const MAX_DOC_VALUE_LENGTH = 100
 export const MAX_DOC_HELP_LENGTH = 400
 const MAX_DOC_NAME_LENGTH = 100
 
-/** How long the doc facts of a model stay fresh: a change of the docs
- *  shows within this time, with no new build of Dez. */
+/** How long the doc facts of a model stay fresh (`isFresh`): a change of
+ *  the docs shows within this time, with no new build of Dez. */
 export const DOCS_LIFETIME_MS = 60 * 60 * 1000
-
-/** Whether doc facts that Dez read at `at` are fresh at `now`. A time of
- *  the future (a clock that went back) is not fresh. */
-export function isFreshDocs(at: number, now: number): boolean {
-  return now >= at && now - at < DOCS_LIFETIME_MS
-}
 
 /** A copy that shares no list or object with `docs`. */
 export function cloneModelDocs(docs: ModelDocs): ModelDocs {

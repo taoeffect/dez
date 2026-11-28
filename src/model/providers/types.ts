@@ -231,7 +231,7 @@ export interface ModelInfo {
   // The time of the answer of the price request of the model
   // (`modelPriceRequest`, `dez.controller/modelCache/loadPrice`), which
   // gave `price` and `contextWindow`, or told that the provider has none.
-  // Dez asks again when it is not fresh (`isFreshPrice`). Missing: no
+  // Dez asks again when it is not fresh (PRICE_LIFETIME_MS). Missing: no
   // price request answered.
   priceLoadedAt?: number
   // The model's context window, in tokens, that the provider's model list,
@@ -260,8 +260,8 @@ export interface ModelInfo {
   // page names the model, or Dez did not read the docs.
   docs?: ModelDocs
   // The time that Dez read the docs, also when no page names the model.
-  // Dez reads them again when it is not fresh (`isFreshDocs`). Missing: no
-  // read.
+  // Dez reads them again when it is not fresh (DOCS_LIFETIME_MS). Missing:
+  // no read.
   docsLoadedAt?: number
 }
 
