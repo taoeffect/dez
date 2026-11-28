@@ -143,7 +143,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `model/tools/appAliases.ts`: the alias subcommands of `audio` and `video` (`audio beats`, `onsets`, `align`; `video cuts`, `sync`, `title`), each a run of a built-in app that the call waits for (`runAliasCall`, `controller/appInvoke.ts`).
 - `model/tools/appBridge.ts`, `controller/appBridge.ts`: the frame bridge: the calls between the page of a UI app and Dez (the read and the save of an image or a clip, and the handler that `apps invoke` runs).
 - `model/tools/appShow.ts`: `apps show`: Dez writes the `<dez:app>` tag of a UI app into the reply (`ToolRunContext.showApp`).
-- `controller/apps.ts`: `dez.controller/apps/*`: the facts of an app for its card, its delete, its context menu, and the asset read and save of a shown app.
+- `controller/apps.ts`: `dez.controller/apps/*`: the facts of an app for its card, the list of Settings › Apps (`dez.controller/apps/list`), its delete, its context menu, and the asset read and save of a shown app.
 - `model/systemPrompt/`: the built-in system prompt (`systemPrompt.md`), the variables of a template, and its checks.
 - `model/modelOutputs.ts`, `modelInputs.ts`, `modelSearch.ts`, `textSearch.ts`: the output types, what Dez can send a model, the model filter, and the one search rule of the model picker, `model_list`, and `apps find`.
 - `controller/notifications.ts`, `view/sound.ts`, `assets/sounds/`: the reply-end alerts (sound, system notification).
@@ -159,7 +159,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/help/HelpView.vue`: the Help panel. Keep its texts true when a rule that they tell changes (the Assets page tells the asset rules; the Apps page tells the rules of the apps, of the code that a model runs, and of the sandbox; the Providers page tells the ways of a provider that change what you pay or what leaves the computer). The Apps page lists the built-in apps by hand (`BUILT_IN_APPS`; `tests/e2e/help.e2e.ts` checks it against `src-tauri/builtin-apps/`); Thank You reads the `libraries` of `src-tauri/libs/manifest.json`.
 - `view/confirm/`: `dez.ui/confirm`, the in-app yes/no prompt, or a notice with one OK button.
 - `view/prompts/PromptManager.vue`, `view/thread/PromptAutocomplete.vue`: saved prompts and `/prompt ` insertion.
-- `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`).
+- `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`, and `AppsSettings.vue`: Settings › Apps, the list of the apps with Open Folder and the trash).
 - `view/tabs/TabBar.vue`: tabs (activity colors, drag to reorder).
 - `view/modelLabel.ts`: model display names and tooltip text. `view/theme.ts`: theme and editor font size.
 - `utils/`: one place for each shared rule: `byteSize.ts`, `countText.ts`, `seriesText.ts`, `durationText.ts`, `oneLineCut.ts`, `textCut.ts`, `formatName.ts`, `homePath.ts`, `errorText.ts`, `abort.ts`, `dezLinks.ts`, `regExpSource.ts`.

@@ -5,17 +5,18 @@ import { AppCallError, SaveNotStoredError, unknownAssetText, type SavedAppFile, 
 import { inputOf, type SaveCount } from '../model/tools/appInvoke'
 import { isBuiltInApp } from '../model/tools/appManifest'
 import { appCardFacts, showCall, type AppCardFacts } from '../model/tools/appShow'
-import { appNamed } from '../model/tools/appsTool'
+import { appListRows, appNamed, type AppListRow } from '../model/tools/appsTool'
 import { ToolError } from '../model/tools/types'
 import { errorText, ExplainedError, rawErrorText } from '../utils/errorText'
 import { assetBlob, storeSave, type StoredSave } from './appBridge'
-import { appTreeOf, factsOf, showTargetOf } from './appsTool'
+import { appTreeOf, factsOf, listedApps, showTargetOf } from './appsTool'
 import { discardMadeAssets } from './jobs'
 
 // What Dez's own UI asks of the apps: the card of an app in a conversation
 // (view/editor/apps.ts), the bar of an app that runs
-// (view/apps/appFrameHost.ts), and the calls of the page of a shown app
-// (the frame bridge, model/tools/appBridge.ts). The work of the `apps`
+// (view/apps/appFrameHost.ts), the list of Settings › Apps
+// (view/settings/AppsSettings.vue), and the calls of the page of a shown
+// app (the frame bridge, model/tools/appBridge.ts). The work of the `apps`
 // tool, which a model calls, is in appsTool.ts; this module reads the
 // files of an app the same way.
 
@@ -35,10 +36,31 @@ export default sbp('sbp/selectors/register', {
     }
   },
 
+  /** The apps for Settings › Apps (`appListRows`): the apps of the user and
+   *  the built-in apps, each with what its manifest tells and its size. A
+   *  failed read is logged, and rejects with an `ExplainedError` for the
+   *  user. */
+  async 'dez.controller/apps/list' (): Promise<AppListRow[]> {
+    try {
+      return appListRows(await listedApps())
+    } catch (error) {
+      // A `ToolError` is a failed read, which appsTool.ts logged.
+      if (!(error instanceof ToolError)) console.error('Failed to list the apps:', error)
+      throw new ExplainedError(
+        'The system did not let Dez read the folders of the apps. Try again. If it fails again, the details tell why (for example, Dez has no permission to read the folder).',
+        // The explanation of a `ToolError` is a text for a model.
+        error instanceof ExplainedError ? error.details : rawErrorText(error),
+        { cause: error },
+      )
+    }
+  },
+
   /** Deletes the app `name`: its folder with all that is in it. An app
-   *  that is gone already is not an error. A failure is logged, shows an
-   *  error toast, and rejects, so that the caller keeps the card of the
-   *  app. A built-in app is a part of Dez, which Dez never deletes. */
+   *  that is gone already is not an error. After the delete, the editor
+   *  learns that the app is gone (`dez.editor/appDeleted`): the runs of
+   *  the app end, and each of its cards tells so. A failure is logged,
+   *  shows an error toast, and rejects, so that the caller keeps the card
+   *  of the app. A built-in app is a part of Dez, which Dez never deletes. */
   async 'dez.controller/apps/delete' (name: string): Promise<void> {
     if (isBuiltInApp(name)) {
       const error = new ExplainedError('The app is a built-in app: a part of Dez itself, which Dez never deletes. To take its card out of the conversation, delete the card in the text.')
@@ -66,6 +88,7 @@ export default sbp('sbp/selectors/register', {
       })
       throw error
     }
+    sbp('dez.editor/appDeleted', name)
   },
 
   /** Shows the context menu of the app `name` at the pointer

@@ -11,7 +11,7 @@ import { MODEL_SETTINGS_SIZE_DEFAULT, type ModelSettingsSize } from '../modelSet
 import { currentShortcutPlatform, resolveShortcuts, type ShortcutOverrides } from '../shortcuts'
 
 export type Theme = 'light' | 'dark' | 'system'
-export type SettingsSection = 'general' | 'providers' | 'prompts' | 'systemPrompt' | 'appearance' | 'notifications' | 'shortcuts'
+export type SettingsSection = 'general' | 'providers' | 'prompts' | 'systemPrompt' | 'apps' | 'appearance' | 'notifications' | 'shortcuts'
 
 export interface DefaultModel {
   providerId: string

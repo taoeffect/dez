@@ -5,7 +5,7 @@ import { APP_TAG_NAME, findAppTags, type AppTag } from '../../model/chat/appTags
 import type { Section } from '../../model/chat/types'
 import { APP_STOPPED_TEXT, AppCallError, SAVE_NEEDS_DRAFT_TEXT, SaveNotStoredError, type SavedAppFile, type SavedAssetAnswer } from '../../model/tools/appBridge'
 import type { AppCardFacts } from '../../model/tools/appShow'
-import { appSizeLabel, knownAppFacts, readAppFacts, setAppDeleted } from '../apps/appFacts'
+import { appDeleteQuestion, appSizeLabel, knownAppFacts, readAppFacts, setAppDeleted } from '../apps/appFacts'
 import { FRAME_PLACE_ATTRIBUTE, placeAppFrames, type AppFrameActions, type AppRun } from '../apps/appFrameHost'
 import { appIcon } from '../apps/appIcon'
 import { leaveFullscreen } from '../fullscreen'
@@ -364,8 +364,9 @@ export function showAppDeleted(view: EditorView | null, name: string): void {
 
 /** The trash of an app (on its card, and on the bar of a run): asks
  *  whether to delete the app of the card whose tag starts at `from`, and
- *  on "Yes" deletes the folder of the app (`dez.controller/apps/delete`),
- *  ends each run of the app, and takes the line of the tag out of the doc
+ *  on "Yes" deletes the folder of the app (`dez.controller/apps/delete`,
+ *  which tells the editor: each run of the app ends, `showAppDeleted`),
+ *  and takes the line of the tag out of the doc
  *  (`linesRemovalRange`). The other cards of the app stay, and tell that
  *  the app is gone. That removal is not in the undo history: the files do
  *  not come back, so an undo could only bring back the card of an app
@@ -392,7 +393,7 @@ export async function deleteApp(view: EditorView, from: number): Promise<void> {
   const gone = facts.state === 'missing'
   const message = gone
     ? `Are you sure you want to remove the card of the app ${name} from the conversation? The app is gone, so Dez deletes no file.`
-    : `Are you sure you want to delete the app ${name}? Dez deletes the folder of the app with all its files. No conversation can run the app after that.`
+    : appDeleteQuestion(name)
   const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
   if (!confirmed) {
     followed.end()
@@ -420,7 +421,6 @@ export async function deleteApp(view: EditorView, from: number): Promise<void> {
       void readAppFacts(name).then(() => redrawPosters(view, name))
       return
     }
-    showAppDeleted(view, name)
   }
   const range = followed.current()
   followed.end(range ? linesRemovalRange(view.state.doc, range) : undefined, { undoable: gone, userEvent: 'delete' })

@@ -365,23 +365,29 @@ export async function wcAppFiles(args: SubcommandArguments, signal: AbortSignal,
   return wcResult(await eachByItself(paths, signal, async (path) => wcRowOfFacts(path, await factsOf(path)) ?? wcRowOfBytes(path, await readBytes(path))))
 }
 
-/** `apps list_apps`: one listing for each app, for its size, and one read
- *  of its manifest. The apps are the folders of `apps/` and the built-in
- *  apps, each place with only its own names (`appsRootTree`). */
-export async function listApps(args: SubcommandArguments): Promise<AppsResult> {
-  const call = listAppsCall(args)
+/** The folders of `apps/` and the built-in apps, each place with only its
+ *  own names (`appsRootTree`): one listing for each app, for its size, and
+ *  one read of its manifest. `apps list_apps` and Settings › Apps
+ *  (`dez.controller/apps/list`) both list them. Throws a `ToolError` when
+ *  the native side fails. */
+export async function listedApps(): Promise<ListedApp[]> {
   const [own, builtIn] = await Promise.all([
     native('list the apps', () => sbp('dez.native/listAppFiles', APPS_ROOT.file, APPS_ROOT.root, { folders: true }) as Promise<AppFileEntry[]>),
     native('list the apps', () => sbp('dez.native/listAppFiles', BUILT_IN_APPS_FOLDER, 'resource', { folders: true }) as Promise<AppFileEntry[]>),
   ])
   const names = [...builtIn.map(({ name }) => name).filter(isBuiltInApp), ...own.map(({ name }) => name).filter((name) => !isBuiltInApp(name))]
-  const apps = await Promise.all(names.map(async (name): Promise<ListedApp> => {
+  return Promise.all(names.map(async (name): Promise<ListedApp> => {
     const app = pathIn(APPS_ROOT, name)
     const tree = await appTreeOf(app)
     const manifest = hasReadableManifest(tree) ? await readBytes(pathIn(app, MANIFEST_FILE)) : null
     return { name, tree, manifest }
   }))
-  return listAppsText(call, apps)
+}
+
+/** `apps list_apps`. */
+export async function listApps(args: SubcommandArguments): Promise<AppsResult> {
+  const call = listAppsCall(args)
+  return listAppsText(call, await listedApps())
 }
 
 /** What is at the paths of the app of `call`, each from one exact read of

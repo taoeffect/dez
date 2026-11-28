@@ -1,5 +1,6 @@
 import sbp from '@sbp/sbp'
 import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { appNamed } from '../model/tools/appsTool'
 import { errorText, rawErrorText } from '../utils/errorText'
 import { pathWithTilde } from '../utils/homePath'
 import type { AppFileRoot } from './nativeTypes'
@@ -19,18 +20,39 @@ export default sbp('sbp/selectors/register', {
     })
   },
 
-  // `get_app_dir` creates ~/.config/dez if it is missing. The capabilities
-  // allow `openPath` only on that folder (`opener:allow-open-path` in
-  // src-tauri/capabilities/default.json).
-  async 'dez.controller/openAppFolder' (): Promise<void> {
+  // Opens the Dez folder in the file manager of the system, or with `app`
+  // the folder of that app (Settings › Apps): an app of the user is in
+  // `apps/`, and a built-in app in the folder of the program. The
+  // capabilities allow `openPath` only on these folders
+  // (`opener:allow-open-path` in src-tauri/capabilities/default.json), and
+  // the plugin refuses a path that is a link to another place.
+  // `get_app_dir` creates ~/.config/dez if it is missing.
+  async 'dez.controller/openAppFolder' ({ app }: { app?: string } = {}): Promise<void> {
+    let folder: string | null = null
     try {
-      const dir = await sbp('dez.native/getAppDir') as string
-      await openPath(dir)
+      if (app === undefined) {
+        folder = await sbp('dez.native/getAppDir') as string
+      } else {
+        const path = appNamed(app)
+        folder = `${await sbp('dez.native/getAppDir', path.root) as string}/${path.file}`
+      }
+      await openPath(folder)
     } catch (error) {
-      console.error('Failed to open the Dez folder:', error)
+      if (app === undefined) {
+        console.error('Failed to open the Dez folder:', error)
+        sbp('dez.ui/toast', 'app-global', {
+          title: 'Could not open the Dez folder',
+          message: errorText('The system did not open the Dez folder in a file manager. Open the folder ~/.config/dez by hand.', rawErrorText(error)),
+          variant: 'error',
+        })
+        return
+      }
+      console.error(`Failed to open the folder of the app ${JSON.stringify(app)}:`, error)
+      // The path tells the user where to find the folder by hand.
+      const place = folder === null ? '' : ` It is at ${await sbp('dez.controller/displayPath', folder) as string}.`
       sbp('dez.ui/toast', 'app-global', {
-        title: 'Could not open the Dez folder',
-        message: errorText('The system did not open the Dez folder in a file manager. Open the folder ~/.config/dez by hand.', rawErrorText(error)),
+        title: `Could not open the folder of the app ${app}`,
+        message: errorText(`The system did not open the folder of the app in a file manager. Open it by hand.${place}`, rawErrorText(error)),
         variant: 'error',
       })
     }

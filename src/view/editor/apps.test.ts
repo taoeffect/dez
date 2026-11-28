@@ -9,7 +9,7 @@ import type { Role } from '../../model/chat/types'
 import type { AppCardFacts } from '../../model/tools/appShow'
 import { PILL_OPEN, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
 import { editsAgentText } from './agentTextEdits'
-import { appRuns, carriedAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, stopAppEffect, type CarriedAppRun } from './apps'
+import { appRuns, carriedAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, showAppDeleted, stopAppEffect, type CarriedAppRun } from './apps'
 import { createState, joinSections } from './testing'
 
 // The line rules of the cards have their tests in `lineBlocks.test.ts`.
@@ -195,9 +195,12 @@ describe('deleteApp (the trash of an app)', () => {
     async 'dez.controller/apps/card' (name: string): Promise<AppCardFacts> {
       return facts[name] ?? { state: 'missing' }
     },
+    // After a delete, the controller tells the editor that shows the
+    // conversation (`dez.editor/appDeleted`).
     async 'dez.controller/apps/delete' (name: string): Promise<void> {
       deletedApps.push(name)
       await deleteFolder()
+      showAppDeleted(view, name)
     },
     'dez.ui/toast' (_area: string, toast: { title: string }): void {
       toastTitles.push(toast.title)

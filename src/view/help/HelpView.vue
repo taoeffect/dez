@@ -955,10 +955,19 @@ function onOverlayClick(event: MouseEvent) {
               </li>
             </ul>
 
+            <h3>Your apps in Settings</h3>
+            <p>
+              Settings › Apps lists your apps and the built-in apps, each with its kind, its
+              description, and the size of its files. Open Folder of an app shows its folder in
+              the file manager of the system. The trash of an app deletes it, after you say yes.
+            </p>
+
             <h3>How apps are deleted</h3>
             <p>An app stays until one of these deletes it:</p>
             <ul>
-              <li>You click the trash of the app, and say yes.</li>
+              <li>
+                You click the trash of the app (on its card, or in Settings › Apps), and say yes.
+              </li>
               <li>
                 You click Delete Unreferenced Apps in Settings › General, and say yes. Dez then
                 deletes each app that no conversation and no saved prompt names: the question names

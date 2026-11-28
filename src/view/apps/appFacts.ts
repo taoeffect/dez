@@ -43,6 +43,13 @@ export function setAppDeleted(name: string): void {
   knownFacts.set(name, { state: 'missing' })
 }
 
+/** The question before a delete of the app `name`: the trash of an app in
+ *  a conversation (editor/apps.ts) and in Settings › Apps
+ *  (settings/AppsSettings.vue) ask the same. */
+export function appDeleteQuestion(name: string): string {
+  return `Are you sure you want to delete the app ${name}? Dez deletes the folder of the app with all its files. No conversation can run the app after that.`
+}
+
 /** The size of the folder of an app with `facts`, as a text for its card
  *  and its bar; empty when the facts have none. */
 export function appSizeLabel(facts: AppCardFacts | undefined): string {
