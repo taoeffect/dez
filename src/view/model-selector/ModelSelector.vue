@@ -72,9 +72,9 @@ function close() {
 // model, which give the rows of its settings.
 function selectModel(model: ModelInfo) {
   sbp('dez.model/setActiveModel', model.provider, model.id, model.name)
-  const ref = { providerId: model.provider, modelId: model.id }
-  void sbp('dez.controller/modelCache/loadPrice', ref)
-  void sbp('dez.controller/modelCache/loadDocs', ref)
+  const picked = { providerId: model.provider, modelId: model.id }
+  void sbp('dez.controller/modelCache/loadPrice', picked)
+  void sbp('dez.controller/modelCache/loadDocs', picked)
   close()
 }
 
