@@ -548,9 +548,12 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // Image, video, and music requests are tasks, which Dez polls
     // (apimartFormat.ts); a transcription is one request. The docs tell no
     // limit of the tasks of one key at a time, so the default limit of Dez
-    // applies.
+    // applies. The doc index lists one doc page for each image and video
+    // model family, which tells the values that a request can hold
+    // (apimartDocs.ts); Dez reads it with no key.
     // https://docs.apimart.ai/en/api-reference/tasks/status
-    mediaApi: { format: 'apimart' },
+    // https://docs.apimart.ai/_llms/en/api-manual.txt
+    mediaApi: { format: 'apimart', docsIndexUrl: 'https://docs.apimart.ai/_llms/en/api-manual.txt' },
     auth: 'apiKey',
     // Claude caches only a marked prompt. A live check (2026-11-24, Claude
     // Haiku 5.5): the marks on the last user messages stored the prompt, and

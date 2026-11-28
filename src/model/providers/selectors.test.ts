@@ -20,9 +20,14 @@ import type { ClipAttachment, InputClipRules } from './clipInputs'
 import { InputImageError } from './errors'
 import type { KnownLimit } from './knownLimits'
 import { takeMediaTurn } from './mediaTurns'
+import type { ModelDocs } from './modelDocs'
 import type { MediaProgress, ProviderGenerateMediaResult, ProviderMediaQuote } from './streamTypes'
 import type { GeneratedClip, GeneratedMedia, ModelDisplayNames, ProviderModelsResult, ProviderSettingsDescriptor } from './types'
 import { wavFile } from './pcmAudio'
+import docsIndex from './apimartDocs.index.fixture.txt?raw'
+import magi2Page from './apimartDocs.magi-2.fixture.md?raw'
+import minimaxH3MaxPage from './apimartDocs.minimax-h3-max.fixture.md?raw'
+import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../state/index'
@@ -757,6 +762,114 @@ describe('the price request of a chat model', () => {
 
     expect(await sbp('dez.provider/modelPrice', 'unpriced', 'm')).toBeNull()
     expect(httpRequests).toStrictEqual([])
+  })
+})
+
+describe('the doc facts of a media model', () => {
+  const PAGES = 'https://docs.apimart.ai/en/api-reference/videos'
+  const H3_PAGES = ['generation', 'max', 'context-ir', 'regeneration'].map((name) => `${PAGES}/minimax-h3/${name}.md`)
+  const H3_IMAGE_PAGE = 'https://docs.apimart.ai/en/api-reference/images/minimax-h3-image/generation.md'
+  // The index cache lives as long as the module, so each test has an index
+  // URL of its own.
+  let indexUrl = ''
+  let tests = 0
+  const modelDocs = (modelId: string, providerId = 'docs') => sbp('dez.provider/modelDocs', providerId, modelId) as Promise<ModelDocs | null>
+  const answerText = (url: string, text: string, status = 200) => streamAnswers.set(url, () => ({ status, text }))
+  const requestedUrls = () => streamRequests.map((request) => request.url)
+
+  beforeEach(() => {
+    tests += 1
+    indexUrl = `https://docs.apimart.ai/_llms/en/api-manual-${tests}.txt`
+    sbp('dez.model/customProviders/save', {
+      id: 'docs', name: 'Docs', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey',
+      headers: { 'X-Team': 'team-secret' },
+      mediaApi: { format: 'apimart', docsIndexUrl: indexUrl },
+    })
+    sbp('dez.model/modelCache/applyProviderResult', 'docs', {
+      ok: true,
+      models: [
+        { id: 'magi-2', name: 'MAGI-2', provider: 'docs', outputs: ['video'], request: 'video' },
+        { id: 'MiniMax-H3', name: 'MiniMax-H3', provider: 'docs', outputs: ['video'], request: 'video' },
+        { id: 'mirror-video', name: 'Mirror', provider: 'docs', outputs: ['video'], request: 'video' },
+        { id: 'gpt-image-2', name: 'GPT Image 2', provider: 'docs', outputs: ['image'], request: 'image' },
+        { id: 'magi-voice', name: 'Voice', provider: 'docs', outputs: ['audio'], request: 'tts' },
+        { id: 'magi-chat', name: 'Chat', provider: 'docs' },
+      ],
+    })
+    answerText(indexUrl, docsIndex)
+  })
+
+  it('reads the facts of the page of a model, with requests that hold no key and no header of the provider', async () => {
+    answerText(`${PAGES}/magi-2/generation.md`, magi2Page)
+
+    const docs = await modelDocs('magi-2')
+
+    expect(docs?.fields).toContainEqual(expect.objectContaining({ name: 'duration', range: { min: 4, max: 30 } }))
+    expect(docs?.maxPromptLength).toBe(15000)
+    expect(streamRequests).toStrictEqual([indexUrl, `${PAGES}/magi-2/generation.md`].map((url) => (
+      { method: 'GET', url, headers: { Accept: 'text/markdown, text/plain' }, timeoutMs: expect.any(Number) }
+    )))
+  })
+
+  it('fetches no page on another host than the index', async () => {
+    // The index links the page of `mirror-video` on mirror.example.net.
+    expect(await modelDocs('mirror-video')).toBeNull()
+    expect(requestedUrls()).toStrictEqual([indexUrl])
+  })
+
+  it('skips a page that is not there and a page of another model, and reads at most four pages', async () => {
+    answerText(H3_PAGES[0], 'Not found', 404)
+    answerText(H3_PAGES[1], minimaxH3MaxPage)
+    answerText(H3_PAGES[2], minimaxH3Page)
+
+    expect((await modelDocs('MiniMax-H3'))?.maxPromptLength).toBe(7000)
+    expect(requestedUrls()).toStrictEqual([indexUrl, ...H3_PAGES.slice(0, 3)])
+    expect(cancelledStreams).toStrictEqual([streamRequestIds[1]])
+
+    // No page of the four names the model: the fifth is not fetched.
+    streamRequests = []
+    answerText(H3_PAGES[2], minimaxH3MaxPage)
+    answerText(H3_PAGES[3], minimaxH3MaxPage)
+    answerText(H3_IMAGE_PAGE, minimaxH3Page)
+    expect(await modelDocs('MiniMax-H3')).toBeNull()
+    expect(requestedUrls()).toStrictEqual(H3_PAGES)
+  })
+
+  it('fetches the index once for the models that ask at the same time', async () => {
+    answerText(`${PAGES}/magi-2/generation.md`, magi2Page)
+
+    await Promise.all([modelDocs('magi-2'), modelDocs('mirror-video')])
+    await modelDocs('MiniMax-H3')
+
+    expect(requestedUrls().filter((url) => url === indexUrl)).toHaveLength(1)
+  })
+
+  it('is null, with no request, for a model of no image or video kind, and for a provider with no docs index', async () => {
+    sbp('dez.model/customProviders/save', { id: 'undocumented', name: 'Undocumented', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'apimart' } })
+    sbp('dez.model/modelCache/applyProviderResult', 'undocumented', { ok: true, models: [{ id: 'magi-2', name: 'MAGI-2', provider: 'undocumented', outputs: ['video'], request: 'video' }] })
+
+    expect(await modelDocs('magi-voice')).toBeNull()
+    expect(await modelDocs('magi-chat')).toBeNull()
+    expect(await modelDocs('not-cached')).toBeNull()
+    expect(await modelDocs('magi-2', 'undocumented')).toBeNull()
+    expect(streamRequests).toStrictEqual([])
+  })
+
+  it('rejects when the index cannot be fetched, and fetches it again on the next call', async () => {
+    answerText(indexUrl, 'Busy', 503)
+    await expect(modelDocs('magi-2')).rejects.toThrow(ExplainedError)
+
+    answerText(indexUrl, docsIndex)
+    answerText(`${PAGES}/magi-2/generation.md`, magi2Page)
+    expect(await modelDocs('magi-2')).not.toBeNull()
+    expect(requestedUrls().filter((url) => url === indexUrl)).toHaveLength(2)
+  })
+
+  it('rejects a page over the size cap, and stops its stream', async () => {
+    answerText(`${PAGES}/magi-2/generation.md`, `${magi2Page}${' '.repeat(1024 * 1024)}`)
+
+    await expect(modelDocs('magi-2')).rejects.toThrow(ExplainedError)
+    expect(cancelledStreams).toStrictEqual([streamRequestIds[1]])
   })
 })
 

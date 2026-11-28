@@ -337,6 +337,23 @@ export class Provider {
     }
   }
 
+  // The reader of the docs of the media API: the address of their index
+  // (`mediaApi.docsIndexUrl`) and the reader of the format
+  // (`MediaFormat.docs`); null when the provider has either one not.
+  docsReader(): (NonNullable<MediaFormat['docs']> & { indexUrl: string }) | null {
+    const indexUrl = this.config.mediaApi?.docsIndexUrl
+    const docs = this.mediaFormatOrNone()?.docs
+    return indexUrl && docs ? { ...docs, indexUrl } : null
+  }
+
+  // The request for a text of the docs (`docsReader`). It holds no key and
+  // no config header: the docs are public, and the key goes only to the
+  // URLs of `baseUrl`. It ends like a model list request
+  // (`MODEL_LIST_TIMEOUT_MS`).
+  docRequest(url: string): NativeHttpRequest {
+    return { method: 'GET', url, headers: { Accept: 'text/markdown, text/plain' }, timeoutMs: MODEL_LIST_TIMEOUT_MS }
+  }
+
   // `model`: the model of the request, with what the model cache knows of
   // it; only its id for a model that the cache does not have, and for a
   // diagnostics probe. The toggles that apply to it (`modelToggles`) decide

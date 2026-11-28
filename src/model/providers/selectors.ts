@@ -10,6 +10,7 @@ import { modelRefKey } from '../chat/modelRef'
 import type { ModelCache } from '../persistence/types'
 import { untilAborted } from '../../utils/abort'
 import { bytesToBase64 } from '../../utils/base64'
+import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError, explainedError, rawErrorText, REPORT_ADVICE } from '../../utils/errorText'
 import { fileNameOf } from '../../utils/fileName'
 import { secret, type Secret } from '../../utils/secret'
@@ -21,7 +22,7 @@ import { chatRequestCost } from './chatUsage'
 import { clipFileProblem, clipTagProblem, hasLengthRules, missingClipProblem, needsWavCopy, type ClipAttachment, type ClipUse, type InputClipRules } from './clipInputs'
 import { inputImageRulesFor, missingImageProblem } from './clipImages'
 import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputImages, type ClipRun, type JobRun } from './clipRequests'
-import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, UnusableAnswerError } from './errors'
+import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, ProviderRequestError, UnusableAnswerError } from './errors'
 import { generatedImage, generatedImageFromUrl } from './generatedImages'
 import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
 import { knownLimitsOf, type KnownLimit } from './knownLimits'
@@ -29,6 +30,7 @@ import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
 import type { AnswerCost, ClipJob, ImageJob, InputClipPart, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
+import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
 import { modelToggles, type ToggleModel } from './modelToggles'
@@ -428,6 +430,88 @@ function responseJson(provider: Provider, response: NativeHttpResponse): unknown
 // for any other status, for no answer, and for an answer that is not JSON.
 async function jsonResponse(provider: Provider, request: NativeHttpRequest): Promise<unknown> {
   return responseJson(provider, await providerResponse(provider, request))
+}
+
+// The most bytes of a text of the docs that Dez reads (`docBodyText`).
+// The largest page of APIMart is 36 KB, and its index 56 KB (2026-11-27).
+const MAX_DOC_BYTES = 1024 * 1024
+// The most candidate pages of a model that Dez fetches
+// (`dez.provider/modelDocs`).
+const MAX_DOC_PAGES = 4
+// The statuses of a doc page that is not there: the index can name a page
+// that moved, and another candidate can be the page of the model.
+const MISSING_DOC_STATUSES: ReadonlySet<number> = new Set([404, 410])
+
+// The texts of the doc indexes (`mediaApi.docsIndexUrl`) by URL, with the
+// time of each fetch: an index is good for `DOCS_LIFETIME_MS`. A fetch
+// that runs serves every caller of its URL, so a panel that opens the
+// docs of many models fetches the index once.
+const docIndexes = new Map<string, { text: string, at: number }>()
+const docIndexFetches = new Map<string, Promise<string>>()
+
+async function docIndexText(provider: Provider, url: string): Promise<string> {
+  const known = docIndexes.get(url)
+  if (known && Date.now() - known.at < DOCS_LIFETIME_MS) return known.text
+  let pending = docIndexFetches.get(url)
+  if (!pending) {
+    pending = docResponse(provider, url)
+      .then((result) => docBodyText(provider, url, result))
+      .then((text) => {
+        docIndexes.set(url, { text, at: Date.now() })
+        return text
+      })
+      .finally(() => docIndexFetches.delete(url))
+    docIndexFetches.set(url, pending)
+  }
+  return await pending
+}
+
+// The response to the request of a text of the docs
+// (`Provider.docRequest`), whatever its status. Throws when no answer came.
+async function docResponse(provider: Provider, url: string): Promise<NativeHttpStreamResult> {
+  try {
+    return await sbp('dez.http/stream', provider.docRequest(url)) as NativeHttpStreamResult
+  } catch (error) {
+    throw providerConnectionError(provider, error)
+  }
+}
+
+// The text of a 2xx response of `docResponse` to the request of `url`.
+// Throws for any other status, for a body that breaks, and for a body over
+// `MAX_DOC_BYTES`: neither the native bridge nor the server caps it.
+async function docBodyText(provider: Provider, url: string, { requestId, response, chunks }: NativeHttpStreamResult): Promise<string> {
+  await assertStreamResponseOk(provider, response, chunks, false)
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  try {
+    for await (const chunk of chunks) {
+      bytes += chunk.length
+      if (bytes > MAX_DOC_BYTES) break
+      text += decoder.decode(chunk, { stream: true })
+    }
+  } catch (error) {
+    throw providerConnectionError(provider, error)
+  }
+  if (bytes > MAX_DOC_BYTES) {
+    await sbp('dez.http/cancelStream', requestId)
+    const tooLarge = `A page of the docs of ${provider.name} is larger than ${byteSizeText(MAX_DOC_BYTES)}, the most that Dez reads, so Dez did not read it.`
+    throw new ProviderRequestError(
+      `${tooLarge} This is a problem of the docs of ${provider.name}, not of your settings or of Dez.`,
+      `${tooLarge} This is a problem of the docs of ${provider.name}, not of the call.`,
+      url,
+    )
+  }
+  return text + decoder.decode()
+}
+
+// The origin of `url`; null for a text that is no URL.
+function urlOrigin(url: string): string | null {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
 }
 
 // The value that a media request sends for each parameter of a model: the
@@ -1048,5 +1132,42 @@ export default sbp('sbp/selectors/register', {
     if (response.status === 404) return {}
     const model = sbp('dez.model/modelCache/model', provider.id, modelId) as ModelInfo | null
     return provider.loadedPrice(responseJson(provider, response), model ?? { id: modelId })
+  },
+
+  // The doc facts of the image or video model `modelId`: what the docs of
+  // the provider's media API (`mediaApi.docsIndexUrl`) tell of its request
+  // fields. The pages come from the index, best first; only those on the
+  // origin of the index count, at most `MAX_DOC_PAGES` of them, and a page
+  // that is not there (404, 410) is skipped. The facts are capped
+  // (`cappedModelDocs`). Null when the provider reads no docs, the cache
+  // has no such model, the model is of another kind, or no page is about
+  // it. The requests hold no key and cost nothing. Rejects when a fetch
+  // fails.
+  async 'dez.provider/modelDocs' (providerId: ProviderId, modelId: string): Promise<ModelDocs | null> {
+    const provider = requireProvider(providerId)
+    const reader = provider.docsReader()
+    if (!reader) return null
+    const model = sbp('dez.model/modelCache/model', provider.id, modelId) as ModelInfo | null
+    if (!model) return null
+    const kind = effectiveRequest(model)
+    const imageOrVideo = isClipKind(kind) ? CLIP_KINDS[kind] === 'video' : kind !== 'chat' && kind !== 'none' && !isTextKind(kind)
+    if (!imageOrVideo) return null
+    // The index is text of the provider's server, and it can link a page
+    // on any host: Dez fetches pages only on the host of the index, which
+    // the config names.
+    const origin = urlOrigin(reader.indexUrl)
+    const pages = reader.pageCandidates(await docIndexText(provider, reader.indexUrl), reader.indexUrl, modelId)
+      .filter((url) => urlOrigin(url) === origin)
+      .slice(0, MAX_DOC_PAGES)
+    for (const url of pages) {
+      const result = await docResponse(provider, url)
+      if (MISSING_DOC_STATUSES.has(result.response.status)) {
+        await sbp('dez.http/cancelStream', result.requestId)
+        continue
+      }
+      const facts = reader.pageFacts(await docBodyText(provider, url, result), modelId)
+      if (facts) return cappedModelDocs(facts)
+    }
+    return null
   },
 })

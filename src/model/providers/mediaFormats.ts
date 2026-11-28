@@ -18,6 +18,7 @@ import { generatedBase64Image, generatedImage } from './generatedImages'
 import { imageSizeRules, positiveLimit, type ImageSizeRules, type InputImageLimits } from './imageSize'
 import type { MultipartField } from './multipart'
 import { clipFormFile, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes } from './mediaFormatParts'
+import type { ModelDocs } from './modelDocs'
 import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { priceNumber, roundedPrice, unitPrice, usdText, type ModelPrice } from './modelPrices'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
@@ -382,6 +383,17 @@ export interface MediaFormat {
   // (`values`). Undefined when the entries tell no price, or none that Dez
   // can read with no input of the request.
   listPrice?(kind: MediaKind, values: ParameterValues, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ModelPrice | undefined
+  // The reader of the API's docs, for a provider whose config tells the
+  // address of their index (`mediaApi.docsIndexUrl`): the addresses of the
+  // pages that can tell the request fields of a model, best first, from the
+  // text of the index; and the facts of a page for a model, or null when
+  // the page is not about it. The selector `dez.provider/modelDocs` fetches
+  // the texts, keeps only the pages on the origin of the index, and caps
+  // the facts. Missing: Dez reads no docs of the API.
+  docs?: {
+    pageCandidates(indexText: string, indexUrl: string, modelId: string): string[]
+    pageFacts(pageText: string, modelId: string): ModelDocs | null
+  }
 }
 
 // The price that OpenRouter gives in the JSON `data` of an answer of its

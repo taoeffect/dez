@@ -2,6 +2,7 @@ import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
 import { imageExtension } from '../chat/images'
+import { docPageCandidates, modelDocsOfPage } from './apimartDocs'
 import { APIMART_AS_REFERENCES, APIMART_IMAGE_MODELS, APIMART_IMAGES_AS, APIMART_MUSIC_MODELS, APIMART_TIMED_TRANSCRIPTION_MODELS, APIMART_VIDEO_MODELS, APIMART_WHOLE_NUMBER_FIELDS, type ApimartVideoImages } from './apimartModels'
 import { usageNumber } from './chatUsage'
 import type { InputImageRules } from './clipImages'
@@ -522,6 +523,9 @@ export const apimartFormat: MediaFormat = {
   clipRules: (kind) => (kind === 'transcription'
     ? { audio: { use: 'source', maxClips: 1, maxBytes: MAX_TRANSCRIPTION_BYTES, types: ['audio/mpeg', 'audio/mp4', 'audio/wav'] } }
     : undefined),
+  // The doc pages of the image and video models tell their request fields
+  // and values (apimartDocs.ts).
+  docs: { pageCandidates: docPageCandidates, pageFacts: modelDocsOfPage },
   // The transcription endpoint takes a form (`file`, `model`,
   // `response_format`, `language`, `prompt`, `temperature`; Dez sends no
   // `language`, `prompt`, or `temperature`) and answers `{ text, usage }`
