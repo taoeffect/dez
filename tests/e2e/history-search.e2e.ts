@@ -3,7 +3,7 @@ import { Key } from 'webdriverio'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { startApp, type RunningApp } from './harness/app'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { click, openHistoryPanel, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForRowCount, waitForValue } from './harness/dom'
+import { click, historySearchHasFocus, openHistoryPanel, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForRowCount, waitForValue } from './harness/dom'
 import {
   conversationFilePath,
   makeConversation,
@@ -157,10 +157,6 @@ async function getMarkTexts (browser: E2EBrowser): Promise<string[]> {
 
 async function getMarkCount (browser: E2EBrowser): Promise<number> {
   return browser.execute(() => document.querySelectorAll('.history-row-mark').length)
-}
-
-async function searchHasFocus (browser: E2EBrowser): Promise<boolean> {
-  return browser.execute(() => document.activeElement?.matches('.history-search') ?? false)
 }
 
 // Open the conversation of the first row whose text (title and preview)
@@ -449,7 +445,7 @@ describe('history full-text search', () => {
     // focus until the panel takes it.
     await openHistoryPanel(browser)
     await waitForResults(browser, 3)
-    expect(await searchHasFocus(browser)).toBe(true)
+    expect(await historySearchHasFocus(browser)).toBe(true)
 
     // Real keys, with no click in the field first.
     await typeKeys(browser, 'zeppelin')

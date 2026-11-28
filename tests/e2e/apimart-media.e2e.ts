@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { APIMART_CONFIG, FLOW_MUSIC, GENERAL_MODEL, IMAGE_MODEL, MART, MODELS_PATH, MODEL_LIST, SUNO, WHISPER } from './harness/apimartMock'
+import { apimartConfig, DOC_ANSWERS, FLOW_MUSIC, GENERAL_MODEL, IMAGE_MODEL, MART, MODELS_PATH, MODEL_LIST, SUNO, WHISPER } from './harness/apimartMock'
 import { click, consoleErrors, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { filesIn, newFileIn, storedFileName } from './harness/fixtures'
 import { generatedImagesDir, pasteImageReference, solidPng } from './harness/images'
@@ -16,11 +16,12 @@ import { activeTabId, closeToasts, editorDoc, focusEditor, newTab, openSeededCon
 // through the real app against a mock of its API
 // (`mediaApi: { format: 'apimart' }`). The mock serves the model list in
 // the form of APIMart's list, with the schema of each video model's
-// request (`?expand=parameters`), the account price of a request, and the
-// state of each task.
-// - the popup shows the rows that the docs tell for a model that Dez knows
-//   (MiniMax-H3, Suno), and the rows of the schema for any other video
-//   model; the Suno popup tells how lyrics turn on its Custom mode;
+// request (`?expand=parameters`), the API docs (`mediaApi.docsIndexUrl`),
+// the account price of a request, and the state of each task.
+// - the popup shows the rows that the docs tell for a model with a doc
+//   page (MiniMax-H3), the rows of the config for Suno, and the rows of
+//   the schema for a video model with no page; the Suno popup tells how
+//   lyrics turn on its Custom mode;
 // - a video request is one POST to `/videos/generations` with the values
 //   of the rows (a whole-number text as a number); the app asks for the
 //   state of its task, copies the file of the done task, and shows a
@@ -106,7 +107,7 @@ describe('APIMart media models', () => {
       'song-2.wav': { type: 'audio/wav', bytes: silentWav(3) },
       'made.png': { type: 'image/png', bytes: MADE_PNG },
     })
-    setup = await startMockProviderApp(MART, APIMART_CONFIG, {
+    setup = await startMockProviderApp(MART, apimartConfig, {
       heldPaths: [SUBMIT_PATH, MUSIC_PATH, TRANSCRIBE_PATH, UPLOAD_PATH, IMAGE_PATH],
       jsonAnswers: {
         [MODELS_PATH]: MODEL_LIST,
@@ -134,6 +135,7 @@ describe('APIMart media models', () => {
           data: { id: 'task-image', status: 'completed', progress: 100, cost: 0.009, result: { images: [{ url: [clips.clipUrl('made.png')], expires_at: 1794182400 }] } },
         },
       },
+      textAnswers: DOC_ANSWERS,
     })
     browser = setup.browser
   })
@@ -155,19 +157,22 @@ describe('APIMart media models', () => {
     await clips?.stop()
   })
 
-  it('shows the rows that the docs tell for a model that Dez knows, and the rows of the schema for another model', async () => {
+  it('shows the rows that the doc page of a model tells, and the rows of the schema for a model with no page', async () => {
     await pickModel(browser, MART.name, MART.modelName)
     await openPopup(browser)
-    // The lowest length and resolution are the defaults.
+    // The rows of the fields of the page, in its order, then the images
+    // row of Dez. The values of the page make open lists ("Other…"); the
+    // lowest length and resolution are the defaults, and each switch has
+    // the default of the page.
     await waitForValue(browser, 'popup of MiniMax-H3', () => popupView(browser), {
       headers: ['Model Parameters'],
       rows: [
-        { name: 'duration', label: 'Length (seconds)', number: '4', min: '4', max: '15', step: '1' },
-        { name: 'resolution', label: 'Resolution', options: ['768P', '2K'], picked: '768P' },
-        { name: 'aspect_ratio', label: 'Aspect ratio', options: ['Default', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], picked: 'Default' },
-        { name: 'images_as', label: 'Images as', options: ['frames', 'references'], picked: 'frames' },
-        { name: 'watermark', label: 'Watermark', on: false },
         { name: 'nsfw_check', label: 'Moderation check', on: false },
+        { name: 'duration', label: 'Length (seconds)', options: ['4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', 'Other…'], picked: '4' },
+        { name: 'resolution', label: 'Resolution', options: ['768P', '2K', 'Other…'], picked: '768P' },
+        { name: 'aspect_ratio', label: 'Aspect ratio', options: ['Default', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'Other…'], picked: 'Default' },
+        { name: 'watermark', label: 'Watermark', on: false },
+        { name: 'images_as', label: 'Images as', options: ['frames', 'references'], picked: 'frames' },
       ],
       hint: null,
       reset: true,
@@ -235,8 +240,9 @@ describe('APIMart media models', () => {
     await pickModel(browser, MART.name, MART.modelName)
     await submit(browser, prompt)
 
-    // The lowest length and resolution of the model go with no choice.
-    const request = await takeRequest(setup, SUBMIT_PATH, { duration: 4, resolution: '768P', model: MART.modelId, prompt })
+    // The lowest length and resolution of the model go with no choice, and
+    // the switches with the defaults of its doc page.
+    const request = await takeRequest(setup, SUBMIT_PATH, { nsfw_check: false, duration: 4, resolution: '768P', watermark: false, model: MART.modelId, prompt })
     answerHeld(request.reply, 'application/json', submitted('task-failed'))
     await waitForValue(browser, 'error toast of the task', async () => {
       const [toast] = await openToasts(browser, 'error')
@@ -262,8 +268,10 @@ describe('APIMart media models', () => {
     answerHeld(upload.reply, 'application/json', uploaded(uploadedUrl))
 
     const request = await takeRequest(setup, SUBMIT_PATH, {
+      nsfw_check: false,
       duration: 4,
       resolution: '768P',
+      watermark: false,
       image_with_roles: [{ url: uploadedUrl, role: 'first_frame' }],
       model: MART.modelId,
       prompt: 'The fox runs from ![id=a](image)',
@@ -407,17 +415,20 @@ describe('APIMart media models', () => {
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
-  it('shows the rows that the docs tell for an image model, sends its request as a task, and stores the image of the done task at the cost of the task', async () => {
+  it('shows the rows that the doc page of an image model tells, sends its request as a task, and stores the image of the done task at the cost of the task', async () => {
     const prompt = 'Draw a green box'
     const before = await filesIn(generatedImagesDir(setup.app.home))
     await pickModel(browser, MART.name, IMAGE_MODEL)
     await openPopup(browser)
+    // The size list holds the pixel sizes of the examples of the page: the
+    // model takes them.
     await waitForValue(browser, 'popup of gpt-image-2', () => popupView(browser), {
       headers: ['Model Parameters'],
       rows: [
-        { name: 'size', label: 'Aspect ratio', options: ['Default', 'auto', '1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '3:1', '1:3', '21:9', '9:21'], picked: 'Default' },
-        { name: 'resolution', label: 'Resolution', options: ['1k', '2k', '4k'], picked: '1k' },
         { name: 'nsfw_check', label: 'Moderation check', on: false },
+        { name: 'n', label: 'Image count', options: ['Default', '1', 'Other…'], picked: 'Default' },
+        { name: 'size', label: 'Size', options: ['Default', 'auto', '1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '3:1', '1:3', '21:9', '9:21', '1881x836', '887x1774', 'Other…'], picked: 'Default' },
+        { name: 'resolution', label: 'Resolution', options: ['1k', '2k', '4k', 'Other…'], picked: '1k' },
       ],
       hint: null,
       reset: true,
@@ -425,8 +436,9 @@ describe('APIMart media models', () => {
     await closePopup(browser)
     await submit(browser, prompt)
 
-    // The lowest resolution goes with no choice.
-    const request = await takeRequest(setup, IMAGE_PATH, { resolution: '1k', model: IMAGE_MODEL, prompt })
+    // The lowest resolution goes with no choice, and the switch with the
+    // default of the page.
+    const request = await takeRequest(setup, IMAGE_PATH, { nsfw_check: false, resolution: '1k', model: IMAGE_MODEL, prompt })
     answerHeld(request.reply, 'application/json', submitted('task-image'))
     const name = await newFileIn(browser, generatedImagesDir(setup.app.home), before)
     expect(name).toMatch(storedFileName('png'))
@@ -455,7 +467,7 @@ describe('APIMart media models', () => {
     expect(await requestForm(upload)).toStrictEqual([{ name: 'file', fileName: 'image-1.png', type: 'image/png', bytes: FRAME_PNG }])
     answerHeld(upload.reply, 'application/json', uploaded(uploadedUrl))
 
-    const request = await takeRequest(setup, IMAGE_PATH, { resolution: '1k', image_urls: [uploadedUrl], model: IMAGE_MODEL, prompt: 'Make it green: ![id=a](image)' })
+    const request = await takeRequest(setup, IMAGE_PATH, { nsfw_check: false, resolution: '1k', image_urls: [uploadedUrl], model: IMAGE_MODEL, prompt: 'Make it green: ![id=a](image)' })
     answerHeld(request.reply, 'application/json', submitted('task-image'))
     const name = await newFileIn(browser, generatedImagesDir(setup.app.home), before)
     const file = path.join(generatedImagesDir(setup.app.home), name)

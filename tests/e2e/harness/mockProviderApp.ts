@@ -35,6 +35,9 @@ export interface MockProviderAppOptions extends AppOptions {
    *  logs a console error for a price request that fails, so a spec
    *  answers each one. */
   jsonAnswers?: Readonly<Record<string, unknown>>
+  /** GET paths that the mock answers with text at once, such as the index
+   *  and the pages of the API docs of a provider (`mediaApi.docsIndexUrl`). */
+  textAnswers?: Readonly<Record<string, string>>
   /** Raw `app_state.json` keys of the seed, such as `incognitoOption`
    *  (`seedRawAppState`). `customProviders` is not one of them: the mock
    *  providers set it. */
@@ -46,18 +49,19 @@ export interface MockProviderAppOptions extends AppOptions {
  * themselves: starts a holding chat mock for `provider` (and
  * `options.moreProviders`), then the app with them as its only custom
  * providers, and picks `provider`'s model. `config` adds to or replaces
- * fields of `provider`'s config, such as `thinking`. The other options go
+ * fields of `provider`'s config, such as `thinking`; a function gets the
+ * URL of the mock, as in `options.moreProviders`. The other options go
  * to `startApp`. One app session then serves the whole file. On a failure
  * it stops what it started, then throws.
  */
 export async function startMockProviderApp (
   provider: MockProvider,
-  config: Record<string, unknown> = {},
+  config: Record<string, unknown> | ((serverUrl: string) => Record<string, unknown>) = {},
   options: MockProviderAppOptions = {},
 ): Promise<MockProviderApp> {
-  const { moreProviders = [], heldPaths = [], jsonAnswers = {}, appState = {}, ...appOptions } = options
+  const { moreProviders = [], heldPaths = [], jsonAnswers = {}, textAnswers = {}, appState = {}, ...appOptions } = options
   const providers = [{ provider, config }, ...moreProviders]
-  const mock = await startHoldingChatMock([...providers.map((entry) => mockChatPath(entry.provider)), ...heldPaths], jsonAnswers)
+  const mock = await startHoldingChatMock([...providers.map((entry) => mockChatPath(entry.provider)), ...heldPaths], jsonAnswers, textAnswers)
   let app: RunningApp | undefined
   let browser: E2EBrowser | undefined
   const stop = async (): Promise<void> => {

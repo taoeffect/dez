@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { MODEL_SETTINGS_SIZE_DEFAULT } from '../../src/model/modelSettingsSize'
 import { PICKER_ROOM_MARGIN_PX } from '../../src/view/model-selector/pickerResize'
-import { APIMART_CONFIG, MART, MODELS_PATH, MODEL_LIST, SUNO } from './harness/apimartMock'
+import { apimartConfig, DOC_ANSWERS, MART, MODELS_PATH, MODEL_LIST, SUNO } from './harness/apimartMock'
 import { boxRect, cursorAt, dragHandle, elementAtIs, handlePoint, viewport, type Box } from './harness/boxResize'
 import { consoleErrors, isOnTop, resetConsoleErrors, screenshotOnFailure, waitForValue, withSmallerWindow } from './harness/dom'
 import { readAppState, readModelCache } from './harness/fixtures'
@@ -67,7 +67,7 @@ describe('model settings panel resize', () => {
   }
 
   beforeAll(async () => {
-    setup = await startMockProviderApp(MART, APIMART_CONFIG, { jsonAnswers: { [MODELS_PATH]: MODEL_LIST } })
+    setup = await startMockProviderApp(MART, apimartConfig, { jsonAnswers: { [MODELS_PATH]: MODEL_LIST }, textAnswers: DOC_ANSWERS })
     browser = setup.browser
   })
 
