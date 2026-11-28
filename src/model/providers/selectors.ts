@@ -16,7 +16,7 @@ import { ExplainedError, explainedError, rawErrorText, REPORT_ADVICE } from '../
 import { fileNameOf } from '../../utils/fileName'
 import { isFresh } from '../../utils/freshness'
 import { secret, type Secret } from '../../utils/secret'
-import { sanitizeErrorText } from '../../utils/protocol/errors'
+import { responseOk, sanitizeErrorText } from '../../utils/protocol/errors'
 import { nativeResponseJson, nativeResponseText, readNativeChunkBytes, type NativeHttpRequest, type NativeHttpResponse, type NativeHttpStreamResult } from '../../utils/protocol/nativeHttp'
 import { saveChatAudio } from './chatAudio'
 import { chatImageCopies, chatImageKey } from './chatImageCopies'
@@ -24,7 +24,7 @@ import { chatRequestCost } from './chatUsage'
 import { clipFileProblem, clipTagProblem, hasLengthRules, missingClipProblem, needsWavCopy, type ClipAttachment, type ClipUse, type InputClipRules } from './clipInputs'
 import { inputImageRulesFor, missingImageProblem } from './clipImages'
 import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputImages, type ClipRun, type JobRun } from './clipRequests'
-import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, ProviderRequestError, UnusableAnswerError } from './errors'
+import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, UnusableAnswerError } from './errors'
 import { generatedImage, generatedImageFromUrl } from './generatedImages'
 import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
 import { knownLimitsOf, type KnownLimit } from './knownLimits'
@@ -468,13 +468,23 @@ async function docIndexText(provider: Provider, url: string): Promise<string> {
   return await pending
 }
 
+// The errors of the texts of the docs (this one: no answer, or a body that
+// broke) are plain errors with the URL: only the log of
+// `dez.controller/modelCache/loadDocs` shows them. The texts of errors.ts
+// for the user and a model would tell a wrong cause here: an expired file
+// link for a 401, 403, 404, or 410, and the base URL of the provider, which
+// is not the URL of the docs (`mediaApi.docsIndexUrl`).
+function docFetchError(provider: Provider, url: string, error: unknown): Error {
+  return new Error(`The docs of ${provider.name} gave no complete answer for ${url}: ${sanitizeErrorText(rawErrorText(error))}`, { cause: error })
+}
+
 // The response to the request of a text of the docs
 // (`Provider.docRequest`), whatever its status. Throws when no answer came.
 async function docResponse(provider: Provider, url: string): Promise<NativeHttpStreamResult> {
   try {
     return await sbp('dez.http/stream', provider.docRequest(url)) as NativeHttpStreamResult
   } catch (error) {
-    throw providerConnectionError(provider, error)
+    throw docFetchError(provider, url, error)
   }
 }
 
@@ -482,7 +492,10 @@ async function docResponse(provider: Provider, url: string): Promise<NativeHttpS
 // Throws for any other status, for a body that breaks, and for a body over
 // `MAX_DOC_BYTES`: neither the native bridge nor the server caps it.
 async function docBodyText(provider: Provider, url: string, { requestId, response, chunks }: NativeHttpStreamResult): Promise<string> {
-  await assertStreamResponseOk(provider, response, chunks, false)
+  if (!responseOk(response)) {
+    await sbp('dez.http/cancelStream', requestId)
+    throw new Error(`The docs of ${provider.name} answered HTTP ${response.status} for ${url}.`)
+  }
   const decoder = new TextDecoder()
   let text = ''
   let bytes = 0
@@ -493,16 +506,11 @@ async function docBodyText(provider: Provider, url: string, { requestId, respons
       text += decoder.decode(chunk, { stream: true })
     }
   } catch (error) {
-    throw providerConnectionError(provider, error)
+    throw docFetchError(provider, url, error)
   }
   if (bytes > MAX_DOC_BYTES) {
     await sbp('dez.http/cancelStream', requestId)
-    const tooLarge = `A page of the docs of ${provider.name} is larger than ${byteSizeText(MAX_DOC_BYTES)}, the most that Dez reads, so Dez did not read it.`
-    throw new ProviderRequestError(
-      `${tooLarge} This is a problem of the docs of ${provider.name}, not of your settings or of Dez.`,
-      `${tooLarge} This is a problem of the docs of ${provider.name}, not of the call.`,
-      url,
-    )
+    throw new Error(`The docs of ${provider.name} sent more than ${byteSizeText(MAX_DOC_BYTES)} for ${url}, the most that Dez reads.`)
   }
   return text + decoder.decode()
 }

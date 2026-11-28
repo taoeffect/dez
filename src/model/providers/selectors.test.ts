@@ -855,9 +855,13 @@ describe('the doc facts of a media model', () => {
     expect(streamRequests).toStrictEqual([])
   })
 
-  it('rejects when the index cannot be fetched, and fetches it again on the next call', async () => {
-    answerText(indexUrl, 'Busy', 503)
-    await expect(modelDocs('magi-2')).rejects.toThrow(ExplainedError)
+  // The errors of the docs go only to the log (`loadDocs`): they tell the
+  // status or the failure and the URL, not the texts of other requests (a
+  // 403 of a doc text is no expired file link, and its URL is no base URL).
+  it('rejects, with the status and the URL, when the index cannot be fetched, and fetches it again on the next call', async () => {
+    answerText(indexUrl, 'Forbidden', 403)
+    await expect(modelDocs('magi-2')).rejects.toThrow(`The docs of Docs answered HTTP 403 for ${indexUrl}.`)
+    expect(cancelledStreams).toStrictEqual([streamRequestIds[0]])
 
     answerText(indexUrl, docsIndex)
     answerText(`${PAGES}/magi-2/generation.md`, magi2Page)
@@ -865,10 +869,18 @@ describe('the doc facts of a media model', () => {
     expect(requestedUrls().filter((url) => url === indexUrl)).toHaveLength(2)
   })
 
-  it('rejects a page over the size cap, and stops its stream', async () => {
+  it('rejects, with the URL and the native text, when the docs give no answer', async () => {
+    const closedIndexUrl = `${CLOSED_BASE_URL}/api-manual-${tests}.txt`
+    sbp('dez.model/customProviders/save', { id: 'closed', name: 'Closed', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'apimart', docsIndexUrl: closedIndexUrl } })
+    sbp('dez.model/modelCache/applyProviderResult', 'closed', { ok: true, models: [{ id: 'magi-2', name: 'MAGI-2', provider: 'closed', outputs: ['video'], request: 'video' }] })
+
+    await expect(modelDocs('magi-2', 'closed')).rejects.toThrow(`The docs of Closed gave no complete answer for ${closedIndexUrl}: error sending request for url (${closedIndexUrl})`)
+  })
+
+  it('rejects a page over the size cap, with its URL, and stops its stream', async () => {
     answerText(`${PAGES}/magi-2/generation.md`, `${magi2Page}${' '.repeat(1024 * 1024)}`)
 
-    await expect(modelDocs('magi-2')).rejects.toThrow(ExplainedError)
+    await expect(modelDocs('magi-2')).rejects.toThrow(`The docs of Docs sent more than 1.0 MB for ${PAGES}/magi-2/generation.md`)
     expect(cancelledStreams).toStrictEqual([streamRequestIds[1]])
   })
 })
