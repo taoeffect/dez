@@ -3243,6 +3243,46 @@ describe('dez.stream/start pictures that a tool shows', () => {
     expect(stopped.pictures).toBeUndefined()
     expect(native.deletedFiles).toStrictEqual([{ ...native.savedFiles[0].file, folder: false }])
   })
+
+  // Each call writes its final block, with its copies, when it ends. A
+  // later failed write of the group, or a stop, leaves that block in the
+  // text, so its copies stay.
+  describe('when the user deletes the running block of the second call while it saves its copy', () => {
+    const deleteRunningBlock = (id: string) => {
+      const [user, agent] = activeTab().sections
+      const text = sectionVisibleText(agent)
+      const block = findToolBlocks(text).find((each) => each.id === id)
+      if (!block) throw new Error(`No block ${id}`)
+      sbp('dez.model/tabs/replaceSections', activeTab().id, [user, { ...agent, content: [{ kind: 'text', text: text.slice(0, block.from) + text.slice(block.to) }] }])
+    }
+    const runTwoViews = async (atSecondSave: () => Promise<void>) => {
+      let saves = 0
+      native.saveAppFile = async () => {
+        if (++saves === 2) await atSecondSave()
+      }
+      replyRounds([async (input) => ({ requestId: input.requestId as string, toolCalls: [viewCall, { ...viewCall, id: 'c3' }] })])
+      await startStream({ sendTools: true })
+    }
+
+    it('deletes only the copy of the second call, which no block names', async () => {
+      await runTwoViews(async () => deleteRunningBlock('c3'))
+
+      const [first, second] = native.savedFiles
+      expect(findToolBlocks(sectionVisibleText(agentSection())).map(({ id, pictures }) => ({ id, pictures }))).toStrictEqual([{ id: 'c1', pictures: [copyOf(first)] }])
+      expect(native.deletedFiles).toStrictEqual([{ ...second.file, folder: false }])
+    })
+
+    it('deletes only the copy of the second call at a stop', async () => {
+      await runTwoViews(async () => {
+        deleteRunningBlock('c3')
+        await sbp('dez.stream/stop', activeTab().id)
+      })
+
+      const [first, second] = native.savedFiles
+      expect(findToolBlocks(sectionVisibleText(agentSection())).map(({ id, pictures }) => ({ id, pictures }))).toStrictEqual([{ id: 'c1', pictures: [copyOf(first)] }])
+      expect(native.deletedFiles).toStrictEqual([{ ...second.file, folder: false }])
+    })
+  })
 })
 
 describe('dez.stream/start clips that a tool makes', () => {

@@ -501,12 +501,6 @@ function replaceToolRun(tabId: string, sectionId: string, run: ToolRun, text: st
   return true
 }
 
-// Deletes the picture copies of the results of `run` (shownPictures.ts)
-// when no block of the section takes them: no text could name them then.
-function discardRunPictures(run: ToolRun): void {
-  void discardShownPictures(run.results.flatMap((result) => result?.pictures ?? []))
-}
-
 // Ends the tool run of a reply that the user stopped, or whose output a
 // submit ended (`dez.stream/endOutput`): aborts the running tool, and
 // writes the final block of each call that did not end at once, while the
@@ -523,9 +517,10 @@ function stopToolRun(tabId: string, reply: ReplyRuntime): boolean {
   const { current } = run
   if (current) run.durations[current.index] = endStreamCall(tabId, reply.sectionId, run.calls[current.index].id) - current.startedAt
   const blocks = run.calls.map((call, index) => toolCallBlock(call, run.results[index] ?? stoppedToolResult(call.name), run.durations[index]))
-  if (streamWritesSection(tabId, reply.sectionId) && replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))) return true
-  discardRunPictures(run)
-  return false
+  // No copy goes when the write fails: each call that ended wrote its
+  // final block, with its copies, and the round loop deletes the copies of
+  // the call that ran at the stop.
+  return streamWritesSection(tabId, reply.sectionId) && replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))
 }
 
 // The writers of a tool's image and clip into the reply
@@ -696,7 +691,9 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
     const blocks = calls.map((each, at) => toolCallBlock(each, run.results[at], run.durations[at]))
     if (!replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))) {
       reply.toolRun = null
-      discardRunPictures(run)
+      // The final blocks of the earlier calls are in the text, with their
+      // copies; only this call has no block.
+      void discardShownPictures(result.pictures ?? [])
       return null
     }
     // A job that the call started is in the record of the open jobs at
