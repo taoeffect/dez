@@ -48,7 +48,7 @@ And so much more!
 # Docs
 
 - [Custom providers](docs/CUSTOM_PROVIDERS.md): add any OpenAI- or Anthropic-compatible server, such as llama-server, LM Studio, or Ollama
-- [Packaging](docs/PACKAGING.md): build the Linux AppImage and the macOS DMG, make a tagged release, and open an unsigned macOS build
+- [Packaging](docs/PACKAGING.md): build the Linux AppImage and the macOS DMG, make a tagged release, and open a macOS build that is not notarized
 
 https://github.com/user-attachments/assets/6980f983-bfcf-4146-9cfb-6658b37774d5
 

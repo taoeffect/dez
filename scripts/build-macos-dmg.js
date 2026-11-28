@@ -105,12 +105,13 @@ function appInDmgProblem(dmg, appName, identifier) {
 // Gives the dmgbuild program of the venv, and makes the venv when it is
 // missing or when the requirements or the Python changed since it was made.
 function dmgbuildProgram() {
-  const probe = run('python3', ['-c', 'import sys; print(sys.version_info[0], sys.version_info[1]); print(sys.version); print(sys.executable)']);
+  // One JSON line: sys.version can hold a newline (the python3 of macOS puts
+  // its compiler on a second line).
+  const probe = run('python3', ['-c', 'import json, sys; print(json.dumps([sys.version_info[0], sys.version_info[1], sys.version, sys.executable]))']);
   if (probe.error || probe.status !== 0) {
     fail(`could not run python3. dmgbuild needs Python ${minimumPython.join('.')} or newer.\n${probe.error?.message || probe.stderr || ''}`);
   }
-  const [majorMinor, version, executable] = probe.stdout.trim().split('\n');
-  const [major, minor] = majorMinor.split(' ').map(Number);
+  const [major, minor, version, executable] = JSON.parse(probe.stdout);
   if (major < minimumPython[0] || (major === minimumPython[0] && minor < minimumPython[1])) {
     fail(`dmgbuild needs Python ${minimumPython.join('.')} or newer, and python3 (${executable}) is ${major}.${minor}. Install a newer Python (for example \`brew install python\`) and put it first in PATH.`);
   }
@@ -199,6 +200,12 @@ const dmgbuild = dmgbuildProgram();
 const stage = mkdtempSync(join(tmpdir(), 'dez-dmg-'));
 // fail() exits the process, so the stage folder goes in an exit handler.
 process.on('exit', () => rmSync(stage, { recursive: true, force: true }));
+// Node runs no 'exit' handler when a signal stops it. With a listener, Ctrl-C
+// stops only the program that runs (dmgbuild, codesign), and the script then
+// fails and cleans up.
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.on(signal, () => process.exit(code));
+}
 
 drawBackground(stage);
 // A compiled script, not the .applescript text: a code editor can take

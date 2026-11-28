@@ -27,7 +27,7 @@ symlinks = {"Applications": "/Applications"}
 # by default.
 hide_extensions = ["Allow Dez.scpt", "README.txt"]
 icon = defines["volume_icon"]
-# dmgbuild joins background@2x.png, next to this file, into one HiDPI TIFF.
+# dmgbuild joins background@2x.png, next to background.png, into one HiDPI TIFF.
 background = os.path.join(stage, "background.png")
 
 # Finder places a window from the bottom-left corner of the screen. The size
