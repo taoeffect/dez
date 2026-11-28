@@ -3565,8 +3565,9 @@ describe('dez.stream/start jobs', () => {
 
   // A model can put `jobs_wait` first in a round that also starts a job. The
   // wait runs after the other calls, so it gets the result of that job, and
-  // each call that ended shows and saves its final block while it waits.
-  it('runs a jobs_wait call after the other calls of its round, which show and save their final blocks while it waits', async () => {
+  // each call that ended shows its final block while it waits. Only the call
+  // that started the job saves the tab (`runToolRound`).
+  it('runs a jobs_wait call after the other calls of its round, which show their final blocks while it waits', async () => {
     const savedBlocks = () => {
       const nodes = savedConversations.at(-1)?.sections[1].nodes ?? []
       return findToolBlocks(nodes.map((node) => node.kind === 'text' ? node.text : '').join('')).map(({ id, status }) => [id, status])
