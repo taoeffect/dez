@@ -22,6 +22,9 @@ interface ParameterBase {
   name: string
   // The name that the UI shows.
   label: string
+  // What the provider's docs tell of the parameter (`ModelDocs`,
+  // modelDocs.ts): plain text of the provider, never shown as HTML.
+  help?: string
 }
 
 // A parameter that takes one value of a list.

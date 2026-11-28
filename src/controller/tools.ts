@@ -25,7 +25,7 @@ import { AUDIO_TOOL, audioClipId, audioClipOf, audioCutPart, audioCutRequest, au
 import { conversationInfoText } from '../model/tools/conversationInfo'
 import { brightnessPlan, contrastPlan, convertPlan, cropPlan, flipPlan, IMAGE_TOOL, imageIdArgument, imageOf, imageResultText, invertPlan, rotatePlan, saturationPlan, scalePlan, unreadableImageText, unwritableFormatError, type ImagePlan } from '../model/tools/imageTool'
 import { cancelledJobIds, isIntermediate, jobCancelText, jobInspectText, jobResultText, jobsListText, jobStartedText, jobsWaitText, unknownJobText, waitedJobIds, type JobResult } from '../model/tools/jobs'
-import { parameterValuesArgument, type ModelTarget } from '../model/tools/modelArguments'
+import { namedModelTarget, parameterValuesArgument, type ModelTarget } from '../model/tools/modelArguments'
 import { modelCost, modelInfoSelection, modelInfoText, modelInfoTarget, type ModelInfoFacts } from '../model/tools/modelInfo'
 import { invocationInputsText, invocationLabel, MODEL_INVOKE_TOOL, modelInvocation } from '../model/tools/modelInvoke'
 import { modelListArguments, modelListText } from '../model/tools/modelList'
@@ -313,7 +313,9 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // failed price request does not fail the call. A chat model whose
   // provider tells its price and context window in a price request gets
   // them first (`dez.controller/modelCache/loadPrice`), which costs
-  // nothing, for every call.
+  // nothing, for every call. A media model whose provider has API docs
+  // gets its doc facts first (`dez.controller/modelCache/loadDocs`), which
+  // give its parameters.
   async model_info (args, signal, context) {
     const selection = modelInfoSelection(args)
     const only = selection && 'only' in selection ? selection.only : undefined
@@ -323,9 +325,10 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
       await untilAborted(() => sbp('dez.controller/modelCache/refresh', { providerIds: [found.provider.id], force: true }) as Promise<void>, signal)
       found = await modelInfoLookup(args, context.model)
     }
-    if (effectiveRequest(found.model) === 'chat') {
-      const target = { providerId: found.provider.id, modelId: found.model.id }
-      await untilAborted(() => sbp('dez.controller/modelCache/loadPrice', target) as Promise<void>, signal)
+    const target = { providerId: found.provider.id, modelId: found.model.id }
+    const kind = effectiveRequest(found.model)
+    if (kind !== 'none') {
+      await untilAborted(() => sbp(kind === 'chat' ? 'dez.controller/modelCache/loadPrice' : 'dez.controller/modelCache/loadDocs', target) as Promise<void>, signal)
       found = { ...found, model: (sbp('dez.model/modelCache/model', target.providerId, target.modelId) as ModelInfo | null) ?? found.model }
     }
     const { provider, model, entry } = found
@@ -486,6 +489,11 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
         sections: context.sections(),
       })
     }
+    // The doc facts of a media model give its parameters, which the
+    // `parameters` of the call must fit: they load before the checks of
+    // the call (`dez.controller/modelCache/loadDocs`).
+    const named = namedModelTarget(sbp('dez.model/modelCache/snapshot') as ModelCache, providers, typeof args.model === 'string' ? args.model : '')
+    await untilAborted(() => sbp('dez.controller/modelCache/loadDocs', { providerId: named.provider.id, modelId: named.model.id }) as Promise<void>, callSignal)
     let invocation = invocationOf()
     if (invocation.kind === 'chat') {
       // The price of a model whose provider tells it in a price request;

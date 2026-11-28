@@ -133,6 +133,43 @@ describe('model cache persistence format', () => {
     expect(parseModelCacheJson(serializeModelCacheJson(parsed))).toStrictEqual(parsed)
   })
 
+  // The doc facts keep the rows of a media model over a restart, so that
+  // its rows do not fall back to those of its schema until a new load.
+  it('round-trips the doc facts of a model, the time of their load, and the help of a row, and drops facts that are not valid with their time', () => {
+    const model = { id: 'magi-2', name: 'Magi 2', provider: 'apimart', request: 'video' }
+    const docs = {
+      fields: [
+        { name: 'duration', type: 'integer', range: { min: 4, max: 30 }, values: [4, 30, 5], default: 5, help: 'Whole seconds from 4 to 30.' },
+        { name: 'resolution', type: 'string', values: ['1080p'] },
+        { name: 'generate_audio', type: 'boolean', default: true },
+      ],
+      maxPromptLength: 15000,
+    }
+    const documented = [
+      { ...model, parameters: [{ name: 'duration', label: 'Length (seconds)', options: [4, 5], default: 4, custom: true, help: 'Whole seconds from 4 to 30.' }], docs, docsLoadedAt: 1000 },
+      // No page told of the model: the time stays, with no facts.
+      { ...model, docsLoadedAt: 1000 },
+    ]
+    const parsed = parseModelCacheJson(JSON.stringify({
+      version: MODEL_CACHE_VERSION,
+      providers: {
+        apimart: {
+          models: [
+            ...documented,
+            { ...model, docs: { fields: [{ name: 'duration', type: 'date' }] }, docsLoadedAt: 1000 },
+            { ...model, docs, docsLoadedAt: -1 },
+          ],
+          working: true,
+          updatedAt: 1,
+          lastCheckedAt: 2,
+        },
+      },
+    }))
+
+    expect(parsed.providers.apimart?.models).toStrictEqual([...documented, model, { ...model, docs }])
+    expect(parseModelCacheJson(serializeModelCacheJson(parsed))).toStrictEqual(parsed)
+  })
+
   it('round-trips the price quotes, drops only a quote that is not valid, and writes no quote list with no quote', () => {
     const quotes = [
       { providerId: 'venice', modelId: 'wan', kind: 'video', values: { duration: '5s', duration_seconds: 5, audio: true }, usd: 0.5, at: 10 },

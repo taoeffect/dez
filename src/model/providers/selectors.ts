@@ -30,7 +30,7 @@ import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
 import type { AnswerCost, ClipJob, ImageJob, InputClipPart, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
-import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
+import { cappedModelDocs, isFreshDocs, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
 import { modelToggles, type ToggleModel } from './modelToggles'
@@ -443,15 +443,15 @@ const MAX_DOC_PAGES = 4
 const MISSING_DOC_STATUSES: ReadonlySet<number> = new Set([404, 410])
 
 // The texts of the doc indexes (`mediaApi.docsIndexUrl`) by URL, with the
-// time of each fetch: an index is good for `DOCS_LIFETIME_MS`. A fetch
-// that runs serves every caller of its URL, so a panel that opens the
-// docs of many models fetches the index once.
+// time of each fetch: an index is good while it is fresh (`isFreshDocs`).
+// A fetch that runs serves every caller of its URL, so a panel that opens
+// the docs of many models fetches the index once.
 const docIndexes = new Map<string, { text: string, at: number }>()
 const docIndexFetches = new Map<string, Promise<string>>()
 
 async function docIndexText(provider: Provider, url: string): Promise<string> {
   const known = docIndexes.get(url)
-  if (known && Date.now() - known.at < DOCS_LIFETIME_MS) return known.text
+  if (known && isFreshDocs(known.at, Date.now())) return known.text
   let pending = docIndexFetches.get(url)
   if (!pending) {
     pending = docResponse(provider, url)
@@ -1146,12 +1146,8 @@ export default sbp('sbp/selectors/register', {
   async 'dez.provider/modelDocs' (providerId: ProviderId, modelId: string): Promise<ModelDocs | null> {
     const provider = requireProvider(providerId)
     const reader = provider.docsReader()
-    if (!reader) return null
-    const model = sbp('dez.model/modelCache/model', provider.id, modelId) as ModelInfo | null
-    if (!model) return null
-    const kind = effectiveRequest(model)
-    const imageOrVideo = isClipKind(kind) ? CLIP_KINDS[kind] === 'video' : kind !== 'chat' && kind !== 'none' && !isTextKind(kind)
-    if (!imageOrVideo) return null
+    const model = reader && sbp('dez.model/modelCache/model', provider.id, modelId) as ModelInfo | null
+    if (!reader || !model || !provider.readsDocsOf(model)) return null
     // The index is text of the provider's server, and it can link a page
     // on any host: Dez fetches pages only on the host of the index, which
     // the config names.

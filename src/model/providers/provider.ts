@@ -18,7 +18,7 @@ import { modelTokenPrice, tokenTablePrice, type LoadedModelPrice } from './model
 import { isRecord, modelCapability, modelCount, modelData, modelOutputsAndRequest, modelReadableName, modelReleased, unsupportedSettings } from './modelParsing'
 import { isThinkingEnabled, modelToggles, toggleValue, type ToggleModel } from './modelToggles'
 import { multipartBody, type MultipartField } from './multipart'
-import { ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind, type TranscriptTimes } from './types'
+import { CLIP_KINDS, ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind, type TranscriptTimes } from './types'
 
 export interface ProviderOptions {
   builtIn: boolean
@@ -252,11 +252,11 @@ export class Provider {
   // rules of its text (`ClipFormat.textRules`), and each one of an image
   // request kind also with the file type that it makes when Dez cannot
   // store it (`ImageFormat.unstoredOutput`), read from its raw entries
-  // (`modelEntries`, `mediaModelEntries`). This comes after the merge,
-  // because a config model can set the request kind. A new field here
-  // needs a line in `withKeptClipData` (keptClipData.ts), which keeps
-  // these fields, and the price of `withPrices`, when a media list does not
-  // load.
+  // (`modelEntries`, `mediaModelEntries`) and its docs (`ModelInfo.docs`).
+  // This comes after the merge, because a config model can set the request
+  // kind. A new field here needs a line in `withKeptClipData`
+  // (keptClipData.ts), which keeps these fields, and the price of
+  // `withPrices`, when a media list does not load.
   withClipData(models: readonly ModelInfo[], entries: ReadonlyMap<string, unknown>, mediaEntries: ReadonlyMap<string, unknown>): ModelInfo[] {
     const format = this.mediaFormatOrNone()
     if (!format) return [...models]
@@ -269,8 +269,8 @@ export class Provider {
       const mediaEntry = mediaEntries.get(model.id)
       const images = imageRules?.(kind, entry, mediaEntry)
       const inputClips = clipRules?.(kind, entry, mediaEntry, paths)
-      const parameters = (isClipKind(kind) ? clips?.parameters(kind, entry, mediaEntry, paths) : isTextKind(kind) ? [] : imageFormat?.parameters?.(kind, entry, mediaEntry)) ?? []
-      const text = isClipKind(kind) ? clips?.textRules?.(kind, entry, mediaEntry, paths) : undefined
+      const parameters = (isClipKind(kind) ? clips?.parameters(kind, entry, mediaEntry, paths, model.docs) : isTextKind(kind) ? [] : imageFormat?.parameters?.(kind, entry, mediaEntry, model.docs)) ?? []
+      const text = isClipKind(kind) ? clips?.textRules?.(kind, entry, mediaEntry, paths, model.docs) : undefined
       const unstoredOutput = isClipKind(kind) || isTextKind(kind) ? undefined : imageFormat?.unstoredOutput?.(kind, entry, mediaEntry)
       return {
         ...model,
@@ -300,6 +300,41 @@ export class Provider {
         ? (isRecord(entry) ? modelTokenPrice(entry, this.config.modelTokenPrices, effectiveOutputs(model)) : undefined) ?? tokenTablePrice(model.id, this.config.tokenPrices)
         : kind === 'none' ? undefined : listPrice?.(kind, effectiveParameterValues(model.parameters ?? []), entry, mediaEntries.get(model.id), paths)
       return price ? { ...model, price } : model
+    })
+  }
+
+  // `model`, a model of the cache with new docs (`ModelInfo.docs`), with
+  // its parameters, the rules of its text, and its list price built again
+  // from its raw entries and those docs (`withClipData`, `withPrices`). The
+  // other facts stay: the docs tell none of them.
+  withDocRows(model: ModelInfo, entry: unknown, mediaEntry: unknown): ModelInfo {
+    const { parameters: _parameters, text: _text, ...base } = model
+    // A chat model keeps its price: no list price takes its place.
+    if (effectiveRequest(model) !== 'chat') delete base.price
+    const entries = new Map(entry === undefined ? [] : [[model.id, entry]])
+    const mediaEntries = new Map(mediaEntry === undefined ? [] : [[model.id, mediaEntry]])
+    const [rebuilt] = this.withPrices(this.withClipData([base], entries, mediaEntries), entries, mediaEntries)
+    return rebuilt
+  }
+
+  // `models`, the list of a model check, each model of which Dez reads the
+  // docs (`readsDocsOf`) with what `cached` (the models that the model
+  // cache has of the provider) tells of its docs: `docsLoadedAt`, the doc
+  // facts, and the rows built with them (`withDocRows`), from the raw
+  // entries of the check (`entries`, `mediaEntries`). A model list tells no
+  // docs, so without this each check would drop the doc rows until the
+  // next load of the docs. Only a model of the same request kind keeps
+  // them: the docs of another kind tell other fields.
+  //
+  // The result shares the kept docs with `cached`: the caller copies the
+  // models before it stores them.
+  withKeptDocs(models: readonly ModelInfo[], cached: readonly ModelInfo[], entries: ReadonlyMap<string, unknown> | undefined, mediaEntries: ReadonlyMap<string, unknown> | undefined): ModelInfo[] {
+    const cachedById = new Map(cached.map((model) => [model.id, model]))
+    return models.map((model) => {
+      const known = cachedById.get(model.id)
+      if (known?.docsLoadedAt === undefined || effectiveRequest(known) !== effectiveRequest(model) || !this.readsDocsOf(model)) return model
+      const kept = { ...model, docsLoadedAt: known.docsLoadedAt, ...(known.docs && { docs: known.docs }) }
+      return known.docs ? this.withDocRows(kept, entries?.get(model.id), mediaEntries?.get(model.id)) : kept
     })
   }
 
@@ -344,6 +379,15 @@ export class Provider {
     const indexUrl = this.config.mediaApi?.docsIndexUrl
     const docs = this.mediaFormatOrNone()?.docs
     return indexUrl && docs ? { ...docs, indexUrl } : null
+  }
+
+  // Whether Dez reads the docs of `model` (`dez.provider/modelDocs`): the
+  // provider has a reader (`docsReader`), and the model makes images or
+  // videos. The docs of the API tell the fields of those kinds only.
+  readsDocsOf(model: Pick<ModelInfo, 'request'>): boolean {
+    if (!this.docsReader()) return false
+    const kind = effectiveRequest(model)
+    return isClipKind(kind) ? CLIP_KINDS[kind] === 'video' : kind !== 'chat' && kind !== 'none' && !isTextKind(kind)
   }
 
   // The request for a text of the docs (`docsReader`). It holds no key and

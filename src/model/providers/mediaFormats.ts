@@ -187,7 +187,7 @@ export type ImageJob = MediaJob<{ fileUrls: FileUrls } & AnswerCost>
 interface ImageFormatParts {
   // What a request to a model of `kind` can set, as for
   // `ClipFormat.parameters`. Missing: no model of the API has parameters.
-  parameters?(kind: ImageKind, entry: unknown, mediaEntry: unknown): ModelParameter[]
+  parameters?(kind: ImageKind, entry: unknown, mediaEntry: unknown, docs?: ModelDocs): ModelParameter[]
   // The name of the file type that a model of `kind` makes, from the same
   // two entries, when it makes only types that Dez does not store
   // (generatedImages.ts), such as `BMP`; undefined when it makes a type
@@ -296,12 +296,14 @@ export interface ClipFormat {
   // more (`mediaApi.modelEntryPaths` of the provider's config; `{}` with
   // none). The name of a parameter is the name of its request field, but
   // for one that `request` reads itself (`images_as` of OpenRouter and
-  // APIMart).
-  parameters(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ModelParameter[]
+  // APIMart). `docs` are what the API docs tell of the model
+  // (`ModelInfo.docs`); missing when Dez did not read them, or no page
+  // names the model.
+  parameters(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths, docs?: ModelDocs): ModelParameter[]
   // What a model of `kind` takes as the text of a request, from the same
-  // two entries and `paths`; undefined when the API tells nothing about
-  // it.
-  textRules?(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ClipTextRules | undefined
+  // two entries, `paths`, and `docs`; undefined when the API tells nothing
+  // about it.
+  textRules?(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths, docs?: ModelDocs): ClipTextRules | undefined
   request(kind: ClipKind, baseUrl: string, modelId: string, input: ClipInput): MediaWireRequest
   // The most input images that a model of `kind` takes, when `body` (the
   // JSON of the provider's refusal of a first request with the status

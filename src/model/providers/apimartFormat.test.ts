@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
+import { modelDocsOfPage } from './apimartDocs'
+import magi2Page from './apimartDocs.magi-2.fixture.md?raw'
 import { apimartFormat } from './apimartFormat'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import type { ClipFormat, ClipQuoteFormat, ImageJobFormat, ImageUploadFormat, MediaInput, TextFormat } from './mediaFormats'
+import type { ModelDocs } from './modelDocs'
 import type { ModelParameter, ParameterValues } from './modelParameters'
 import { thrownError } from './testing'
 
@@ -109,6 +112,91 @@ describe('apimart video parameters', () => {
 
   it('gives no rows to an entry with no schema, and to a request kind other than video', () => {
     expect([parameters(videoEntry('new-model')), clips.parameters('tts', videoEntry('MiniMax-H3'), undefined, {})]).toStrictEqual([[], []])
+  })
+})
+
+describe('apimart doc rows', () => {
+  const MAGI_2_DOCS = modelDocsOfPage(magi2Page, 'magi-2') as ModelDocs
+  // The general schema of the live list (kling-v3, magi-2): no lists, and
+  // fields that a model does not take (`quality`).
+  const GENERAL_SCHEMA = {
+    aspect_ratio: { type: 'string' },
+    duration: { type: 'integer', minimum: 1 },
+    generate_audio: { type: 'boolean' },
+    quality: { type: 'string' },
+    resolution: { type: 'string' },
+    seed: { type: 'integer' },
+  }
+  const docRows = (entry: unknown, docs: ModelDocs) => clips.parameters('video', entry, undefined, {}, docs)
+  const withoutTexts = (rows: ModelParameter[]) => rows.map(({ label: _label, help: _help, ...row }) => row)
+
+  // The issue of the task: magi-2 showed an empty list for each field.
+  it('gives a model with the general schema a row for each field of its docs, an open list for the values of the docs, and the lowest length and resolution as the defaults', () => {
+    expect(withoutTexts(docRows(videoEntry('magi-2', GENERAL_SCHEMA), MAGI_2_DOCS))).toStrictEqual([
+      { name: 'nsfw_check', default: false },
+      { name: 'duration', options: Array.from({ length: 27 }, (_, index) => 4 + index), default: 4, custom: true },
+      { name: 'resolution', options: ['1080p'], default: '1080p', custom: true },
+      { name: 'aspect_ratio', options: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'auto'], custom: true },
+      { name: 'generate_audio', default: true },
+      { name: 'seed', options: [], custom: true },
+      { name: 'omni_reference_task_type', options: ['auto', 'reference'], custom: true },
+    ])
+  })
+
+  it('gives each row of a doc field the text of the docs as its help', () => {
+    const helps = new Map(MAGI_2_DOCS.fields.map((field) => [field.name, field.help]))
+    const rows = docRows(videoEntry('magi-2', GENERAL_SCHEMA), MAGI_2_DOCS)
+
+    expect(rows.every((row) => row.help !== undefined && row.help === helps.get(row.name))).toBe(true)
+  })
+
+  it('gives a video model that Dez does not know the prompt limit of its docs', () => {
+    expect(clips.textRules?.('video', videoEntry('magi-2', GENERAL_SCHEMA), undefined, {}, MAGI_2_DOCS)).toStrictEqual({ maxPromptLength: 15000 })
+  })
+
+  it('gives a field that the schema closes (a list, or a range with both limits) the row of the schema, with the help of the docs', () => {
+    const rows = docRows(videoEntry('magi-2', {
+      ...GENERAL_SCHEMA,
+      resolution: { type: 'string', enum: ['1080p', '720p'] },
+      duration: { type: 'integer', minimum: 4, maximum: 12 },
+    }), MAGI_2_DOCS)
+
+    expect(rows.filter((row) => row.name === 'resolution' || row.name === 'duration')).toStrictEqual([
+      { name: 'duration', label: 'Length (seconds)', min: 4, max: 12, default: 4, help: MAGI_2_DOCS.fields.find((field) => field.name === 'duration')?.help },
+      { name: 'resolution', label: 'Resolution', options: ['720p', '1080p'], default: '720p', help: MAGI_2_DOCS.fields.find((field) => field.name === 'resolution')?.help },
+    ])
+  })
+
+  it('gives the rows of the schema to docs with no field', () => {
+    const entry = videoEntry('magi-2', GENERAL_SCHEMA)
+
+    expect(docRows(entry, { fields: [], maxPromptLength: 100 })).toStrictEqual(clips.parameters('video', entry, undefined, {}))
+  })
+
+  // Fields of the live docs (2026-11-27): the image count of
+  // gpt-image-2.5-ext, the seed of magi-2, the guidance of flux-2-flex.
+  it('gives a small range of whole numbers a list, a large range of a whole-number field a text row, and a number field with no list no row', () => {
+    expect(withoutTexts(docRows(videoEntry('m', {}), {
+      fields: [
+        { name: 'n', type: 'integer', range: { min: 1, max: 4 }, values: [1, 4], default: 1 },
+        { name: 'seed', type: 'integer', range: { min: 0, max: 2147483647 } },
+        { name: 'guidance', type: 'number', range: { min: 1.5, max: 10 }, values: [1.5, 10], default: 5 },
+        { name: 'steps', type: 'integer', range: { min: 1, max: 50 } },
+        { name: 'audio_url', type: 'string' },
+        { name: 'webhook', type: 'string' },
+      ],
+    }))).toStrictEqual([
+      { name: 'n', options: [1, 2, 3, 4], custom: true },
+      { name: 'seed', options: [], custom: true },
+    ])
+  })
+
+  it('sends the text of an open list of numbers as a number, and tells the user to fix a text that is no number', () => {
+    const rows = docRows(videoEntry('m', {}), { fields: [{ name: 'n', type: 'integer', range: { min: 1, max: 4 } }, { name: 'mode', type: 'string', values: ['std', 'pro'] }] })
+    const body = (values: ParameterValues) => clips.request('video', BASE_URL, 'm', { prompt: 'A fox', images: [], values, parameters: rows }).body
+
+    expect(body({ n: ' 6 ', mode: 'max' })).toStrictEqual({ n: 6, mode: 'max', model: 'm', prompt: 'A fox' })
+    expect(thrownError(() => body({ n: 'six' }))).toStrictEqual(new ExplainedError('The parameter "n" of this model takes a number, not "six". Change its value.'))
   })
 })
 

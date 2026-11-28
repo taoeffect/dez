@@ -171,6 +171,7 @@ sbp('sbp/selectors/register', {
   async 'dez.controller/modelCache/loadPrice' (model: ModelRef): Promise<void> {
     await loadPrice(model)
   },
+  async 'dez.controller/modelCache/loadDocs' (): Promise<void> {},
 })
 
 function activeTab(): Tab {

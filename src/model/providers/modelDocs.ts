@@ -40,6 +40,23 @@ const MAX_DOC_NAME_LENGTH = 100
  *  shows within this time, with no new build of Dez. */
 export const DOCS_LIFETIME_MS = 60 * 60 * 1000
 
+/** Whether doc facts that Dez read at `at` are fresh at `now`. A time of
+ *  the future (a clock that went back) is not fresh. */
+export function isFreshDocs(at: number, now: number): boolean {
+  return now >= at && now - at < DOCS_LIFETIME_MS
+}
+
+/** A copy that shares no list or object with `docs`. */
+export function cloneModelDocs(docs: ModelDocs): ModelDocs {
+  return { ...docs, fields: docs.fields.map(cloneDocField) }
+}
+
+function cloneDocField(field: DocField): DocField {
+  if (field.type === 'boolean') return { ...field }
+  if (field.type === 'string') return { ...field, ...(field.values && { values: [...field.values] }) }
+  return { ...field, ...(field.values && { values: [...field.values] }), ...(field.range && { range: { ...field.range } }) }
+}
+
 /** `docs` within the caps above. A value or a name that is too long is
  *  dropped, not cut: a cut value is a wrong value. A help text is cut. */
 export function cappedModelDocs(docs: ModelDocs): ModelDocs {

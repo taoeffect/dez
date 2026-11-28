@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { modelRefKey } from '../model/chat/modelRef'
 import type { ModelRef } from '../model/chat/types'
 import { effectiveRequest, getProvider, type ModelInfo, type ProviderId, type ProviderInfo, type ProviderModelsResult } from '../model/providers'
+import { isFreshDocs, type ModelDocs } from '../model/providers/modelDocs'
 import { isFreshPrice, type LoadedModelPrice } from '../model/providers/modelPrices'
 import type { ModelCache } from '../model/persistence/types'
 import { explainedError } from '../utils/errorText'
@@ -44,6 +45,14 @@ const priceLoads = new Map<string, Promise<void>>()
 // limit of the request).
 const failedPriceLoads = new Map<string, number>()
 const PRICE_LOAD_RETRY_MS = 60_000
+
+// The doc loads that run (`loadDocs`), by model (`modelRefKey`), and the
+// time of the newest failed load of each model: as for a price, a load
+// that fails is not tried again for this long, so that each media request
+// to the model does not wait for one more failure.
+const docLoads = new Map<string, Promise<void>>()
+const failedDocLoads = new Map<string, number>()
+const DOCS_LOAD_RETRY_MS = 60_000
 
 export default sbp('sbp/selectors/register', {
   // Reconcile the model cache to real availability: fetch every configured
@@ -155,6 +164,46 @@ export default sbp('sbp/selectors/register', {
       }
     })()
     priceLoads.set(key, load)
+    return load
+  },
+
+  // Loads the doc facts of the media model `model` from the API docs of its
+  // provider (`mediaApi.docsIndexUrl` in config.ts, `dez.provider/modelDocs`)
+  // into the model cache (`ModelInfo.docs`, `docsLoadedAt`), which builds
+  // the rows of the model with them (`dez.model/modelCache/keepModelDocs`).
+  // Dez loads them when it needs the rows: when the user picks the model,
+  // when the settings panel of the model opens, before a media request to
+  // the model, and before `model_info` and `model_invoke` tell of it.
+  // Nothing for a model of which Dez reads no docs
+  // (`Provider.readsDocsOf`), a model that the cache does not have, fresh
+  // facts (`isFreshDocs`; also when no page tells of the model), and a load
+  // that failed within DOCS_LOAD_RETRY_MS. Calls for the same model share
+  // one load. Never rejects: a failure is logged, and the model keeps the
+  // rows that it had.
+  async 'dez.controller/modelCache/loadDocs' (model: ModelRef): Promise<void> {
+    const key = modelRefKey(model)
+    const running = docLoads.get(key)
+    if (running) return running
+    const cached = sbp('dez.model/modelCache/model', model.providerId, model.modelId) as ModelInfo | null
+    const now = Date.now()
+    if (!cached || !getProvider(model.providerId)?.readsDocsOf(cached)) return
+    if (cached.docsLoadedAt !== undefined && isFreshDocs(cached.docsLoadedAt, now)) return
+    const failedAt = failedDocLoads.get(key)
+    if (failedAt !== undefined && now >= failedAt && now - failedAt < DOCS_LOAD_RETRY_MS) return
+
+    const load = (async () => {
+      try {
+        const docs = await sbp('dez.provider/modelDocs', model.providerId, model.modelId) as ModelDocs | null
+        failedDocLoads.delete(key)
+        sbp('dez.model/modelCache/keepModelDocs', model.providerId, model.modelId, docs, Date.now())
+      } catch (error) {
+        failedDocLoads.set(key, Date.now())
+        console.error(`Failed to load the docs of model ${model.modelId} of provider ${model.providerId}:`, error)
+      } finally {
+        docLoads.delete(key)
+      }
+    })()
+    docLoads.set(key, load)
     return load
   },
 })

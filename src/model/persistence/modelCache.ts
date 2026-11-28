@@ -5,6 +5,7 @@ import type { InputImageRules } from '../providers/clipImages'
 import { isValidProviderId } from '../providers/config'
 import { imageSizeRules, positiveLimit } from '../providers/imageSize'
 import { isRecord, RELEASED_DATE } from '../providers/modelParsing'
+import { cappedModelDocs } from '../providers/modelDocs'
 import { SINGLE_PRICE_UNITS } from '../providers/modelPrices'
 import { MEDIA_KINDS, MODEL_REQUESTS, type ProviderId } from '../providers/types'
 import type { CachedProvider, ModelCache } from './types'
@@ -18,11 +19,12 @@ const optionValueSchema = z.union([z.string(), z.number()])
 // three have, so it is strict and comes last: an options or range entry
 // with a bad field must not read as a switch. A list with no option is
 // valid only with `custom` (the parameter then takes a text).
+const parameterBaseShape = { name: z.string(), label: z.string(), help: z.string().min(1).optional() }
 const modelParameterSchema = z.union([
-  z.object({ name: z.string(), label: z.string(), options: z.array(optionValueSchema), default: optionValueSchema.optional(), custom: z.literal(true).optional() })
+  z.object({ ...parameterBaseShape, options: z.array(optionValueSchema), default: optionValueSchema.optional(), custom: z.literal(true).optional() })
     .refine((parameter) => parameter.options.length > 0 || parameter.custom === true),
-  z.object({ name: z.string(), label: z.string(), min: z.number(), max: z.number(), step: z.number().positive().optional(), anyNumber: z.literal(true).optional(), default: z.number().optional() }),
-  z.strictObject({ name: z.string(), label: z.string(), default: z.boolean().optional() }),
+  z.object({ ...parameterBaseShape, min: z.number(), max: z.number(), step: z.number().positive().optional(), anyNumber: z.literal(true).optional(), default: z.number().optional() }),
+  z.strictObject({ ...parameterBaseShape, default: z.boolean().optional() }),
 ])
 
 const textLengthSchema = z.number().int().nonnegative()
@@ -33,6 +35,18 @@ const clipTextRulesSchema = z.object({
   maxPromptLength: textLengthSchema.optional(),
   lyrics: z.object({ required: z.boolean(), maxLength: textLengthSchema.optional(), note: z.string().min(1).optional() }).optional(),
 })
+
+// ModelDocs (src/model/providers/modelDocs.ts), within its caps
+// (`cappedModelDocs`): the facts are text of the provider's web site.
+const docFieldBaseShape = { name: z.string().min(1), help: z.string().min(1).optional() }
+const modelDocsSchema = z.object({
+  fields: z.array(z.discriminatedUnion('type', [
+    z.object({ ...docFieldBaseShape, type: z.literal('string'), default: z.string().optional(), values: z.array(z.string()).optional() }),
+    z.object({ ...docFieldBaseShape, type: z.enum(['integer', 'number']), default: z.number().optional(), values: z.array(z.number()).optional(), range: z.object({ min: z.number(), max: z.number() }).optional() }),
+    z.object({ ...docFieldBaseShape, type: z.literal('boolean'), default: z.boolean().optional() }),
+  ])),
+  maxPromptLength: textLengthSchema.optional(),
+}).transform(cappedModelDocs)
 
 // A prompt name of the n-th image or clip: a text with `{n}` for the
 // number. Undefined for any other value.
@@ -134,8 +148,10 @@ const modelCountSchema = z.number().int().positive().optional().catch(undefined)
 
 // The transform drops the `clips` key of a model whose clip rules have no
 // kind left, and a `released`, `learnedImageLimit`, `price`,
-// `priceLoadedAt`, `contextWindow`, `imageLimit`, or `messageImageLimit`
-// key whose value was bad, which Zod would keep with an undefined value.
+// `priceLoadedAt`, `contextWindow`, `imageLimit`, `messageImageLimit`, or
+// `docsLoadedAt` key whose value was bad, which Zod would keep with an
+// undefined value. Bad `docs` drop `docsLoadedAt` too, so that Dez reads
+// the docs again: a time with no docs tells that no page names the model.
 const modelInfoSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -169,17 +185,25 @@ const modelInfoSchema = z.object({
   contextWindow: modelCountSchema,
   imageLimit: modelCountSchema,
   messageImageLimit: modelCountSchema,
-}).transform(({ released, clips, learnedImageLimit, price, priceLoadedAt, contextWindow, imageLimit, messageImageLimit, ...model }) => ({
-  ...model,
-  ...(released && { released }),
-  ...(clips && { clips }),
-  ...(learnedImageLimit && { learnedImageLimit }),
-  ...(price && { price }),
-  ...(priceLoadedAt !== undefined && { priceLoadedAt }),
-  ...(contextWindow && { contextWindow }),
-  ...(imageLimit && { imageLimit }),
-  ...(messageImageLimit && { messageImageLimit }),
-}))
+  // Checked in the transform, as a bad value also drops `docsLoadedAt`.
+  docs: z.unknown(),
+  docsLoadedAt: z.number().nonnegative().optional().catch(undefined),
+}).transform(({ released, clips, learnedImageLimit, price, priceLoadedAt, contextWindow, imageLimit, messageImageLimit, docs, docsLoadedAt, ...model }) => {
+  const readDocs = docs === undefined ? undefined : modelDocsSchema.safeParse(docs)
+  return {
+    ...model,
+    ...(released && { released }),
+    ...(clips && { clips }),
+    ...(learnedImageLimit && { learnedImageLimit }),
+    ...(price && { price }),
+    ...(priceLoadedAt !== undefined && { priceLoadedAt }),
+    ...(contextWindow && { contextWindow }),
+    ...(imageLimit && { imageLimit }),
+    ...(messageImageLimit && { messageImageLimit }),
+    ...(readDocs?.success && { docs: readDocs.data }),
+    ...(docsLoadedAt !== undefined && readDocs?.success !== false && { docsLoadedAt }),
+  }
+})
 
 // Individually drop invalid models (e.g. a bad provider id) instead of failing
 // the whole provider entry, so one bad model doesn't discard the rest.

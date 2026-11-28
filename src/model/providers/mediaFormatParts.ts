@@ -66,11 +66,11 @@ export function resolutionLines(resolution: OptionValue): number {
 // model makes. For one model, the default length and size of a provider
 // can cost 5 to 20 times more. The options go from low to high; the values
 // that `size` gives no number come last, in the list's order, and are never
-// the default.
-export function lowestFirstParameter(name: string, label: string, list: unknown, size: (value: OptionValue) => number): ModelParameter[] {
+// the default. `custom` as for `optionsParameter`.
+export function lowestFirstParameter(name: string, label: string, list: unknown, size: (value: OptionValue) => number, custom = false): ModelParameter[] {
   const values = listedValues(list)
   const sized = values.filter((value) => !Number.isNaN(size(value))).sort((a, b) => size(a) - size(b))
-  return optionsParameter(name, label, [...sized, ...values.filter((value) => Number.isNaN(size(value)))], sized[0])
+  return optionsParameter(name, label, [...sized, ...values.filter((value) => Number.isNaN(size(value)))], sized[0], custom)
 }
 
 // The one clip of a request to a model that changes or writes down a clip
