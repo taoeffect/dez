@@ -39,8 +39,10 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 // The editor shows each `<dez:tool>` block of an agent section
 // (`src/model/chat/toolBlocks.ts`) as a quiet one-line chip: a disclosure
 // triangle, a wrench, the tool name, a short form of its arguments, and
-// the time of a call that runs or ran a second or more (`liveTimes.ts`). A
-// call to a tool that Dez does not have says so before the name, with no
+// the time of a call that runs or ran a second or more (`liveTimes.ts`).
+// While a `jobs_wait` call sleeps, its chip names the jobs that it waits on
+// in place of its arguments (`awaitedJobs`, `liveTimes.ts`). A call to
+// a tool that Dez does not have says so before the name, with no
 // short form (`UNRECOGNIZED_TOOL_TEXT`). A click on the chip, or Enter or
 // Space while it has the focus, opens a panel under it with the parameters,
 // the result, and the pictures that the call showed its model. The texts of
