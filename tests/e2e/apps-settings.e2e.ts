@@ -246,4 +246,40 @@ describe('Settings › Apps', () => {
     await waitForValue(browser, 'the focus after the last delete', focusedPlace, 'h3')
     expect((await filesIn(appsDir)).filter((name) => name !== 'escape')).toStrictEqual([])
   })
+
+  it('gives the focus to Try Again when the list fails after a delete', async () => {
+    await seedApp(appsDir, SUM, { 'main.ts': SUM_CODE })
+    // The list loads each time the section opens.
+    await sbpCall(browser, 'dez.model/settings/setSection', 'general')
+    await sbpCall(browser, 'dez.model/settings/setSection', 'apps')
+    await waitFor(browser, rowPart('sum', '.app-trash'))
+
+    // The text of the focused element of the failed block; the tag of the
+    // focused element when it is not in that block.
+    const focusedInFailure = async (): Promise<string> => browser.execute(() => {
+      const focused = document.activeElement
+      if (focused?.closest('.apps-failed')) return focused.textContent?.trim() ?? ''
+      return focused?.tagName.toLowerCase() ?? 'none'
+    })
+
+    // With no read permission on the folder of the apps, Dez can delete an
+    // app in it, but cannot list the apps.
+    const mode = fs.statSync(appsDir).mode & 0o777
+    fs.chmodSync(appsDir, 0o300)
+    try {
+      await clickPart(rowPart('sum', '.app-trash'))
+      await waitForValue(browser, 'the prompt', async () => (await promptMessage(browser)) !== null, true)
+      await clickPart('.confirm-btn--confirm')
+      await waitFor(browser, '.apps-settings .apps-failed')
+      expect(fs.existsSync(path.join(appsDir, 'sum'))).toBe(false)
+      await waitForValue(browser, 'the focus after the failed list', focusedInFailure, 'Try Again')
+    } finally {
+      fs.chmodSync(appsDir, mode)
+    }
+    expect(await consoleErrors(browser)).toStrictEqual([expect.stringContaining('Dez could not list the apps')])
+    await resetConsoleErrors(browser)
+
+    await clickPart('.apps-settings .apps-failed button')
+    await waitFor(browser, '.apps-settings [data-group="own"] .apps-empty')
+  })
 })

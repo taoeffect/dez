@@ -47,6 +47,9 @@ function setOwnList(element: unknown): void {
   ownList = element instanceof HTMLElement ? element : null
 }
 
+// The one control of a list that failed.
+const tryAgainButton = ref<HTMLButtonElement | null>(null)
+
 async function load(): Promise<void> {
   loadError.value = null
   try {
@@ -71,8 +74,9 @@ function openFolder(name: string): void {
 // The trash of the app of the user at `index` of "Your apps": a prompt, the
 // delete, and the list again. The focus stays in the list: on the trash of
 // the row that is now at `index`, else of the row before it, else on the
-// title of the group. The prompt gives the focus back to the trash when it
-// closes, before the delete ends, so the focus moves after the new list.
+// title of the group. A list that failed shows only Try Again, which gets
+// the focus. The prompt gives the focus back to the trash when it closes,
+// before the delete ends, so the focus moves after the new list.
 async function deleteApp(name: string, index: number): Promise<void> {
   if (!await sbp('dez.ui/confirm', { message: appDeleteQuestion(name) })) return
   deleting.value = true
@@ -86,6 +90,10 @@ async function deleteApp(name: string, index: number): Promise<void> {
   await load()
   deleting.value = false
   await nextTick()
+  if (loadError.value !== null) {
+    tryAgainButton.value?.focus()
+    return
+  }
   const trashes = ownList?.querySelectorAll<HTMLButtonElement>('.app-trash') ?? []
   const next = trashes.length > 0 ? trashes[Math.min(index, trashes.length - 1)] : ownTitle
   next?.focus()
@@ -102,7 +110,7 @@ async function deleteApp(name: string, index: number): Promise<void> {
 
     <div v-if="loadError !== null" class="apps-failed" role="alert">
       <p class="settings-error">{{ loadError }}</p>
-      <button class="settings-btn settings-btn--sm" @click="load()">Try Again</button>
+      <button ref="tryAgainButton" class="settings-btn settings-btn--sm" @click="load()">Try Again</button>
     </div>
 
     <p v-else-if="rows === null" class="settings-hint" role="status">Loading the apps…</p>
