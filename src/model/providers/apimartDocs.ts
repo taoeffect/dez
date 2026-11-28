@@ -121,13 +121,16 @@ const ALIAS_SENTENCE = /alias|field name|may also pass/i
 const VALUE_SHAPE = /^[^\s"'{}[\]<>=,;()]+$/
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`
 // The forms of a range: "from `4` to `30`", "between `a` and `b`",
-// "`4`–`30`", "`2` \~ `12`" (Markdown escapes the `~`), and "2–30". A
-// number must end where its token ends: "between `-1` and `2^32-1`" tells
-// no range.
+// "`4`–`30`", "`2` \~ `12`" (Markdown escapes the `~`), "2–30", and, after
+// the word "range", "3-15" or "`0-100`" (kling-v3: "Range: 3-15"). A bare
+// "3-15" with a hyphen tells no range: it can be a part of a date. A number
+// must end where its token ends: "between `-1` and `2^32-1`" tells no
+// range.
 const RANGES = [
   new RegExp(String.raw`\b(?:from|between)\s+\`?(${NUMBER})\`?\s+(?:to|and)\s+\`?(${NUMBER})(?:\`|(?![\d.^\w]))`, 'gi'),
   new RegExp(String.raw`\`(${NUMBER})\`\s*(?:–|—|-|\\?~|to)\s*\`(${NUMBER})\``, 'g'),
   /(?<![\d.`])(\d+)\s*(?:–|—|\\?~)\s*(\d+)(?![\d.`])/g,
+  new RegExp(String.raw`\brange:?\s+\`?(${NUMBER})\s*-\s*(${NUMBER})(?:\`|(?![\d.^\w]))`, 'gi'),
 ]
 const PROSE_DEFAULTS = [/\bdefaults?(?:\s+is|\s+to|:)?\s+`([^`]+)`/i, /`([^`]+)`\s*\(default\)/i]
 // The forms of the longest prompt, after the commas of numbers, the

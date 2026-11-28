@@ -3,30 +3,21 @@ import type { ReferenceImages } from './clipImages'
 import type { ClipTextRules } from './clipText'
 import type { ImageSizeRules } from './imageSize'
 import type { ClipInput } from './mediaFormats'
-import type { ModelParameter, ParameterValues } from './modelParameters'
+import type { ModelParameter, OptionValue, ParameterValues } from './modelParameters'
 
-// What the doc page of an APIMart video model tells, and its entry in the
-// model list does not: the entries of almost all video models hold the
-// same general schema, with no option lists and no limits (checked
-// 2026-11-24, 60 of 62 models). So the parameters of the models that the
-// docs tell in full are here, and `apimartFormat` reads the schema only
-// for the other models.
-//
-// The default of a length or a resolution is the lowest value, as in the
-// other formats (`lowestFirstParameter`, mediaFormatParts.ts): Dez shows no
-// price before a request, so with no choice a request asks for the
-// cheapest clip. A row with no default sends no field until the user
-// chooses a value, and the provider's own default applies.
-export interface ApimartVideoModel {
-  parameters: readonly ModelParameter[]
-  // The most characters of the prompt, when the docs tell it.
-  maxPromptLength?: number
-  // How the model takes input images, for a model that takes them
-  // (`apimartFormat`): as the first and the last frame of the video, or,
-  // when the user chooses so (`APIMART_IMAGES_AS`), as references.
-  images?: ApimartVideoImages
-}
+// The rows of an APIMart image or video model come from the doc page of
+// the model, which Dez reads at run time (`ModelInfo.docs`,
+// apimartDocs.ts), else from the schema of its entry in the model list
+// (`apimartFormat`). APIMart changes the values of a model, so no list of
+// values is here. Here are only the rules of the request and of the price
+// that the docs tell in a form that Dez cannot read: how a video model
+// takes input images, the most input images of an image model, and the
+// price rules of a few image models.
 
+// How an APIMart video model takes input images (`apimartFormat`): as the
+// first and the last frame of the video, or, when the user chooses so
+// (`APIMART_IMAGES_AS`), as references. A video model that is not in
+// `APIMART_VIDEO_IMAGES` takes no input image.
 export interface ApimartVideoImages {
   // The most reference images of one request.
   maxReferences: number
@@ -39,103 +30,58 @@ export interface ApimartVideoImages {
 }
 
 // The parameter that tells how the images of a request go: as the frames
-// of the video, or as references. The request reads it and sends it as no
-// field.
+// of the video, or as references. A video model of `APIMART_VIDEO_IMAGES`
+// gets it after the rows of its docs. The request reads it and sends it as
+// no field.
 export const APIMART_IMAGES_AS = 'images_as'
 export const APIMART_AS_REFERENCES = 'references'
-const IMAGES_AS: ModelParameter = { name: APIMART_IMAGES_AS, label: 'Images as', options: ['frames', APIMART_AS_REFERENCES], default: 'frames' }
+export const APIMART_IMAGES_AS_PARAMETER: ModelParameter = { name: APIMART_IMAGES_AS, label: 'Images as', options: ['frames', APIMART_AS_REFERENCES], default: 'frames' }
 
 // The integer fields of the request: one with no list and no upper limit
 // gets a text row, whose text the request sends as a number
 // (`apimartFormat`). A listed option of such a field goes as it is.
 export const APIMART_WHOLE_NUMBER_FIELDS: ReadonlySet<string> = new Set(['duration', 'seed'])
 
-const WATERMARK: ModelParameter = { name: 'watermark', label: 'Watermark' }
-
-// APIMart checks the prompt and the input images with a moderation model
-// before the task starts. This costs a small extra amount that the price
-// request does not count.
-const MODERATION_CHECK: ModelParameter = { name: 'nsfw_check', label: 'Moderation check' }
-
 // A row with no list that takes one line of text.
 function textRow(name: string, label: string): ModelParameter {
   return { name, label, options: [], custom: true }
 }
 
-export const APIMART_VIDEO_MODELS: Readonly<Record<string, ApimartVideoModel>> = {
-  // `aspect_ratio` has no default: a video from a prompt then gets 16:9,
-  // and the docs list no `adaptive` for it. With frames, the model takes
-  // the aspect ratio of the image. The clip fields are left out: Dez
-  // sends APIMart no input clip.
-  // Images: at most 9 references. The price of the account tells that
-  // only the first 5 images of a request are free
-  // (`input_image_free_count`), and the quote of a request does not count
-  // the others, so Dez sends at most 5: a quote under the price would let
-  // a request go over the money limit of a tab.
-  // Each side of an image is 256 to 5760 pixels (`maxLongSide`). So no
-  // image has more than 5760² pixels, under the 40 million of the upload.
+export const APIMART_VIDEO_IMAGES: Readonly<Record<string, ApimartVideoImages>> = {
+  // At most 9 references. The price of the account tells that only the
+  // first 5 images of a request are free (`input_image_free_count`), and
+  // the quote of a request does not count the others, so Dez sends at most
+  // 5: a quote under the price would let a request go over the money limit
+  // of a tab. Each side of an image is 256 to 5760 pixels (`maxLongSide`).
+  // So no image has more than 5760² pixels, under the 40 million of the
+  // upload.
   // https://docs.apimart.ai/en/api-reference/videos/minimax-h3/generation
-  // (checked 2026-11-25)
+  // (checked 2026-11-27)
   'MiniMax-H3': {
-    parameters: [
-      { name: 'duration', label: 'Length (seconds)', min: 4, max: 15, default: 4 },
-      { name: 'resolution', label: 'Resolution', options: ['768P', '2K'], default: '768P' },
-      { name: 'aspect_ratio', label: 'Aspect ratio', options: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] },
-      IMAGES_AS,
-      WATERMARK,
-      MODERATION_CHECK,
-    ],
-    maxPromptLength: 7000,
-    images: {
-      maxReferences: 5,
-      references: {},
-      size: { minShortSide: 256, maxLongSide: 5760, minAspectRatio: 0.4, maxAspectRatio: 2.5 },
-    },
+    maxReferences: 5,
+    references: {},
+    size: { minShortSide: 256, maxLongSide: 5760, minAspectRatio: 0.4, maxAspectRatio: 2.5 },
   },
-  // `size` is the aspect ratio (the docs' default is `adaptive`). The
-  // length `-1` (the model chooses it) is left out: its price is not
-  // known before the task ends, and APIMart holds the price of 30 seconds.
-  // `return_last_frame` is left out (Dez does not get the image of the
-  // last frame), and so are the clip fields and `tools`, which
-  // `web_search` does the work of.
-  // Images: at most 10 references, which the prompt names `@图片1`,
-  // `@图片2` (the docs' names). A request with frames needs the size
-  // `adaptive`. Each side of an image is 300 to 6000 pixels
-  // (`maxLongSide`). So no image has more than 6000² pixels, under the 40
-  // million of the upload.
+  // At most 10 references, which the prompt names `@图片1`, `@图片2` (the
+  // docs' names). A request with frames needs the size `adaptive`. Each
+  // side of an image is 300 to 6000 pixels (`maxLongSide`). So no image has
+  // more than 6000² pixels, under the 40 million of the upload.
   // https://docs.apimart.ai/en/api-reference/videos/seedance-2-5-flash/generation
-  // (checked 2026-11-25)
+  // (checked 2026-11-27)
   'seedance-2-5-flash': {
-    parameters: [
-      { name: 'resolution', label: 'Resolution', options: ['480p', '720p'], default: '480p' },
-      { name: 'size', label: 'Aspect ratio', options: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'] },
-      { name: 'duration', label: 'Length (seconds)', min: 4, max: 30, default: 4 },
-      { name: 'generate_audio', label: 'Audio', default: true },
-      IMAGES_AS,
-      WATERMARK,
-      textRow('seed', 'Seed'),
-      { name: 'output_format', label: 'File type', options: ['mp4', 'mov'] },
-      { name: 'web_search', label: 'Web search' },
-      MODERATION_CHECK,
-    ],
-    images: {
-      maxReferences: 10,
-      references: { promptName: '@图片{n}' },
-      size: { minShortSide: 300, maxLongSide: 6000, minAspectRatio: 0.4, maxAspectRatio: 2.5 },
-      frameFields: { size: 'adaptive' },
-    },
+    maxReferences: 10,
+    references: { promptName: '@图片{n}' },
+    size: { minShortSide: 300, maxLongSide: 6000, minAspectRatio: 0.4, maxAspectRatio: 2.5 },
+    frameFields: { size: 'adaptive' },
   },
 }
 
-// What the doc page of an APIMart image model tells, and its entry in the
-// model list does not: the entries of most image models hold the same
-// general schema, with no option lists and no image count (checked
-// 2026-11-25). An image request with input images is an edit: Dez uploads
-// them first (`MediaFormat.imageUpload`), also for a model whose docs take
-// them as data. As for a video, a resolution has the cheapest value as its
-// default, and a row with no default sends no field.
+// The rules of an APIMart image model that the schema of its entry does
+// not tell: the entries of most image models hold the same general schema,
+// with no image count (checked 2026-11-25). An image request with input
+// images is an edit: Dez uploads them first (`MediaFormat.imageUpload`),
+// also for a model whose docs take them as data.
 export interface ApimartImageModel {
-  parameters: readonly ModelParameter[]
   // The most input images of one request.
   maxImages: number
   // The values of `resolution` that the price request of the account
@@ -143,72 +89,37 @@ export interface ApimartImageModel {
   // with another value gets the price of the default resolution. Missing:
   // the price request takes every value.
   pricedResolutions?: readonly string[]
+  // The defaults of rows of the docs, for a model whose price request
+  // tells too low a price for a request with no value in such a row, or
+  // whose cheapest value is not the lowest one. Each one is a rule of the
+  // price, not a value of a list: `apimartFormat` puts it on the row of
+  // that name.
+  defaults?: Readonly<Record<string, OptionValue>>
 }
 
-// The aspect ratios of the Gemini 3 Pro image model, which the docs of
-// Gemini 3.1 Flash also list, with more.
-const GEMINI_PRO_RATIOS = ['auto', '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']
-
 export const APIMART_IMAGE_MODELS: Readonly<Record<string, ApimartImageModel>> = {
-  // `size` (the aspect ratio) has no default: an edit with no size keeps
-  // the size of its input image, and a new image gets 1:1. The docs tell
-  // that `n` takes only 1, so it has no row; `official_fallback` (another
-  // channel, at another price) has none either. Images: at most 15.
   // https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation
-  // (checked 2026-11-25)
-  'gpt-image-2': {
-    parameters: [
-      { name: 'size', label: 'Aspect ratio', options: ['auto', '1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '3:1', '1:3', '21:9', '9:21'] },
-      { name: 'resolution', label: 'Resolution', options: ['1k', '2k', '4k'], default: '1k' },
-      MODERATION_CHECK,
-    ],
-    maxImages: 15,
-  },
+  // (checked 2026-11-27)
+  'gpt-image-2': { maxImages: 15 },
   // The default resolution is 1K, not 0.5K: the price of the account told
-  // $0.012 for 1K and $0.015 for 0.5K (2026-11-25). Images: at most 14.
-  // The Google search fields are left out: the docs tell no price of
-  // theirs.
+  // $0.012 for 1K and $0.015 for 0.5K (2026-11-25).
   // https://docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation
-  // (checked 2026-11-25)
-  'gemini-3.1-flash-image-preview': {
-    parameters: [
-      { name: 'size', label: 'Aspect ratio', options: [...GEMINI_PRO_RATIOS, '1:4', '4:1', '1:8', '8:1'] },
-      { name: 'resolution', label: 'Resolution', options: ['0.5K', '1K', '2K', '4K'], default: '1K' },
-      MODERATION_CHECK,
-    ],
-    maxImages: 14,
-  },
+  // (checked 2026-11-27)
+  'gemini-3.1-flash-image-preview': { maxImages: 14, defaults: { resolution: '1K' } },
   // The price request takes only the resolution 4K: it refused 1K and 2K
   // with a 400 ("supported: 4K") and told $0.02 with no resolution and
-  // $0.03 for 4K (2026-11-25). Images: at most 14.
+  // $0.03 for 4K (2026-11-25).
   // https://docs.apimart.ai/en/api-reference/images/gemini-3-pro/generation
-  // (checked 2026-11-25)
-  'gemini-3-pro-image-preview': {
-    parameters: [
-      { name: 'size', label: 'Aspect ratio', options: GEMINI_PRO_RATIOS },
-      { name: 'resolution', label: 'Resolution', options: ['1K', '2K', '4K'], default: '1K' },
-      MODERATION_CHECK,
-    ],
-    maxImages: 14,
-    pricedResolutions: ['4K'],
-  },
+  // (checked 2026-11-27)
+  'gemini-3-pro-image-preview': { maxImages: 14, pricedResolutions: ['4K'] },
   // The resolution counts only with an aspect ratio: with no `size`, the
-  // model makes a 2K image. So `size` has the default 1:1. `n` must be 1.
-  // The layer mode (`layer_decomposition`) is left out: it makes up to 30
-  // images from one, at a price that the docs do not tell. Images: at
-  // most 10, each one of at most 36 million pixels.
+  // model makes a 2K image ($0.028), but the price request with the
+  // resolution 1K and no size tells $0.016, the price of 1K (2026-11-27).
+  // So `size` has the default 1:1. Each input image has at most 36 million
+  // pixels (`MAX_INPUT_IMAGE_PIXELS`).
   // https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation
-  // (checked 2026-11-25)
-  'seedream-5-5': {
-    parameters: [
-      { name: 'size', label: 'Aspect ratio', options: ['1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9', '2:1', '1:2'], default: '1:1' },
-      { name: 'resolution', label: 'Resolution', options: ['1K', '1.5K', '2K'], default: '1K' },
-      { name: 'background', label: 'Background', options: ['auto', 'transparent', 'opaque'] },
-      WATERMARK,
-      MODERATION_CHECK,
-    ],
-    maxImages: 10,
-  },
+  // (checked 2026-11-27)
+  'seedream-5-5': { maxImages: 10, defaults: { size: '1:1' } },
 }
 
 // What the doc pages of an APIMart music model tell. The entries of the

@@ -77,6 +77,25 @@ describe('modelDocsOfPage', () => {
     expect(field(facts(doubaoPage, 'seedance-1-0-pro-fast'), 'seed')).not.toHaveProperty('range')
   })
 
+  it('reads a hyphen range only after the word "range"', () => {
+    const page = [
+      '## Request parameters',
+      '**model** `string` *required*',
+      '`test-video`',
+      '**duration** `integer` (default: 5)',
+      'Range: 3-15 (minimum 3 seconds, maximum 15 seconds)',
+      '**⚠️ Note:** Must be a plain number (e.g. `6`)',
+      '**seed** `integer`',
+      'Random seed, range `0-2147483647`.',
+      '**steps** `integer`',
+      'Changed on 2026-11-25.',
+    ].join('\n\n')
+    const docs = facts(page, 'test-video')
+    expect(field(docs, 'duration')).toMatchObject({ range: { min: 3, max: 15 } })
+    expect(field(docs, 'seed')).toMatchObject({ range: { min: 0, max: 2147483647 } })
+    expect(field(docs, 'steps')).not.toHaveProperty('range')
+  })
+
   it('leaves out the fields of the items of an array', () => {
     const names = facts(minimaxH3MaxPage, 'MiniMax-H3-Max').fields.map((candidate) => candidate.name)
     expect(names).toEqual(expect.arrayContaining(['duration', 'resolution', 'aspect_ratio']))

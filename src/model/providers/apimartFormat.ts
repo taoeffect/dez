@@ -3,7 +3,7 @@ import type { JsonObject } from '../../utils/json'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
 import { imageExtension } from '../chat/images'
 import { docPageCandidates, modelDocsOfPage } from './apimartDocs'
-import { APIMART_AS_REFERENCES, APIMART_IMAGE_MODELS, APIMART_IMAGES_AS, APIMART_MUSIC_MODELS, APIMART_TIMED_TRANSCRIPTION_MODELS, APIMART_VIDEO_MODELS, APIMART_WHOLE_NUMBER_FIELDS, type ApimartVideoImages } from './apimartModels'
+import { APIMART_AS_REFERENCES, APIMART_IMAGE_MODELS, APIMART_IMAGES_AS, APIMART_IMAGES_AS_PARAMETER, APIMART_MUSIC_MODELS, APIMART_TIMED_TRANSCRIPTION_MODELS, APIMART_VIDEO_IMAGES, APIMART_WHOLE_NUMBER_FIELDS, type ApimartVideoImages } from './apimartModels'
 import { usageNumber } from './chatUsage'
 import type { InputImageRules } from './clipImages'
 import { cloneClipTextRules } from './clipText'
@@ -12,7 +12,7 @@ import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { clipFormFile, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
 import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, ImageUploadFormat, MediaFormat } from './mediaFormats'
 import type { ModelDocs, DocField } from './modelDocs'
-import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
+import { cloneModelParameter, parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 
 // The media format of APIMart (`mediaApi.format: 'apimart'`): image,
@@ -22,19 +22,31 @@ import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 // models also take images as data, but Dez sends none so): so Dez uploads
 // each input image of a request first (`imageUpload`), and sends no clip
 // to them. A transcription model gets its clip as the file of a form. The
-// music models have no schema in the model list, so only the music models
-// of the doc facts (`APIMART_MUSIC_MODELS`) take a request.
+// rows of an image or a video model come from its doc page
+// (`ModelInfo.docs`), else from its schema in the model list. The music
+// models have no schema in the model list, so only the music models of
+// `APIMART_MUSIC_MODELS` take a request.
 // https://docs.apimart.ai/en/api-reference/tasks/status (checked 2026-11-24)
 
-// The fields of the general schema of the model list that get no row:
-// those that Dez fills (`model`, `prompt`; the image fields of a model of
-// the doc facts), those that Dez never sends (`webhook`: Dez asks for the
-// state; `metadata`, `messages`, `url`, `from_task`; the image fields of
-// another model, the mask of an edit, and the clip fields), and
-// `multi_shot` and `sequential_image_generation`, which need a list or an
-// object (`multi_prompt`, `sequential_image_generation_options`) that the
-// panel cannot hold.
-const UNSHOWN_SCHEMA_FIELDS: ReadonlySet<string> = new Set([
+// The fields of the schema of the model list or of the docs that get no
+// row: those that Dez fills (`model`, `prompt`; the image fields of a
+// model of `APIMART_VIDEO_IMAGES`), those that Dez never sends (`webhook`:
+// Dez asks for the state; `metadata`, `messages`, `url`, `from_task`; the
+// image fields of another model, the mask of an edit, the clip fields, and
+// `return_last_frame` of Seedance 2.5 Flash, as Dez does not take the
+// image of the last frame), and `multi_shot` and
+// `sequential_image_generation`, which need a list or an object
+// (`multi_prompt`, `sequential_image_generation_options`) that the panel
+// cannot hold. The fields whose price the quote does not count get no row
+// either, so that a request does not go over the money limit of its tab:
+// - `official_fallback` (gpt-image-2, Gemini): another channel, at another
+//   price.
+// - `google_search`, `google_image_search` (Gemini 3.1 Flash): the docs
+//   tell no price.
+// - `layer_decomposition` (Seedream 5.5): up to 30 images from one, at a
+//   price that the docs do not tell.
+// (Docs checked 2026-11-27.)
+const UNSHOWN_FIELDS: ReadonlySet<string> = new Set([
   'model',
   'prompt',
   'messages',
@@ -54,6 +66,11 @@ const UNSHOWN_SCHEMA_FIELDS: ReadonlySet<string> = new Set([
   'multi_shot',
   'sequential_image_generation',
   'sequential_image_generation_options',
+  'return_last_frame',
+  'official_fallback',
+  'google_search',
+  'google_image_search',
+  'layer_decomposition',
 ])
 
 // The names of the rows of the schema fields whose request names do not
@@ -137,11 +154,11 @@ function schemaParameter(name: string, schema: Record<string, unknown>): ModelPa
 
 // The rows of an image or a video model from the schema of its entry
 // (`parameters.input_schema.properties`), for a model with no doc facts
-// (`ModelInfo.docs`) that the lists of `apimartModels.ts` do not hold.
+// (`ModelInfo.docs`).
 function schemaParameters(entry: unknown): ModelParameter[] {
   const properties = valueAtPath(entry, 'parameters.input_schema.properties')
   if (!isRecord(properties)) return []
-  return Object.entries(properties).flatMap(([name, schema]) => (UNSHOWN_SCHEMA_FIELDS.has(name) || !isRecord(schema) ? [] : schemaParameter(name, schema)))
+  return Object.entries(properties).flatMap(([name, schema]) => (UNSHOWN_FIELDS.has(name) || !isRecord(schema) ? [] : schemaParameter(name, schema)))
 }
 
 // The doc fields that hold an input of the request (an image, a clip, the
@@ -206,7 +223,7 @@ function docParameters(entry: unknown, docs: ModelDocs): ModelParameter[] {
   if (docs.fields.length === 0) return schemaParameters(entry)
   const properties = valueAtPath(entry, 'parameters.input_schema.properties')
   return docs.fields.flatMap((field) => {
-    if (UNSHOWN_SCHEMA_FIELDS.has(field.name) || INPUT_DOC_FIELD.test(field.name)) return []
+    if (UNSHOWN_FIELDS.has(field.name) || INPUT_DOC_FIELD.test(field.name)) return []
     const schema = isRecord(properties) ? ownEntry(properties, field.name) : undefined
     const closed = isRecord(schema) && (Array.isArray(schema.enum) || schemaRange(schema) !== undefined)
     const rows = closed ? schemaParameter(field.name, schema) : docParameter(field)
@@ -214,11 +231,24 @@ function docParameters(entry: unknown, docs: ModelDocs): ModelParameter[] {
   })
 }
 
-// The rows of an image or a video model that is not one of
-// `APIMART_IMAGE_MODELS` or `APIMART_VIDEO_MODELS`: from its docs, else
-// from its schema.
+// The rows of an image or a video model: from its docs, else from its
+// schema.
 function modelParameters(entry: unknown, docs: ModelDocs | undefined): ModelParameter[] {
   return docs ? docParameters(entry, docs) : schemaParameters(entry)
+}
+
+// `rows` with the price defaults of an image model
+// (`ApimartImageModel.defaults`). An open list that does not list such a
+// default gets it as its first option, so that the panel shows it as the
+// chosen value, not as "Other…". A row that does not take the value gets
+// no default.
+function withPriceDefaults(rows: ModelParameter[], defaults: Readonly<Record<string, OptionValue>> | undefined): ModelParameter[] {
+  if (!defaults) return rows
+  return rows.map((row) => {
+    const value = ownEntry(defaults, row.name)
+    if (!('options' in row) || !parameterTakes(row, value)) return row
+    return { ...row, options: row.options.includes(value) ? row.options : [value, ...row.options], default: value }
+  })
 }
 
 // The whole number of `text`, with spaces around it or none; undefined for
@@ -375,7 +405,7 @@ function imageFiles(task: Record<string, unknown>): FileUrls {
 // The image rules of a video model that takes images: a first and a last
 // frame, or, when the user chooses references (`APIMART_IMAGES_AS`), as
 // many references as the model takes. Copies, which share no object with
-// the doc facts.
+// `APIMART_VIDEO_IMAGES`.
 function videoImageRules(images: ApimartVideoImages): InputImageRules {
   return {
     maxImages: 2,
@@ -463,8 +493,7 @@ const MAX_INPUT_IMAGE_PIXELS = 36_000_000
 const images: ImageJobFormat = {
   parameters: (kind, entry, _mediaEntry, docs) => {
     if (kind !== 'image') return []
-    const known = ownEntry(APIMART_IMAGE_MODELS, valueAtPath(entry, 'id'))
-    return known ? structuredClone(known.parameters) as ModelParameter[] : modelParameters(entry, docs)
+    return withPriceDefaults(modelParameters(entry, docs), ownEntry(APIMART_IMAGE_MODELS, valueAtPath(entry, 'id'))?.defaults)
   },
   request: (kind, baseUrl, modelId, { prompt, values, parameters, imageUrls = [] }) => {
     if (kind !== 'image') refusedKind()
@@ -516,22 +545,22 @@ export const apimartFormat: MediaFormat = {
   images,
   imageUpload,
   clips: {
+    // A video model that takes input images gets the `images_as` row
+    // after the rows of its docs or its schema.
     parameters: (kind, entry, _mediaEntry, _paths, docs) => {
       const modelId = valueAtPath(entry, 'id')
       if (kind === 'music') return structuredClone(ownEntry(APIMART_MUSIC_MODELS, modelId)?.parameters ?? []) as ModelParameter[]
       if (kind !== 'video') return []
-      const known = ownEntry(APIMART_VIDEO_MODELS, modelId)
-      return known ? structuredClone(known.parameters) as ModelParameter[] : modelParameters(entry, docs)
+      const rows = modelParameters(entry, docs)
+      return ownEntry(APIMART_VIDEO_IMAGES, modelId) ? [...rows, cloneModelParameter(APIMART_IMAGES_AS_PARAMETER)] : rows
     },
     textRules: (kind, entry, _mediaEntry, _paths, docs) => {
-      const modelId = valueAtPath(entry, 'id')
       if (kind === 'music') {
-        const music = ownEntry(APIMART_MUSIC_MODELS, modelId)
+        const music = ownEntry(APIMART_MUSIC_MODELS, valueAtPath(entry, 'id'))
         return music && cloneClipTextRules(music.textRules)
       }
-      // The docs tell the longest prompt of a model that Dez does not
-      // know.
-      const maxPromptLength = kind === 'video' ? ownEntry(APIMART_VIDEO_MODELS, modelId)?.maxPromptLength ?? docs?.maxPromptLength : undefined
+      // The docs tell the longest prompt of a video model.
+      const maxPromptLength = kind === 'video' ? docs?.maxPromptLength : undefined
       return maxPromptLength === undefined ? undefined : { maxPromptLength }
     },
     // A video request with no length gets the model's default length, and
@@ -548,7 +577,7 @@ export const apimartFormat: MediaFormat = {
       delete values[APIMART_IMAGES_AS]
       return {
         url: `${trimTrailingSlashes(baseUrl)}/videos/generations`,
-        body: { ...sentValues(values, input.parameters), ...videoImageFields(ownEntry(APIMART_VIDEO_MODELS, modelId)?.images, input), model: modelId, prompt: input.prompt },
+        body: { ...sentValues(values, input.parameters), ...videoImageFields(ownEntry(APIMART_VIDEO_IMAGES, modelId), input), model: modelId, prompt: input.prompt },
       }
     },
     // A done task gives the URLs of its files, which end after about 24
@@ -609,18 +638,17 @@ export const apimartFormat: MediaFormat = {
       },
     },
   },
-  // The video models of the doc facts (`APIMART_VIDEO_MODELS`) take
-  // images, and so do the image models of the doc facts
-  // (`APIMART_IMAGE_MODELS`) and those whose schema tells the most images
-  // (`image_urls.maxItems`). The schema of another model tells no image
-  // rules.
+  // The video models of `APIMART_VIDEO_IMAGES` take images, and so do the
+  // image models of `APIMART_IMAGE_MODELS` and those whose schema tells the
+  // most images (`image_urls.maxItems`). The schema of another model tells
+  // no image rules.
   imageRules: (kind, entry) => {
     const modelId = valueAtPath(entry, 'id')
     if (kind === 'image') {
       const maxImages = ownEntry(APIMART_IMAGE_MODELS, modelId)?.maxImages ?? valueAtPath(entry, 'parameters.input_schema.properties.image_urls.maxItems')
       return typeof maxImages === 'number' && Number.isInteger(maxImages) && maxImages > 0 ? { maxImages } : undefined
     }
-    const images = kind === 'video' ? ownEntry(APIMART_VIDEO_MODELS, modelId)?.images : undefined
+    const images = kind === 'video' ? ownEntry(APIMART_VIDEO_IMAGES, modelId) : undefined
     return images && videoImageRules(images)
   },
   // A transcription model takes one audio clip, of the types of the docs

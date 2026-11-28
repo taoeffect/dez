@@ -988,9 +988,15 @@ function onOverlayClick(event: MouseEvent) {
                src/model/providers/builtins.ts. APIMart: the
                `modelPriceRequest` and the cache marks of its literal
                there; the `imageUpload`, the clip quote (`clips.quote`),
-               and the image quote (`images.quote`) of
-               src/model/providers/apimartFormat.ts; and the upload gate
-               of dez.provider/generateMedia. -->
+               the image quote (`images.quote`), and the fields that get
+               no row as the quote does not count their price
+               (`UNSHOWN_FIELDS`) of src/model/providers/apimartFormat.ts;
+               the price rules of `APIMART_IMAGE_MODELS`
+               (`pricedResolutions`, `defaults`) and the image counts of
+               src/model/providers/apimartModels.ts; and the upload gate
+               of dez.provider/generateMedia. The rows of an APIMart image
+               or video model come from APIMart's docs at run time, not
+               from the code of Dez. -->
           <section v-if="page === 'providers'" class="help-page help-page--providers">
             <p>
               Some providers work in a way that changes what you pay, or what leaves your computer.

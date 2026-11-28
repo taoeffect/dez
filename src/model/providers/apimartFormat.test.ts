@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
 import { modelDocsOfPage } from './apimartDocs'
+import gptImage2Page from './apimartDocs.gpt-image-2.fixture.md?raw'
 import magi2Page from './apimartDocs.magi-2.fixture.md?raw'
+import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
 import { apimartFormat } from './apimartFormat'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import type { ClipFormat, ClipQuoteFormat, ImageJobFormat, ImageUploadFormat, MediaInput, TextFormat } from './mediaFormats'
@@ -29,29 +31,34 @@ const videoEntry = (id: string, properties?: Record<string, unknown>) =>
   ({ id, object: 'model', category: 'video', ...(properties && { parameters: { input_schema: { type: 'object', properties: { model: { type: 'string' }, prompt: { type: 'string' }, image_urls: { type: 'array', items: { type: 'string' } }, ...properties } } } }) })
 
 describe('apimart video parameters', () => {
-  // The doc facts of the model, not its entry: the entry holds the general
-  // schema with no lists.
-  it('gives a model that the docs tell in full its own rows, with the lowest length and resolution as the defaults', () => {
-    expect(parameters(videoEntry('MiniMax-H3', { duration: { type: 'integer', minimum: 1 } }))).toStrictEqual([
-      { name: 'duration', min: 4, max: 15, default: 4 },
-      { name: 'resolution', options: ['768P', '2K'], default: '768P' },
-      { name: 'aspect_ratio', options: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] },
+  const MINIMAX_H3_DOCS = modelDocsOfPage(minimaxH3Page, 'MiniMax-H3') as ModelDocs
+  const withoutHelp = (rows: ModelParameter[]) => rows.map(({ label: _label, help: _help, ...row }) => row)
+
+  // The entry of MiniMax-H3 holds the general schema with no lists: the
+  // values come from its docs. Dez knows how it takes images, so it gets
+  // the `images_as` row after the rows of its docs.
+  it('gives a video model that takes images the rows of its docs, then the images_as row', () => {
+    expect(withoutHelp(clips.parameters('video', videoEntry('MiniMax-H3', { duration: { type: 'integer', minimum: 1 } }), undefined, {}, MINIMAX_H3_DOCS))).toStrictEqual([
+      { name: 'nsfw_check', default: false },
+      { name: 'duration', options: Array.from({ length: 12 }, (_, index) => 4 + index), default: 4, custom: true },
+      { name: 'resolution', options: ['768P', '2K'], default: '768P', custom: true },
+      { name: 'aspect_ratio', options: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], custom: true },
+      { name: 'watermark', default: false },
       { name: 'images_as', options: ['frames', 'references'], default: 'frames' },
-      { name: 'watermark' },
-      { name: 'nsfw_check' },
     ])
   })
 
-  it('gives a video model the prompt limit that its docs tell, and none to a model whose docs tell none', () => {
-    expect([videoEntry('MiniMax-H3'), videoEntry('seedance-2-5-flash')].map((entry) => clips.textRules?.('video', entry, undefined, {})))
-      .toStrictEqual([{ maxPromptLength: 7000 }, undefined])
+  it('gives a video model that takes images the images_as row also with no docs and no schema', () => {
+    expect(parameters(videoEntry('MiniMax-H3'))).toStrictEqual([{ name: 'images_as', options: ['frames', 'references'], default: 'frames' }])
   })
 
-  it('gives each request its own copy of the rows of a model that the docs tell', () => {
-    const [first] = clips.parameters('video', videoEntry('seedance-2-5-flash'), undefined, {})
-    if ('options' in first) first.options.push('1080p')
+  it('gives each request its own copy of the rows of the docs and of the images_as row', () => {
+    const first = clips.parameters('video', videoEntry('MiniMax-H3'), undefined, {}, MINIMAX_H3_DOCS)
+    for (const row of first) if ('options' in row) row.options.push('8K')
 
-    expect(parameters(videoEntry('seedance-2-5-flash'))[0]).toStrictEqual({ name: 'resolution', options: ['480p', '720p'], default: '480p' })
+    const fresh = clips.parameters('video', videoEntry('MiniMax-H3'), undefined, {}, MINIMAX_H3_DOCS)
+    expect(fresh.filter((row) => row.name === 'resolution' || row.name === 'images_as').map((row) => 'options' in row && row.options))
+      .toStrictEqual([['768P', '2K'], ['frames', 'references']])
   })
 
   // The general schema of 60 of the 62 video models (kling-v3): no lists
@@ -150,8 +157,13 @@ describe('apimart doc rows', () => {
     expect(rows.every((row) => row.help !== undefined && row.help === helps.get(row.name))).toBe(true)
   })
 
-  it('gives a video model that Dez does not know the prompt limit of its docs', () => {
-    expect(clips.textRules?.('video', videoEntry('magi-2', GENERAL_SCHEMA), undefined, {}, MAGI_2_DOCS)).toStrictEqual({ maxPromptLength: 15000 })
+  // Dez holds no prompt limit of its own for a video model, also for a
+  // model whose images it knows (MiniMax-H3).
+  it('gives a video model the prompt limit of its docs, and none with no docs', () => {
+    expect([
+      clips.textRules?.('video', videoEntry('magi-2', GENERAL_SCHEMA), undefined, {}, MAGI_2_DOCS),
+      clips.textRules?.('video', videoEntry('MiniMax-H3'), undefined, {}),
+    ]).toStrictEqual([{ maxPromptLength: 15000 }, undefined])
   })
 
   it('gives a field that the schema closes (a list, or a range with both limits) the row of the schema, with the help of the docs', () => {
@@ -240,9 +252,9 @@ describe('apimart video images', () => {
   const request = (modelId: string, values: ParameterValues, imageUrls: string[], imagesAsReferences?: true) =>
     clips.request('video', BASE_URL, modelId, { prompt: 'A fox', images: [], values, imageUrls, ...(imagesAsReferences && { imagesAsReferences }) }).body
 
-  // The docs of both models (checked 2026-11-25): the sides and the ratio
+  // The docs of both models (checked 2026-11-27): the sides and the ratio
   // of an image. MiniMax-H3 takes 9 references, but only 5 are free.
-  it('gives a model of the doc facts two frames, or its references when the user chooses them', () => {
+  it('gives a video model whose images Dez knows two frames, or its references when the user chooses them', () => {
     expect(apimartFormat.imageRules?.('video', videoEntry('MiniMax-H3'), undefined)).toStrictEqual({
       maxImages: 2,
       size: { minShortSide: 256, maxLongSide: 5760, minAspectRatio: 0.4, maxAspectRatio: 2.5 },
@@ -450,17 +462,43 @@ const imageEntry = (id: string, properties?: Record<string, unknown>) =>
   ({ id, object: 'model', category: 'image', ...(properties && { parameters: { input_schema: { type: 'object', properties: { model: { type: 'string' }, prompt: { type: 'string' }, ...properties } } } }) })
 
 describe('apimart image parameters', () => {
-  const rows = (entry: unknown, kind: 'image' | 'imageEdit' = 'image') =>
-    images.parameters?.(kind, entry, undefined).map(({ label: _label, ...parameter }) => parameter)
+  const GPT_IMAGE_2_DOCS = modelDocsOfPage(gptImage2Page, 'gpt-image-2') as ModelDocs
+  const rows = (entry: unknown, kind: 'image' | 'imageEdit' = 'image', docs?: ModelDocs) =>
+    images.parameters?.(kind, entry, undefined, docs).map(({ label: _label, help: _help, ...parameter }) => parameter)
 
-  // The doc facts of the model, not its entry: the entry holds the general
-  // schema with no lists.
-  it('gives a model that the docs tell its own rows, with the lowest resolution as the default', () => {
-    expect(rows(imageEntry('gpt-image-2', { size: { type: 'string' }, n: { type: 'integer', minimum: 1, maximum: 4 } }))).toStrictEqual([
-      { name: 'size', options: ['auto', '1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '3:1', '1:3', '21:9', '9:21'] },
-      { name: 'resolution', options: ['1k', '2k', '4k'], default: '1k' },
-      { name: 'nsfw_check' },
+  // The entry of gpt-image-2 holds the general schema with no lists: the
+  // values come from its docs, and the range of `n` from its schema. The
+  // docs also tell `official_fallback`, another channel at another price,
+  // which the quote does not count.
+  it('gives an image model the rows of its docs, and no row to a field whose price the quote does not count', () => {
+    expect(rows(imageEntry('gpt-image-2', { size: { type: 'string' }, n: { type: 'integer', minimum: 1, maximum: 4 } }), 'image', GPT_IMAGE_2_DOCS)).toStrictEqual([
+      { name: 'nsfw_check', default: false },
+      { name: 'n', min: 1, max: 4 },
+      { name: 'size', options: ['auto', '1:1', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', '2:1', '1:2', '3:1', '1:3', '21:9', '9:21', '1881x836', '887x1774'], custom: true },
+      { name: 'resolution', options: ['1k', '2k', '4k'], default: '1k', custom: true },
     ])
+  })
+
+  // With no size, Seedream 5.5 makes a 2K image, but the quote tells the
+  // price of the resolution: so `size` has the default 1:1 (a price rule,
+  // apimartModels.ts). Its docs list the tiers of `size` in the field, and
+  // its ratios in another part (live, 2026-11-27).
+  it('gives the row of a price rule its default, first in an open list that does not list it', () => {
+    const docs = (values: string[]): ModelDocs => ({ fields: [{ name: 'size', type: 'string', values }] })
+
+    expect([
+      rows(imageEntry('seedream-5-5'), 'image', docs(['2K', 'auto', '1K', '1.5K'])),
+      rows(imageEntry('seedream-5-5'), 'image', docs(['auto', '1:1', '16:9'])),
+      rows(imageEntry('gpt-image-2'), 'image', docs(['2K', 'auto'])),
+    ]).toStrictEqual([
+      [{ name: 'size', options: ['1:1', '2K', 'auto', '1K', '1.5K'], default: '1:1', custom: true }],
+      [{ name: 'size', options: ['auto', '1:1', '16:9'], default: '1:1', custom: true }],
+      [{ name: 'size', options: ['2K', 'auto'], custom: true }],
+    ])
+  })
+
+  it('gives no default of a price rule to a list of the schema that does not list it', () => {
+    expect(rows(imageEntry('seedream-5-5', { size: { type: 'string', enum: ['16:9', '9:16'] } }))).toStrictEqual([{ name: 'size', options: ['16:9', '9:16'] }])
   })
 
   // MiniMax-H3 Image (live, 2026-11-25): its lists hold each value in two
@@ -483,10 +521,11 @@ describe('apimart image parameters', () => {
   })
 
   it('gives no rows to another kind, and each call its own copy of the rows', () => {
-    expect(rows(imageEntry('gpt-image-2'), 'imageEdit')).toStrictEqual([])
-    const first = images.parameters?.('image', imageEntry('gpt-image-2'), undefined)
-    if (first?.[1] && 'options' in first[1]) first[1].options.push('8k')
-    expect(rows(imageEntry('gpt-image-2'))?.[1]).toStrictEqual({ name: 'resolution', options: ['1k', '2k', '4k'], default: '1k' })
+    expect(rows(imageEntry('gpt-image-2'), 'imageEdit', GPT_IMAGE_2_DOCS)).toStrictEqual([])
+    const first = images.parameters?.('image', imageEntry('gpt-image-2'), undefined, GPT_IMAGE_2_DOCS) ?? []
+    for (const row of first) if ('options' in row) row.options.push('8k')
+    expect(rows(imageEntry('gpt-image-2'), 'image', GPT_IMAGE_2_DOCS)?.find((row) => row.name === 'resolution'))
+      .toStrictEqual({ name: 'resolution', options: ['1k', '2k', '4k'], default: '1k', custom: true })
   })
 })
 
@@ -518,7 +557,7 @@ describe('apimart image requests', () => {
 describe('apimart image rules', () => {
   const rules = (entry: unknown) => apimartFormat.imageRules?.('image', entry, undefined)
 
-  it('takes the most input images from the doc facts, else from the schema of the entry', () => {
+  it('takes the most input images from the image rules of Dez, else from the schema of the entry', () => {
     expect([
       rules(imageEntry('gpt-image-2', { image_urls: { type: 'array', maxItems: 3 } })),
       rules(imageEntry('seedream-5-5')),
@@ -626,7 +665,7 @@ describe('apimart music models', () => {
   const entry = (id: string) => ({ id, object: 'model', category: 'audio', parameters: null })
 
   // The entries of the music models hold no schema (live list, 2026-11-24).
-  it('gives a music model of the doc facts its rows and its text rules, and an unknown music model neither', () => {
+  it('gives a music model that Dez knows its rows and its text rules, and an unknown music model neither', () => {
     expect(clips.parameters('music', entry('suno'), undefined, {}).map(({ name }) => name)).toContain('negative_tags')
     expect(clips.textRules?.('music', entry('suno'), undefined, {})?.lyrics).toMatchObject({ required: false, maxLength: 5000 })
     expect([clips.parameters('music', entry('new-music'), undefined, {}), clips.textRules?.('music', entry('new-music'), undefined, {})]).toStrictEqual([[], undefined])
