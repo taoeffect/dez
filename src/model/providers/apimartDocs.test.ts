@@ -166,6 +166,25 @@ describe('modelDocsOfPage', () => {
     expect(docs.fields.find((candidate) => candidate.name === 'resolution')).toEqual({ name: 'resolution', type: 'string', values: ['720p', '1080p'], help: 'Values: 720p, 1080p. The size of the video.' })
     expect(docs.fields.find((candidate) => candidate.name === 'first_frame')).toEqual({ name: 'first_frame', type: 'string', values: ['start', 'end'], help: 'Values: start, end.' })
   })
+
+  // Each of these texts made a regex of the reader backtrack for 0.7-6 s,
+  // and the time grew with the square or the cube of the text's length. A
+  // page from the network can have 1 MiB.
+  it('reads a page whose text makes a regex backtrack in a short time', () => {
+    const page = (header: string, text: string) => ['## Request parameters', '**model** `string` *required*', '`test-video`', header, text].join('\n\n')
+    const pages = [
+      page(`**seed** \`integer\` (default:${' '.repeat(3000)}`, 'A seed.'),
+      page(`**seed** \`integer\` ${'(default:'.repeat(20000)}`, 'A seed.'),
+      page('**size** `string`', `Values: \`1:1\` ${'return '.repeat(16000)}`),
+      page('**size** `string`', `Values: \`1:1\`${'\n'.repeat(40000)}The size.`),
+      page('**size** `string`', `Values: \`1:1\` ${'['.repeat(40000)}`),
+    ]
+    const started = performance.now()
+    const names = pages.map((text) => facts(text, 'test-video').fields.map((candidate) => candidate.name))
+
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(names).toEqual([['seed'], ['seed'], ['size'], ['size'], ['size']])
+  })
 })
 
 describe('docPageCandidates', () => {

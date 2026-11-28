@@ -13,6 +13,11 @@
 // Each page is written by hand, so these rules are loose: a fact that they
 // miss gives no fact, and a value that they read wrongly is only a hint
 // (modelDocs.ts). Checked on all 105 image and video pages, 2026-11-27.
+//
+// The pages come from the network (up to 1 MiB), and Dez reads them on the
+// one thread of its page. So each regex here must run in a time linear in
+// its text: a part such as `.*` must not scan to the far end of the text
+// again from each place where a match fails.
 // https://docs.apimart.ai/_llms/en/api-manual.txt
 // https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md
 // https://docs.apimart.ai/en/api-reference/videos/doubao/generation.md
@@ -104,13 +109,14 @@ const FIELD_HEADER = /^\*\*((?:[A-Za-z0-9_]|\\_)+)\*\*\s+`([^`]+)`(.*)$/
 // A bold line with nothing after it, such as `**Fields**`: the docs put
 // one before the fields of the items of an array.
 const LABEL_LINE = /^\*\*[^*]+\*\*\s*$/
-const HEADER_DEFAULT = /\(default:\s*([^)]*?)\s*\)/i
+// The start of the `(default: X)` of a header; `headerDefault` finds its end.
+const HEADER_DEFAULT = /\(default:/i
 const TOKEN = /`([^`]+)`/g
 // A sentence that tells what the provider refuses: its values are no
 // values of the field. Not "excluding": magi-2 takes `21:9`, except with a
 // first frame. "Only `720p` is supported, not `1080p`" splits before the
-// "not" (`sentences`).
-const REFUSAL = /unsupported|not supported|n't supported|HTTP 4\d\d|returns? .*error|rejected|^not\s/i
+// "not" (`sentences`). `isRefusal` adds "return(s) … error".
+const REFUSAL = /unsupported|not supported|n't supported|HTTP 4\d\d|rejected|^not\s/i
 const ALIAS_FIELD = /^alias (?:for|of)\b/i
 // A sentence that names another field that the provider takes in place of
 // this one: "Alias: `aspect_ratio`", "You may also pass `size` or `ratio`",
@@ -337,7 +343,7 @@ function scalarType(type: string): FieldType | null {
 // provider takes it.
 function modelNames(block: FieldBlock): string[] {
   const names = sentences(block.text)
-    .filter((sentence) => !REFUSAL.test(sentence))
+    .filter((sentence) => !isRefusal(sentence))
     .flatMap((sentence) => tokensOf(sentence).map(unquoted))
   const fallback = headerDefault(block)
   return fallback ? [...names, fallback] : names
@@ -347,18 +353,33 @@ function tokensOf(sentence: string): string[] {
   return [...sentence.matchAll(TOKEN)].map((match) => match[1].trim())
 }
 
-// The `(default: X)` of the header of a field. Markdown escapes some
-// characters there (`allow\_adult`).
+// The `(default: X)` of the header of a field, up to the first `)`.
+// Markdown escapes some characters there (`allow\_adult`). `indexOf` finds
+// the end: the regex `\(default:([^)]*)\)` scans to the end of the line from
+// each `(default:` that no `)` comes after.
 function headerDefault(block: FieldBlock): string | undefined {
-  const text = HEADER_DEFAULT.exec(block.rest)?.[1]
-  return text === undefined ? undefined : unquoted(text.replace(/\\(.)/g, '$1'))
+  const mark = HEADER_DEFAULT.exec(block.rest)
+  if (!mark) return undefined
+  const start = mark.index + mark[0].length
+  const end = block.rest.indexOf(')', start)
+  return end < 0 ? undefined : unquoted(block.rest.slice(start, end).trim().replace(/\\(.)/g, '$1'))
 }
 
 // The sentences of a text: one on each line (a list item, a table row),
 // and more on a line after each `.`. "…, not `1080p`" is a sentence of its
-// own, which `REFUSAL` drops.
+// own, which `isRefusal` drops.
 function sentences(text: string): string[] {
   return text.split(/\n|(?<=\.)\s+|[,;]\s+(?=not\s)/).map((sentence) => sentence.trim()).filter((sentence) => sentence !== '')
+}
+
+// A sentence that tells what the provider refuses (`REFUSAL`), or "return(s)
+// … error". The regex `returns? .*error` scans to the end of the sentence
+// from each "return", so the "error" after the first "return" is found with
+// a second search.
+function isRefusal(sentence: string): boolean {
+  if (REFUSAL.test(sentence)) return true
+  const at = sentence.search(/returns? /i)
+  return at >= 0 && /error/i.test(sentence.slice(at))
 }
 
 // The text of a field without the tables of other things. A table whose
@@ -387,7 +408,7 @@ function withFieldTables(text: string, name: string): string {
 
 function docField(block: FieldBlock, type: FieldType, names: ReadonlySet<string>, help: string): DocField {
   const base = { name: block.name, ...(help !== '' && { help }) }
-  const kept = sentences(withFieldTables(block.text, block.name)).filter((sentence) => !REFUSAL.test(sentence) && !ALIAS_SENTENCE.test(sentence))
+  const kept = sentences(withFieldTables(block.text, block.name)).filter((sentence) => !isRefusal(sentence) && !ALIAS_SENTENCE.test(sentence))
   // A default in prose counts only in a sentence that names no other field:
   // the text of `draft_task_id` tells "`resolution` supports `1080p` /
   // `4k`; it defaults to `1080p`".
@@ -467,13 +488,14 @@ function promptLimit(text: string): number | undefined {
 }
 
 // The text of a field as plain text on one line: no Markdown marks, no
-// note markers, and the text of each link.
+// note markers, and the text of each link. A list mark and a link take no
+// line break or bracket in their parts, which keeps each regex linear.
 function plainText(text: string): string {
   return text
     .replace(/^>\s?\[![A-Z]+\]\s*$/gm, '')
     .replace(/^>\s?/gm, '')
-    .replace(/^\s*[*-]\s+/gm, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^[ \t]*[*-][ \t]+/gm, '')
+    .replace(/\[([^[\]]*)\]\([^()]*\)/g, '$1')
     .replace(/\*\*|`/g, '')
     .replace(/\\(.)/g, '$1')
     .replace(/\s+/g, ' ')
