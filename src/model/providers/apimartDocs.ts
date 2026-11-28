@@ -199,14 +199,16 @@ function codeLines(lines: readonly string[]): boolean[] {
 // level as the others.
 function fieldBlocks(lines: readonly string[], inCode: readonly boolean[]): FieldBlock[] {
   const blocks: FieldBlock[] = []
+  // The block that the next lines belong to; none after a heading, whose
+  // text tells of no one field.
+  let current: FieldBlock | undefined
   let text: string[] = []
   let afterHeading = false
   const finish = (endsAtField: boolean) => {
-    const block = blocks.at(-1)
-    if (block) {
-      block.text = text.join('\n').trim()
+    if (current) {
+      current.text = text.join('\n').trim()
       const last = text.findLast((line) => line.trim() !== '')
-      block.endsWithLabel = endsAtField && last !== undefined && LABEL_LINE.test(last.trim())
+      current.endsWithLabel = endsAtField && last !== undefined && LABEL_LINE.test(last.trim())
     }
     text = []
   }
@@ -215,10 +217,12 @@ function fieldBlocks(lines: readonly string[], inCode: readonly boolean[]): Fiel
     const header = FIELD_HEADER.exec(line)
     if (header) {
       finish(true)
-      blocks.push({ name: header[1].replace(/\\_/g, '_'), type: header[2], rest: header[3], text: '', afterHeading, endsWithLabel: false })
+      current = { name: header[1].replace(/\\_/g, '_'), type: header[2], rest: header[3], text: '', afterHeading, endsWithLabel: false }
+      blocks.push(current)
       afterHeading = false
     } else if (HEADING.test(line)) {
       finish(false)
+      current = undefined
       afterHeading = true
     } else {
       text.push(line)

@@ -149,6 +149,23 @@ describe('modelDocsOfPage', () => {
     ].join('\n\n')
     expect(field(facts(page, 'test-video'), 'draft_task_id')).not.toHaveProperty('default')
   })
+
+  it('keeps the text of a field before a heading, and gives the text of the heading to no field', () => {
+    const page = [
+      '## Request parameters',
+      '**model** `string` *required*',
+      '`test-video`',
+      '**resolution** `string`',
+      'Values: `720p`, `1080p`. The size of the video.',
+      '### Image fields',
+      'For frame images, name the role.',
+      '**first\\_frame** `string`',
+      'Values: `start`, `end`.',
+    ].join('\n\n')
+    const docs = facts(page, 'test-video')
+    expect(docs.fields.find((candidate) => candidate.name === 'resolution')).toEqual({ name: 'resolution', type: 'string', values: ['720p', '1080p'], help: 'Values: 720p, 1080p. The size of the video.' })
+    expect(docs.fields.find((candidate) => candidate.name === 'first_frame')).toEqual({ name: 'first_frame', type: 'string', values: ['start', 'end'], help: 'Values: start, end.' })
+  })
 })
 
 describe('docPageCandidates', () => {
