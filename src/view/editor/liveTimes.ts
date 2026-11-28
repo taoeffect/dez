@@ -55,27 +55,26 @@ export function replyTime(times: LiveTimes | null, sectionId: string, now: numbe
   return times?.sectionId === sectionId ? shownAfterMinimum(now - times.startedAt, true) : null
 }
 
-/** The time of the call `callId` of the reply that streams into section
- *  `sectionId`, at `now`: live while the call runs; fixed once it ended
- *  while its group still runs (the time that its final block keeps). Null
- *  for a call that did not start, and for a call shorter than a second.
- *  Call ids are unique only in one section. */
+/** The live time of the call `callId` of the reply that streams into
+ *  section `sectionId`, at `now`, while the call runs. Null for a call
+ *  that did not start or that ended (its final block keeps its time), for
+ *  another section, and for the first second of a call. Call ids are unique
+ *  only in one section. */
 export function callTime(times: LiveTimes | null, sectionId: string | null, callId: string, now: number): ShownTime | null {
   if (times?.sectionId !== sectionId || !Object.hasOwn(times.calls, callId)) return null
   const { startedAt, endedAt } = times.calls[callId]
-  return endedAt === null ? shownAfterMinimum(now - startedAt, true) : shownAfterMinimum(endedAt - startedAt, false)
+  return endedAt === null ? shownAfterMinimum(now - startedAt, true) : null
 }
 
 /** Where a call of a running group is, when its chip must not look busy:
- *  `ended` (its block stays `running` until the last call of its group
- *  ends), or `waiting` (it did not start, and another call of the reply
- *  runs). Null for the call that runs, and while the times do not tell
- *  (before the first call of a group starts). */
-export type CallPhase = 'ended' | 'waiting'
+ *  `waiting` (it did not start, and another call of the reply runs). Null
+ *  for the call that runs, and while the times do not tell (before the
+ *  first call of a group starts). A call that ended has its final block,
+ *  so no running chip is of an ended call. */
+export type CallPhase = 'waiting'
 
 export function callPhase(times: LiveTimes | null, sectionId: string | null, callId: string): CallPhase | null {
-  if (times?.sectionId !== sectionId) return null
-  if (Object.hasOwn(times.calls, callId)) return times.calls[callId].endedAt === null ? null : 'ended'
+  if (times?.sectionId !== sectionId || Object.hasOwn(times.calls, callId)) return null
   return Object.values(times.calls).some(({ endedAt }) => endedAt === null) ? 'waiting' : null
 }
 

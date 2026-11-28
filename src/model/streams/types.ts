@@ -56,9 +56,9 @@ export interface StreamSessionState {
    *  it writes no text until the compaction ends. */
   compacting: boolean
   /** The tool calls of the reply that started, by call id, for the live
-   *  times of their chips. The blocks of a group stay `running` until the
-   *  whole group ends, so only these times tell the view which call of the
-   *  group runs now. */
+   *  times of their chips. A call that runs and a call that waits for its
+   *  turn both have a `running` block, so only these times tell the view
+   *  which call of the group runs now. */
   callTimes: Record<string, CallTime>
 }
 

@@ -32,11 +32,6 @@ describe('replyTime', () => {
 describe('callTime', () => {
   const now = START + 4500
 
-  it('gives an ended call of a second or more its fixed time, and a shorter one none', () => {
-    expect(callTime(TIMES, 's2', 'c1', now)).toStrictEqual({ ms: 2500, live: false })
-    expect(callTime(TIMES, 's2', 'c2', now)).toBeNull()
-  })
-
   it('counts a call that runs from its first second on', () => {
     expect(callTime(TIMES, 's2', 'c3', START + 4199)).toBeNull()
     expect(callTime(TIMES, 's2', 'c3', START + 4200)).toStrictEqual({ ms: 1000, live: true })
@@ -54,8 +49,8 @@ describe('callTime', () => {
 })
 
 describe('callPhase', () => {
-  it('marks an ended call, and a call that waits while another runs, and not the call that runs', () => {
-    expect(['c1', 'c2', 'c3', 'c4'].map((id) => callPhase(TIMES, 's2', id))).toStrictEqual(['ended', 'ended', null, 'waiting'])
+  it('marks a call that waits while another runs, and not the call that runs', () => {
+    expect(['c3', 'c4'].map((id) => callPhase(TIMES, 's2', id))).toStrictEqual([null, 'waiting'])
   })
 
   // Between two calls, and before the first call of a group starts, no

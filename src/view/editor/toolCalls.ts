@@ -479,12 +479,11 @@ const STATE_WORDS: Partial<Record<ToolCallState, string>> = { error: 'failed', i
  *  chip's parts, so it holds the summary and the state word too. For a
  *  `running` block, the word tells what the chip's lead shows, which screen
  *  readers skip: "running" for the spinner, or `phase`, where the call is
- *  in its group (`callPhase`): "ended" for the triangle of a call that
- *  ran, "waiting" for the still spinner. `note` is the label of an
- *  intermediate call (`intermediateLabel`), and `durationMs` the time that
- *  the call took (a live time would change the name each second). Empty
- *  parts are left out. A tool that Dez does not have is named as its chip
- *  names it. */
+ *  in its group (`callPhase`): "waiting" for the still spinner. `note` is
+ *  the label of an intermediate call (`intermediateLabel`), and
+ *  `durationMs` the time that the call took (a live time would change the
+ *  name each second). Empty parts are left out. A tool that Dez does not
+ *  have is named as its chip names it. */
 export function toolCallLabel(name: string, summary: string, state: ToolCallState, note = '', durationMs?: number, phase: CallPhase | null = null): string {
   const word = state === 'running' ? (phase ?? 'running') : STATE_WORDS[state]
   const tool = isUnrecognizedTool(name) ? `Tool call, ${UNRECOGNIZED_TOOL_TEXT} ${name}` : `Tool call ${name}`
@@ -515,22 +514,14 @@ function renderCallTime(chip: HTMLElement, time: ShownTime | null): void {
   drawTime(part, TIME_CLASS, time, time.live ? `Running for ${timeWords(time)}` : `Ran for ${timeWords(time)}`)
 }
 
-/** Shows on the chip of a `running` block where its call is in its group
- *  (`callPhase`), so that only the call that runs looks busy: an ended
- *  call gets the triangle of a call that ran, which its final chip keeps,
- *  and a waiting call a still spinner with no shimmer (`dezTheme`). An
- *  ended call never runs again, so no triangle turns back to a spinner.
+/** Shows on the chip of a `running` block whether its call waits for its
+ *  turn in its group (`callPhase`), so that only the call that runs looks
+ *  busy: a waiting call gets a still spinner with no shimmer (`dezTheme`).
  *  Returns whether `data-phase` changed. */
 function renderCallPhase(chip: HTMLElement, phase: CallPhase | null): boolean {
   if ((chip.dataset.phase ?? null) === phase) return false
   if (phase === null) chip.removeAttribute('data-phase')
   else chip.dataset.phase = phase
-  const spinner = chip.querySelector(`:scope > .${SPINNER_CLASS}`)
-  if (phase === 'ended' && spinner) {
-    const triangle = disclosureTriangle()
-    triangle.setAttribute('aria-hidden', 'true')
-    spinner.replaceWith(triangle)
-  }
   return true
 }
 
@@ -545,8 +536,8 @@ function renderRunningCall(chip: HTMLElement, callId: string, times: LiveTimes |
 
 // The time and the phase of each drawn chip of a call that runs, at each
 // tick of `liveTimes.ts`, and the chip's name when the phase changed, as
-// the name tells the phase (`toolCallLabel`). A call whose group ends gets
-// a new chip (`sameCall`), so the chips of the other states keep their DOM.
+// the name tells the phase (`toolCallLabel`). A call that ends gets a new
+// chip (`sameCall`), so the chips of the other states keep their DOM.
 function renderLiveCallTimes(view: EditorView, times: LiveTimes | null, now: number): void {
   const streamingSectionId = view.state.field(streamingSectionField, false) ?? null
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>(`.${ROOT_CLASS}[data-state="running"]`)) {

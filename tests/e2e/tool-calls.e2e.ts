@@ -1069,7 +1069,8 @@ describe('tool calls', () => {
   })
 
   // Two `jobs_wait` calls that wait for jobs that the test ends, then a
-  // quick `model_list` call, in one group. Each job is a `js_eval` run of
+  // quick `model_list` call, in one group: Dez runs the `model_list` call
+  // first, as it runs `jobs_wait` calls last. Each job is a `js_eval` run of
   // the round before, whose code waits for a file of the test in the work
   // folder of the conversation: a `js_eval` call itself takes at most a
   // second, then its run goes on as a job.
@@ -1106,19 +1107,19 @@ describe('tool calls', () => {
     const waiting: ToolChipTimeView = { phase: 'waiting', lead: 'spinner', time: null }
     const ran = (ms: number): ToolChipTimeView => ({ phase: null, lead: 'triangle', time: { text: shortDuration(ms), live: false, title: `Ran for ${longDuration(ms)}` } })
     const quick: ToolChipTimeView = { phase: null, lead: 'triangle', time: null }
-    await waitForValue(browser, 'first call at 1s', groupTimes, [running(1), waiting, waiting])
+    await waitForValue(browser, 'first call at 1s', groupTimes, [running(1), waiting, quick])
+    // The name of a running chip tells what its lead shows: the call that
+    // runs, and a call that waits.
+    expect((await groupChips()).slice(0, 2).map(({ label }) => /, (\w+)$/.exec(label ?? '')?.[1] ?? null)).toEqual(['running', 'waiting'])
     await release('first')
 
-    // The block of a call that ended stays `running` until its group ends:
-    // its chip shows the time that the store keeps for the call.
+    // A call that ended has its final block at once, while the next call
+    // of its group runs: its chip keeps the time that the call took.
     await waitForValue(browser, 'second call at 1s', async () => (await groupTimes())[1], running(1))
     const { calls } = await sbpCall(browser, 'dez.model/streams/liveTimes', await activeTabId(browser)) as LiveTimes
     const firstMs = (calls.call_first.endedAt ?? NaN) - calls.call_first.startedAt
     const [ended, , third] = await groupTimes()
-    expect([ended, third]).toEqual([{ ...ran(firstMs), phase: 'ended' }, waiting])
-    // The name of each chip tells what the chip shows: a call that ended,
-    // the call that runs, and a call that waits.
-    expect((await groupChips()).map(({ label }) => /, (\w+)$/.exec(label ?? '')?.[1] ?? null)).toEqual(['ended', 'running', 'waiting'])
+    expect([ended, third]).toEqual([ran(firstMs), quick])
     await waitForValue(browser, 'second call at 2s', async () => (await groupTimes())[1], running(2))
     await release('second')
 

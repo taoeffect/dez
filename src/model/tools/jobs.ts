@@ -636,6 +636,7 @@ export const JOBS_WAIT_TOOL: ToolDefinition = {
   description: 'Wait for the jobs of this reply, and get their results. '
     + 'A Dez tool whose work takes long starts a job: its call returns a job id at once, and the work runs in the background. '
     + `Jobs run at the same time, so start the jobs that you need before you wait. ${OPEN_JOBS_RULE} `
+    + 'In one round of calls, Dez runs `jobs_wait` after your other calls, so it also waits for the jobs that they start. '
     + '`jobs_wait` returns when one or more jobs ended (with `jobs`: when each job that you name ended). '
     + 'It gives the result of each of those jobs once, with its job id and its status (finished, failed, or timed out). '
     + 'The results come in the order in which the jobs ended, which is not the order of your calls. '

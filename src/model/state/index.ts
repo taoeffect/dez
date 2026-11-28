@@ -481,7 +481,7 @@ export function appendTokenToTabSection(tabId: string, sectionId: string, token:
   return true
 }
 
-// Replaces the running tool blocks that the stream appended
+// Replaces the tool blocks of a round that the stream appended
 // (replaceStreamingTail). Returns false when the tab, the section, or the
 // blocks are gone.
 export function replaceStreamTailInTabSection(tabId: string, sectionId: string, tail: string, text: string): boolean {

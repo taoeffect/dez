@@ -1254,14 +1254,16 @@ describe('dez.stream/start tool loop', () => {
       vi.useRealTimers()
     })
 
-    // The blocks of a group stay `running` until the group ends, so the
-    // view learns which call runs, and when an ended call ended, only from
-    // the live times.
+    // Each call gets its final block when it ends, while the next call of
+    // its group runs; the view learns which call runs only from the live
+    // times.
     it('keeps the time of a call of a second or more on its block, and gives the view the times of the calls while the reply runs', async () => {
       const seen: (LiveTimes | null)[] = []
+      let blocksWhileSecondRuns: ReturnType<typeof blocks> = []
       providerInfos = async () => {
         runs++
         seen.push(liveTimes())
+        if (runs === 2) blocksWhileSecondRuns = blocks()
         vi.setSystemTime(Date.now() + (runs === 1 ? 2500 : 300))
         return []
       }
@@ -1272,6 +1274,7 @@ describe('dez.stream/start tool loop', () => {
 
       await startStream({ sendTools: true })
 
+      expect(blocksWhileSecondRuns.map(({ id, status }) => [id, status])).toStrictEqual([['c1', 'success'], ['c2', 'running']])
       expect(callTimes()).toStrictEqual([['c1', 2500], ['c2', undefined]])
       expect(sent[1].at(-1)).toStrictEqual({
         role: 'tool',
@@ -1364,6 +1367,37 @@ describe('dez.stream/start tool loop', () => {
     expect(sectionVisibleText(agentSection())).toBe('Checking.\n')
     expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(false)
     expect(savedConversations).toHaveLength(1)
+    expect(toasts).toStrictEqual([])
+    expect(alerts).toStrictEqual([])
+  })
+
+  // The blocks of a round get a new text when each call ends: a user change
+  // of the group between two calls ends the round, as a delete during a
+  // call does.
+  it('runs no later call of the round when the user deletes the blocks after a call ended', async () => {
+    providerInfos = async () => {
+      runs++
+      if (runs === 2) {
+        sbp('dez.model/tabs/replaceSections', activeTab().id, [
+          { id: 'u1', role: 'user', content: [{ kind: 'text', text: 'Hi' }] },
+          { id: 'a1', role: 'agent', content: [{ kind: 'text', text: 'Checking.\n' }], model },
+        ])
+      }
+      return []
+    }
+    replyRounds([
+      async (input) => {
+        await input.onToken('Checking.')
+        return { requestId: input.requestId as string, toolCalls: [geminiCall, { ...geminiCall, id: 'c2' }, { ...geminiCall, id: 'c3' }] }
+      },
+    ])
+
+    await startStream({ sendTools: true })
+
+    expect(runs).toBe(2)
+    expect(requests).toHaveLength(1)
+    expect(sectionVisibleText(agentSection())).toBe('Checking.\n')
+    expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(false)
     expect(toasts).toStrictEqual([])
     expect(alerts).toStrictEqual([])
   })
@@ -3463,6 +3497,41 @@ describe('dez.stream/start jobs', () => {
     const text = sectionVisibleText(agentSection())
     expect(callResult('c2')).toBe(result)
     expect(text.slice(text.lastIndexOf('</dez:tool>\n'))).toBe(`</dez:tool>\n\n${foxReference('c1')}\n\nHere it is.`)
+    expect(toasts).toStrictEqual([])
+  })
+
+  // A model can put `jobs_wait` first in a round that also starts a job. The
+  // wait runs after the other calls, so it gets the result of that job, and
+  // each call that ended shows and saves its final block while it waits.
+  it('runs a jobs_wait call after the other calls of its round, which show and save their final blocks while it waits', async () => {
+    const savedBlocks = () => {
+      const nodes = savedConversations.at(-1)?.sections[1].nodes ?? []
+      return findToolBlocks(nodes.map((node) => node.kind === 'text' ? node.text : '').join('')).map(({ id, status }) => [id, status])
+    }
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c1', name: 'jobs_wait', argumentsText: '{}' }, invokeCall('c2'), { ...geminiCall, id: 'c3' }] }),
+      async (input) => {
+        await input.onToken('Here it is.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    expect(requests).toHaveLength(1)
+    expect(findToolBlocks(sectionVisibleText(agentSection())).map(({ id, status }) => [id, status])).toStrictEqual([['c1', 'running'], ['c2', 'success'], ['c3', 'success']])
+    // The save right after the start of the job, before the call after it
+    // ended.
+    expect(savedBlocks()).toStrictEqual([['c1', 'running'], ['c2', 'success'], ['c3', 'running']])
+    jobs[0].end({ media: [png], clips: [] })
+    await stream
+
+    const result = jobsWaitText([{ id: jobId('c2'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT } }], 0)
+    expect(callResult('c1')).toBe(result)
+    expect(sent[1].at(-1)).toMatchObject({
+      role: 'tool',
+      results: [{ callId: 'c1', content: result }, { callId: 'c2' }, { callId: 'c3' }],
+    })
     expect(toasts).toStrictEqual([])
   })
 
