@@ -32,9 +32,11 @@ npm run build:macos:dmg
 
 The DMG is written under `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/`. macOS packaging requires macOS and Xcode tooling; it is not supported as a Linux cross-compilation target.
 
+`build:macos:dmg` builds the app with `tauri build --bundles app`. Then `scripts/build-macos-dmg.js` makes the DMG with [dmgbuild](https://github.com/dmgbuild/dmgbuild) from the files in `src-tauri/dmg/`: the window background (`background.svg`, which `sips` draws at build time), the window layout (`settings.py`), "Allow Dez" (`Allow Dez.applescript`, which `osacompile` compiles) and its key icon (`allow-icon.svg`), and `README.txt`. dmgbuild runs in a venv in `node_modules/.cache/dez-dmgbuild/`, with the wheels that `scripts/dmgbuild-requirements.txt` pins by hash. It needs `python3` 3.11 or newer; the `/usr/bin/python3` of macOS is 3.9, so install one (for example `brew install python`). The script first checks the signature of the app, and stops when the app has only the linker's signature (see below).
+
 macOS builds need Xcode 26 or newer (`xcrun actool --version`). `build:macos:dmg` and `build:macos:app` first run `scripts/build-macos-icon.js`, which compiles the app icon `src-tauri/icons/Dez.icon` into `src-tauri/icons/Assets.car`. A bare `tauri build` does not compile it, and fails when that file is missing. If the default Xcode is older, select a newer one with `sudo xcode-select -s <path to Xcode.app>`.
 
-The release workflow signs the macOS build ad hoc (`APPLE_SIGNING_IDENTITY=-`). Tauri then signs each program in the app again (ffmpeg, ffprobe, and Deno too), with the hardened runtime and the entitlements of `src-tauri/Entitlements.plist`. Deno compiles JavaScript to machine code while it runs, which the hardened runtime allows only with `com.apple.security.cs.allow-jit`. Without it, Deno stops at its start with `Fatal process out of memory: Failed to reserve virtual memory for CodeRange`. Code that draws with skia-canvas (a `js_eval` call or a script app) makes Deno load the native file of the library (`libs/skia-canvas/lib/skia.node`), which has no Team ID: the hardened runtime loads it only with `com.apple.security.cs.disable-library-validation`. That entitlement is not yet tested on macOS. A build with no signing identity keeps the signature of each program as it came. To build as the workflow does, run `APPLE_SIGNING_IDENTITY=- npm run build:macos:dmg`.
+Every macOS build signs the app ad hoc: `bundle.macOS.signingIdentity` is `-` in `src-tauri/tauri.conf.json` (the environment variable `APPLE_SIGNING_IDENTITY` overrides it). Tauri then signs each program in the app again (ffmpeg, ffprobe, and Deno too), with the hardened runtime and the entitlements of `src-tauri/Entitlements.plist`. Deno compiles JavaScript to machine code while it runs, which the hardened runtime allows only with `com.apple.security.cs.allow-jit`. Without it, Deno stops at its start with `Fatal process out of memory: Failed to reserve virtual memory for CodeRange`. Code that draws with skia-canvas (a `js_eval` call or a script app) makes Deno load the native file of the library (`libs/skia-canvas/lib/skia.node`), which has no Team ID: the hardened runtime loads it only with `com.apple.security.cs.disable-library-validation`. That entitlement is not yet tested on macOS. With no signing identity, the app keeps only the signature that the linker put on its binary: it names `dez`, not `com.taoeffect.dez`, and it seals no resources. macOS calls a downloaded copy of such an app "damaged", and gives no way to open it.
 
 To run the native build for the current platform only:
 
@@ -63,26 +65,22 @@ The workflow first checks that the version files hold the tag's version (`npm ru
 
 When the check passes, the workflow builds Linux x86_64 and Linux ARM64 AppImages on Ubuntu, builds the Apple Silicon DMG on macOS, writes the release notes, creates the GitHub Release for the tag if needed, and attaches all release assets. Linux downloads are labeled by architecture, for example `Dez_0.1.0_linux_x86_64.AppImage` and `Dez_0.1.0_linux_arm64.AppImage`; ARM users should choose the `arm64` AppImage. The macOS download is `Dez_0.1.0_aarch64.dmg`.
 
-## macOS unsigned build note
+## Installing the macOS app
 
-The macOS DMG is currently unsigned and not notarized. On Apple Silicon Macs, macOS may show "Dez is damaged and can't be opened" or block the app as coming from an unidentified developer.
+The macOS DMG is signed ad hoc, and Apple has not notarized it. So macOS blocks the app of a downloaded DMG: "“Dez.app” Not Opened", with the buttons Help and Done, and no Open button.
 
-If that happens, remove the quarantine attribute from the downloaded DMG before opening it. Adjust the filename to match the downloaded artifact:
+The window of the DMG shows the way past this, with no password and no Terminal:
 
-```bash
-xattr -d com.apple.quarantine ~/Downloads/dez_0.1.0_aarch64.dmg
-```
+1. Double-click "Allow Dez". macOS shows "File Not Opened". Tick "Don’t warn me when opening applications on this disk image", then click Open Anyway. Script Editor shows the note of "Allow Dez"; close it.
+2. Drag Dez onto Applications.
+3. Open Dez from Applications. It opens with no warning.
 
-If you already copied the app into Applications, run:
+"Allow Dez" is a compiled AppleScript with only comments: it does nothing. macOS asks its question for a script document of a disk image, and the checkbox approves the disk image (the quarantine flags of the DMG file change from `0081` to `00c1`). The apps that the user copies from an approved disk image open with no warning. A copy made before step 1 stays blocked: drag it again, and choose Replace. Each new DMG needs step 1 again. Only a disk image has the checkbox: from a ZIP, Open Anyway approves only the script, and the app stays blocked. An unsigned installer package is blocked like the app. This was tested on macOS 27.2, with an administrator account, with DMGs that Brave and Safari downloaded.
 
-```bash
-xattr -cr /Applications/Dez.app
-```
-
-If macOS reports a permission error, run:
+`README.txt` in the DMG tells two more ways: Open Anyway in System Settings › Privacy & Security (it needs an administrator password), and Terminal:
 
 ```bash
-sudo xattr -cr /Applications/Dez.app
+xattr -dr com.apple.quarantine /Applications/Dez.app
 ```
 
-Developer ID signing and notarization can be added later to avoid this quarantine workaround for downloaded builds.
+With Developer ID signing and notarization, macOS would open Dez with no steps.

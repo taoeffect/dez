@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="576" viewBox="0 0 720 576" font-family="Helvetica Neue">
+  <!-- The background of the DMG window (scripts/build-macos-dmg.js). sips draws
+       it, and sips ignores font-weight="bold" and <marker>: use weight 600 (700
+       gives a condensed face), and draw arrowheads as paths. Finder draws the
+       icon labels in black over a picture, also in dark mode, so the art stays
+       light. The icon places are in settings.py; 1 unit here is 1 point there. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfbfd"/>
+      <stop offset="1" stop-color="#eceff4"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="576" fill="url(#paper)"/>
+
+  <circle cx="40" cy="40" r="13" fill="#2f6fe0"/>
+  <text x="40" y="45.5" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">1</text>
+  <text x="64" y="46" font-size="17" font-weight="600" fill="#1d1d1f">Double-click “Allow Dez”</text>
+  <text x="210" y="84" font-size="13" fill="#3c4048">macOS asks a question. Tick the box, then click Open Anyway:</text>
+  <rect x="210" y="96" width="486" height="92" rx="12" fill="#ffffff" stroke="#d5d9e0"/>
+  <text x="226" y="118" font-size="12.5" font-weight="600" fill="#1d1d1f">File Not Opened</text>
+  <rect x="226" y="130" width="16" height="16" rx="4" fill="#2f6fe0"/>
+  <path d="M230 138.5 L233 141.5 L238.5 135" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="250" y="143" font-size="12.5" fill="#1d1d1f">Don’t warn me when opening applications on this disk image</text>
+  <rect x="318" y="156" width="78" height="22" rx="11" fill="#eef0f3"/>
+  <text x="357" y="171" text-anchor="middle" font-size="12" fill="#8a8f98">Cancel</text>
+  <rect x="404" y="156" width="136" height="22" rx="11" fill="#eef0f3"/>
+  <text x="472" y="171" text-anchor="middle" font-size="12" fill="#8a8f98">Show Disk Image</text>
+  <rect x="548" y="156" width="132" height="22" rx="11" fill="#e8effd" stroke="#2f6fe0" stroke-width="2"/>
+  <text x="614" y="171" text-anchor="middle" font-size="12" font-weight="600" fill="#2f6fe0">Open Anyway</text>
+  <text x="210" y="210" font-size="13" fill="#3c4048">Then close the note that opens.</text>
+
+  <line x1="24" y1="230" x2="696" y2="230" stroke="#d9dde4"/>
+
+  <circle cx="40" cy="262" r="13" fill="#2f6fe0"/>
+  <text x="40" y="267.5" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">2</text>
+  <text x="64" y="268" font-size="17" font-weight="600" fill="#1d1d1f">Drag Dez onto Applications</text>
+  <path d="M222 334 C 290 300, 386 300, 446 328" stroke="#2f6fe0" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="0.5 10"/>
+  <path d="M458 335 L442.5 336.5 L448.9 323.9 z" fill="#2f6fe0"/>
+
+  <line x1="24" y1="408" x2="540" y2="408" stroke="#d9dde4"/>
+
+  <circle cx="40" cy="440" r="13" fill="#2f6fe0"/>
+  <text x="40" y="445.5" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">3</text>
+  <text x="64" y="446" font-size="17" font-weight="600" fill="#1d1d1f">Open Dez from your Applications folder</text>
+  <text x="64" y="468" font-size="13" fill="#3c4048">It now opens with no warning.</text>
+  <text x="544" y="425" text-anchor="end" font-size="13" fill="#3c4048">Stuck? Read this</text>
+  <path d="M550 421 L560 421" stroke="#3c4048" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M564 421 L558 417.5 L558 424.5 z" fill="#3c4048"/>
+</svg>

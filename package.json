@@ -8,7 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "clean:rust": "node scripts/clean-rust.js",
     "build:linux:appimage": "npm run clean:rust && node scripts/fetch-programs.js && NO_STRIP=1 node scripts/build-linux-appimage.js",
-    "build:macos:dmg": "npm run clean:rust && node scripts/fetch-programs.js --target aarch64-apple-darwin && node scripts/build-macos-icon.js && tauri build --target aarch64-apple-darwin --bundles dmg",
+    "build:macos:dmg": "npm run clean:rust && node scripts/fetch-programs.js --target aarch64-apple-darwin && node scripts/build-macos-icon.js && tauri build --target aarch64-apple-darwin --bundles app && node scripts/build-macos-dmg.js",
     "build:macos:app": "npm run clean:rust && node scripts/fetch-programs.js --target aarch64-apple-darwin && node scripts/build-macos-icon.js && tauri build --target aarch64-apple-darwin --bundles app",
     "build:desktop": "npm run clean:rust && node scripts/build-desktop.js",
     "test": "vitest run",

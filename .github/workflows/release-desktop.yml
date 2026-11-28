@@ -171,9 +171,6 @@ jobs:
     needs: e2e
     timeout-minutes: 11
 
-    env:
-      APPLE_SIGNING_IDENTITY: '-'
-
     steps:
       # Remove the compromised eMudhra roots (plus the Comodo AAA root that
       # curl's fix also drops) from the runner's preinstalled /etc/ssl/cert.pem
@@ -248,7 +245,11 @@ jobs:
           fi
           xcodebuild -version
 
-      - name: Build unsigned Apple Silicon DMG
+      # Tauri signs the app ad hoc (bundle.macOS.signingIdentity "-" in
+      # tauri.conf.json), then scripts/build-macos-dmg.js makes the DMG with
+      # dmgbuild in a venv. It needs python3 3.11 or newer, which the runner
+      # has from Homebrew.
+      - name: Build ad-hoc-signed Apple Silicon DMG
         run: npm run build:macos:dmg
 
       - name: Upload DMG artifact

@@ -35,6 +35,7 @@ cd src-tauri && cargo test
 - Tauri build scripts first run `npm run clean:rust` (`scripts/clean-rust.js`) and `scripts/fetch-programs.js`. A bare `cargo` build runs neither.
 - `build:linux:appimage` runs `scripts/build-linux-appimage.js`; the AppImage bundles the build host's GStreamer plugins.
 - macOS builds need Xcode 26+: `build:macos:*` first compile the app icon (`scripts/build-macos-icon.js`); a bare `tauri build` on macOS fails without it.
+- `build:macos:dmg` builds the app, then `scripts/build-macos-dmg.js` makes the DMG with dmgbuild from `src-tauri/dmg/`. It needs `python3` 3.11+; `scripts/dmgbuild-requirements.txt` pins the Python wheels by hash, with the 14-day rule of `.npmrc`.
 - The user docs of packaging and releases are in `docs/PACKAGING.md`.
 - Releases: run `npm run bump-version` and commit before you tag. A pushed `v*` tag runs `.github/workflows/release-desktop.yml`.
 - CI rules are in the workflow comments: the CA roots step that starts every job, the one step that may read `ZAI_API_KEY`, the Git LFS files of a job (`.github/actions/pull-lfs-files`), the bundled programs of a job (`.github/actions/fetch-programs`).
@@ -240,6 +241,7 @@ Rules:
 - `../fonts/`: the OFL fonts that Dez ships for ffmpeg's text filters and the canvas of a script run (Git LFS), with their licenses and `manifest.json`; only `scripts/update-fonts.js` writes it, `../build.rs` checks it, and `bundle.resources` ships it.
 - `../libs/`: the libraries that Dez ships for the code of runs and the pages of UI apps, with Dez's own `dez-media`, `import_map.json`, and `manifest.json`. Each library has a `SKILL.md` for a model. Only `scripts/update-libs.js` writes the vendored folders, `../build.rs` checks them (`check_libs`), and `bundle.resources` ships the folder.
 - `../builtin-apps/`: the built-in script apps (`dez-align`, `dez-beats`, `dez-chart`, `dez-cuts`, `dez-onsets`, `dez-sync`, `dez-title`), which run from the bundle, read only. The `dez-` prefix is theirs (`BUILT_IN_APP_PREFIX`, `src/model/tools/appManifest.ts`): no app of the user can have it, and the `apps` tool marks them `built-in`. `bundle.resources` ships it.
+- `../dmg/`: the files of the macOS DMG (`scripts/build-macos-dmg.js`): the window background, the layout (`settings.py`), "Allow Dez" and its icon, and `README.txt`.
 
 ## Persistence layout
 
@@ -386,6 +388,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **The shipped libraries are pinned file by file** (`src-tauri/libs/manifest.json`, `check_libs` in `build.rs`): a new import of `OWN_LIBRARIES` or a change of `import_map.json` needs `node scripts/update-libs.js`, or the build stops. An edit of a file of dez-media or of a `SKILL.md` does not.
 - **tauri-build puts the bundled programs next to a debug build**: keep it at 2.7 or newer (`src-tauri/Cargo.toml`).
 - **A signed macOS build signs the bundled programs again**, with the hardened runtime and the one entitlements file of the app (`src-tauri/Entitlements.plist`): Deno needs `allow-jit` there, and `disable-library-validation` to load `skia.node` (not yet tested on macOS). A build with no signing identity (`cargo`, `tauri dev`) does not show it (`docs/PACKAGING.md`).
+- **Apple has not notarized Dez**: the "Allow Dez" step of the DMG lets the app open (`docs/PACKAGING.md`). The background art, the icon places of `settings.py`, `README.txt` (`src-tauri/dmg/`), and `.github/release-notes-template.md` tell the same steps: keep them in agreement. A macOS app with only the linker's signature is "damaged" for macOS, so `bundle.macOS.signingIdentity` stays `-`.
 - When using the `agentic_fetch` tool:
   - If searching the web, *ALWAYS* tell the tool to never use local tools like Grep, and only search the web
   - If searching local folders, *ALWAYS* tell the tool to restrict its searches to this folder only and to never search outside of it

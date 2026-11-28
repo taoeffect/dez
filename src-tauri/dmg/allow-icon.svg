@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The icon of "Allow Dez" in the DMG (scripts/build-macos-dmg.js): a key on
+       a round badge, so that it does not look like a second app. sips draws
+       it; see the notes at the top of background.svg. -->
+  <defs>
+    <linearGradient id="badge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b95f5"/>
+      <stop offset="1" stop-color="#2f6fe0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="440" fill="url(#badge)" stroke="#2559bd" stroke-width="16"/>
+  <g transform="rotate(-45 512 512)" fill="#fff">
+    <path fill-rule="evenodd" d="M330 362 a150 150 0 1 0 0.1 0 z M330 452 a60 60 0 1 1 -0.1 0 z"/>
+    <rect x="460" y="480" width="350" height="64" rx="14"/>
+    <rect x="650" y="520" width="56" height="96" rx="10"/>
+    <rect x="740" y="520" width="56" height="132" rx="10"/>
+  </g>
+</svg>

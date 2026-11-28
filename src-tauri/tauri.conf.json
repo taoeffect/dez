@@ -60,6 +60,7 @@
       "binaries/deno/LICENSES.txt": "deno/LICENSES.txt"
     },
     "macOS": {
+      "signingIdentity": "-",
       "entitlements": "./Entitlements.plist",
       "files": {
         "Resources/Assets.car": "icons/Assets.car"

@@ -1,0 +1,8 @@
+# dmgbuild writes the window layout of the macOS DMG (scripts/build-macos-dmg.js).
+# Exact pins with wheel hashes; like .npmrc, use no release younger than 14 days.
+# Exception: dmgbuild 2.0.0 was pinned 12 days after its release, at the request
+# of the maintainer. It makes the image with `diskutil image`, as macOS 27
+# deprecates hdiutil, and it needs Python 3.11.
+dmgbuild==2.0.0 --hash=sha256:3d4f33f3a0def7ae2a43701a40aa6ae341f90445433694abd4bc67aab779d2f8
+ds-store==1.3.3 --hash=sha256:b92a371efbf1b4ccce2a04d1ed13fceacc4736c81ba09cf5aefb74c088160a35
+mac-alias==2.2.3 --hash=sha256:7362b521d2132ef92f606a37abfed5fcd849ceb2f28b6f9743e014b02af92f0d
