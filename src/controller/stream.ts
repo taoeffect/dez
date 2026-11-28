@@ -1376,17 +1376,10 @@ function clearMediaReply(conversationId: string, jobId: string): void {
 // clips that it holds or names (`mediaRequestInput`). Images and clips get
 // new ids of the one id sequence. A reply of an earlier start of Dez
 // (`args.resume`) sends no request: it asks the provider for its job again,
-// with its stored quote. Ends the reply, except when it throws, or when a
-// stop or a new submit ended it during the load of the model's docs.
+// with its stored quote. Ends the reply, except when it throws.
 async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: MediaKind): Promise<void> {
   const requestId = crypto.randomUUID()
   reply.requestId = requestId
-  // The doc facts of the model give its parameters, which the request
-  // reads (`dez.controller/modelCache/loadDocs`).
-  if (!args.resume) {
-    await sbp('dez.controller/modelCache/loadDocs', args.model)
-    if (reply.abort.signal.aborted || !replyIsCurrent(args.tabId, reply)) return
-  }
   // From the moment that the request went: its quote, or null when no
   // quote is known. Undefined while it did not go.
   let sentCost: number | null | undefined

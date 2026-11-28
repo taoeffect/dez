@@ -42,10 +42,10 @@ function warnClipsLeftOut(tabId: string, modelName: string, takesClips: boolean,
   })
 }
 
-// The tabs whose submit waits for the price of its model
-// (`dez.controller/submitTab`). Nothing shows during the wait, so the user
-// can press Submit again: that second submit sends nothing.
-const tabsLoadingPrice = new Set<string>()
+// The tabs whose submit waits for the facts of its model, its price and
+// its docs (`dez.controller/submitTab`). Nothing shows during the wait, so
+// the user can press Submit again: that second submit sends nothing.
+const tabsLoadingModelFacts = new Set<string>()
 
 export default sbp('sbp/selectors/register', {
   // Each toast of a send belongs to its tab (`ToastData.tabId`).
@@ -61,17 +61,22 @@ export default sbp('sbp/selectors/register', {
 
     // The price and the context window of a model whose provider tells
     // them in a price request (`dez.controller/modelCache/loadPrice`): the
-    // money checks and the compaction checks of the reply read them, and a
-    // chat reply starts only here (a reply that Dez resumes after a quit is
-    // a media reply), so this load is the reply's too. Before the reads of
-    // the tab, so that the request holds the text that the tab has after
-    // the wait.
-    if (tabsLoadingPrice.has(tabId)) return
-    tabsLoadingPrice.add(tabId)
+    // money checks and the compaction checks of the reply read them. The
+    // doc facts of a media model (`dez.controller/modelCache/loadDocs`):
+    // its rows and its prompt limit, which the checks below and the media
+    // request read. A reply starts only here (a reply that Dez resumes
+    // after a quit sends no new request), so these loads are the reply's
+    // too. Before the reads of the tab, so that the request holds the text
+    // that the tab has after the wait.
+    if (tabsLoadingModelFacts.has(tabId)) return
+    tabsLoadingModelFacts.add(tabId)
     try {
-      await sbp('dez.controller/modelCache/loadPrice', model)
+      await Promise.all([
+        sbp('dez.controller/modelCache/loadPrice', model),
+        sbp('dez.controller/modelCache/loadDocs', model),
+      ])
     } finally {
-      tabsLoadingPrice.delete(tabId)
+      tabsLoadingModelFacts.delete(tabId)
     }
     const tab = sbp('dez.model/tab', tabId)
     if (!tab) return

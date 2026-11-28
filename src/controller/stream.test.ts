@@ -86,9 +86,11 @@ let editorRebuilds: string[] = []
 // delete.
 let leftFiles: CompactionLeftFiles[] = []
 let consoleError: MockInstance<typeof console.error>
-// What the price load of a model does (`dez.controller/modelCache/loadPrice`).
-// Set by a test; else nothing.
+// What the price load and the docs load of a model do
+// (`dez.controller/modelCache/loadPrice`, `loadDocs`). Set by a test; else
+// nothing.
 let loadPrice: (model: ModelRef) => Promise<void>
+let loadDocs: (model: ModelRef) => Promise<void>
 
 // Stand-ins for the provider, the editor and the disk. The editor stub
 // returns false, as for a tab in the background: the store must keep the
@@ -171,7 +173,9 @@ sbp('sbp/selectors/register', {
   async 'dez.controller/modelCache/loadPrice' (model: ModelRef): Promise<void> {
     await loadPrice(model)
   },
-  async 'dez.controller/modelCache/loadDocs' (): Promise<void> {},
+  async 'dez.controller/modelCache/loadDocs' (model: ModelRef): Promise<void> {
+    await loadDocs(model)
+  },
 })
 
 function activeTab(): Tab {
@@ -278,6 +282,7 @@ beforeEach(() => {
   providerInfos = async () => []
   cancelStream = async () => {}
   loadPrice = async () => {}
+  loadDocs = async () => {}
   deletedImages = []
   readImages = []
   resetNative()
@@ -2603,6 +2608,23 @@ describe('dez.stream/start media round', () => {
     expect(toasts).toStrictEqual([{ area: 'app-global', data: { variant: 'error', title: 'Cannot send', message, tabId: activeTab().id } }])
     expect(consoleError).toHaveBeenCalledWith(`Cannot send: ${message}`)
     expect(alerts).toStrictEqual([])
+  })
+
+  // The doc facts of a media model give its prompt limit and its rows
+  // (`dez.controller/modelCache/loadDocs`), which the checks of the submit
+  // read: else a prompt that is too long fails only at the provider.
+  it('loads the docs of the model before the checks of the submit', async () => {
+    useSongModel({})
+    loadDocs = async () => {
+      useSongModel({ maxPromptLength: 5 })
+    }
+    setConversation(conversation('A long rain'))
+
+    await sbp('dez.controller/submitTab', activeTab().id)
+
+    expect(mediaInputs).toStrictEqual([])
+    expect(sectionTexts()).toStrictEqual(conversation('A long rain'))
+    expect(toastTexts()).toStrictEqual([['Cannot send', 'M takes a prompt of at most 5 characters. This one has 11. Make the prompt shorter.']])
   })
 
   describe('with a money limit', () => {
