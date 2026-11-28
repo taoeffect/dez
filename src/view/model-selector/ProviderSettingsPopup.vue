@@ -150,13 +150,12 @@ const OTHER_ENTRY = -2
 const awaitingText = reactive(new Set<string>())
 
 // A model switch under the open popup (a tab switch) must not open the
-// text field of a parameter of the new model that has the same name.
-watch(() => activeModel.value && modelRefKey(activeModel.value), () => awaitingText.clear())
-
-// The rows of a media model come from its API docs: the panel loads them
-// when it opens, and when the model under it changes (a tab switch). The
-// cache shows the new rows when the load ends.
+// text field of a parameter of the new model that has the same name. The
+// rows of a media model come from its API docs: the panel loads them when
+// it opens, and when the model under it changes. The cache shows the new
+// rows when the load ends.
 watch(() => activeModel.value && modelRefKey(activeModel.value), () => {
+  awaitingText.clear()
   const model = activeModel.value
   if (model) void sbp('dez.controller/modelCache/loadDocs', { providerId: model.providerId, modelId: model.modelId })
 }, { immediate: true })
