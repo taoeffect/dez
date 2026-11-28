@@ -80,6 +80,11 @@ async function menuOf(name: string): Promise<{ file: string | null, export?: unk
   return menus[0]
 }
 
+// The bytes of the files below `folder` in the start of `fakeAppFiles`.
+function bytesIn(files: Record<string, string | null>, folder: string): number {
+  return Object.entries(files).reduce((bytes, [path, content]) => bytes + (path.startsWith(`${folder}/`) ? content?.length ?? 0 : 0), 0)
+}
+
 beforeEach(() => {
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   resetNative()
@@ -98,16 +103,16 @@ afterEach(() => {
 
 describe('dez.controller/apps/card', () => {
   it('reads the facts of each app from its own files', async () => {
-    const files = fakeAppFiles({
+    const own = {
       ...appFiles('notes', { 'index.html': '<p>Notes</p>\n', 'data/a.txt': 'abc' }, 'ui'),
       ...appFiles('bare', {}, 'ui'),
       ...appFiles('sum', { 'main.ts': 'export default () => 1\n' }),
-    })
-    const bytesOf = (name: string) => [...files].reduce((bytes, [path, content]) => bytes + (path.startsWith(`apps/${name}/`) ? content?.length ?? 0 : 0), 0)
+    }
+    fakeAppFiles(own)
 
-    expect(await card('notes')).toStrictEqual({ state: 'ready', description: 'The notes app.', size: { bytes: bytesOf('notes'), more: false } })
-    expect(await card('bare')).toStrictEqual({ state: 'broken', size: { bytes: bytesOf('bare'), more: false } })
-    expect(await card('sum')).toStrictEqual({ state: 'broken', size: { bytes: bytesOf('sum'), more: false } })
+    expect(await card('notes')).toStrictEqual({ state: 'ready', description: 'The notes app.', size: { bytes: bytesIn(own, 'apps/notes'), more: false } })
+    expect(await card('bare')).toStrictEqual({ state: 'broken', size: { bytes: bytesIn(own, 'apps/bare'), more: false } })
+    expect(await card('sum')).toStrictEqual({ state: 'broken', size: { bytes: bytesIn(own, 'apps/sum'), more: false } })
     expect(await card('gone')).toStrictEqual({ state: 'missing' })
     expect(consoleError).not.toHaveBeenCalled()
   })
@@ -124,10 +129,6 @@ describe('dez.controller/apps/card', () => {
 })
 
 describe('dez.controller/apps/list', () => {
-  // The bytes of the files below `folder` in the start of `fakeAppFiles`.
-  const bytesIn = (files: Record<string, string | null>, folder: string) => Object.entries(files)
-    .reduce((bytes, [path, content]) => bytes + (path.startsWith(`${folder}/`) ? content?.length ?? 0 : 0), 0)
-
   it('lists the apps of the user and the built-in apps by name, each with what its manifest tells and its size', async () => {
     const own = {
       ...appFiles('notes', { 'index.html': '<p>Notes</p>\n', 'data/a.txt': 'abc' }, 'ui'),

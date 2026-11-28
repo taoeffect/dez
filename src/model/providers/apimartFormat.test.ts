@@ -25,6 +25,11 @@ function parameters(entry: unknown): Omit<ModelParameter, 'label'>[] {
   return clips.parameters('video', entry, undefined, {}).map(({ label: _label, ...parameter }) => parameter)
 }
 
+// The rows with no label and no help: the tests check the values.
+function withoutTexts(rows: readonly ModelParameter[]): Omit<ModelParameter, 'label' | 'help'>[] {
+  return rows.map(({ label: _label, help: _help, ...row }) => row)
+}
+
 // A video entry of the model list, with the fields of a schema (live list,
 // 2026-11-24, with the descriptions and the image fields cut).
 const videoEntry = (id: string, properties?: Record<string, unknown>) =>
@@ -32,13 +37,12 @@ const videoEntry = (id: string, properties?: Record<string, unknown>) =>
 
 describe('apimart video parameters', () => {
   const MINIMAX_H3_DOCS = modelDocsOfPage(minimaxH3Page, 'MiniMax-H3') as ModelDocs
-  const withoutHelp = (rows: ModelParameter[]) => rows.map(({ label: _label, help: _help, ...row }) => row)
 
   // The entry of MiniMax-H3 holds the general schema with no lists: the
   // values come from its docs. Dez knows how it takes images, so it gets
   // the `images_as` row after the rows of its docs.
   it('gives a video model that takes images the rows of its docs, then the images_as row', () => {
-    expect(withoutHelp(clips.parameters('video', videoEntry('MiniMax-H3', { duration: { type: 'integer', minimum: 1 } }), undefined, {}, MINIMAX_H3_DOCS))).toStrictEqual([
+    expect(withoutTexts(clips.parameters('video', videoEntry('MiniMax-H3', { duration: { type: 'integer', minimum: 1 } }), undefined, {}, MINIMAX_H3_DOCS))).toStrictEqual([
       { name: 'nsfw_check', default: false },
       { name: 'duration', options: Array.from({ length: 12 }, (_, index) => 4 + index), default: 4, custom: true },
       { name: 'resolution', options: ['768P', '2K'], default: '768P', custom: true },
@@ -135,7 +139,6 @@ describe('apimart doc rows', () => {
     seed: { type: 'integer' },
   }
   const docRows = (entry: unknown, docs: ModelDocs) => clips.parameters('video', entry, undefined, {}, docs)
-  const withoutTexts = (rows: ModelParameter[]) => rows.map(({ label: _label, help: _help, ...row }) => row)
 
   // The issue of the task: magi-2 showed an empty list for each field.
   it('gives a model with the general schema a row for each field of its docs, an open list for the values of the docs, and the lowest length and resolution as the defaults', () => {
@@ -464,7 +467,7 @@ const imageEntry = (id: string, properties?: Record<string, unknown>) =>
 describe('apimart image parameters', () => {
   const GPT_IMAGE_2_DOCS = modelDocsOfPage(gptImage2Page, 'gpt-image-2') as ModelDocs
   const rows = (entry: unknown, kind: 'image' | 'imageEdit' = 'image', docs?: ModelDocs) =>
-    images.parameters?.(kind, entry, undefined, docs).map(({ label: _label, help: _help, ...parameter }) => parameter)
+    withoutTexts(images.parameters?.(kind, entry, undefined, docs) ?? [])
 
   // The entry of gpt-image-2 holds the general schema with no lists: the
   // values come from its docs, and the range of `n` from its schema. The
@@ -524,7 +527,7 @@ describe('apimart image parameters', () => {
     expect(rows(imageEntry('gpt-image-2'), 'imageEdit', GPT_IMAGE_2_DOCS)).toStrictEqual([])
     const first = images.parameters?.('image', imageEntry('gpt-image-2'), undefined, GPT_IMAGE_2_DOCS) ?? []
     for (const row of first) if ('options' in row) row.options.push('8k')
-    expect(rows(imageEntry('gpt-image-2'), 'image', GPT_IMAGE_2_DOCS)?.find((row) => row.name === 'resolution'))
+    expect(rows(imageEntry('gpt-image-2'), 'image', GPT_IMAGE_2_DOCS).find((row) => row.name === 'resolution'))
       .toStrictEqual({ name: 'resolution', options: ['1k', '2k', '4k'], default: '1k', custom: true })
   })
 })
