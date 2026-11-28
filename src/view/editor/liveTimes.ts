@@ -1,7 +1,7 @@
 import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { TIMED_CALL_MIN_MS } from '../../model/chat/duration'
-import type { LiveTimes } from '../../model/streams/types'
+import type { CallTime, LiveTimes } from '../../model/streams/types'
 import type { AwaitedJob } from '../../model/tools/jobs'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { streamingSectionField } from '../thread/modelChip'
@@ -45,15 +45,24 @@ export function readLiveTimes(state: EditorState): LiveTimes | null {
   return state.facet(liveTimesSource)()
 }
 
-function shownAfterMinimum(ms: number, live: boolean): ShownTime | null {
-  return ms >= TIMED_CALL_MIN_MS ? { ms, live } : null
+function liveAfterMinimum(ms: number): ShownTime | null {
+  return ms >= TIMED_CALL_MIN_MS ? { ms, live: true } : null
 }
 
 /** The live time of the reply that streams into section `sectionId`, at
  *  `now`; null for a section that no reply streams into, and before the
  *  reply ran a second. */
 export function replyTime(times: LiveTimes | null, sectionId: string, now: number): ShownTime | null {
-  return times?.sectionId === sectionId ? shownAfterMinimum(now - times.startedAt, true) : null
+  return times?.sectionId === sectionId ? liveAfterMinimum(now - times.startedAt) : null
+}
+
+// The times of the call `callId` of the reply that streams into section
+// `sectionId`, while the call runs. A call id comes from the provider, so it
+// can be a key of the prototype (`Object.hasOwn`).
+function runningCall(times: LiveTimes | null, sectionId: string | null, callId: string): CallTime | null {
+  if (times?.sectionId !== sectionId || !Object.hasOwn(times.calls, callId)) return null
+  const call = times.calls[callId]
+  return call.endedAt === null ? call : null
 }
 
 /** The live time of the call `callId` of the reply that streams into
@@ -62,9 +71,8 @@ export function replyTime(times: LiveTimes | null, sectionId: string, now: numbe
  *  another section, and for the first second of a call. Call ids are unique
  *  only in one section. */
 export function callTime(times: LiveTimes | null, sectionId: string | null, callId: string, now: number): ShownTime | null {
-  if (times?.sectionId !== sectionId || !Object.hasOwn(times.calls, callId)) return null
-  const { startedAt, endedAt } = times.calls[callId]
-  return endedAt === null ? shownAfterMinimum(now - startedAt, true) : null
+  const call = runningCall(times, sectionId, callId)
+  return call ? liveAfterMinimum(now - call.startedAt) : null
 }
 
 const NO_JOBS: readonly AwaitedJob[] = []
@@ -74,9 +82,7 @@ const NO_JOBS: readonly AwaitedJob[] = []
  *  (`CallTime.awaited`). None for any other call, for a call that ended,
  *  and for another section. */
 export function awaitedJobs(times: LiveTimes | null, sectionId: string | null, callId: string): readonly AwaitedJob[] {
-  if (times?.sectionId !== sectionId || !Object.hasOwn(times.calls, callId)) return NO_JOBS
-  const { endedAt, awaited = NO_JOBS } = times.calls[callId]
-  return endedAt === null ? awaited : NO_JOBS
+  return runningCall(times, sectionId, callId)?.awaited ?? NO_JOBS
 }
 
 /** Where a call of a running group is, when its chip must not look busy:
