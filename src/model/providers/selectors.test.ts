@@ -2163,6 +2163,24 @@ describe('the price of a clip', () => {
     await expect(quote({})).rejects.toThrow('Details: HTTP 400: Bad model')
   })
 
+  // APIMart prices a video only for a length of 1 or more: its price
+  // request refuses `-1`, the length that the model picks.
+  it('tells which value the price needs, with the value that has no price, and sends no request', async () => {
+    sbp('dez.model/customProviders/save', {
+      id: 'mart', name: 'Mart', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'apimart' },
+    })
+    sbp('dez.model/modelCache/applyProviderResult', 'mart', {
+      ok: true,
+      models: [{ id: 'm', name: 'M', provider: 'mart', request: 'video', parameters: [{ name: 'duration', label: 'Length', options: [4, 5, -1], custom: true }] }],
+    })
+
+    expect([await quote({ providerId: 'mart' }), await quote({ providerId: 'mart', parameters: { duration: -1 } })]).toStrictEqual([
+      { error: expect.stringMatching(/values have no `duration`/) },
+      { error: expect.stringMatching(/values have `duration` -1/) },
+    ])
+    expect(httpRequests).toStrictEqual([])
+  })
+
   // The quote cache holds no provider data: only the price and its note.
   it('keeps a price in the quote cache with the values that the request sends, and keeps no refusal and no missing price', async () => {
     cacheModel()

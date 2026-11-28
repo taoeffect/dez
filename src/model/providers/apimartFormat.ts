@@ -573,8 +573,11 @@ export const apimartFormat: MediaFormat = {
     // the extra price of a few models (the sound of Kling, the moderation
     // check): the task's `cost` gives the real price.
     // - Video: the price of the length and the resolution. With no length
-    //   the answer tells only the price of one second, so no request goes,
-    //   and the price is unknown.
+    //   the answer tells only the price of one second, and a length under
+    //   1 (`-1`: the model picks it) gets a refusal (HTTP 400, "`duration`
+    //   must be an integer between 1 and 3600", checked 2026-11-27). So no
+    //   request goes, the price is unknown, and `model_info` tells that
+    //   the price needs a length.
     // - Music: one price for each task. The answer reads `version` (the
     //   tier `custom` is the price of a custom model), but not `max_mode`,
     //   which doubles the price: `usd` doubles it, also for a request in
@@ -591,8 +594,9 @@ export const apimartFormat: MediaFormat = {
           const version = values.custom_model_id === undefined ? values.version : 'custom'
           if (typeof version === 'string') query.set('version', version)
         } else {
+          if (kind !== 'video') return null
           const seconds = wholeSeconds(values.duration)
-          if (kind !== 'video' || seconds === undefined) return null
+          if (seconds === undefined || seconds < 1) return { needs: ['duration'] }
           query.set('duration', String(seconds))
           if (typeof values.resolution === 'string') query.set('resolution', values.resolution)
         }

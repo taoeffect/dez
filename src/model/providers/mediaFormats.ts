@@ -266,13 +266,22 @@ export interface ImageQuoteFormat {
   usd(kind: ImageKind, values: ParameterValues, input: ImageQuoteInput): number | undefined
 }
 
+// The fields of a request whose values a price request needs, and that
+// the request does not set to a value that it prices: no value, or one
+// that has no price before the request runs (APIMart's length `-1`, which
+// the model picks).
+export interface QuoteNeeds {
+  needs: string[]
+}
+
 // What a media API tells about the price of one clip before the request.
 export interface ClipQuoteFormat {
   // The request that asks for the price of the clip that
   // `ClipFormat.request` with the same values asks for. `entry` is the
   // model's entry in the provider's model list. Null: the API has no such
   // request for the kind or the model; its prices are in its entries then.
-  request(kind: ClipKind, baseUrl: string, modelId: string, values: ParameterValues, entry: unknown): MediaWireRequest | null
+  // `QuoteNeeds`: the API prices the request only with other values.
+  request(kind: ClipKind, baseUrl: string, modelId: string, values: ParameterValues, entry: unknown): MediaWireRequest | QuoteNeeds | null
   // The price in USD in the JSON of a 2xx response to `request` with
   // `values`, for a price that the answer does not count in full. Throws
   // when it holds none.

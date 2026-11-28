@@ -421,14 +421,21 @@ describe('apimart video quotes', () => {
     ])
   })
 
-  // With no length, the answer tells only the price of one second.
-  it('asks for no price of a request with no whole length, and of a kind other than video', () => {
+  // With no length, the answer tells only the price of one second; a
+  // length under 1 (`-1`: the model picks it) gets a refusal (live,
+  // 2026-11-27: HTTP 400).
+  it('asks for no price of a request with no whole length of 1 or more, and names the length that the price needs', () => {
     expect([
       quote.request('video', BASE_URL, 'kling-v3', {}, undefined),
       quote.request('video', BASE_URL, 'kling-v3', { duration: '5.5' }, undefined),
       quote.request('video', BASE_URL, 'kling-v3', { duration: 5.5 }, undefined),
-      quote.request('tts', BASE_URL, 'suno', { duration: 5 }, undefined),
-    ]).toStrictEqual([null, null, null, null])
+      quote.request('video', BASE_URL, 'seedance-2-5-flash', { duration: -1 }, undefined),
+      quote.request('video', BASE_URL, 'seedance-2-5-flash', { duration: '0' }, undefined),
+    ]).toStrictEqual(Array(5).fill({ needs: ['duration'] }))
+  })
+
+  it('asks for no price of a kind other than video or music', () => {
+    expect(quote.request('tts', BASE_URL, 'suno', { duration: 5 }, undefined)).toBeNull()
   })
 
   it('reads the price in USD, and throws for an answer with none', () => {

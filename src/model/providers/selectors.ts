@@ -11,6 +11,7 @@ import type { ModelCache } from '../persistence/types'
 import { untilAborted } from '../../utils/abort'
 import { bytesToBase64 } from '../../utils/base64'
 import { byteSizeText } from '../../utils/byteSize'
+import { seriesText } from '../../utils/seriesText'
 import { ExplainedError, explainedError, rawErrorText, REPORT_ADVICE } from '../../utils/errorText'
 import { fileNameOf } from '../../utils/fileName'
 import { secret, type Secret } from '../../utils/secret'
@@ -520,6 +521,26 @@ function urlOrigin(url: string): string | null {
 function parameterValues(providerId: ProviderId, modelId: string, chosen: Readonly<ParameterValues> | undefined): ParameterValues {
   const model = sbp('dez.model/modelCache/model', providerId, modelId) as ModelInfo | null
   return effectiveParameterValues(model?.parameters ?? [], chosen)
+}
+
+// Why `dez.provider/mediaQuote` tells no price of a request with `values`:
+// the provider prices it only with a value of each field of `needs` that
+// it prices (`QuoteNeeds`), and `values` have no such value. For the model
+// that reads `model_info`, which can give other values there.
+function quoteNeedsText(provider: Provider, needs: readonly string[], values: ParameterValues): string {
+  const field = (name: string) => `\`${name}\``
+  const value = (name: string) => {
+    const set = values[name]
+    return `${field(name)} ${JSON.stringify(typeof set === 'string' ? sanitizeErrorText(set, 40) : set)}`
+  }
+  const unset = needs.filter((name) => values[name] === undefined)
+  const unpriced = needs.filter((name) => values[name] !== undefined)
+  const has = [
+    ...(unset.length > 0 ? [`no ${seriesText(unset.map(field), 'or')}`] : []),
+    ...(unpriced.length > 0 ? [`${seriesText(unpriced.map(value), 'and')}, which it does not price`] : []),
+  ]
+  return `${provider.name} tells the price of a request of this model only for a value of ${seriesText(needs.map(field), 'and')} that it prices, `
+    + `and these values have ${has.join(', and ')}. Give ${needs.length === 1 ? 'a value' : 'values'} in \`parameters\` to get the price.`
 }
 
 // The price in USD of one image or clip request before it goes, as far as
@@ -1069,9 +1090,10 @@ export default sbp('sbp/selectors/register', {
   // as its data tells one, and the model's price records for a provider
   // whose model lists hold no prices. A clip's price comes from a price
   // request, else from the model's entries; when they hold prices that
-  // tell no one price, `error` says why. Null when the provider tells
-  // none of these: its model entries hold the prices then. The requests
-  // cost nothing. Rejects when one fails.
+  // tell no one price, or the price request needs other values
+  // (`QuoteNeeds`; no request goes), `error` says why. Null when the
+  // provider tells none of these: its model entries hold the prices then.
+  // The requests cost nothing. Rejects when one fails.
   //
   // A price goes into the quote cache (dez.model/modelCache/keepQuote)
   // with the values that the request sends, so every caller fills it. The
@@ -1085,7 +1107,9 @@ export default sbp('sbp/selectors/register', {
     let quote: ProviderMediaQuote | null
     if (isClipKind(kind)) {
       const priceRequest = provider.clipQuote(kind, modelId, values, entry, await requestSecret(provider))
-      if (priceRequest) {
+      if (priceRequest && 'needs' in priceRequest) {
+        quote = { error: quoteNeedsText(provider, priceRequest.needs, values) }
+      } else if (priceRequest) {
         quote = { usd: priceRequest.usd(await jsonResponse(provider, priceRequest.request)) }
       } else {
         const mediaEntry = sbp('dez.model/modelCache/rawModel', provider.id, modelId, 'media') as unknown

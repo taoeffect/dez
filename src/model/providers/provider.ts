@@ -11,7 +11,7 @@ import { FORBIDDEN_BODY_KEYS, type AudioOutputConfig, type MediaEntryPaths, type
 import { ProviderHttpError } from './errors'
 import type { ImageSizeRules, InputImageLimits } from './imageSize'
 import { jsonBody } from './mediaFormatParts'
-import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type MediaFormat, type MediaInput, type MediaWireRequest, type TextFormat, type UploadRefusal } from './mediaFormats'
+import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type MediaFormat, type MediaInput, type MediaWireRequest, type QuoteNeeds, type TextFormat, type UploadRefusal } from './mediaFormats'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from './mediaTurns'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { modelTokenPrice, tokenTablePrice, type LoadedModelPrice } from './modelPrices'
@@ -608,8 +608,9 @@ export class Provider {
   // How to ask the provider for the price of the clip that `clipRequest`
   // with the same values asks for (`ClipQuoteFormat`): the request (it ends
   // like a model list request, `MODEL_LIST_TIMEOUT_MS`), and the reader of
-  // the JSON of its 2xx response, which gives the price in USD. Null when
-  // the provider tells no price this way. `entry`: the model's raw entry
+  // the JSON of its 2xx response, which gives the price in USD; or the
+  // fields that the price request needs other values of. Null when the
+  // provider tells no price this way. `entry`: the model's raw entry
   // (`modelEntries`).
   clipQuote(
     kind: ClipKind,
@@ -617,10 +618,12 @@ export class Provider {
     values: ParameterValues,
     entry: unknown,
     secret: Secret<string> | null,
-  ): { request: NativeHttpRequest, usd(data: unknown): number } | null {
+  ): { request: NativeHttpRequest, usd(data: unknown): number } | QuoteNeeds | null {
     const quote = this.mediaFormatOrNone()?.clips?.quote
     const wire = quote?.request(kind, this.config.baseUrl, modelId, values, entry)
-    return quote && wire ? { request: { ...this.mediaApiRequest(wire, secret), timeoutMs: MODEL_LIST_TIMEOUT_MS }, usd: (data) => quote.usd(data, values) } : null
+    if (!quote || !wire) return null
+    if ('needs' in wire) return wire
+    return { request: { ...this.mediaApiRequest(wire, secret), timeoutMs: MODEL_LIST_TIMEOUT_MS }, usd: (data) => quote.usd(data, values) }
   }
 
   // The price of the clip that `clipRequest` with the same values asks
