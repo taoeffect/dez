@@ -13,6 +13,7 @@ import type { LearnedImageLimit } from './learnedImageLimit'
 import type { ApiFormatId, ChatClipRules, ProviderAuth } from './config'
 import { cloneModelParameter, type ModelParameter } from './modelParameters'
 import type { ModelPrice } from './modelPrices'
+import { cloneModelDocs, type ModelDocs } from './modelDocs'
 import type { ModelToggles } from './modelToggles'
 
 // Any id that passes `isValidProviderId()` in `config.ts`: built-in ids plus
@@ -230,7 +231,7 @@ export interface ModelInfo {
   // The time of the answer of the price request of the model
   // (`modelPriceRequest`, `dez.controller/modelCache/loadPrice`), which
   // gave `price` and `contextWindow`, or told that the provider has none.
-  // Dez asks again when it is not fresh (`isFreshPrice`). Missing: no
+  // Dez asks again when it is not fresh (PRICE_LIFETIME_MS). Missing: no
   // price request answered.
   priceLoadedAt?: number
   // The model's context window, in tokens, that the provider's model list,
@@ -252,9 +253,19 @@ export interface ModelInfo {
   // a message can hold as many images as a request
   // (`messageImageLimitOf`, modelFamilies.ts).
   messageImageLimit?: number
+  // What the API docs of the provider tell of the model (`ModelDocs`,
+  // `dez.controller/modelCache/loadDocs`): the media format builds the
+  // rows of `parameters` and the prompt limit of `text` with them
+  // (`Provider.withDocRows`). A model list refresh keeps them. Missing: no
+  // page names the model, or Dez did not read the docs.
+  docs?: ModelDocs
+  // The time that Dez read the docs, also when no page names the model.
+  // Dez reads them again when it is not fresh (DOCS_LIFETIME_MS). Missing:
+  // no read.
+  docsLoadedAt?: number
 }
 
-export type ModelCapabilities = Pick<ModelInfo, 'readableName' | 'released' | 'imageInput' | 'audioInput' | 'videoInput' | 'toolCalling' | 'thinking' | 'unsupportedSettings' | 'outputs' | 'request' | 'parameters' | 'text' | 'images' | 'clips' | 'unstoredOutput' | 'learnedImageLimit' | 'price' | 'priceLoadedAt' | 'contextWindow' | 'imageLimit' | 'messageImageLimit'>
+export type ModelCapabilities = Pick<ModelInfo, 'readableName' | 'released' | 'imageInput' | 'audioInput' | 'videoInput' | 'toolCalling' | 'thinking' | 'unsupportedSettings' | 'outputs' | 'request' | 'parameters' | 'text' | 'images' | 'clips' | 'unstoredOutput' | 'learnedImageLimit' | 'price' | 'priceLoadedAt' | 'contextWindow' | 'imageLimit' | 'messageImageLimit' | 'docs' | 'docsLoadedAt'>
 
 // What a clip model takes as the input of a request, besides the values of
 // its parameters.
@@ -448,9 +459,9 @@ export class ProviderNotConfiguredError extends ProviderError {
 // Leaves each capability out when it is unknown, so the model cache file and
 // whole-object comparisons hold no `undefined` field. `outputs` becomes a new
 // array in table order, `unsupportedSettings` a new array, and `parameters`,
-// `text`, `images`, `clips`, `learnedImageLimit`, and `price` deep copies,
-// so two models never share one (a store copy and its snapshot, a config
-// model and the cache).
+// `text`, `images`, `clips`, `learnedImageLimit`, `price`, and `docs` deep
+// copies, so two models never share one (a store copy and its snapshot, a
+// config model and the cache).
 export function providerModel(provider: ProviderId, id: string, name: string, capabilities: ModelCapabilities = {}): ModelInfo {
   const model: ModelInfo = { id, name, provider }
   if (capabilities.readableName !== undefined) model.readableName = capabilities.readableName
@@ -474,6 +485,8 @@ export function providerModel(provider: ProviderId, id: string, name: string, ca
   if (capabilities.contextWindow !== undefined) model.contextWindow = capabilities.contextWindow
   if (capabilities.imageLimit !== undefined) model.imageLimit = capabilities.imageLimit
   if (capabilities.messageImageLimit !== undefined) model.messageImageLimit = capabilities.messageImageLimit
+  if (capabilities.docs !== undefined) model.docs = cloneModelDocs(capabilities.docs)
+  if (capabilities.docsLoadedAt !== undefined) model.docsLoadedAt = capabilities.docsLoadedAt
   return model
 }
 

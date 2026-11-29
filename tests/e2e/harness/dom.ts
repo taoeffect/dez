@@ -405,6 +405,11 @@ export async function openHistoryPanel (browser: E2EBrowser): Promise<void> {
   await waitFor(browser, '.history-overlay')
 }
 
+/** Whether the search field of the History panel has the focus. */
+export async function historySearchHasFocus (browser: E2EBrowser): Promise<boolean> {
+  return browser.execute(() => document.activeElement?.matches('.history-search') ?? false)
+}
+
 /** Close Settings with Esc, on any page, and wait until it is gone. */
 export async function closeSettings (browser: E2EBrowser): Promise<void> {
   await browser.keys([Key.Escape])

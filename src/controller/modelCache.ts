@@ -2,9 +2,11 @@ import sbp from '@sbp/sbp'
 import { modelRefKey } from '../model/chat/modelRef'
 import type { ModelRef } from '../model/chat/types'
 import { effectiveRequest, getProvider, type ModelInfo, type ProviderId, type ProviderInfo, type ProviderModelsResult } from '../model/providers'
-import { isFreshPrice, type LoadedModelPrice } from '../model/providers/modelPrices'
+import { DOCS_LIFETIME_MS, type ModelDocs } from '../model/providers/modelDocs'
+import { PRICE_LIFETIME_MS, type LoadedModelPrice } from '../model/providers/modelPrices'
 import type { ModelCache } from '../model/persistence/types'
 import { explainedError } from '../utils/errorText'
+import { isFresh } from '../utils/freshness'
 
 interface ModelCacheRefreshOptions {
   // Check only these providers.
@@ -34,16 +36,44 @@ const newestChecks = new Map<ProviderId, number>()
 // (key save, Copilot sign-in, "Check again", `model_info`) skips the gate.
 const MODEL_CACHE_TTL_MS = 60_000
 
-// The price loads that run (`loadPrice`), by model (`modelRefKey`): the
-// callers of one model share one request.
-const priceLoads = new Map<string, Promise<void>>()
+// The loads of one kind of fact of a model (`loadPrice`, `loadDocs`): the
+// loads that run, by model (`modelRefKey`), so that the callers of one
+// model share one load; and the time of the newest failed load of each
+// model. A load that failed is not tried again for FACT_LOAD_RETRY_MS, so
+// that each request to the model does not wait for one more failure (each
+// can take up to the time limit of its request).
+interface FactLoads {
+  running: Map<string, Promise<void>>
+  failed: Map<string, number>
+}
+const FACT_LOAD_RETRY_MS = 60_000
+const priceLoads: FactLoads = { running: new Map(), failed: new Map() }
+const docLoads: FactLoads = { running: new Map(), failed: new Map() }
 
-// The time of the newest failed price load of each model. A price request
-// that fails is not sent again for this long, so that each send to the
-// model does not wait for one more failure (each can take up to the time
-// limit of the request).
-const failedPriceLoads = new Map<string, number>()
-const PRICE_LOAD_RETRY_MS = 60_000
+function failedRecently(loads: FactLoads, key: string, now: number): boolean {
+  const failedAt = loads.failed.get(key)
+  return failedAt !== undefined && isFresh(failedAt, now, FACT_LOAD_RETRY_MS)
+}
+
+// Runs `work` as the one load of `what` of `model`, which the later
+// callers of the model share until it ends. Never rejects: a failure is
+// logged.
+function startLoad(loads: FactLoads, model: ModelRef, what: string, work: () => Promise<void>): Promise<void> {
+  const key = modelRefKey(model)
+  const load = (async () => {
+    try {
+      await work()
+      loads.failed.delete(key)
+    } catch (error) {
+      loads.failed.set(key, Date.now())
+      console.error(`Failed to load the ${what} of model ${model.modelId} of provider ${model.providerId}:`, error)
+    } finally {
+      loads.running.delete(key)
+    }
+  })()
+  loads.running.set(key, load)
+  return load
+}
 
 export default sbp('sbp/selectors/register', {
   // Reconcile the model cache to real availability: fetch every configured
@@ -125,36 +155,52 @@ export default sbp('sbp/selectors/register', {
   // before a chat request to the model and its money check, and when the
   // user picks the model. Nothing for a provider with no price request, a
   // model that the cache does not have or that is no chat model, a fresh
-  // price (`isFreshPrice`), and a load that failed within
-  // PRICE_LOAD_RETRY_MS. Calls for the same model share one request. Never
+  // price (PRICE_LIFETIME_MS), and a load that failed within
+  // FACT_LOAD_RETRY_MS. Calls for the same model share one request. Never
   // rejects: a failure is logged, and the model keeps the price that it
   // had, or none, so the rule of an unknown price applies to it
   // (moneyLimit.ts).
   async 'dez.controller/modelCache/loadPrice' (model: ModelRef): Promise<void> {
     if (!getProvider(model.providerId)?.config.modelPriceRequest) return
     const key = modelRefKey(model)
-    const running = priceLoads.get(key)
+    const running = priceLoads.running.get(key)
     if (running) return running
     const cached = sbp('dez.model/modelCache/model', model.providerId, model.modelId) as ModelInfo | null
     const now = Date.now()
     if (!cached || effectiveRequest(cached) !== 'chat') return
-    if (cached.priceLoadedAt !== undefined && isFreshPrice(cached.priceLoadedAt, now)) return
-    const failedAt = failedPriceLoads.get(key)
-    if (failedAt !== undefined && now >= failedAt && now - failedAt < PRICE_LOAD_RETRY_MS) return
+    if (cached.priceLoadedAt !== undefined && isFresh(cached.priceLoadedAt, now, PRICE_LIFETIME_MS)) return
+    if (failedRecently(priceLoads, key, now)) return
+    return startLoad(priceLoads, model, 'price', async () => {
+      const loaded = await sbp('dez.provider/modelPrice', model.providerId, model.modelId) as LoadedModelPrice | null
+      if (loaded) sbp('dez.model/modelCache/keepLoadedPrice', model.providerId, model.modelId, loaded, Date.now())
+    })
+  },
 
-    const load = (async () => {
-      try {
-        const loaded = await sbp('dez.provider/modelPrice', model.providerId, model.modelId) as LoadedModelPrice | null
-        failedPriceLoads.delete(key)
-        if (loaded) sbp('dez.model/modelCache/keepLoadedPrice', model.providerId, model.modelId, loaded, Date.now())
-      } catch (error) {
-        failedPriceLoads.set(key, Date.now())
-        console.error(`Failed to load the price of model ${model.modelId} of provider ${model.providerId}:`, error)
-      } finally {
-        priceLoads.delete(key)
-      }
-    })()
-    priceLoads.set(key, load)
-    return load
+  // Loads the doc facts of the media model `model` from the API docs of its
+  // provider (`mediaApi.docsIndexUrl` in config.ts, `dez.provider/modelDocs`)
+  // into the model cache (`ModelInfo.docs`, `docsLoadedAt`), which builds
+  // the rows of the model with them (`dez.model/modelCache/keepModelDocs`).
+  // Dez loads them when it needs the rows: when the user picks the model,
+  // when the settings panel of the model opens, before a media request to
+  // the model, and before `model_info` and `model_invoke` tell of it.
+  // Nothing for a model of which Dez reads no docs
+  // (`Provider.readsDocsOf`), a model that the cache does not have, fresh
+  // facts (DOCS_LIFETIME_MS; also when no page tells of the model), and a
+  // load that failed within FACT_LOAD_RETRY_MS. Calls for the same model
+  // share one load. Never rejects: a failure is logged, and the model keeps
+  // the rows that it had.
+  async 'dez.controller/modelCache/loadDocs' (model: ModelRef): Promise<void> {
+    const key = modelRefKey(model)
+    const running = docLoads.running.get(key)
+    if (running) return running
+    const cached = sbp('dez.model/modelCache/model', model.providerId, model.modelId) as ModelInfo | null
+    const now = Date.now()
+    if (!cached || !getProvider(model.providerId)?.readsDocsOf(cached)) return
+    if (cached.docsLoadedAt !== undefined && isFresh(cached.docsLoadedAt, now, DOCS_LIFETIME_MS)) return
+    if (failedRecently(docLoads, key, now)) return
+    return startLoad(docLoads, model, 'docs', async () => {
+      const docs = await sbp('dez.provider/modelDocs', model.providerId, model.modelId) as ModelDocs | null
+      sbp('dez.model/modelCache/keepModelDocs', model.providerId, model.modelId, docs, Date.now())
+    })
   },
 })

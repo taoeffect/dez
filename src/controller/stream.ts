@@ -42,6 +42,7 @@ import {
   type PictureBudget,
 } from '../model/streams/pictureBudget'
 import {
+  callRunOrder,
   checkToolCalls,
   stoppedToolResult,
   toolCallBlock,
@@ -66,6 +67,7 @@ import {
   endStreamCall,
   errorStreamSession,
   finishStreamSession,
+  setStreamCallAwaited,
   setStreamCompacting,
   startStreamCall,
   startStreamSession,
@@ -138,9 +140,11 @@ interface StreamStartArgs {
   resume?: StoredProviderJob
 }
 
-// The calls of one tool round while they run. Their blocks stay in the
-// section as `runningText` until the round, or a stop, replaces them with
-// the final blocks.
+// The calls of one tool round while they run. The section holds their
+// group as `groupText`: the final block of each call that ended, and the
+// running block of each other call. Each call that ends writes the group
+// again with its final block (`runToolRound`), and a stop writes the final
+// blocks of all the calls (`stopToolRun`).
 interface ToolRun {
   calls: CheckedToolCall[]
   // The result of each call that ended, by call index.
@@ -149,7 +153,7 @@ interface ToolRun {
   // block; and the call that runs now, with its start.
   durations: (number | undefined)[]
   current: { index: number; startedAt: number } | null
-  runningText: string
+  groupText: string
   abort: AbortController
 }
 
@@ -487,26 +491,23 @@ function updateStreamThinking(tabId: string, sectionId: string, change: () => Se
   if (thinking) sbp('dez.editor/setSectionThinkingIfVisible', tabId, sectionId, thinking)
 }
 
-// Replaces the running blocks of `run` with `text`, in the store and in the
-// visible editor. False when the section no longer holds them.
+// Puts `text` in place of the group of `run`, in the store and in the
+// visible editor, and keeps it as the text of the group. False when the
+// section no longer holds the group: the user changed or deleted it.
 function replaceToolRun(tabId: string, sectionId: string, run: ToolRun, text: string): boolean {
-  if (!replaceStreamTailInTabSection(tabId, sectionId, run.runningText, text)) return false
-  sbp('dez.editor/replaceStreamTailIfVisible', tabId, sectionId, run.runningText, text)
+  if (!replaceStreamTailInTabSection(tabId, sectionId, run.groupText, text)) return false
+  sbp('dez.editor/replaceStreamTailIfVisible', tabId, sectionId, run.groupText, text)
+  run.groupText = text
   return true
-}
-
-// Deletes the picture copies of the results of `run` (shownPictures.ts)
-// when no block of the section takes them: no text could name them then.
-function discardRunPictures(run: ToolRun): void {
-  void discardShownPictures(run.results.flatMap((result) => result?.pictures ?? []))
 }
 
 // Ends the tool run of a reply that the user stopped, or whose output a
 // submit ended (`dez.stream/endOutput`): aborts the running tool, and
-// writes the final blocks at once, while the stream session still writes
-// the section. Calls that ended keep their results; the others get their
-// stopped result (`stoppedToolResult`). The round loop finds the run gone
-// and writes nothing more. True when it wrote the blocks.
+// writes the final block of each call that did not end at once, while the
+// stream session still writes the section. Calls that ended keep their
+// results; the others get their stopped result (`stoppedToolResult`). The
+// round loop finds the run gone and writes nothing more. True when it
+// wrote the blocks.
 function stopToolRun(tabId: string, reply: ReplyRuntime): boolean {
   const run = reply.toolRun
   if (!run) return false
@@ -516,9 +517,10 @@ function stopToolRun(tabId: string, reply: ReplyRuntime): boolean {
   const { current } = run
   if (current) run.durations[current.index] = endStreamCall(tabId, reply.sectionId, run.calls[current.index].id) - current.startedAt
   const blocks = run.calls.map((call, index) => toolCallBlock(call, run.results[index] ?? stoppedToolResult(call.name), run.durations[index]))
-  if (streamWritesSection(tabId, reply.sectionId) && replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))) return true
-  discardRunPictures(run)
-  return false
+  // No copy goes when the write fails: each call that ended wrote its
+  // final block, with its copies, and the round loop deletes the copies of
+  // the call that ran at the stop.
+  return streamWritesSection(tabId, reply.sectionId) && replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))
 }
 
 // The writers of a tool's image and clip into the reply
@@ -607,16 +609,19 @@ function replyPictureParts(base: readonly StreamMessage[], model: ModelRef): Req
   return sendImages ? newRequestImages(imageLimit - requestImageCount(base), messageImageLimit) : null
 }
 
-// Runs the calls of one round, in order: appends their running blocks (a
-// refused call gets its error block at once), runs each call, then replaces
-// the running blocks with the final ones. Nothing else of the reply writes
-// the section meanwhile, but a tool can put an image, a clip, or an app
-// after the blocks (`toolAssetWriters`, `showApp`). `model` is the reply's
-// model, for a tool that reads it, and `messages` the request that gave
-// the calls, for the picture budget. Returns the reply after the round,
-// or null when the run did not end here: the user stopped the reply, or a
-// submit ended its output (stopToolRun wrote the blocks), or the user
-// deleted the running blocks.
+// Runs the calls of one round: appends their running blocks (a refused
+// call gets its error block at once), then runs each call in the order of
+// `callRunOrder` (a `jobs_wait` call after the others). When a call ends,
+// the group gets its final block at once, so a fast call never waits for
+// a slow one to show its result. After the last call, the whole group is
+// final. Nothing else of the reply writes the section meanwhile, but a
+// tool can put an image, a clip, or an app after the blocks
+// (`toolAssetWriters`, `showApp`). `model` is the reply's model, for a
+// tool that reads it, and `messages` the request that gave the calls, for
+// the picture budget. Returns the reply after the round, or null when the
+// run did not end here: the user stopped the reply, or a submit ended its
+// output (stopToolRun wrote the blocks), or the user changed or deleted
+// the group (no later call starts then).
 //
 // The reference of a tool's image or the tag of its clip goes after the
 // group, so it is the start of the text of the next round, and has the
@@ -636,16 +641,16 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
     results: [],
     durations: [],
     current: null,
-    runningText: toolGroupText(runningBlocks),
+    groupText: toolGroupText(runningBlocks),
     abort: new AbortController(),
   }
   writeStreamText(tabId, reply.sectionId, toolGroupAppendText(replyText, runningBlocks))
   // The next round's text comes after the blocks, not after an asset.
   reply.afterAsset = false
   reply.toolRun = run
-  const jobsBefore = jobs.allJobs().length
 
-  for (const [index, call] of calls.entries()) {
+  for (const index of callRunOrder(calls)) {
+    const call = calls[index]
     if (call.refusal !== undefined) continue
     const toolCall: ToolRunCall = { name: call.name, arguments: call.arguments }
     // Not after a stop (`stopToolRun`), as for an image of the model.
@@ -658,6 +663,7 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
       jobs,
       ...toolAssetWriters(tabId, reply, call.name, takesAssets),
       showApp: (name) => takesAssets() && writeOwnParagraph(tabId, reply, () => appTagText(name)),
+      showAwaitedJobs: (awaited) => setStreamCallAwaited(tabId, reply.sectionId, call.id, awaited),
       // The read of the file sizes takes a moment, so a stop can come
       // during it.
       pictureBudget: async () => {
@@ -670,6 +676,7 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
         if (refusal !== null) throw new ToolError(refusal)
       },
     }
+    const jobsBefore = jobs.allJobs().length
     const startedAt = startStreamCall(tabId, reply.sectionId, call.id)
     run.current = { index, startedAt }
     const result = await sbp('dez.controller/tools/run', toolCall, run.abort.signal, context) as ToolRunResult
@@ -681,19 +688,23 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
     run.current = null
     run.durations[index] = endStreamCall(tabId, reply.sectionId, call.id) - startedAt
     run.results[index] = result
+    const blocks = calls.map((each, at) => toolCallBlock(each, run.results[at], run.durations[at]))
+    if (!replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))) {
+      reply.toolRun = null
+      // The final blocks of the earlier calls are in the text, with their
+      // copies; only this call has no block.
+      void discardShownPictures(result.pictures ?? [])
+      return null
+    }
+    // A job that the call started is in the record of the open jobs at
+    // once (`newTabJobs`). The conversation file must hold the block of
+    // the call too before a quit, and a tab in the background saves only
+    // at the end of its reply. A later `jobs_wait` call of the round can
+    // run long, so the save does not wait for the round to end.
+    if (jobs.allJobs().length > jobsBefore) sbp('dez.model/tabs/save', tabId).catch(() => {})
   }
 
   reply.toolRun = null
-  const blocks = calls.map((call, index) => toolCallBlock(call, run.results[index], run.durations[index]))
-  if (!replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))) {
-    discardRunPictures(run)
-    return null
-  }
-  // A job that a call started is in the record of the open jobs at once
-  // (`newTabJobs`). The conversation file must hold the block of its call
-  // too before a quit, and a tab in the background saves only at the end
-  // of its reply.
-  if (jobs.allJobs().length > jobsBefore) sbp('dez.model/tabs/save', tabId).catch(() => {})
   return streamingReply(tabId, reply.sectionId)
 }
 
@@ -1275,9 +1286,9 @@ async function runChatRounds(args: StreamStartArgs, reply: ReplyRuntime): Promis
     const calls = checkToolCalls(streamedCalls, findToolBlocks(replied.text).map((block) => block.id))
     const replySoFar = await runToolRound(args.tabId, args.conversationId, reply, jobs, args.model, calls, replied.text, messages)
     if (!replySoFar) {
-      // Still current only when the user deleted the running blocks:
-      // with no calls to send back, the reply cannot go on, so it ends
-      // as a stop does, and its jobs go on for the next reply.
+      // Still current only when the user changed or deleted the blocks of
+      // the round: with no calls to send back, the reply cannot go on, so
+      // it ends as a stop does, and its jobs go on for the next reply.
       if (replyIsCurrent(args.tabId, reply)) {
         handOverJobs(args.tabId, reply)
         finalizeStream(args.tabId, cancelStreamSession(args.tabId))

@@ -23,6 +23,7 @@ import { emptyModelCache } from '../persistence/modelCache'
 import type { ModelOutputsConfig, ProviderConfig, ProviderThinkingConfig, TokenPricePaths } from '../providers/config'
 import { withKeptClipData } from '../providers/keptClipData'
 import { modelEntriesFingerprint, withKeptImageLimits } from '../providers/learnedImageLimit'
+import { cloneModelDocs, type ModelDocs } from '../providers/modelDocs'
 import type { ParameterValue, ParameterValues } from '../providers/modelParameters'
 import { freshQuote, freshQuotes, withKeptLoadedPrices, withQuote, type LoadedModelPrice, type PriceQuote, type QuoteRequest } from '../providers/modelPrices'
 import { DEFAULT_FAMILY, modelFamily } from '../providers/modelFamilies'
@@ -280,12 +281,13 @@ function cloneProviderConfig(config: ProviderConfig): ProviderConfig {
   if (imageOutputBody) clone.imageOutputBody = cloneJsonObject(imageOutputBody)
   if (audioOutputs) clone.audioOutputs = audioOutputs.map((entry) => ({ ...entry, body: cloneJsonObject(entry.body) }))
   if (mediaApi) {
-    const { format, maxRequestsAtOnce, modelRequestBodies, modelEntryPaths, ...uncopiedMediaApi } = mediaApi
+    const { format, maxRequestsAtOnce, docsIndexUrl, modelRequestBodies, modelEntryPaths, ...uncopiedMediaApi } = mediaApi
     // The same compile guard as above.
     uncopiedMediaApi satisfies Record<string, never>
     clone.mediaApi = {
       format,
       ...(maxRequestsAtOnce !== undefined && { maxRequestsAtOnce }),
+      ...(docsIndexUrl !== undefined && { docsIndexUrl }),
       ...(modelRequestBodies && { modelRequestBodies: modelRequestBodies.map((part) => ({ ...part, body: cloneJsonObject(part.body) })) }),
       ...(modelEntryPaths && { modelEntryPaths: { ...modelEntryPaths } }),
     }
@@ -481,7 +483,7 @@ export function appendTokenToTabSection(tabId: string, sectionId: string, token:
   return true
 }
 
-// Replaces the running tool blocks that the stream appended
+// Replaces the tool blocks of a round that the stream appended
 // (replaceStreamingTail). Returns false when the tab, the section, or the
 // blocks are gone.
 export function replaceStreamTailInTabSection(tabId: string, sectionId: string, tail: string, text: string): boolean {
@@ -1903,6 +1905,28 @@ export default sbp('sbp/selectors/register', {
     model.priceLoadedAt = at
   },
 
+  // Keeps the doc facts of the media model `modelId` (`ModelInfo.docs`) that
+  // a load of its docs found at the time `at`
+  // (`dez.controller/modelCache/loadDocs`), or that no page tells of it
+  // (null). With the raw entries of the model in memory, its rows are built
+  // again with the facts (`Provider.withDocRows`); with none (after a start,
+  // until the provider's next good model check), that check builds them
+  // (`Provider.withKeptDocs`). Nothing for a model that the cache does not
+  // have (now). The model cache watch saves it.
+  'dez.model/modelCache/keepModelDocs' (providerId: ProviderId, modelId: string, docs: ModelDocs | null, at: number): void {
+    const store = useModelCacheStore()
+    const models = store.cache.providers[providerId]?.models
+    const index = models?.findIndex((model) => model.id === modelId) ?? -1
+    const provider = getProvider(providerId)
+    if (!models || index < 0 || !provider) return
+    const model = { ...models[index], docsLoadedAt: at }
+    if (docs) model.docs = cloneModelDocs(docs)
+    else delete model.docs
+    const entry = store.rawModels.get(providerId)?.get(modelId)
+    const mediaEntry = store.rawMediaModels.get(providerId)?.get(modelId)
+    models[index] = entry === undefined && mediaEntry === undefined ? model : provider.withDocRows(model, entry, mediaEntry)
+  },
+
   // Reconciliation primitive: on success replace models and raw entries,
   // mark working, bump both timestamps, and clear the error; on failure keep
   // the last-known models and raw entries but mark the provider not-working,
@@ -1914,16 +1938,19 @@ export default sbp('sbp/selectors/register', {
   // The raw media entries are only those of the lists that loaded: they
   // hold prices, and `model_info` must not show old ones as the provider's
   // answer. On every success, a model keeps its learned image limit only
-  // while its new raw entries are the same (`withKeptImageLimits`), and a
-  // chat model of a provider with a price request keeps what that request
-  // told (`withKeptLoadedPrices`).
+  // while its new raw entries are the same (`withKeptImageLimits`), a chat
+  // model of a provider with a price request keeps what that request told
+  // (`withKeptLoadedPrices`), and a media model keeps its doc facts and the
+  // rows built with them (`Provider.withKeptDocs`).
   'dez.model/modelCache/applyProviderResult' (providerId: ProviderId, result: ProviderModelsResult): void {
     const store = useModelCacheStore()
     const now = Date.now()
     const existing = store.cache.providers[providerId]
     if (result.ok) {
-      const withClipData = result.mediaListFailed && existing ? withKeptClipData(result.models, existing.models) : result.models
-      const listed = existing && getProvider(providerId)?.config.modelPriceRequest ? withKeptLoadedPrices(withClipData, existing.models) : withClipData
+      const provider = getProvider(providerId)
+      const documented = existing && provider ? provider.withKeptDocs(result.models, existing.models, result.entries, result.mediaEntries) : result.models
+      const withClipData = result.mediaListFailed && existing ? withKeptClipData(documented, existing.models) : documented
+      const listed = existing && provider?.config.modelPriceRequest ? withKeptLoadedPrices(withClipData, existing.models) : withClipData
       const models = withKeptImageLimits(listed, existing?.models ?? [], result.entries, result.mediaEntries)
       store.cache.providers[providerId] = {
         models: models.map(cloneModelInfo),

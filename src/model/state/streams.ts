@@ -3,9 +3,16 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useTabStore } from './tabs'
 import type { CallTime, EndedStreamSession, LiveTimes, StreamSessionState, StreamStartInput, StreamStatus, StreamTerminalInput } from '../streams/types'
+import type { AwaitedJob } from '../tools/jobs'
+
+// A copy of a call time, also of its awaited jobs and their models: the
+// view reads it outside Vue (`dez.model/streams/liveTimes`).
+function cloneCallTime({ awaited, ...time }: CallTime): CallTime {
+  return { ...time, ...(awaited && { awaited: awaited.map(({ model, ...job }) => ({ ...job, ...(model && { model: { ...model } }) })) }) }
+}
 
 function cloneCallTimes(callTimes: Record<string, CallTime>): Record<string, CallTime> {
-  return Object.fromEntries(Object.entries(callTimes).map(([id, time]) => [id, { ...time }]))
+  return Object.fromEntries(Object.entries(callTimes).map(([id, time]) => [id, cloneCallTime(time)]))
 }
 
 function cloneStreamSession<Session extends StreamSessionState>(session: Session): Session {
@@ -85,6 +92,11 @@ export const useStreamStore = defineStore('streams', () => {
     if (callTimes && Object.hasOwn(callTimes, callId)) callTimes[callId].endedAt = endedAt
   }
 
+  function setCallAwaited(tabId: string, sectionId: string, callId: string, awaited: readonly AwaitedJob[]): void {
+    const callTimes = streamingSessionOf(tabId, sectionId)?.callTimes
+    if (callTimes && Object.hasOwn(callTimes, callId) && callTimes[callId].endedAt === null) callTimes[callId].awaited = awaited
+  }
+
   function setTerminal(input: StreamTerminalInput): EndedStreamSession | null {
     const currentSession = session(input.tabId)
     if (!currentSession) return null
@@ -116,6 +128,7 @@ export const useStreamStore = defineStore('streams', () => {
     setCompacting,
     startCall,
     endCall,
+    setCallAwaited,
     isStreaming,
     startSession,
     finish,
@@ -176,6 +189,13 @@ export function endStreamCall(tabId: string, sectionId: string, callId: string):
   return endedAt
 }
 
+/** Keeps the jobs that the running `jobs_wait` call `callId` of the reply
+ *  that streams into `sectionId` waits on now, for its chip; nothing for a
+ *  call that ended. */
+export function setStreamCallAwaited(tabId: string, sectionId: string, callId: string, awaited: readonly AwaitedJob[]): void {
+  useStreamStore().setCallAwaited(tabId, sectionId, callId, awaited)
+}
+
 export default sbp('sbp/selectors/register', {
   'dez.model/streams/isStreaming' (tabId: string): boolean {
     return streamIsStreaming(tabId)
@@ -193,7 +213,7 @@ export default sbp('sbp/selectors/register', {
     return session?.status === 'streaming' && session.compacting
   },
 
-  // The times of the reply that runs in the tab, for the live times of its
+  // The times of the reply that runs in the tab, for the live parts of its
   // pill and of its tool call chips; null when no reply runs. A copy: the
   // view reads it on each tick of its clock, not through Vue.
   'dez.model/streams/liveTimes' (tabId: string): LiveTimes | null {

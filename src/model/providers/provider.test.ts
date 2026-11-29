@@ -2212,15 +2212,16 @@ describe('media model data', () => {
 
   it('asks for the price of a clip with the headers and the time limit of a model list, and reads it', () => {
     const quote = veniceLike.clipQuote('video', 'wan', { duration: '5s', aspect_ratio: '16:9' }, undefined, key)
+    const priceRequest = quote && 'request' in quote ? quote : null
 
-    expect(quote?.request).toStrictEqual({
+    expect(priceRequest?.request).toStrictEqual({
       method: 'POST',
       url: 'http://localhost:8080/v1/video/quote',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sk-test' },
       body: JSON.stringify({ duration: '5s', aspect_ratio: '16:9', model: 'wan' }),
       timeoutMs: 20_000,
     })
-    expect(quote?.usd({ quote: 0.07 })).toBe(0.07)
+    expect(priceRequest?.usd({ quote: 0.07 })).toBe(0.07)
   })
 
   it('has no price request for a kind or a provider whose media API gives none', () => {

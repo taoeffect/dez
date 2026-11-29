@@ -1728,17 +1728,44 @@ export function checkBuiltInKind(app: AppsPath, kind: AppKind, notDone: string):
     + `This is a fault of Dez, not of your call: tell the user. ${notDone}`)
 }
 
+/** Why Dez does not know the kind and the description of a listed app:
+ *  its folder has no manifest file (`missing`), its manifest is no plain
+ *  file of at most `MANIFEST_MAX_BYTES` (`unreadable`), or its manifest is
+ *  not valid (`invalid`). */
+export type ManifestProblem = 'missing' | 'unreadable' | 'invalid'
+
+/** What the manifest of a listed app tells: the kind of the app and its
+ *  description (on one line, cut at `MAX_DESCRIPTION_LENGTH`; blank for
+ *  none), or why Dez does not know them. Each reader words a problem for
+ *  its own reader: a model (`manifestColumns`) or the user (Settings ›
+ *  Apps). */
+export type ListedManifest =
+  | { kind: AppKind, description: string }
+  | { problem: ManifestProblem }
+
+export function listedManifest({ tree, manifest }: ListedApp): ListedManifest {
+  if (!manifestEntry(tree)) return { problem: 'missing' }
+  if (!manifest) return { problem: 'unreadable' }
+  const parsed = parseAppManifest(new TextDecoder().decode(manifest))
+  if (!parsed) return { problem: 'invalid' }
+  return { kind: parsed.kind, description: oneLineCut(parsed.description, MAX_DESCRIPTION_LENGTH) }
+}
+
+const MANIFEST_PROBLEM_COLUMNS: Record<ManifestProblem, string> = {
+  missing: '(no manifest.json)',
+  unreadable: `(a manifest.json that Dez does not read: it is no plain file of at most ${byteSizeText(MANIFEST_MAX_BYTES)})`,
+  invalid: `(a manifest.json that is not valid: it needs "name", "description", and "kind", which is ${APP_KINDS.map((kind) => `"${kind}"`).join(' or ')})`,
+}
+
 /** The kind and the description of an app for a list, each with no column
  *  mark. An app with no manifest that Dez can read still lists: a model
  *  must see it to repair it. */
-export function manifestColumns({ tree, manifest }: ListedApp): [ListedAppKind, string] {
-  if (!manifestEntry(tree)) return [UNKNOWN_APP_KIND, '(no manifest.json)']
-  if (!manifest) return [UNKNOWN_APP_KIND, `(a manifest.json that Dez does not read: it is no plain file of at most ${byteSizeText(MANIFEST_MAX_BYTES)})`]
-  const parsed = parseAppManifest(new TextDecoder().decode(manifest))
-  if (!parsed) return [UNKNOWN_APP_KIND, `(a manifest.json that is not valid: it needs "name", "description", and "kind", which is ${APP_KINDS.map((kind) => `"${kind}"`).join(' or ')})`]
+export function manifestColumns(app: ListedApp): [ListedAppKind, string] {
+  const facts = listedManifest(app)
+  if ('problem' in facts) return [UNKNOWN_APP_KIND, MANIFEST_PROBLEM_COLUMNS[facts.problem]]
   // A `|` in a description would read as the end of the column.
-  const description = oneLineCut(parsed.description.replaceAll('|', '/'), MAX_DESCRIPTION_LENGTH)
-  return [parsed.kind, description === '' ? '(no description)' : description]
+  const description = facts.description.replaceAll('|', '/')
+  return [facts.kind, description === '' ? '(no description)' : description]
 }
 
 /** The result of a `list_apps` call: one row for each app that the call
@@ -1778,4 +1805,20 @@ export function listAppsText(call: ListAppsCall, apps: readonly ListedApp[]): st
   const count = criteria === '' ? countOf(all.length, 'app') : `${matches.length} of ${countOf(all.length, 'app')} ${matches.length === 1 ? 'matches' : 'match'} ${criteria}`
   const order = { name: 'by name', largest: 'the largest first', smallest: 'the smallest first' }[call.sort]
   return [`${count} (name | kind | size | description), ${order}.`, ...rows].join('\n')
+}
+
+/** One app of the list of Settings › Apps (`dez.controller/apps/list`). */
+export interface AppListRow {
+  name: string
+  builtIn: boolean
+  manifest: ListedManifest
+  size: AppSize
+}
+
+/** The rows of Settings › Apps: one for each app of `apps`, by name. As in
+ *  `listAppsText`, an entry that is no folder is no app. */
+export function appListRows(apps: readonly ListedApp[]): AppListRow[] {
+  return apps.filter((app) => app.tree.kind === 'folder')
+    .map((app) => ({ name: app.name, builtIn: isBuiltInApp(app.name), manifest: listedManifest(app), size: appSize(app.tree) }))
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
 }

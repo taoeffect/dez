@@ -1,0 +1,67 @@
+# APIMart: English API Manual
+
+## API Manual
+
+### Overview
+
+- [APIMart — OpenAI-Compatible API Gateway (GPT-5, Claude, Gemini)](https://docs.apimart.ai/en/index.md): OpenAI-compatible API for GPT-5, Claude, Gemini. Multi-provider routing, …
+
+### Models
+
+- [Models List Metadata API](https://docs.apimart.ai/en/api-reference/texts/models/list.md): - GET /v1/models — basic list - + `expand` query parameter to include category, …
+
+### Image Series
+
+#### GPT-Image-2
+
+- [GPT-Image-2 Image Generation](https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md): - Asynchronous processing mode, returns task ID for subsequent queries - OpenAI …
+- [GPT-Image-2 Official Channel Image Generation](https://docs.apimart.ai/en/api-reference/images/gpt-image-2/official.md): - OpenAI official `gpt-image-2` model, based on `/v1/images/generations` …
+
+#### GPT-Image-2.5
+
+- [GPT-Image-2.5 Image Generation](https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md): - Choose between gpt-image-2.5-flare and gpt-image-2.5-sunburst - Asynchronous …
+
+#### GPT-Image-2.5 Ext
+
+- [GPT-Image-2.5 Ext Image Generation](https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5-ext/generation.md): - Use gpt-image-2.5-ext and select Flare or Sunburst with version - …
+
+#### MiniMax-H3-Image
+
+- [MiniMax-H3-Image Image Generation](https://docs.apimart.ai/en/api-reference/images/minimax-h3-image/generation.md): - Uses the minimax-h3-image standard model, which excels at photorealistic …
+
+#### MiniMax-H3-Image-Highspeed
+
+- [MiniMax-H3-Image-Highspeed Image Generation](https://docs.apimart.ai/en/api-reference/images/minimax-h3-image-highspeed/generation.md): - Uses the minimax-h3-image-highspeed model for faster generation, with …
+
+### Video Series
+
+#### MAGI-2
+
+- [MAGI-2 Video Generation](https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md): Generate video from text, first and last frames, or image, video and audio …
+
+#### apimart-zoe
+
+- [apimart-zoe Video Generation](https://docs.apimart.ai/en/api-reference/videos/apimart-zoe/generation.md): Generate and edit videos using text, frames or image/video/audio references, …
+
+#### seedance-1-0-pro
+
+- [seedance-1-0-pro Video Generation](https://docs.apimart.ai/en/api-reference/videos/doubao/generation.md): - Async processing mode, returns task ID for subsequent queries - Supports …
+
+#### seedance-2-5-flash
+
+- [Seedance 2.5 Flash Video Generation](https://docs.apimart.ai/en/api-reference/videos/seedance-2-5-flash/generation.md): Generate up to 30 seconds of 480p / 720p video from text, multimodal …
+
+#### MiniMax-H3
+
+- [MiniMax-H3 Video Generation](https://docs.apimart.ai/en/api-reference/videos/minimax-h3/generation.md): - Async processing mode, returns a task ID for subsequent queries - Supports …
+- [MiniMax-H3-Max Video Generation](https://docs.apimart.ai/en/api-reference/videos/minimax-h3/max.md): - MiniMax Video Generation V2 fast model with asynchronous task submission - …
+- [MiniMax-H3 Context-IR Prompt Enhancement](https://docs.apimart.ai/en/api-reference/videos/minimax-h3/context-ir.md): - Multimodal context understanding that produces an enhanced structured prompt …
+- [MiniMax-H3 Regeneration](https://docs.apimart.ai/en/api-reference/videos/minimax-h3/regeneration.md): - Regenerate MiniMax-H3 768P video into 2K - Prefer source_task_id only; the …
+
+#### Mirror Video
+
+- [Mirror Video Generation](https://mirror.example.net/en/api-reference/videos/mirror-video/generation.md): A page on another host.
+
+### Audio Series
+
+- [Whisper-1 Audio Transcription](https://docs.apimart.ai/en/api-reference/audios/whisper-1.md): - Supports speech recognition in 99 languages - Multiple output formats: json, …

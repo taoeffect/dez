@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { startApp, type RunningApp } from './harness/app'
-import { click, consoleErrors, resetConsoleErrors, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
+import { click, consoleErrors, historySearchHasFocus, resetConsoleErrors, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { CASE_TOGGLE, FIND_FIELD, findDropdownOpen, findStatus, openFindWithQuery, REGEX_TOGGLE, setToggle } from './harness/find'
 import { makeConversation, seedAppState, seedConversation } from './harness/fixtures'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
@@ -522,7 +522,7 @@ describe('find and replace', () => {
     await openFindWithQuery(browser, 'fox')
     await waitForValue(browser, 'status', () => findStatus(browser), '1 of 4')
 
-    // The modals do not take focus, so Esc goes to the editor first. The
+    // Settings does not take the focus, so Esc goes to the editor first. The
     // current match must stay selected.
     await focusEditor(browser)
     await browser.keys([Key.Control, ','])
@@ -535,13 +535,16 @@ describe('find and replace', () => {
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'dropdown open after the second Esc in the editor', () => findDropdownOpen(browser), false)
 
+    // History gives its search field the focus. Esc there closes History,
+    // and the focus goes back to the find field, so the dropdown stays open.
     await browser.keys([Key.Control, 'f'])
     await waitFor(browser, FIND_FIELD, 10_000)
     await browser.keys([Key.Control, Key.Shift, 'h'])
     await waitForValue(browser, 'history open', historyOpen, true)
-    expect(await focusedArea(browser)).toBe('find')
+    await waitForValue(browser, 'focus in the History search', () => historySearchHasFocus(browser), true)
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'history open after Esc in the search field', historyOpen, false)
+    await waitForValue(browser, 'history open after Esc in its search field', historyOpen, false)
+    await waitForValue(browser, 'focus after History closes', () => focusedArea(browser), 'find')
     expect(await findDropdownOpen(browser)).toBe(true)
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'dropdown open after the second Esc in the search field', () => findDropdownOpen(browser), false)

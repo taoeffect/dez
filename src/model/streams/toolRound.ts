@@ -79,6 +79,17 @@ export function checkToolCalls(calls: readonly StreamedToolCall[], takenIds: Ite
   })
 }
 
+/** The order in which a round runs its calls, as call indexes: each call
+ *  that is not `jobs_wait`, then each `jobs_wait` call, both in call order.
+ *  A wait then gets the jobs that the other calls of its round start, and
+ *  holds up no other call. The blocks, and the results that the next
+ *  request sends, keep the call order. */
+export function callRunOrder(calls: readonly Pick<CheckedToolCall, 'name'>[]): number[] {
+  const indexes = [...calls.keys()]
+  const isWait = (index: number) => calls[index].name === JOBS_WAIT_TOOL.name
+  return [...indexes.filter((index) => !isWait(index)), ...indexes.filter(isWait)]
+}
+
 /** The block of a call: a refused call has its error at once; any other
  *  call runs until it has `result`. `durationMs` is how long the call ran;
  *  the block keeps it only from `TIMED_CALL_MIN_MS` on. */

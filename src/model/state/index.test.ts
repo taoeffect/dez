@@ -14,6 +14,7 @@ import type { ClipVolume } from '../clipVolume'
 import { MODEL_PICKER_SIZE_DEFAULT } from '../modelPickerSize'
 import { MODEL_SETTINGS_MIN_HEIGHT, MODEL_SETTINGS_SIZE_DEFAULT } from '../modelSettingsSize'
 import type { AppStatePayload, ConversationData, ConversationJobs, ModelCache, StoredJob, StoredMediaReply, StoredViewPlace } from '../persistence/types'
+import type { ModelDocs } from '../providers/modelDocs'
 import { PRICE_LIFETIME_MS, type PriceQuote } from '../providers/modelPrices'
 import type { ProviderConfig } from '../providers/config'
 import type { ModelInfo, ModelRequest } from '../providers/types'
@@ -1943,6 +1944,65 @@ describe('dez.model/modelCache loaded prices', () => {
 
     check([chat])
     expect(cachedModels()).toStrictEqual([chat])
+  })
+})
+
+// A model list tells no doc facts, and the rows of a model that has them
+// come from its raw entry and the facts (`Provider.withDocRows`).
+describe('dez.model/modelCache doc facts', () => {
+  const DOCS: ModelDocs = { fields: [{ name: 'duration', type: 'integer', range: { min: 4, max: 6 }, help: 'Whole seconds.' }], maxPromptLength: 15000 }
+  const DOC_ROWS = [{ name: 'duration', label: 'Length (seconds)', options: [4, 5, 6], default: 4, custom: true, help: 'Whole seconds.' }]
+  // The general schema of the live list: a length with no upper limit.
+  const entry = { id: 'film', category: 'video', parameters: { input_schema: { type: 'object', properties: { duration: { type: 'integer', minimum: 1 } } } } }
+  const SCHEMA_ROWS = [{ name: 'duration', label: 'Length (seconds)', options: [], custom: true }]
+  const film: ModelInfo = { id: 'film', name: 'Film', provider: 'mart', request: 'video', parameters: SCHEMA_ROWS }
+  const speaker: ModelInfo = { id: 'film', name: 'Film', provider: 'mart', request: 'tts' }
+  const cachedFilm = () => sbp('dez.model/modelCache/model', 'mart', 'film') as ModelInfo | null
+  const check = (models: ModelInfo[], withEntries = true) => sbp('dez.model/modelCache/applyProviderResult', 'mart', { ok: true, models, ...(withEntries && { entries: new Map([['film', entry]]) }) })
+  const keep = (docs: ModelDocs | null, at: number) => sbp('dez.model/modelCache/keepModelDocs', 'mart', 'film', docs, at)
+  const saveProvider = (mediaApi: ProviderConfig['mediaApi']) => sbp('dez.model/customProviders/save', {
+    id: 'mart', name: 'Mart', baseUrl: 'http://localhost:8080/v1', apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi,
+  } satisfies ProviderConfig)
+
+  beforeEach(() => {
+    saveProvider({ format: 'apimart', docsIndexUrl: 'http://localhost:8080/docs.txt' })
+  })
+
+  it('builds the rows of a model again with its new facts, and keeps the facts and the rows over the next checks', () => {
+    check([film])
+    keep(DOCS, 1000)
+    expect(cachedFilm()).toMatchObject({ docs: DOCS, docsLoadedAt: 1000, parameters: DOC_ROWS, text: { maxPromptLength: 15000 } })
+
+    check([film])
+    expect(cachedFilm()).toMatchObject({ docs: DOCS, docsLoadedAt: 1000, parameters: DOC_ROWS, text: { maxPromptLength: 15000 } })
+
+    // No page tells of the model now: the rows of its schema come back,
+    // and the time stays.
+    keep(null, 2000)
+    check([film])
+    expect(cachedFilm()).toStrictEqual({ ...film, docsLoadedAt: 2000 })
+  })
+
+  it('keeps the facts of a model with no raw entry (a start), and the next check builds the rows', () => {
+    check([film], false)
+    keep(DOCS, 1000)
+    expect(cachedFilm()).toStrictEqual({ ...film, docs: DOCS, docsLoadedAt: 1000 })
+
+    check([film])
+    expect(cachedFilm()).toMatchObject({ parameters: DOC_ROWS, text: { maxPromptLength: 15000 } })
+  })
+
+  it('keeps no facts for a model of another request kind now, or of a provider that reads no docs now', () => {
+    check([film])
+    keep(DOCS, 1000)
+    check([speaker])
+    expect(cachedFilm()).toStrictEqual(speaker)
+
+    check([film])
+    keep(DOCS, 1000)
+    saveProvider({ format: 'apimart' })
+    check([film])
+    expect(cachedFilm()).toStrictEqual(film)
   })
 })
 

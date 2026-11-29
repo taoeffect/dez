@@ -1,20 +1,21 @@
 import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { TIMED_CALL_MIN_MS } from '../../model/chat/duration'
-import type { LiveTimes } from '../../model/streams/types'
+import type { CallTime, LiveTimes } from '../../model/streams/types'
+import type { AwaitedJob } from '../../model/tools/jobs'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { streamingSectionField } from '../thread/modelChip'
 
-// The times that count while a reply runs: the reply time on its agent pill
-// (`pillDuration.ts`) and the time of each tool call on its chip
-// (`toolCalls.ts`). They are in no doc text and in no state field: the
-// stream store holds the stamps (`dez.model/streams/liveTimes`), and one
-// ticker of the view changes the drawn text in place. A widget whose `eq`
-// held a live time would make CodeMirror draw a new pill or chip each
-// second, which restarts the busy animations and takes the focus (read
-// `pillThinkingUpdater`, cmEditor.ts). So the `toDOM` of a pill or a chip
-// reads the source at its draw, and the ticker keeps the drawn ones up to
-// date.
+// The live parts of a reply that runs: the reply time on its agent pill
+// (`pillDuration.ts`), and on the chip of each tool call that runs its time
+// and, for a `jobs_wait` call, the jobs that it waits on (`toolCalls.ts`).
+// They are in no doc text and in no state field: the stream store holds
+// them (`dez.model/streams/liveTimes`), and one ticker of the view changes
+// the drawn text in place. A widget whose `eq` held a live part would make
+// CodeMirror draw a new pill or chip each second, which restarts the busy
+// animations and takes the focus (read `pillThinkingUpdater`,
+// cmEditor.ts). So the `toDOM` of a pill or a chip reads the source at its
+// draw, and the ticker keeps the drawn ones up to date.
 
 /** A time that a pill or a chip shows. `live`: it still counts. */
 export interface ShownTime {
@@ -44,38 +45,55 @@ export function readLiveTimes(state: EditorState): LiveTimes | null {
   return state.facet(liveTimesSource)()
 }
 
-function shownAfterMinimum(ms: number, live: boolean): ShownTime | null {
-  return ms >= TIMED_CALL_MIN_MS ? { ms, live } : null
+function liveAfterMinimum(ms: number): ShownTime | null {
+  return ms >= TIMED_CALL_MIN_MS ? { ms, live: true } : null
 }
 
 /** The live time of the reply that streams into section `sectionId`, at
  *  `now`; null for a section that no reply streams into, and before the
  *  reply ran a second. */
 export function replyTime(times: LiveTimes | null, sectionId: string, now: number): ShownTime | null {
-  return times?.sectionId === sectionId ? shownAfterMinimum(now - times.startedAt, true) : null
+  return times?.sectionId === sectionId ? liveAfterMinimum(now - times.startedAt) : null
 }
 
-/** The time of the call `callId` of the reply that streams into section
- *  `sectionId`, at `now`: live while the call runs; fixed once it ended
- *  while its group still runs (the time that its final block keeps). Null
- *  for a call that did not start, and for a call shorter than a second.
- *  Call ids are unique only in one section. */
-export function callTime(times: LiveTimes | null, sectionId: string | null, callId: string, now: number): ShownTime | null {
+// The times of the call `callId` of the reply that streams into section
+// `sectionId`, while the call runs. A call id comes from the provider, so it
+// can be a key of the prototype (`Object.hasOwn`).
+function runningCall(times: LiveTimes | null, sectionId: string | null, callId: string): CallTime | null {
   if (times?.sectionId !== sectionId || !Object.hasOwn(times.calls, callId)) return null
-  const { startedAt, endedAt } = times.calls[callId]
-  return endedAt === null ? shownAfterMinimum(now - startedAt, true) : shownAfterMinimum(endedAt - startedAt, false)
+  const call = times.calls[callId]
+  return call.endedAt === null ? call : null
+}
+
+/** The live time of the call `callId` of the reply that streams into
+ *  section `sectionId`, at `now`, while the call runs. Null for a call
+ *  that did not start or that ended (its final block keeps its time), for
+ *  another section, and for the first second of a call. Call ids are unique
+ *  only in one section. */
+export function callTime(times: LiveTimes | null, sectionId: string | null, callId: string, now: number): ShownTime | null {
+  const call = runningCall(times, sectionId, callId)
+  return call ? liveAfterMinimum(now - call.startedAt) : null
+}
+
+const NO_JOBS: readonly AwaitedJob[] = []
+
+/** The jobs that the call `callId` of the reply that streams into section
+ *  `sectionId` waits on now, while it runs: a `jobs_wait` call that sleeps
+ *  (`CallTime.awaited`). None for any other call, for a call that ended,
+ *  and for another section. */
+export function awaitedJobs(times: LiveTimes | null, sectionId: string | null, callId: string): readonly AwaitedJob[] {
+  return runningCall(times, sectionId, callId)?.awaited ?? NO_JOBS
 }
 
 /** Where a call of a running group is, when its chip must not look busy:
- *  `ended` (its block stays `running` until the last call of its group
- *  ends), or `waiting` (it did not start, and another call of the reply
- *  runs). Null for the call that runs, and while the times do not tell
- *  (before the first call of a group starts). */
-export type CallPhase = 'ended' | 'waiting'
+ *  `waiting` (it did not start, and another call of the reply runs). Null
+ *  for the call that runs, and while the times do not tell (before the
+ *  first call of a group starts). A call that ended has its final block,
+ *  so no running chip is of an ended call. */
+export type CallPhase = 'waiting'
 
 export function callPhase(times: LiveTimes | null, sectionId: string | null, callId: string): CallPhase | null {
-  if (times?.sectionId !== sectionId) return null
-  if (Object.hasOwn(times.calls, callId)) return times.calls[callId].endedAt === null ? null : 'ended'
+  if (times?.sectionId !== sectionId || Object.hasOwn(times.calls, callId)) return null
   return Object.values(times.calls).some(({ endedAt }) => endedAt === null) ? 'waiting' : null
 }
 
@@ -101,8 +119,9 @@ export function drawTime(part: HTMLElement, baseClass: string, time: ShownTime, 
 
 const SECOND_MS = 1000
 /** The longest sleep of the ticker. A call that starts changes no doc text
- *  when its block is drawn already (the second call of a group), so the
- *  ticker learns of it at its next read. */
+ *  when its block is drawn already (the second call of a group), and nor
+ *  does a change of the jobs that a wait waits on, so the ticker learns of
+ *  them at its next read. */
 const MAX_TICK_MS = 250
 
 /** The time until the next whole second of a time that counts in `times`,

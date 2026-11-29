@@ -1,9 +1,12 @@
+import fs from 'node:fs'
 import type { MockProvider } from './mockServer'
 
 // A custom provider of the `apimart` media format on the mock
-// (`startMockProviderApp(MART, APIMART_CONFIG, { jsonAnswers: { [MODELS_PATH]:
-// MODEL_LIST, … } })`), with the video, music, transcription, and image
-// models of APIMart's live list. A spec adds the answers of its requests.
+// (`startMockProviderApp(MART, apimartConfig, { jsonAnswers: { [MODELS_PATH]:
+// MODEL_LIST, … }, textAnswers: DOC_ANSWERS })`), with the video, music,
+// transcription, and image models of APIMart's live list, and the API docs
+// that tell the values of some of them. A spec adds the answers of its
+// requests.
 
 // The id `apimart` is the id of the built-in provider.
 export const MART: MockProvider = { id: 'mart', name: 'Mart Mock', modelId: 'MiniMax-H3', modelName: 'MiniMax-H3' }
@@ -15,7 +18,7 @@ export const FLOW_MUSIC = { id: 'flowmusic', name: 'Flow Music' }
 // A transcription model, a config model of the provider as in the built-in
 // APIMart config.
 export const WHISPER = 'whisper-1'
-// An image model that Dez knows from its docs.
+// An image model whose values the docs tell.
 export const IMAGE_MODEL = 'gpt-image-2'
 
 // The general schema of almost all video models (kling-v3 in the live
@@ -75,9 +78,27 @@ export const MODELS_PATH = `/${MART.id}/v1/models?expand=parameters`
 
 export const MODEL_LIST = { object: 'list', success: true, data: [videoEntry(MART.modelId), videoEntry(GENERAL_MODEL), musicEntry(SUNO.id), musicEntry(FLOW_MUSIC.id), WHISPER_ENTRY, imageEntry(IMAGE_MODEL)] }
 
-/** The config of the provider (the `config` of `startMockProviderApp`). */
-export const APIMART_CONFIG = {
-  mediaApi: { format: 'apimart' },
+// The API docs on the mock: the saved copies of the unit tests of the doc
+// reader (`src/model/providers/apimartDocs.*.fixture.*`). The index has no
+// page of GENERAL_MODEL, so its rows are the rows of its schema.
+const DOCS_PATH = '/docs/'
+const DOCS_INDEX_PATH = `${DOCS_PATH}en/api-manual.txt`
+const docFixture = (name: string) => fs.readFileSync(new URL(`../../../src/model/providers/apimartDocs.${name}`, import.meta.url), 'utf8')
+
+/** The `textAnswers` of the mock: the doc index and the pages of MiniMax-H3
+ *  and gpt-image-2. The app reads a page only on the origin of the index,
+ *  so the links of the index become paths of the mock. */
+export const DOC_ANSWERS: Readonly<Record<string, string>> = {
+  [DOCS_INDEX_PATH]: docFixture('index.fixture.txt').replaceAll('https://docs.apimart.ai/', DOCS_PATH),
+  [`${DOCS_PATH}en/api-reference/videos/minimax-h3/generation.md`]: docFixture('minimax-h3.fixture.md'),
+  [`${DOCS_PATH}en/api-reference/videos/minimax-h3/max.md`]: docFixture('minimax-h3-max.fixture.md'),
+  [`${DOCS_PATH}en/api-reference/images/gpt-image-2/generation.md`]: docFixture('gpt-image-2.fixture.md'),
+}
+
+/** The config of the provider on the mock at `serverUrl` (the `config` of
+ *  `startMockProviderApp`), which reads the docs of `DOC_ANSWERS`. */
+export const apimartConfig = (serverUrl: string): Record<string, unknown> => ({
+  mediaApi: { format: 'apimart', docsIndexUrl: `${serverUrl}${DOCS_INDEX_PATH}` },
   // Every video model comes from the list of the mock.
   fetchModels: true,
   models: [
@@ -87,4 +108,4 @@ export const APIMART_CONFIG = {
   ],
   modelListQuery: { expand: 'parameters' },
   modelOutputs: { path: 'category', values: { video: { outputs: ['video'], request: 'video' }, audio: { outputs: [] }, image: { outputs: ['image'], request: 'image' } } },
-}
+})

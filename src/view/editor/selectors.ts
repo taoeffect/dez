@@ -184,19 +184,30 @@ export default sbp('sbp/selectors/register', {
     return true
   },
 
-  /** Replaces the running tool blocks that a stream appended to the
-   *  registered view of `tabId` with their final text. The streaming
-   *  section is the doc's last section, so the blocks are the last copy of
-   *  `tail` in the doc: the doc end, unless the user typed after them.
-   *  `sectionId` is not used, as in `appendTokenIfVisible`. Does nothing
-   *  and returns false when another tab is visible, or when the doc no
-   *  longer holds `tail`; the store has its own copy. */
+  /** Replaces the tool blocks that a stream appended to the registered
+   *  view of `tabId` with their new text: a call of the group ended, or
+   *  the group ended. The streaming section is the doc's last section, so
+   *  the blocks are the last copy of `tail` in the doc: the doc end, unless
+   *  the user typed after them. `sectionId` is not used, as in
+   *  `appendTokenIfVisible`. Does nothing and returns false when another
+   *  tab is visible, or when the doc no longer holds `tail`; the store has
+   *  its own copy. */
   'dez.editor/replaceStreamTailIfVisible' (tabId: string, _sectionId: string, tail: string, text: string): boolean {
     if (!activeView || activeViewTabId !== tabId) return false
     const from = activeView.state.doc.toString().lastIndexOf(tail)
     if (from < 0) return false
+    // The change leaves out the start and the end that `tail` and `text`
+    // share. When one call of a group ends, the stream writes the whole
+    // group again, and CM can draw each chip in a changed range again:
+    // the chip of a call that still runs would restart its spinner and
+    // lose the focus (liveTimes.ts tells the same of a live time).
+    const shorter = Math.min(tail.length, text.length)
+    let start = 0
+    while (start < shorter && tail[start] === text[start]) start++
+    let end = 0
+    while (end < shorter - start && tail[tail.length - 1 - end] === text[text.length - 1 - end]) end++
     dispatchStreamChange(activeView, tabId, {
-      changes: { from, to: from + tail.length, insert: text },
+      changes: { from: from + start, to: from + tail.length - end, insert: text.slice(start, text.length - end) },
     })
     return true
   },
@@ -244,12 +255,12 @@ export default sbp('sbp/selectors/register', {
     return true
   },
 
-  /** Dez deleted the app `name` with no click on a card (Delete
-   *  Unreferenced Apps, and an `apps rm` or `apps mv` of the whole app): the
-   *  cards of the app tell that it is gone, and its runs end
-   *  (`showAppDeleted`). The cleanup deletes only an app that no
-   *  conversation names, but a paste can bring a tag of it in while the
-   *  delete runs. */
+  /** Dez deleted the app `name` (`dez.controller/apps/delete`: the trash of
+   *  a card or of Settings › Apps; Delete Unreferenced Apps; and an `apps
+   *  rm` or `apps mv` of the whole app): the cards of the app tell that it
+   *  is gone, and its runs end (`showAppDeleted`). The cleanup deletes only
+   *  an app that no conversation names, but a paste can bring a tag of it
+   *  in while the delete runs. */
   'dez.editor/appDeleted' (name: string): void {
     showAppDeleted(activeView, name)
   },

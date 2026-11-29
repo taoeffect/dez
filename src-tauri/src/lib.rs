@@ -27,7 +27,11 @@ pub fn run() {
     //   -set-focus: the window restore at startup (the window starts hidden).
     // - opener:default: `openUrl` for links, and `revealItemInDir` (no path
     //   scope) for the "Conversation saved" toast.
-    // - opener:allow-open-path, scoped to $HOME/.config/dez: Open Dez Folder.
+    // - opener:allow-open-path, scoped to $HOME/.config/dez (Open Dez
+    //   Folder) and to the folder of each app, of the user and built-in
+    //   (the Open Folder of Settings › Apps). `*` matches one name only,
+    //   and the scope check follows links, so a link in `apps/` to another
+    //   place does not open.
     // - dialog:allow-save and fs:allow-write-text-file, with no static fs
     //   scope: Save As Markdown, which has no Rust command. The save dialog
     //   adds the picked path to the fs scope at run time, so the webview can

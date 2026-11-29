@@ -11,14 +11,14 @@ import { FORBIDDEN_BODY_KEYS, type AudioOutputConfig, type MediaEntryPaths, type
 import { ProviderHttpError } from './errors'
 import type { ImageSizeRules, InputImageLimits } from './imageSize'
 import { jsonBody } from './mediaFormatParts'
-import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type MediaFormat, type MediaInput, type MediaWireRequest, type TextFormat, type UploadRefusal } from './mediaFormats'
+import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type MediaFormat, type MediaInput, type MediaWireRequest, type QuoteNeeds, type TextFormat, type UploadRefusal } from './mediaFormats'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from './mediaTurns'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { modelTokenPrice, tokenTablePrice, type LoadedModelPrice } from './modelPrices'
 import { isRecord, modelCapability, modelCount, modelData, modelOutputsAndRequest, modelReadableName, modelReleased, unsupportedSettings } from './modelParsing'
 import { isThinkingEnabled, modelToggles, toggleValue, type ToggleModel } from './modelToggles'
 import { multipartBody, type MultipartField } from './multipart'
-import { ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind, type TranscriptTimes } from './types'
+import { CLIP_KINDS, ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind, type TranscriptTimes } from './types'
 
 export interface ProviderOptions {
   builtIn: boolean
@@ -252,11 +252,11 @@ export class Provider {
   // rules of its text (`ClipFormat.textRules`), and each one of an image
   // request kind also with the file type that it makes when Dez cannot
   // store it (`ImageFormat.unstoredOutput`), read from its raw entries
-  // (`modelEntries`, `mediaModelEntries`). This comes after the merge,
-  // because a config model can set the request kind. A new field here
-  // needs a line in `withKeptClipData` (keptClipData.ts), which keeps
-  // these fields, and the price of `withPrices`, when a media list does not
-  // load.
+  // (`modelEntries`, `mediaModelEntries`) and its docs (`ModelInfo.docs`).
+  // This comes after the merge, because a config model can set the request
+  // kind. A new field here needs a line in `withKeptClipData`
+  // (keptClipData.ts), which keeps these fields, and the price of
+  // `withPrices`, when a media list does not load.
   withClipData(models: readonly ModelInfo[], entries: ReadonlyMap<string, unknown>, mediaEntries: ReadonlyMap<string, unknown>): ModelInfo[] {
     const format = this.mediaFormatOrNone()
     if (!format) return [...models]
@@ -269,8 +269,8 @@ export class Provider {
       const mediaEntry = mediaEntries.get(model.id)
       const images = imageRules?.(kind, entry, mediaEntry)
       const inputClips = clipRules?.(kind, entry, mediaEntry, paths)
-      const parameters = (isClipKind(kind) ? clips?.parameters(kind, entry, mediaEntry, paths) : isTextKind(kind) ? [] : imageFormat?.parameters?.(kind, entry, mediaEntry)) ?? []
-      const text = isClipKind(kind) ? clips?.textRules?.(kind, entry, mediaEntry, paths) : undefined
+      const parameters = (isClipKind(kind) ? clips?.parameters(kind, entry, mediaEntry, paths, model.docs) : isTextKind(kind) ? [] : imageFormat?.parameters?.(kind, entry, mediaEntry, model.docs)) ?? []
+      const text = isClipKind(kind) ? clips?.textRules?.(kind, entry, mediaEntry, paths, model.docs) : undefined
       const unstoredOutput = isClipKind(kind) || isTextKind(kind) ? undefined : imageFormat?.unstoredOutput?.(kind, entry, mediaEntry)
       return {
         ...model,
@@ -300,6 +300,41 @@ export class Provider {
         ? (isRecord(entry) ? modelTokenPrice(entry, this.config.modelTokenPrices, effectiveOutputs(model)) : undefined) ?? tokenTablePrice(model.id, this.config.tokenPrices)
         : kind === 'none' ? undefined : listPrice?.(kind, effectiveParameterValues(model.parameters ?? []), entry, mediaEntries.get(model.id), paths)
       return price ? { ...model, price } : model
+    })
+  }
+
+  // `model`, a model of the cache with new docs (`ModelInfo.docs`), with
+  // its parameters, the rules of its text, and its list price built again
+  // from its raw entries and those docs (`withClipData`, `withPrices`). The
+  // other facts stay: the docs tell none of them.
+  withDocRows(model: ModelInfo, entry: unknown, mediaEntry: unknown): ModelInfo {
+    const { parameters: _parameters, text: _text, ...base } = model
+    // A chat model keeps its price: no list price takes its place.
+    if (effectiveRequest(model) !== 'chat') delete base.price
+    const entries = new Map(entry === undefined ? [] : [[model.id, entry]])
+    const mediaEntries = new Map(mediaEntry === undefined ? [] : [[model.id, mediaEntry]])
+    const [rebuilt] = this.withPrices(this.withClipData([base], entries, mediaEntries), entries, mediaEntries)
+    return rebuilt
+  }
+
+  // `models`, the list of a model check, each model of which Dez reads the
+  // docs (`readsDocsOf`) with what `cached` (the models that the model
+  // cache has of the provider) tells of its docs: `docsLoadedAt`, the doc
+  // facts, and the rows built with them (`withDocRows`), from the raw
+  // entries of the check (`entries`, `mediaEntries`). A model list tells no
+  // docs, so without this each check would drop the doc rows until the
+  // next load of the docs. Only a model of the same request kind keeps
+  // them: the docs of another kind tell other fields.
+  //
+  // The result shares the kept docs with `cached`: the caller copies the
+  // models before it stores them.
+  withKeptDocs(models: readonly ModelInfo[], cached: readonly ModelInfo[], entries: ReadonlyMap<string, unknown> | undefined, mediaEntries: ReadonlyMap<string, unknown> | undefined): ModelInfo[] {
+    const cachedById = new Map(cached.map((model) => [model.id, model]))
+    return models.map((model) => {
+      const known = cachedById.get(model.id)
+      if (known?.docsLoadedAt === undefined || effectiveRequest(known) !== effectiveRequest(model) || !this.readsDocsOf(model)) return model
+      const kept = { ...model, docsLoadedAt: known.docsLoadedAt, ...(known.docs && { docs: known.docs }) }
+      return known.docs ? this.withDocRows(kept, entries?.get(model.id), mediaEntries?.get(model.id)) : kept
     })
   }
 
@@ -335,6 +370,32 @@ export class Provider {
       ...(price && { price: { ...price, ...(note && { note }) } }),
       ...(contextWindow !== undefined && { contextWindow }),
     }
+  }
+
+  // The reader of the docs of the media API: the address of their index
+  // (`mediaApi.docsIndexUrl`) and the reader of the format
+  // (`MediaFormat.docs`); null when the provider has either one not.
+  docsReader(): (NonNullable<MediaFormat['docs']> & { indexUrl: string }) | null {
+    const indexUrl = this.config.mediaApi?.docsIndexUrl
+    const docs = this.mediaFormatOrNone()?.docs
+    return indexUrl && docs ? { ...docs, indexUrl } : null
+  }
+
+  // Whether Dez reads the docs of `model` (`dez.provider/modelDocs`): the
+  // provider has a reader (`docsReader`), and the model makes images or
+  // videos. The docs of the API tell the fields of those kinds only.
+  readsDocsOf(model: Pick<ModelInfo, 'request'>): boolean {
+    if (!this.docsReader()) return false
+    const kind = effectiveRequest(model)
+    return isClipKind(kind) ? CLIP_KINDS[kind] === 'video' : kind !== 'chat' && kind !== 'none' && !isTextKind(kind)
+  }
+
+  // The request for a text of the docs (`docsReader`). It holds no key and
+  // no config header: the docs are public, and the key goes only to the
+  // URLs of `baseUrl`. It ends like a model list request
+  // (`MODEL_LIST_TIMEOUT_MS`).
+  docRequest(url: string): NativeHttpRequest {
+    return { method: 'GET', url, headers: { Accept: 'text/markdown, text/plain' }, timeoutMs: MODEL_LIST_TIMEOUT_MS }
   }
 
   // `model`: the model of the request, with what the model cache knows of
@@ -547,8 +608,9 @@ export class Provider {
   // How to ask the provider for the price of the clip that `clipRequest`
   // with the same values asks for (`ClipQuoteFormat`): the request (it ends
   // like a model list request, `MODEL_LIST_TIMEOUT_MS`), and the reader of
-  // the JSON of its 2xx response, which gives the price in USD. Null when
-  // the provider tells no price this way. `entry`: the model's raw entry
+  // the JSON of its 2xx response, which gives the price in USD; or the
+  // fields that the price request needs other values of. Null when the
+  // provider tells no price this way. `entry`: the model's raw entry
   // (`modelEntries`).
   clipQuote(
     kind: ClipKind,
@@ -556,10 +618,12 @@ export class Provider {
     values: ParameterValues,
     entry: unknown,
     secret: Secret<string> | null,
-  ): { request: NativeHttpRequest, usd(data: unknown): number } | null {
+  ): { request: NativeHttpRequest, usd(data: unknown): number } | QuoteNeeds | null {
     const quote = this.mediaFormatOrNone()?.clips?.quote
     const wire = quote?.request(kind, this.config.baseUrl, modelId, values, entry)
-    return quote && wire ? { request: { ...this.mediaApiRequest(wire, secret), timeoutMs: MODEL_LIST_TIMEOUT_MS }, usd: (data) => quote.usd(data, values) } : null
+    if (!quote || !wire) return null
+    if ('needs' in wire) return wire
+    return { request: { ...this.mediaApiRequest(wire, secret), timeoutMs: MODEL_LIST_TIMEOUT_MS }, usd: (data) => quote.usd(data, values) }
   }
 
   // The price of the clip that `clipRequest` with the same values asks

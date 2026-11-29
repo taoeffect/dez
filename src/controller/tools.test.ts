@@ -162,6 +162,7 @@ sbp('sbp/selectors/register', {
     priceLoads.push(model)
     await loadPrice(model)
   },
+  async 'dez.controller/modelCache/loadDocs' (): Promise<void> {},
   async 'dez.controller/images/readFile' (path: string): Promise<Blob> {
     readImages.push(path)
     return await readImage()

@@ -528,6 +528,16 @@ export const providerConfigSchema = z.object({
     // clip jobs must not hit that limit. `DEFAULT_MEDIA_REQUESTS_AT_ONCE`
     // with none.
     maxRequestsAtOnce: z.number().int().positive().optional(),
+    // The URL of the provider's plain-text index of its API docs, for a
+    // format with a doc reader (`MediaFormat.docs`). Dez finds the doc page
+    // of an image or video model in it, and reads the parameters of the
+    // model from that page (`dez.provider/modelDocs`). Dez reads only pages
+    // of the index's origin, with no API key and no `headers`: docs are no
+    // secret, and the key goes only to the URLs of `baseUrl`.
+    docsIndexUrl: z.string()
+      .trim()
+      .refine(isValidBaseUrl, 'Docs index URL must be an http:// or https:// URL with no query, fragment, user name, or password')
+      .optional(),
     // Fixed parts of the body of the request that asks for an image or a
     // clip, for a fact about a model that no model list tells. A part is
     // merged (as `requestBody` is) into a request of the kind `request` to a

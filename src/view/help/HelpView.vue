@@ -9,6 +9,7 @@ import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from '../../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER } from '../../model/chat/shownPictures'
 import { UNUSED_FILE_MIN_AGE_MS } from '../../model/chat/unusedFiles'
 import { APIMART_UPLOAD_DAYS } from '../../model/providers/apimartFormat'
+import { DOCS_LIFETIME_MS } from '../../model/providers/modelDocs'
 import { CHAT_IMAGE_SIDE } from '../../model/providers/imageSize'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from '../../model/providers/mediaTurns'
 import { AUDIO_ALIASES, VIDEO_ALIASES, aliasCallText } from '../../model/tools/appAliases'
@@ -55,6 +56,7 @@ const STORED_FOLDERS: { folders: readonly string[]; holds: string }[] = [
 const HOUR_MS = 60 * 60 * 1000
 const TEMP_COPY_HOURS = MEDIA_TEMP_LIFETIME_MS / HOUR_MS
 const WORK_FOLDER_HOURS = WORK_FOLDER_LIFETIME_MS / HOUR_MS
+const DOCS_LIFETIME_TEXT = countOf(DOCS_LIFETIME_MS / HOUR_MS, 'hour')
 
 // The side over which a chat request sends a smaller copy of an image, as
 // the text writes a number (`1,568`).
@@ -246,7 +248,8 @@ function onOverlayClick(event: MouseEvent) {
               long the reply took. Each tool call of a reply shows as a chip: click it to see the
               call and its result. The chip of a call that runs longer than a second counts its time
               too, and then keeps the time that the call took. Dez tells the model how long such a
-              call took.
+              call took. While the model waits for its jobs, the chip of the wait names the jobs
+              that still run, for example <code>waiting on ffmpeg</code>.
             </p>
             <p>
               The two numbers in the middle of the bottom bar are the size and the cost of the
@@ -955,10 +958,19 @@ function onOverlayClick(event: MouseEvent) {
               </li>
             </ul>
 
+            <h3>Your apps in Settings</h3>
+            <p>
+              Settings › Apps lists your apps and the built-in apps, each with its kind, its
+              description, and the size of its files. Open Folder of an app shows its folder in
+              the file manager of the system. The trash of an app deletes it, after you say yes.
+            </p>
+
             <h3>How apps are deleted</h3>
             <p>An app stays until one of these deletes it:</p>
             <ul>
-              <li>You click the trash of the app, and say yes.</li>
+              <li>
+                You click the trash of the app (on its card, or in Settings › Apps), and say yes.
+              </li>
               <li>
                 You click Delete Unreferenced Apps in Settings › General, and say yes. Dez then
                 deletes each app that no conversation and no saved prompt names: the question names
@@ -986,11 +998,17 @@ function onOverlayClick(event: MouseEvent) {
                change this text too. Anthropic Console: the `tokenPrices`
                and the `thinking` of its literal in
                src/model/providers/builtins.ts. APIMart: the
-               `modelPriceRequest` and the cache marks of its literal
-               there; the `imageUpload`, the clip quote (`clips.quote`),
-               and the image quote (`images.quote`) of
-               src/model/providers/apimartFormat.ts; and the upload gate
-               of dez.provider/generateMedia. -->
+               `modelPriceRequest`, the `docsIndexUrl`, and the cache marks
+               of its literal there; the `imageUpload`, the clip quote
+               (`clips.quote`, with its length rule), the image quote
+               (`images.quote`), and the fields that get no row as the
+               quote does not count their price (`UNSHOWN_FIELDS`) of
+               src/model/providers/apimartFormat.ts; the price rules of
+               `APIMART_IMAGE_MODELS` (`pricedResolutions`, `defaults`) and
+               the image counts of src/model/providers/apimartModels.ts;
+               the doc reads (`dez.controller/modelCache/loadDocs`, its
+               callers, and `DOCS_LIFETIME_MS`); and the upload gate of
+               dez.provider/generateMedia. -->
           <section v-if="page === 'providers'" class="help-page help-page--providers">
             <p>
               Some providers work in a way that changes what you pay, or what leaves your computer.
@@ -1033,11 +1051,23 @@ function onOverlayClick(event: MouseEvent) {
               when you check "Allow unknown prices".
             </p>
             <p>
+              Dez reads the settings of an APIMart video or image model (for example its lengths
+              and sizes) from the API docs of APIMart, with no API key: when you pick the model,
+              when you open the settings of its gear, and before a request to it or a tool call
+              that names it. It reads them again when they are older than
+              {{ DOCS_LIFETIME_TEXT }}. A list of a setting holds the values that the text of the
+              docs names, so Other… takes any value, and APIMart refuses a value that the model
+              does not take. Dez shows no setting whose price APIMart tells nowhere, or that sends
+              the request to another service at another price, such as the web search of an image
+              model.
+            </p>
+            <p>
               The price that APIMart tells before a video or image request does not include all of
               it: not the moderation check, the input images that some image models charge for, or
               the sound of some video models. So such a request can cost more than the price that
               the money limit checks. When the task is done, the tab counts the cost that APIMart
-              tells.
+              tells. APIMart tells the price of a video only for a set length: a video whose length
+              the model picks has an unknown price.
             </p>
           </section>
 

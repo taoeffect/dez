@@ -1954,7 +1954,7 @@ export const dezTheme = EditorView.theme({
     // parts in place, so the animations run without restarts until the
     // stream ends. The left-slot spinner turns here too, and so do the
     // spinner and the name shimmer of the chip of a call that runs; the
-    // chip of an ended or a waiting call of its group (`data-phase`,
+    // chip of a call that waits for its turn in its group (`data-phase`,
     // toolCalls.ts) stays still.
     '.dez-role-separator__spinner, .dez-tool-call__chip:not([data-phase]) > .dez-tool-call__spinner': {
       animation: 'dez-role-pill-spin 0.9s linear infinite',

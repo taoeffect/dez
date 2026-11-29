@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import sbp from '@sbp/sbp'
 import { debounce } from 'turtledash'
 import type { ConversationSearchOutcome, ConversationSearchResult } from '../../model/persistence/types'
 import { modelRefKey } from '../../model/chat/modelRef'
 import { REPORT_ADVICE, errorText, rawErrorText } from '../../utils/errorText'
+import { giveFocusBack } from '../focusBack'
 import { modelLabel } from '../modelLabel'
 import { useModelState } from '../modelState'
 
@@ -24,6 +25,11 @@ const sortMode = ref<'recent' | 'alphabetical'>('recent')
 const loading = ref(false)
 const error = ref<string | null>(null)
 const pendingDeleteId = ref<string | null>(null)
+const searchInput = ref<HTMLInputElement | null>(null)
+
+// The element that had the focus before the panel opened. It gets the
+// focus back when the panel closes, so the user can go on typing.
+let opener: Element | null = null
 
 // Monotonic id per search call so a slow older search can't overwrite the
 // results of a newer one after typing.
@@ -71,12 +77,19 @@ watch(search, () => {
   debouncedSearch()
 })
 
+// The search takes the focus, so the user can type it at once.
 onMounted(() => {
+  opener = document.activeElement
+  searchInput.value?.focus({ preventScroll: true })
   void loadConversations()
 })
 
 onBeforeUnmount(() => {
   debouncedSearch.clear()
+})
+
+onUnmounted(() => {
+  giveFocusBack(opener)
 })
 
 // Mount/Refresh path: same search plus the loading flag and error UI. The
@@ -110,9 +123,15 @@ function messageLabel(count: number): string {
   return count === 1 ? '1 message' : `${count} messages`
 }
 
+// The editor shows the opened conversation, so it gets the focus, also
+// when another element had the focus before the panel opened; the close
+// leaves the focus there (`giveFocusBack`). The panel closes first: the
+// editor takes no focus while a panel is open.
 async function openConversation(id: string) {
   const tab = await sbp('dez.model/tabs/openConversation', id)
-  if (tab) emit('close')
+  if (!tab) return
+  emit('close')
+  sbp('dez.editor/focus')
 }
 
 function requestDelete(id: string) {
@@ -150,6 +169,7 @@ function onOverlayClick(e: MouseEvent) {
 
       <div class="history-toolbar">
         <input
+          ref="searchInput"
           v-model="search"
           type="text"
           class="history-search"

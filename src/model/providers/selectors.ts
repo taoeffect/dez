@@ -10,10 +10,13 @@ import { modelRefKey } from '../chat/modelRef'
 import type { ModelCache } from '../persistence/types'
 import { untilAborted } from '../../utils/abort'
 import { bytesToBase64 } from '../../utils/base64'
+import { byteSizeText } from '../../utils/byteSize'
+import { seriesText } from '../../utils/seriesText'
 import { ExplainedError, explainedError, rawErrorText, REPORT_ADVICE } from '../../utils/errorText'
 import { fileNameOf } from '../../utils/fileName'
+import { isFresh } from '../../utils/freshness'
 import { secret, type Secret } from '../../utils/secret'
-import { sanitizeErrorText } from '../../utils/protocol/errors'
+import { responseOk, sanitizeErrorText } from '../../utils/protocol/errors'
 import { nativeResponseJson, nativeResponseText, readNativeChunkBytes, type NativeHttpRequest, type NativeHttpResponse, type NativeHttpStreamResult } from '../../utils/protocol/nativeHttp'
 import { saveChatAudio } from './chatAudio'
 import { chatImageCopies, chatImageKey } from './chatImageCopies'
@@ -29,6 +32,7 @@ import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
 import type { AnswerCost, ClipJob, ImageJob, InputClipPart, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
+import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
 import { modelToggles, type ToggleModel } from './modelToggles'
@@ -430,12 +434,122 @@ async function jsonResponse(provider: Provider, request: NativeHttpRequest): Pro
   return responseJson(provider, await providerResponse(provider, request))
 }
 
+// The most bytes of a text of the docs that Dez reads (`docBodyText`).
+// The largest page of APIMart is 36 KB, and its index 56 KB (2026-11-27).
+const MAX_DOC_BYTES = 1024 * 1024
+// The most candidate pages of a model that Dez fetches
+// (`dez.provider/modelDocs`).
+const MAX_DOC_PAGES = 4
+// The statuses of a doc page that is not there: the index can name a page
+// that moved, and another candidate can be the page of the model.
+const MISSING_DOC_STATUSES: ReadonlySet<number> = new Set([404, 410])
+
+// The texts of the doc indexes (`mediaApi.docsIndexUrl`) by URL, with the
+// time of each fetch: an index is good while it is fresh (DOCS_LIFETIME_MS).
+// A fetch that runs serves every caller of its URL, so a panel that opens
+// the docs of many models fetches the index once.
+const docIndexes = new Map<string, { text: string, at: number }>()
+const docIndexFetches = new Map<string, Promise<string>>()
+
+async function docIndexText(provider: Provider, url: string): Promise<string> {
+  const known = docIndexes.get(url)
+  if (known && isFresh(known.at, Date.now(), DOCS_LIFETIME_MS)) return known.text
+  let pending = docIndexFetches.get(url)
+  if (!pending) {
+    pending = docResponse(provider, url)
+      .then((result) => docBodyText(provider, url, result))
+      .then((text) => {
+        docIndexes.set(url, { text, at: Date.now() })
+        return text
+      })
+      .finally(() => docIndexFetches.delete(url))
+    docIndexFetches.set(url, pending)
+  }
+  return await pending
+}
+
+// The errors of the texts of the docs (this one: no answer, or a body that
+// broke) are plain errors with the URL: only the log of
+// `dez.controller/modelCache/loadDocs` shows them. The texts of errors.ts
+// for the user and a model would tell a wrong cause here: an expired file
+// link for a 401, 403, 404, or 410, and the base URL of the provider, which
+// is not the URL of the docs (`mediaApi.docsIndexUrl`).
+function docFetchError(provider: Provider, url: string, error: unknown): Error {
+  return new Error(`The docs of ${provider.name} gave no complete answer for ${url}: ${sanitizeErrorText(rawErrorText(error))}`, { cause: error })
+}
+
+// The response to the request of a text of the docs
+// (`Provider.docRequest`), whatever its status. Throws when no answer came.
+async function docResponse(provider: Provider, url: string): Promise<NativeHttpStreamResult> {
+  try {
+    return await sbp('dez.http/stream', provider.docRequest(url)) as NativeHttpStreamResult
+  } catch (error) {
+    throw docFetchError(provider, url, error)
+  }
+}
+
+// The text of a 2xx response of `docResponse` to the request of `url`.
+// Throws for any other status, for a body that breaks, and for a body over
+// `MAX_DOC_BYTES`: neither the native bridge nor the server caps it.
+async function docBodyText(provider: Provider, url: string, { requestId, response, chunks }: NativeHttpStreamResult): Promise<string> {
+  if (!responseOk(response)) {
+    await sbp('dez.http/cancelStream', requestId)
+    throw new Error(`The docs of ${provider.name} answered HTTP ${response.status} for ${url}.`)
+  }
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  try {
+    for await (const chunk of chunks) {
+      bytes += chunk.length
+      if (bytes > MAX_DOC_BYTES) break
+      text += decoder.decode(chunk, { stream: true })
+    }
+  } catch (error) {
+    throw docFetchError(provider, url, error)
+  }
+  if (bytes > MAX_DOC_BYTES) {
+    await sbp('dez.http/cancelStream', requestId)
+    throw new Error(`The docs of ${provider.name} sent more than ${byteSizeText(MAX_DOC_BYTES)} for ${url}, the most that Dez reads.`)
+  }
+  return text + decoder.decode()
+}
+
+// The origin of `url`; null for a text that is no URL.
+function urlOrigin(url: string): string | null {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
+
 // The value that a media request sends for each parameter of a model: the
 // model's parameters are in the model cache (`ModelInfo.parameters`), and
 // `chosen` holds the values that the caller wants (`effectiveParameterValues`).
 function parameterValues(providerId: ProviderId, modelId: string, chosen: Readonly<ParameterValues> | undefined): ParameterValues {
   const model = sbp('dez.model/modelCache/model', providerId, modelId) as ModelInfo | null
   return effectiveParameterValues(model?.parameters ?? [], chosen)
+}
+
+// Why `dez.provider/mediaQuote` tells no price of a request with `values`:
+// the provider prices it only with a value of each field of `needs` that
+// it prices (`QuoteNeeds`), and `values` have no such value. For the model
+// that reads `model_info`, which can give other values there.
+function quoteNeedsText(provider: Provider, needs: readonly string[], values: ParameterValues): string {
+  const field = (name: string) => `\`${name}\``
+  const value = (name: string) => {
+    const set = values[name]
+    return `${field(name)} ${JSON.stringify(typeof set === 'string' ? sanitizeErrorText(set, 40) : set)}`
+  }
+  const unset = needs.filter((name) => values[name] === undefined)
+  const unpriced = needs.filter((name) => values[name] !== undefined)
+  const has = [
+    ...(unset.length > 0 ? [`no ${seriesText(unset.map(field), 'or')}`] : []),
+    ...(unpriced.length > 0 ? [`${seriesText(unpriced.map(value), 'and')}, which it does not price`] : []),
+  ]
+  return `${provider.name} tells the price of a request of this model only for a value of ${seriesText(needs.map(field), 'and')} that it prices, `
+    + `and these values have ${has.join(', and ')}. Give ${needs.length === 1 ? 'a value' : 'values'} in \`parameters\` to get the price.`
 }
 
 // The price in USD of one image or clip request before it goes, as far as
@@ -985,9 +1099,10 @@ export default sbp('sbp/selectors/register', {
   // as its data tells one, and the model's price records for a provider
   // whose model lists hold no prices. A clip's price comes from a price
   // request, else from the model's entries; when they hold prices that
-  // tell no one price, `error` says why. Null when the provider tells
-  // none of these: its model entries hold the prices then. The requests
-  // cost nothing. Rejects when one fails.
+  // tell no one price, or the price request needs other values
+  // (`QuoteNeeds`; no request goes), `error` says why. Null when the
+  // provider tells none of these: its model entries hold the prices then.
+  // The requests cost nothing. Rejects when one fails.
   //
   // A price goes into the quote cache (dez.model/modelCache/keepQuote)
   // with the values that the request sends, so every caller fills it. The
@@ -1001,7 +1116,9 @@ export default sbp('sbp/selectors/register', {
     let quote: ProviderMediaQuote | null
     if (isClipKind(kind)) {
       const priceRequest = provider.clipQuote(kind, modelId, values, entry, await requestSecret(provider))
-      if (priceRequest) {
+      if (priceRequest && 'needs' in priceRequest) {
+        quote = { error: quoteNeedsText(provider, priceRequest.needs, values) }
+      } else if (priceRequest) {
         quote = { usd: priceRequest.usd(await jsonResponse(provider, priceRequest.request)) }
       } else {
         const mediaEntry = sbp('dez.model/modelCache/rawModel', provider.id, modelId, 'media') as unknown
@@ -1048,5 +1165,38 @@ export default sbp('sbp/selectors/register', {
     if (response.status === 404) return {}
     const model = sbp('dez.model/modelCache/model', provider.id, modelId) as ModelInfo | null
     return provider.loadedPrice(responseJson(provider, response), model ?? { id: modelId })
+  },
+
+  // The doc facts of the image or video model `modelId`: what the docs of
+  // the provider's media API (`mediaApi.docsIndexUrl`) tell of its request
+  // fields. The pages come from the index, best first; only those on the
+  // origin of the index count, at most `MAX_DOC_PAGES` of them, and a page
+  // that is not there (404, 410) is skipped. The facts are capped
+  // (`cappedModelDocs`). Null when the provider reads no docs, the cache
+  // has no such model, the model is of another kind, or no page is about
+  // it. The requests hold no key and cost nothing. Rejects when a fetch
+  // fails.
+  async 'dez.provider/modelDocs' (providerId: ProviderId, modelId: string): Promise<ModelDocs | null> {
+    const provider = requireProvider(providerId)
+    const reader = provider.docsReader()
+    const model = reader && sbp('dez.model/modelCache/model', provider.id, modelId) as ModelInfo | null
+    if (!reader || !model || !provider.readsDocsOf(model)) return null
+    // The index is text of the provider's server, and it can link a page
+    // on any host: Dez fetches pages only on the host of the index, which
+    // the config names.
+    const origin = urlOrigin(reader.indexUrl)
+    const pages = reader.pageCandidates(await docIndexText(provider, reader.indexUrl), reader.indexUrl, modelId)
+      .filter((url) => urlOrigin(url) === origin)
+      .slice(0, MAX_DOC_PAGES)
+    for (const url of pages) {
+      const result = await docResponse(provider, url)
+      if (MISSING_DOC_STATUSES.has(result.response.status)) {
+        await sbp('dez.http/cancelStream', result.requestId)
+        continue
+      }
+      const facts = reader.pageFacts(await docBodyText(provider, url, result), modelId)
+      if (facts) return cappedModelDocs(facts)
+    }
+    return null
   },
 })

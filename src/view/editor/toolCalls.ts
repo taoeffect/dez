@@ -15,13 +15,13 @@ import { isRoundLimitResult } from '../../model/streams/toolRound'
 import type { LiveTimes } from '../../model/streams/types'
 import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
 import { JS_EVAL_CODE_PARAMETER, JS_EVAL_TOOL } from '../../model/tools/jsEval'
-import { isIntermediateCall, toolDefinition } from '../../model/tools/registry'
+import { awaitedJobsText, isIntermediateCall, toolDefinition } from '../../model/tools/registry'
 import type { ToolArguments, ToolArgumentValue } from '../../model/tools/types'
 import { countOf } from '../../utils/countText'
 import { longDuration } from '../../utils/durationText'
 import { assetIcon } from '../assetIcons'
 import { assetModelLabel } from '../assetModelLabel'
-import type { ModelFacts } from '../modelLabel'
+import { modelLabel, type ModelFacts } from '../modelLabel'
 import { sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames, streamingSectionField } from '../thread/modelChip'
@@ -31,7 +31,7 @@ import type { AssetPlace } from './drawnAssets'
 import { eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineStarts, type HiddenDocAsset } from './hiddenAssets'
 import { createImage, updateImageModel } from './images'
 import { agentSectionTexts, assetModelsChanged, chipBlocks, lineBlocks, sectionRolesChanged } from './lineBlocks'
-import { callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
+import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, updatePlayer } from './media'
 import type { DocRange } from './pendingRanges'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
@@ -39,8 +39,10 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 // The editor shows each `<dez:tool>` block of an agent section
 // (`src/model/chat/toolBlocks.ts`) as a quiet one-line chip: a disclosure
 // triangle, a wrench, the tool name, a short form of its arguments, and
-// the time of a call that runs or ran a second or more (`liveTimes.ts`). A
-// call to a tool that Dez does not have says so before the name, with no
+// the time of a call that runs or ran a second or more (`liveTimes.ts`).
+// While a `jobs_wait` call sleeps, its chip names the jobs that it waits on
+// in place of its arguments (`awaitedJobs`, `liveTimes.ts`). A call to
+// a tool that Dez does not have says so before the name, with no
 // short form (`UNRECOGNIZED_TOOL_TEXT`). A click on the chip, or Enter or
 // Space while it has the focus, opens a panel under it with the parameters,
 // the result, and the pictures that the call showed its model. The texts of
@@ -479,12 +481,11 @@ const STATE_WORDS: Partial<Record<ToolCallState, string>> = { error: 'failed', i
  *  chip's parts, so it holds the summary and the state word too. For a
  *  `running` block, the word tells what the chip's lead shows, which screen
  *  readers skip: "running" for the spinner, or `phase`, where the call is
- *  in its group (`callPhase`): "ended" for the triangle of a call that
- *  ran, "waiting" for the still spinner. `note` is the label of an
- *  intermediate call (`intermediateLabel`), and `durationMs` the time that
- *  the call took (a live time would change the name each second). Empty
- *  parts are left out. A tool that Dez does not have is named as its chip
- *  names it. */
+ *  in its group (`callPhase`): "waiting" for the still spinner. `note` is
+ *  the label of an intermediate call (`intermediateLabel`), and
+ *  `durationMs` the time that the call took (a live time would change the
+ *  name each second). Empty parts are left out. A tool that Dez does not
+ *  have is named as its chip names it. */
 export function toolCallLabel(name: string, summary: string, state: ToolCallState, note = '', durationMs?: number, phase: CallPhase | null = null): string {
   const word = state === 'running' ? (phase ?? 'running') : STATE_WORDS[state]
   const tool = isUnrecognizedTool(name) ? `Tool call, ${UNRECOGNIZED_TOOL_TEXT} ${name}` : `Tool call ${name}`
@@ -515,45 +516,56 @@ function renderCallTime(chip: HTMLElement, time: ShownTime | null): void {
   drawTime(part, TIME_CLASS, time, time.live ? `Running for ${timeWords(time)}` : `Ran for ${timeWords(time)}`)
 }
 
-/** Shows on the chip of a `running` block where its call is in its group
- *  (`callPhase`), so that only the call that runs looks busy: an ended
- *  call gets the triangle of a call that ran, which its final chip keeps,
- *  and a waiting call a still spinner with no shimmer (`dezTheme`). An
- *  ended call never runs again, so no triangle turns back to a spinner.
+/** Shows on the chip of a `running` block whether its call waits for its
+ *  turn in its group (`callPhase`), so that only the call that runs looks
+ *  busy: a waiting call gets a still spinner with no shimmer (`dezTheme`).
  *  Returns whether `data-phase` changed. */
 function renderCallPhase(chip: HTMLElement, phase: CallPhase | null): boolean {
   if ((chip.dataset.phase ?? null) === phase) return false
   if (phase === null) chip.removeAttribute('data-phase')
   else chip.dataset.phase = phase
-  const spinner = chip.querySelector(`:scope > .${SPINNER_CLASS}`)
-  if (phase === 'ended' && spinner) {
-    const triangle = disclosureTriangle()
-    triangle.setAttribute('aria-hidden', 'true')
-    spinner.replaceWith(triangle)
-  }
   return true
 }
 
-// The phase and the time of the chip of the running call `callId` at
-// `now`, for its first draw and for each tick, so that the two agree.
-// Returns whether the phase changed (`renderCallPhase`).
-function renderRunningCall(chip: HTMLElement, callId: string, times: LiveTimes | null, sectionId: string | null, now: number): boolean {
-  const phaseChanged = renderCallPhase(chip, callPhase(times, sectionId, callId))
-  renderCallTime(chip, callTime(times, sectionId, callId, now))
-  return phaseChanged
+// The summary of the chip of the running call `call`: while it is a
+// `jobs_wait` call that sleeps, the jobs that it waits on, by name
+// (`awaitedJobsText`); else its arguments.
+function runningSummary(state: EditorState, call: RenderedToolCall, times: LiveTimes | null, sectionId: string | null): string {
+  const awaited = awaitedJobs(times, sectionId, call.id)
+  if (awaited.length === 0) return call.summary
+  const names = modelDisplayNames(state)
+  return awaitedJobsText(awaited, (ref) => modelLabel(ref, names).modelName)
 }
 
-// The time and the phase of each drawn chip of a call that runs, at each
-// tick of `liveTimes.ts`, and the chip's name when the phase changed, as
-// the name tells the phase (`toolCallLabel`). A call whose group ends gets
-// a new chip (`sameCall`), so the chips of the other states keep their DOM.
+// The phase, the summary, and the time of the chip of the running call
+// `call` at `now`, for its first draw and for each tick, so that the two
+// agree. Returns whether the phase or the summary changed: the chip's
+// accessible name tells both (`renderIntermediate`).
+function renderRunningCall(chip: HTMLElement, call: RenderedToolCall, state: EditorState, times: LiveTimes | null, sectionId: string | null, now: number): boolean {
+  const phaseChanged = renderCallPhase(chip, callPhase(times, sectionId, call.id))
+  const summaryChanged = renderSummary(chip, runningSummary(state, call, times, sectionId))
+  renderCallTime(chip, callTime(times, sectionId, call.id, now))
+  return phaseChanged || summaryChanged
+}
+
+// `renderRunningCall` with the live times of the view now.
+function renderRunningCallNow(view: EditorView, chip: HTMLElement, call: RenderedToolCall): void {
+  const streamingSectionId = view.state.field(streamingSectionField, false) ?? null
+  renderRunningCall(chip, call, view.state, readLiveTimes(view.state), streamingSectionId, Date.now())
+}
+
+// The live parts of each drawn chip of a call that runs, at each tick of
+// `liveTimes.ts`, and the chip's name when the phase or the summary
+// changed, as the name tells them (`toolCallLabel`). A call that ends gets
+// a new chip (`sameCall`), so the chips of the other states keep their
+// DOM.
 function renderLiveCallTimes(view: EditorView, times: LiveTimes | null, now: number): void {
   const streamingSectionId = view.state.field(streamingSectionField, false) ?? null
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>(`.${ROOT_CLASS}[data-state="running"]`)) {
     const call = drawnCalls.get(root)
     const chip = root.querySelector<HTMLElement>(`:scope > .${CHIP_CLASS}`)
     if (!call || !chip) continue
-    if (renderRunningCall(chip, call.id, times, streamingSectionId, now)) renderIntermediate(chip, call, chip.getAttribute('aria-expanded') === 'true')
+    if (renderRunningCall(chip, call, view.state, times, streamingSectionId, now)) renderIntermediate(chip, call, chip.getAttribute('aria-expanded') === 'true')
   }
 }
 
@@ -605,7 +617,10 @@ function renderIntermediate(chip: HTMLElement, call: RenderedToolCall, open: boo
   const label = intermediate ? intermediateLabel(intermediate, open) : ''
   // Only `renderCallPhase` writes `data-phase`, so it holds a `CallPhase`.
   const phase = (chip.dataset.phase ?? null) as CallPhase | null
-  chip.setAttribute('aria-label', toolCallLabel(call.name, call.summary, call.state, label, finalCallTime(call)?.ms, phase))
+  // The drawn summary, not `call.summary`: a running wait shows the jobs
+  // that it waits on in its place (`runningSummary`).
+  const summary = chip.querySelector(`.${SUMMARY_CLASS}`)?.textContent ?? ''
+  chip.setAttribute('aria-label', toolCallLabel(call.name, summary, call.state, label, finalCallTime(call)?.ms, phase))
   if (!intermediate) return
   const part = span(INTERMEDIATE_CLASS)
   const revealed = open && (intermediate.assets.length > 0 || intermediate.text !== '')
@@ -627,10 +642,13 @@ function renderIntermediate(chip: HTMLElement, call: RenderedToolCall, open: boo
 }
 
 /** Draws the summary part of `chip`, after the tool's name; none for an
- *  empty summary. */
-function renderSummary(chip: HTMLElement, summary: string): void {
-  chip.querySelector(`.${SUMMARY_CLASS}`)?.remove()
+ *  empty summary. Returns whether the drawn text changed. */
+function renderSummary(chip: HTMLElement, summary: string): boolean {
+  const part = chip.querySelector(`.${SUMMARY_CLASS}`)
+  if ((part?.textContent ?? '') === summary) return false
+  part?.remove()
   if (summary !== '') chip.querySelector(`.${NAME_CLASS}`)?.after(span(SUMMARY_CLASS, summary))
+  return true
 }
 
 /** The triangle at the start of a chip that has a panel. It turns while
@@ -674,15 +692,14 @@ function createCallChip(view: EditorView, call: RenderedToolCall): HTMLElement {
   // (`dezTheme`) and the flex gap spaces the two.
   const words = isUnrecognizedTool(call.name) ? [span('dez-tool-call__unrecognized', UNRECOGNIZED_TOOL_TEXT)] : []
   const chip = createChip(lead, wrenchIcon(), [...words, span(NAME_CLASS, call.name)], () => view.dispatch({ effects: toggleToolCallOpenEffect.of(call.id) }))
-  renderSummary(chip, call.summary)
   const word = STATE_WORDS[call.state]
   if (word) chip.appendChild(span('dez-tool-call__state', word))
-  if (call.state !== 'running') {
-    renderCallTime(chip, finalCallTime(call))
+  if (call.state === 'running') {
+    renderRunningCallNow(view, chip, call)
     return chip
   }
-  const streamingSectionId = view.state.field(streamingSectionField, false) ?? null
-  renderRunningCall(chip, call.id, readLiveTimes(view.state), streamingSectionId, Date.now())
+  renderSummary(chip, call.summary)
+  renderCallTime(chip, finalCallTime(call))
   return chip
 }
 
@@ -1097,7 +1114,8 @@ class ToolCallWidget extends WidgetType {
     const chip = dom.querySelector<HTMLElement>(`.${CHIP_CLASS}`)
     if (!chip || !drawnCalls.has(dom) || !sameCall(from.call, this.call)) return false
     drawnCalls.set(dom, this.call)
-    if (from.call.summary !== this.call.summary) renderSummary(chip, this.call.summary)
+    if (this.call.state === 'running') renderRunningCallNow(view, chip, this.call)
+    else renderSummary(chip, this.call.summary)
     // This also draws the chip's accessible name, which holds the summary.
     renderIntermediate(chip, this.call, chip.getAttribute('aria-expanded') === 'true')
     const panel = dom.querySelector<HTMLElement>(`.${PANEL_CLASS}`)

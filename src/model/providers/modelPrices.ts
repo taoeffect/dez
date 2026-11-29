@@ -1,4 +1,5 @@
 import type { ModelOutput } from '../modelOutputs'
+import { isFresh } from '../../utils/freshness'
 import type { ProviderConfig, TokenPricePaths } from './config'
 import type { ParameterValues } from './modelParameters'
 import { isRecord, valueAtPath } from './modelParsing'
@@ -67,22 +68,15 @@ export function textLengthCost(price: ModelPrice | undefined, text: string): num
   return price?.unit === 'character' ? roundedPrice(Array.from(text).length * price.usd / 1_000_000) : undefined
 }
 
-/** How long a price stays good without a new check: a quote of the
- *  provider, or the list prices of the provider's model check. Short, so
- *  that a sale of the provider shows soon. */
+/** How long a price stays good without a new check (`isFresh`): a quote
+ *  of the provider, or the list prices of the provider's model check.
+ *  Short, so that a sale of the provider shows soon. */
 export const PRICE_LIFETIME_MS = 3_600_000
-
-/** True for a price of the time `at` that is good at `now`. A time after
- *  `now` (the clock of the computer went back) is not good: a new check
- *  costs nothing. */
-export function isFreshPrice(at: number, now: number): boolean {
-  return now >= at && now - at < PRICE_LIFETIME_MS
-}
 
 /** The provider's price of one media request (`dez.provider/mediaQuote`):
  *  a model, its request kind, and the parameter values of the request,
  *  with the price in USD, the note of the quote, and the time of the quote.
- *  Kept in model_cache.json while it is fresh (`isFreshPrice`). */
+ *  Kept in model_cache.json while it is fresh (PRICE_LIFETIME_MS). */
 export interface PriceQuote {
   providerId: string
   modelId: string
@@ -109,7 +103,7 @@ function isQuoteOf(quote: PriceQuote, request: QuoteRequest): boolean {
 
 /** The quotes that are fresh at `now`. */
 export function freshQuotes(quotes: readonly PriceQuote[], now: number): PriceQuote[] {
-  return quotes.filter((quote) => isFreshPrice(quote.at, now))
+  return quotes.filter((quote) => isFresh(quote.at, now, PRICE_LIFETIME_MS))
 }
 
 /** The fresh quotes with `quote` in place of an older quote of the same
@@ -215,7 +209,7 @@ export function tokenTablePrice(modelId: string, rows: ProviderConfig['tokenPric
  *  context window. A model list tells none of it, so without this each
  *  check would drop the prices that Dez loaded. An old price stays: it is
  *  the best price that Dez knows, and the next need of it loads it again
- *  (`isFreshPrice`). A window that the new model has (its config's) wins.
+ *  (PRICE_LIFETIME_MS). A window that the new model has (its config's) wins.
  *
  *  The result shares the kept prices with `cached`: the caller copies the
  *  models before it stores them. */

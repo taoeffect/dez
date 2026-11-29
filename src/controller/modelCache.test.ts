@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelCache } from '../model/persistence/types'
 import type { ProviderConfig } from '../model/providers/config'
+import { DOCS_LIFETIME_MS, type ModelDocs } from '../model/providers/modelDocs'
 import { PRICE_LIFETIME_MS, type LoadedModelPrice } from '../model/providers/modelPrices'
 import { listProviders } from '../model/providers/registry'
 import type { ModelInfo, ProviderInfo, ProviderModelsResult } from '../model/providers/types'
@@ -26,10 +27,18 @@ interface PendingPrice {
   fail (error: Error): void
 }
 
+interface PendingDocs {
+  modelId: string
+  finish (docs: ModelDocs | null): void
+  fail (error: Error): void
+}
+
 // Model-list requests that the stub has not answered yet, in start order.
 let pendingChecks: PendingCheck[] = []
 // Price requests that the stub has not answered yet, in start order.
 let pendingPrices: PendingPrice[] = []
+// Doc loads that the stub has not answered yet, in start order.
+let pendingDocs: PendingDocs[] = []
 
 sbp('sbp/selectors/register', {
   // No keys are stored: built-ins are not configured, custom providers are.
@@ -44,6 +53,11 @@ sbp('sbp/selectors/register', {
   'dez.provider/modelPrice' (_providerId: string, modelId: string): Promise<LoadedModelPrice | null> {
     return new Promise((resolve, reject) => {
       pendingPrices.push({ modelId, finish: resolve, fail: reject })
+    })
+  },
+  'dez.provider/modelDocs' (_providerId: string, modelId: string): Promise<ModelDocs | null> {
+    return new Promise((resolve, reject) => {
+      pendingDocs.push({ modelId, finish: resolve, fail: reject })
     })
   },
 })
@@ -72,6 +86,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   pendingChecks = []
   pendingPrices = []
+  pendingDocs = []
 })
 
 describe('dez.controller/modelCache/refresh', () => {
@@ -245,6 +260,93 @@ describe('dez.controller/modelCache/loadPrice', () => {
     pendingPrices[2].finish({ price: { ...PRICE, input: 3 } })
     await retry
     expect(cached('two')).toMatchObject({ price: { ...PRICE, input: 3 }, priceLoadedAt: failedAt + 60_000 })
+    consoleError.mockRestore()
+  })
+})
+
+describe('dez.controller/modelCache/loadDocs', () => {
+  const START = 1_000_000
+  const DOCS: ModelDocs = { fields: [{ name: 'duration', type: 'integer', range: { min: 4, max: 30 } }], maxPromptLength: 15000 }
+  // The loads of the selector outlive a test, so each test loads its own
+  // models.
+  const loadDocs = (modelId: string) => sbp('dez.controller/modelCache/loadDocs', { providerId: 'documented', modelId }) as Promise<void>
+  const cached = (modelId: string) => sbp('dez.model/modelCache/model', 'documented', modelId) as ModelInfo | null
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(START)
+    sbp('dez.model/customProviders/save', { ...config('documented'), mediaApi: { format: 'apimart', docsIndexUrl: 'http://localhost:8080/docs.txt' } })
+    sbp('dez.model/modelCache/applyProviderResult', 'documented', {
+      ok: true,
+      models: [
+        ...['film', 'clip'].map((id) => ({ id, name: id, provider: 'documented', outputs: ['video'], request: 'video' })),
+        { id: 'talker', name: 'Talker', provider: 'documented' },
+      ],
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('loads the docs of a media model one time for all its callers, keeps them with their time, and loads them again when they are old', async () => {
+    const first = loadDocs('film')
+    const second = loadDocs('film')
+    expect(pendingDocs).toHaveLength(1)
+    pendingDocs[0].finish(DOCS)
+    await Promise.all([first, second])
+    expect(cached('film')).toMatchObject({ docs: DOCS, docsLoadedAt: START })
+
+    await loadDocs('film')
+    expect(pendingDocs).toHaveLength(1)
+
+    vi.setSystemTime(START + DOCS_LIFETIME_MS)
+    const again = loadDocs('film')
+    expect(pendingDocs).toHaveLength(2)
+    // No page tells of the model now: the time stays, so that Dez does
+    // not look again before the docs are old.
+    pendingDocs[1].finish(null)
+    await again
+    expect(cached('film')).not.toHaveProperty('docs')
+    expect(cached('film')).toMatchObject({ docsLoadedAt: START + DOCS_LIFETIME_MS })
+    await loadDocs('film')
+    expect(pendingDocs).toHaveLength(2)
+  })
+
+  it('loads nothing for a provider with no docs, a model that the cache does not have, or a chat model', async () => {
+    sbp('dez.model/customProviders/save', { ...config('plain'), mediaApi: { format: 'apimart' } })
+    sbp('dez.model/modelCache/applyProviderResult', 'plain', { ok: true, models: [{ id: 'm', name: 'M', provider: 'plain', outputs: ['video'], request: 'video' }] })
+
+    await sbp('dez.controller/modelCache/loadDocs', { providerId: 'plain', modelId: 'm' })
+    await loadDocs('missing')
+    await loadDocs('talker')
+    expect(pendingDocs).toStrictEqual([])
+  })
+
+  it('keeps the old docs after a failed load, and loads them again only after a pause', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const first = loadDocs('clip')
+    pendingDocs[0].finish(DOCS)
+    await first
+
+    const failedAt = START + DOCS_LIFETIME_MS
+    vi.setSystemTime(failedAt)
+    const failing = loadDocs('clip')
+    expect(pendingDocs).toHaveLength(2)
+    pendingDocs[1].fail(new Error('connection refused'))
+    await failing
+    expect(consoleError).toHaveBeenCalledTimes(1)
+    expect(cached('clip')).toMatchObject({ docs: DOCS, docsLoadedAt: START })
+
+    vi.setSystemTime(failedAt + 59_999)
+    await loadDocs('clip')
+    expect(pendingDocs).toHaveLength(2)
+
+    vi.setSystemTime(failedAt + 60_000)
+    const retry = loadDocs('clip')
+    expect(pendingDocs).toHaveLength(3)
+    pendingDocs[2].finish(DOCS)
+    await retry
     consoleError.mockRestore()
   })
 })

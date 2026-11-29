@@ -204,7 +204,8 @@ export interface ProviderMediaQuote {
   // With `usd`: what else changes the price, or that it is an estimate.
   note?: string
   // Why the model's entries, which hold its prices, tell no one price of
-  // the request (`ClipFormat.entryPrice`).
+  // the request (`ClipFormat.entryPrice`), or which values the provider's
+  // price request needs (`QuoteNeeds`).
   error?: string
   // The model's price records, as the provider sent them, for a provider
   // whose model lists hold no prices (`ImageQuoteFormat.recordsRequest`).

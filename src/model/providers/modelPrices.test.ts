@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN_PROVIDER_CONFIGS } from './builtins'
-import { freshQuote, isFreshPrice, modelTokenPrice, PRICE_LIFETIME_MS, priceText, tokenTablePrice, usdText, withQuote, type PriceQuote } from './modelPrices'
+import { freshQuote, modelTokenPrice, PRICE_LIFETIME_MS, priceText, tokenTablePrice, usdText, withQuote, type PriceQuote } from './modelPrices'
 
 const tokenPrices = (id: string) => BUILT_IN_PROVIDER_CONFIGS.find((config) => config.id === id)?.modelTokenPrices
 
@@ -177,14 +177,6 @@ describe('the quote cache', () => {
   const quote = (values: PriceQuote['values'], at: number, usd = 1): PriceQuote =>
     ({ providerId: 'venice', modelId: 'wan', kind: 'video', values, usd, at })
   const request = { providerId: 'venice', modelId: 'wan', kind: 'video' as const, values: { resolution: '720p', duration: '5s' } }
-
-  // A clock that went back makes a price of the future: a new check is free.
-  it('keeps a price fresh for PRICE_LIFETIME_MS, and a price of the future not', () => {
-    expect(isFreshPrice(100, 100)).toBe(true)
-    expect(isFreshPrice(100, 99 + PRICE_LIFETIME_MS)).toBe(true)
-    expect(isFreshPrice(100, 100 + PRICE_LIFETIME_MS)).toBe(false)
-    expect(isFreshPrice(100, 99)).toBe(false)
-  })
 
   it('finds the newest fresh quote of the same values in any name order, and only of the same request', () => {
     const quotes = [quote({ duration: '5s', resolution: '720p' }, 10, 2), quote({ resolution: '720p', duration: '5s' }, 20, 3), quote({ resolution: '720p', duration: '5s' }, 5, 4)]

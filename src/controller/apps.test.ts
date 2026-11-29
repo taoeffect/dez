@@ -7,8 +7,10 @@ import { user } from '../model/streams/testing'
 import { AppCallError, clipNotReadText, imageNotReadText, SaveNotStoredError, unknownAssetText, type SavedAppFile, type SavedAssetAnswer } from '../model/tools/appBridge'
 import { SaveCount } from '../model/tools/appInvoke'
 import type { AppCardFacts } from '../model/tools/appShow'
-import { APP_RUN_MAX_OUTPUT_FILES } from '../model/tools/appsTool'
+import { APP_RUN_MAX_OUTPUT_FILES, type AppListRow } from '../model/tools/appsTool'
 import { CONVERSATION, PNG_BYTES, SONG, textBytes, WAV_BYTES } from '../model/tools/testing'
+import { ToolError } from '../model/tools/types'
+import { ExplainedError } from '../utils/errorText'
 import { APP_DIR, appFiles, builtInAppFiles, fakeAppFiles, failureOf, FILE_ID, native, resetNative, RESOURCE_DIR } from './testing'
 // Side-effect import: registers the selectors under test.
 import './apps'
@@ -31,6 +33,8 @@ let deletedImages: string[] = []
 let deletedClips: string[] = []
 // The error of each read of a file; null for a read that gives the bytes.
 let readFailure: Error | null = null
+// The apps that the editor was told are gone (`dez.editor/appDeleted`).
+let goneApps: string[] = []
 
 sbp('sbp/selectors/register', {
   'dez.ui/toast' (_area: string, toast: Toast): void {
@@ -56,6 +60,9 @@ sbp('sbp/selectors/register', {
   async 'dez.controller/media/delete' (path: string): Promise<void> {
     deletedClips.push(path)
   },
+  'dez.editor/appDeleted' (name: string): void {
+    goneApps.push(name)
+  },
 })
 
 function card(name: string): Promise<AppCardFacts> {
@@ -73,6 +80,11 @@ async function menuOf(name: string): Promise<{ file: string | null, export?: unk
   return menus[0]
 }
 
+// The bytes of the files below `folder` in the start of `fakeAppFiles`.
+function bytesIn(files: Record<string, string | null>, folder: string): number {
+  return Object.entries(files).reduce((bytes, [path, content]) => bytes + (path.startsWith(`${folder}/`) ? content?.length ?? 0 : 0), 0)
+}
+
 beforeEach(() => {
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   resetNative()
@@ -82,6 +94,7 @@ beforeEach(() => {
   deletedImages = []
   deletedClips = []
   readFailure = null
+  goneApps = []
 })
 
 afterEach(() => {
@@ -90,16 +103,16 @@ afterEach(() => {
 
 describe('dez.controller/apps/card', () => {
   it('reads the facts of each app from its own files', async () => {
-    const files = fakeAppFiles({
+    const own = {
       ...appFiles('notes', { 'index.html': '<p>Notes</p>\n', 'data/a.txt': 'abc' }, 'ui'),
       ...appFiles('bare', {}, 'ui'),
       ...appFiles('sum', { 'main.ts': 'export default () => 1\n' }),
-    })
-    const bytesOf = (name: string) => [...files].reduce((bytes, [path, content]) => bytes + (path.startsWith(`apps/${name}/`) ? content?.length ?? 0 : 0), 0)
+    }
+    fakeAppFiles(own)
 
-    expect(await card('notes')).toStrictEqual({ state: 'ready', description: 'The notes app.', size: { bytes: bytesOf('notes'), more: false } })
-    expect(await card('bare')).toStrictEqual({ state: 'broken', size: { bytes: bytesOf('bare'), more: false } })
-    expect(await card('sum')).toStrictEqual({ state: 'broken', size: { bytes: bytesOf('sum'), more: false } })
+    expect(await card('notes')).toStrictEqual({ state: 'ready', description: 'The notes app.', size: { bytes: bytesIn(own, 'apps/notes'), more: false } })
+    expect(await card('bare')).toStrictEqual({ state: 'broken', size: { bytes: bytesIn(own, 'apps/bare'), more: false } })
+    expect(await card('sum')).toStrictEqual({ state: 'broken', size: { bytes: bytesIn(own, 'apps/sum'), more: false } })
     expect(await card('gone')).toStrictEqual({ state: 'missing' })
     expect(consoleError).not.toHaveBeenCalled()
   })
@@ -115,6 +128,45 @@ describe('dez.controller/apps/card', () => {
   })
 })
 
+describe('dez.controller/apps/list', () => {
+  it('lists the apps of the user and the built-in apps by name, each with what its manifest tells and its size', async () => {
+    const own = {
+      ...appFiles('notes', { 'index.html': '<p>Notes</p>\n', 'data/a.txt': 'abc' }, 'ui'),
+      ...appFiles('alpha'),
+      'apps/bare/main.ts': 'export default () => 1\n',
+      'apps/odd/manifest.json': '{"name": "odd"}',
+      // No app: a file in the folder of the apps, and a folder with the
+      // name of a built-in app.
+      'apps/stray.txt': 'x',
+      ...appFiles('dez-beats'),
+    }
+    const builtIn = builtInAppFiles('dez-beats', { 'main.ts': 'export default () => 2\n' })
+    fakeAppFiles(own, builtIn)
+
+    expect(await sbp('dez.controller/apps/list')).toStrictEqual([
+      { name: 'alpha', builtIn: false, manifest: { kind: 'script', description: 'The alpha app.' }, size: { bytes: bytesIn(own, 'apps/alpha'), more: false } },
+      { name: 'bare', builtIn: false, manifest: { problem: 'missing' }, size: { bytes: bytesIn(own, 'apps/bare'), more: false } },
+      { name: 'dez-beats', builtIn: true, manifest: { kind: 'script', description: 'The dez-beats app.' }, size: { bytes: bytesIn(builtIn, 'builtin-apps/dez-beats'), more: false } },
+      { name: 'notes', builtIn: false, manifest: { kind: 'ui', description: 'The notes app.' }, size: { bytes: bytesIn(own, 'apps/notes'), more: false } },
+      { name: 'odd', builtIn: false, manifest: { problem: 'invalid' }, size: { bytes: bytesIn(own, 'apps/odd'), more: false } },
+    ] satisfies AppListRow[])
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  // The text of a failed read is a `ToolError`, one for a model ("try it
+  // again, and tell the user"): the user must get a text of their own.
+  it('logs, and rejects with a text for the user and the raw text last, when Dez cannot read the folder of the apps', async () => {
+    native.folderEntries = () => { throw new Error('Failed to list apps: Permission denied (os error 13)') }
+
+    const error = await failureOf(sbp('dez.controller/apps/list'))
+
+    expect(error).toBeInstanceOf(ExplainedError)
+    expect(error).not.toBeInstanceOf(ToolError)
+    expect((error as ExplainedError).details).toBe('Failed to list apps: Permission denied (os error 13)')
+    expect(consoleError).toHaveBeenCalled()
+  })
+})
+
 describe('dez.controller/apps/delete', () => {
   it('deletes the folder of the app with all that is in it, and no other app', async () => {
     const files = fakeAppFiles({
@@ -126,6 +178,7 @@ describe('dez.controller/apps/delete', () => {
 
     expect([...files.keys()].sort()).toStrictEqual(['apps', 'apps/notes-2', 'apps/notes-2/index.html', 'apps/notes-2/manifest.json'])
     expect(toasts).toStrictEqual([])
+    expect(goneApps).toStrictEqual(['notes'])
     expect(consoleError).not.toHaveBeenCalled()
   })
 
@@ -136,6 +189,7 @@ describe('dez.controller/apps/delete', () => {
 
     expect(native.deletedFiles).toStrictEqual([])
     expect(toasts).toStrictEqual([])
+    expect(goneApps).toStrictEqual(['gone'])
   })
 
   it('deletes a file at the place of the folder as a file', async () => {
@@ -154,6 +208,7 @@ describe('dez.controller/apps/delete', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect(files.has('apps/notes/manifest.json')).toBe(true)
+    expect(goneApps).toStrictEqual([])
     expect(consoleError).toHaveBeenCalledWith('Failed to delete the app "notes":', error)
     expect(toasts).toStrictEqual([{
       title: 'Could not delete the app notes',
@@ -181,6 +236,7 @@ describe('dez.controller/apps/delete', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect(native.deletedFiles).toStrictEqual([])
+    expect(goneApps).toStrictEqual([])
     expect(files.has('apps/dez-media/manifest.json')).toBe(true)
     expect(consoleError).toHaveBeenCalled()
     expect(toasts).toStrictEqual([{

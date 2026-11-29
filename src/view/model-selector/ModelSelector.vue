@@ -68,10 +68,13 @@ function close() {
 
 // A pick also loads the price and the context window of the model when its
 // provider tells them in a price request, so that the bottom bar and the
-// money limit show them before the first send.
+// money limit show them before the first send, and the API docs of a media
+// model, which give the rows of its settings.
 function selectModel(model: ModelInfo) {
   sbp('dez.model/setActiveModel', model.provider, model.id, model.name)
-  void sbp('dez.controller/modelCache/loadPrice', { providerId: model.provider, modelId: model.id })
+  const picked = { providerId: model.provider, modelId: model.id }
+  void sbp('dez.controller/modelCache/loadPrice', picked)
+  void sbp('dez.controller/modelCache/loadDocs', picked)
   close()
 }
 

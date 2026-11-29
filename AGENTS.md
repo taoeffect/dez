@@ -83,7 +83,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/thread/ThreadEditor.vue`: the one CodeMirror `EditorView` (no contenteditable).
 - `view/thread/cmEditor.ts`: doc ⇄ sections, sentinels, state fields, role pill widgets, clipboard format, markdown parsing and styles, `dezTheme`.
 - `view/thread/modelChip.ts`, `thinkingPill.ts`, `pillDuration.ts`: the parts of an agent pill (model, thinking, reply time: live, then final).
-- `view/editor/liveTimes.ts`: the times that count while a reply runs (its pill, its slow tool calls), drawn by one ticker.
+- `view/editor/liveTimes.ts`: the live parts of a reply that runs (the times of its pill and of its slow tool calls, the jobs that a `jobs_wait` call waits on), drawn by one ticker.
 - `view/thread/editorMeasure.ts`: forced CodeMirror re-measures.
 - `view/editor/selectors.ts`: `dez.editor/*`, the active-editor bridge (stream patching, scroll follow, Copy Markdown, the rebuild after a compaction, the cards of a deleted app).
 - `view/editor/find.ts`, `findState.ts`, `findHistory.ts`, `view/thread/FindDropdown.vue`: find and replace.
@@ -99,7 +99,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/media.ts`, `view/media/`: `<dez:audio>` and `<dez:video>` tags shown as players (`MediaPlayer.vue`, video.js parts in Dez's own skin); `clipVolume.ts`, `model/clipVolume.ts`: the one remembered volume of each clip kind, and its saved value.
 - `view/editor/apps.ts`: `<dez:app>` tags shown as app cards (a poster with Run, the size, a trash), the apps that run in the editor, and the delete of an app.
 - `view/apps/`: `appFrame.ts` (the frame of one app, and its messages), `appFrameHost.ts` (the frames of the apps that run, each over its card, with its bar, the expanded view, and fullscreen), `hiddenAppFrame.ts` (`dez.ui/runAppFrame`: the frame of one `apps invoke` run of a UI app, which the user does not see), `appFacts.ts` (the facts of an app for its card and its bar), `appIcon.ts`.
-- `view/fullscreen.ts`, `view/panels.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and the Escape that closes the top one.
+- `view/fullscreen.ts`, `view/panels.ts`, `view/focusBack.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and the Escape that closes the top one; the focus that goes back when the prompt or History closes.
 - `view/editor/toolCalls.ts`: `<dez:tool>` blocks shown as chips, each with a panel.
 - `view/editor/hiddenAssets.ts`, `compactionChip.ts`, `AssetList.vue`: the hidden assets of a chip, the two compaction chips (assets, summary) with their panels, and the long list of kept assets.
 - `view/editor/lineBlocks.ts`, `compaction.ts`, `compactionBlock.ts`, `lineCommands.ts`: the edit rules of whole-line blocks (chips, players, app cards, the compaction block).
@@ -144,7 +144,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `model/tools/appAliases.ts`: the alias subcommands of `audio` and `video` (`audio beats`, `onsets`, `align`; `video cuts`, `sync`, `title`), each a run of a built-in app that the call waits for (`runAliasCall`, `controller/appInvoke.ts`).
 - `model/tools/appBridge.ts`, `controller/appBridge.ts`: the frame bridge: the calls between the page of a UI app and Dez (the read and the save of an image or a clip, and the handler that `apps invoke` runs).
 - `model/tools/appShow.ts`: `apps show`: Dez writes the `<dez:app>` tag of a UI app into the reply (`ToolRunContext.showApp`).
-- `controller/apps.ts`: `dez.controller/apps/*`: the facts of an app for its card, its delete, its context menu, and the asset read and save of a shown app.
+- `controller/apps.ts`: `dez.controller/apps/*`: the facts of an app for its card, the list of Settings › Apps (`dez.controller/apps/list`), its delete, its context menu, and the asset read and save of a shown app.
 - `model/systemPrompt/`: the built-in system prompt (`systemPrompt.md`), the variables of a template, and its checks.
 - `model/modelOutputs.ts`, `modelInputs.ts`, `modelSearch.ts`, `textSearch.ts`: the output types, what Dez can send a model, the model filter, and the one search rule of the model picker, `model_list`, and `apps find`.
 - `controller/notifications.ts`, `view/sound.ts`, `assets/sounds/`: the reply-end alerts (sound, system notification).
@@ -160,10 +160,10 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/help/HelpView.vue`: the Help panel. Keep its texts true when a rule that they tell changes (the Assets page tells the asset rules; the Apps page tells the rules of the apps, of the code that a model runs, and of the sandbox; the Providers page tells the ways of a provider that change what you pay or what leaves the computer). The Apps page lists the built-in apps by hand (`BUILT_IN_APPS`; `tests/e2e/help.e2e.ts` checks it against `src-tauri/builtin-apps/`); Thank You reads the `libraries` of `src-tauri/libs/manifest.json`.
 - `view/confirm/`: `dez.ui/confirm`, the in-app yes/no prompt, or a notice with one OK button.
 - `view/prompts/PromptManager.vue`, `view/thread/PromptAutocomplete.vue`: saved prompts and `/prompt ` insertion.
-- `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`).
+- `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`, and `AppsSettings.vue`: Settings › Apps, the list of the apps with Open Folder and the trash).
 - `view/tabs/TabBar.vue`: tabs (activity colors, drag to reorder).
 - `view/modelLabel.ts`: model display names and tooltip text. `view/theme.ts`: theme and editor font size.
-- `utils/`: one place for each shared rule: `byteSize.ts`, `countText.ts`, `seriesText.ts`, `durationText.ts`, `oneLineCut.ts`, `textCut.ts`, `formatName.ts`, `homePath.ts`, `errorText.ts`, `abort.ts`, `dezLinks.ts`, `regExpSource.ts`.
+- `utils/`: one place for each shared rule: `byteSize.ts`, `countText.ts`, `seriesText.ts`, `durationText.ts`, `oneLineCut.ts`, `textCut.ts`, `formatName.ts`, `homePath.ts`, `errorText.ts`, `abort.ts`, `dezLinks.ts`, `regExpSource.ts`, `freshness.ts`.
 
 ### SBP
 
@@ -212,8 +212,9 @@ Rules:
 - Clips of a chat request: only a `model_invoke` call sends them, to a model whose `audioInput` or `videoInput` is true, as the provider's `chatClips` allows (`takesChatClip`, `model/modelInputs.ts`). The format gate is `ApiFormat.sendsClips` (the Anthropic format has no clip parts). The main chat sends only the id of a clip.
 - Tools: when a request offers the Dez tools is in `toolsSetting.ts`; the wire shapes of calls and results are in `apiFormats.ts`.
 - Media requests: `dez.provider/generateMedia` (`mediaFormats.ts`, `clipRequests.ts`, `clipInputs.ts`). Never a resend with fewer images. At most `mediaApi.maxRequestsAtOnce` of one provider run at one time, of all tabs (`mediaTurns.ts`). Only a `model_invoke` transcription asks for word times (`wordTimes`).
-- Media formats: `mediaFormats.ts` (Venice, OpenRouter), `apimartFormat.ts` with `apimartModels.ts` (the doc facts of its video, music, transcription, and image models); the parts that more than one format uses are in `mediaFormatParts.ts`, which imports only types from `mediaFormats.ts` (no import cycle).
+- Media formats: `mediaFormats.ts` (Venice, OpenRouter), `apimartFormat.ts` with `apimartModels.ts` (the rules of its models that Dez cannot read from the docs: the input images, the price rules of some image models, and the music and transcription models); the parts that more than one format uses are in `mediaFormatParts.ts`, which imports only types from `mediaFormats.ts` (no import cycle).
 - Input images that a provider takes only at a web address are uploaded first (`MediaFormat.imageUpload`; APIMart: a public link for `APIMART_UPLOAD_DAYS` days). The money gate of the uploads has no price, so it is before them (`dez.provider/generateMedia`).
+- API docs of a media model (`modelDocs.ts`, `dez.provider/modelDocs`; APIMart's reader: `apimartDocs.ts`): Dez reads pages only on the origin of `mediaApi.docsIndexUrl`, with no key, and caps the facts. The facts are hints: they never make Dez refuse a value. They live in the model cache for an hour (`ModelInfo.docs`), loaded by `dez.controller/modelCache/loadDocs` before each path that reads the rows of the model.
 - Prices (`modelPrices.ts`, `chatUsage.ts`): a price that Dez cannot find is unknown (null), never 0. A tab with a money limit refuses a request with an unknown price unless the tab allows unknown prices (`model/chat/moneyLimit.ts`). A chat price that only a price request of the provider tells (`modelPriceRequest`) is loaded before each paid path that reads it (`dez.controller/modelCache/loadPrice`).
 - Model parameters (`modelParameters.ts`): Dez refuses a value only when the provider's data tells that the provider refuses it.
 - Limits of a model: `knownLimits.json` (rules that the provider's data does not state), `learnedImageLimit.ts`, `modelFamilies.json` (context windows and image limits, from the makers' docs).
@@ -254,7 +255,7 @@ The JSON and conversation files go through `dez.persistence/*` only; the asset f
 - `app_state.json`: tabs, settings, window geometry, provider toggles, custom providers, the open jobs of each conversation, and the view place of the active tab (`src/model/persistence/appState.ts`).
 - `conversations/<sanitized-id>.md`: conversations (`src/model/persistence/conversationFormat.ts`).
 - `prompts.json`: saved prompt templates (`src/model/persistence/prompts.ts`).
-- `model_cache.json`: last-known model lists and fresh price quotes; no secrets and no raw provider entries (`src/model/persistence/modelCache.ts`).
+- `model_cache.json`: last-known model lists, fresh price quotes, and the doc facts of media models; no secrets and no raw provider entries (`src/model/persistence/modelCache.ts`).
 - `assets/images/`, `assets/audio/`, `assets/video/`: pasted files, and dropped files that Dez copies (`src/controller/images.ts`, `media.ts`).
 - `assets/generated/images/`, `audio/`, `video/`: files that models and Dez tools made, and clips that the user saved.
 - `assets/generated/views/`: the copies of the pictures that Dez showed a model (`src/model/chat/shownPictures.ts`).
@@ -330,6 +331,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **An image round has no thinking replay** (`roundThinking`, `src/model/streams/messages.ts`).
 - **One agent section per reply**: tool rounds stay in one section, and its thinking keeps one entry for each later round (`SectionThinking.rounds`). After a compaction, the reply text starts after the block (`sectionTextParts`).
 - **A tool's image or clip goes after the blocks of its group**, and the next request ends at the last tool message: text after it would be a prefill (`runChatRounds`).
+- **A round runs `jobs_wait` after its other calls** (`callRunOrder`, `src/model/streams/toolRound.ts`), and each call writes its final block when it ends (`runToolRound`, `controller/stream.ts`): the group text changes during the round, but the blocks and the results keep the call order.
 - **A request names a tool's image or clip only in the tool result** (`madeAssetText`, `src/model/tools/jobs.ts`; `roundRequestText`, `src/model/streams/messages.ts`).
 - **A request names a shown app only in the tool result** (`shownAppText`, `src/model/tools/appShow.ts`; `roundRequestText`): the tag of the app does not go in the round after its call.
 - **Slow tool work is a job** (`TabJobs`, `controller/jobs.ts`): the tool returns the job's id at once, and the work writes nothing into the reply. Exception: a `js_eval` call first waits a short time for its job, and gives the result itself when the job ends in that time (`startWithWait`).
@@ -438,7 +440,7 @@ Brief comments are encouraged above functions that do anything non-trivial expla
 - No test may call a real provider or run a paid generation: media specs use mock servers only (`tests/e2e/harness/mockServer.ts`, `media.ts`).
 - Shared e2e helpers are in `tests/e2e/harness/`; never copy one into a spec. Read the header of a harness module before you use it.
 - E2E clicks: never use webdriverio's `.click()`; use the click helpers of `tests/e2e/harness/dom.ts`.
-- E2E model data: a spec answers the model list data and the price requests of its model with `jsonAnswers` (`tests/e2e/harness/mockProviderApp.ts`; see `tests/e2e/music.e2e.ts`).
+- E2E model data: a spec answers the model list data and the price requests of its model with `jsonAnswers`, and the API docs of a provider with `textAnswers` (`tests/e2e/harness/mockProviderApp.ts`; see `tests/e2e/music.e2e.ts`, and the APIMart mock `tests/e2e/harness/apimartMock.ts`).
 - The e2e app has its own `HOME`, `XDG_CONFIG_HOME`, and `XDG_CACHE_HOME` in a temp folder (`tests/e2e/harness/app.ts`).
 - E2E cannot send GTK menu accelerators, real clipboard data, or OS file drags; the manual recipes are in `vitest.e2e.config.ts`. It cannot drive a native menu: specs record the context menus that the page asks for (`tests/e2e/harness/menus.ts`).
 - E2E specs that restart the app use `MockProviderApp.relaunch()`, after a wait for `model_cache.json` with `readModelCache` (`tests/e2e/harness/fixtures.ts`).

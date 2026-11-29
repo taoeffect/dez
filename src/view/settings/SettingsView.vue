@@ -4,6 +4,7 @@ import sbp from '@sbp/sbp'
 import { useModelState, type SettingsSection, type Theme } from '../modelState'
 import type { ModelInfo } from '../../model/providers'
 import PromptManager from '../prompts/PromptManager.vue'
+import AppsSettings from './AppsSettings.vue'
 import ProviderManager from './ProviderManager.vue'
 import ModelPicker from '../model-selector/ModelPicker.vue'
 import ShortcutManager from './ShortcutManager.vue'
@@ -62,6 +63,7 @@ const sectionLabels: Record<SettingsSection, string> = {
   providers: 'Providers',
   prompts: 'Prompts',
   systemPrompt: 'System Prompt',
+  apps: 'Apps',
   appearance: 'Appearance',
   notifications: 'Notifications',
   shortcuts: 'Shortcuts',
@@ -158,6 +160,9 @@ function onOverlayClick(e: MouseEvent) {
 
           <!-- System Prompt -->
           <SystemPromptSettings v-if="settings.settingsSection === 'systemPrompt'" />
+
+          <!-- Apps -->
+          <AppsSettings v-if="settings.settingsSection === 'apps'" />
 
           <!-- Appearance -->
           <div v-if="settings.settingsSection === 'appearance'" class="settings-section">
@@ -568,61 +573,6 @@ function onOverlayClick(e: MouseEvent) {
   font-variant-numeric: tabular-nums;
 }
 
-/* Settings › General: titled groups of boxed rows, as in the system
-   settings of macOS and GNOME. In the wide pane a short label is far from
-   its control; the box of a row and the line between two rows take the eye
-   from the label to its control. All text starts at one left edge, and all
-   controls end at one right edge. No card or row clips (`overflow`) or
-   makes a stacking context (a z-index, a transform, an opacity): either
-   would hide the dropdown of the default-model picker under the cards
-   below it. */
-.settings-card-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* The title starts at the text of the rows. */
-.settings-card-title {
-  padding: 0 14px;
-  line-height: 16px;
-}
-
-.settings-card {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-}
-
-/* The text column keeps room for a label in a narrow window. The control
-   column takes the width of its control while there is room, and less in
-   a narrow window, where the picker shrinks to it (`max-width: 100%`).
-   (With `auto`, the fixed width of the picker would be the least width of
-   the column, and the picker would run out of its row.) */
-.settings-card-row {
-  display: grid;
-  grid-template-columns: minmax(100px, 1fr) minmax(0, max-content);
-  align-items: center;
-  gap: 10px 24px;
-  padding: 10px 14px;
-}
-
-.settings-card-row + .settings-card-row {
-  border-top: 1px solid var(--color-border);
-}
-
-.settings-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.settings-card-label {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
 /* The bar of a task that runs, drawn as the volume slider's track. In a
    row, it goes under the text and the control. */
 .settings-progress {
@@ -715,8 +665,8 @@ function onOverlayClick(e: MouseEvent) {
 
 <!-- Rows and form controls shared by the Settings sections and the managers
      they mount (ProviderManager, PromptManager, ShortcutManager,
-     SystemPromptSettings). Not scoped, because a parent's scoped styles do
-     not reach elements inside a child component. -->
+     SystemPromptSettings, AppsSettings). Not scoped, because a parent's
+     scoped styles do not reach elements inside a child component. -->
 <style>
 .settings-row {
   display: flex;
@@ -757,6 +707,61 @@ function onOverlayClick(e: MouseEvent) {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--color-muted);
+}
+
+/* Settings › General and Settings › Apps: titled groups of boxed rows, as
+   in the system settings of macOS and GNOME. In the wide pane a short
+   label is far from its control; the box of a row and the line between
+   two rows take the eye from the label to its control. All text starts at
+   one left edge, and all controls end at one right edge. No card or row
+   clips (`overflow`) or makes a stacking context (a z-index, a transform,
+   an opacity): either would hide the dropdown of the default-model picker
+   under the cards below it. */
+.settings-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The title starts at the text of the rows. */
+.settings-card-title {
+  padding: 0 14px;
+  line-height: 16px;
+}
+
+.settings-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+/* The text column keeps room for a label in a narrow window. The control
+   column takes the width of its control while there is room, and less in
+   a narrow window, where the picker shrinks to it (`max-width: 100%`).
+   (With `auto`, the fixed width of the picker would be the least width of
+   the column, and the picker would run out of its row.) */
+.settings-card-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: 10px 24px;
+  padding: 10px 14px;
+}
+
+.settings-card-row + .settings-card-row {
+  border-top: 1px solid var(--color-border);
+}
+
+.settings-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-card-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
 }
 
 .settings-input {

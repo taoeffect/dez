@@ -1,12 +1,15 @@
 import type { JsonObject } from '../../utils/json'
+import { seriesText } from '../../utils/seriesText'
+import type { ModelRef } from '../chat/types'
 import { invokeLabel } from './appInvoke'
+import { isAppName } from './appManifest'
 import { APPS_INVOKE, APPS_TOOL, APPS_TOOL_DEFINITION } from './appsTool'
 import { ASSET_INFO_TOOL } from './assetInfo'
 import { ASSET_VIEW_TOOL } from './assetView'
 import { AUDIO_TOOL_DEFINITION } from './audioTool'
 import { CONVERSATION_INFO_TOOL } from './conversationInfo'
 import { IMAGE_TOOL_DEFINITION } from './imageTool'
-import { isIntermediate, JOB_CANCEL_TOOL, JOB_INSPECT_TOOL, jobCallLabel, JOBS_LIST_TOOL, JOBS_WAIT_TOOL } from './jobs'
+import { isIntermediate, JOB_CANCEL_TOOL, JOB_INSPECT_TOOL, jobCallLabel, JOBS_LIST_TOOL, JOBS_WAIT_TOOL, type AwaitedJob } from './jobs'
 import { JS_EVAL_TOOL } from './jsEval'
 import { MODEL_INFO_TOOL } from './modelInfo'
 import { invocationLabel, MODEL_INVOKE_TOOL } from './modelInvoke'
@@ -98,6 +101,43 @@ export function callLabel(name: string, args: ToolArguments): string {
     if (call?.name === APPS_INVOKE) return invokeLabel(call.arguments)
   }
   return typeof args.command === 'string' ? jobCallLabel(`${args.command} ${String(args.parameters ?? '')}`) : ''
+}
+
+// The most names that `awaitedJobsText` shows: the jobs of the other names
+// are only a count.
+const MAX_AWAITED_NAMES = 3
+
+// The name of a job in `awaitedJobsText`, from its call: a `model_invoke`
+// job by the model that it calls (`modelName`), a `video` job by its
+// subcommand and an `apps invoke` job by its app, which start its label
+// (`callLabel`). Any other job, and a label of no such form (the record of
+// a job of an older Dez), by its tool.
+function awaitedJobName({ tool, label, model }: AwaitedJob, modelName: (model: ModelRef) => string): string {
+  const [first = '', second = ''] = label.split(' ')
+  if (tool === MODEL_INVOKE_TOOL.name && model) return `${tool} to ${modelName(model)}`
+  if (tool === VIDEO_TOOL.name && VIDEO_TOOL.subcommands.some((subcommand) => subcommand.name === first)) return first
+  if (tool === APPS_TOOL.name && first === APPS_INVOKE && isAppName(second)) return `app ${second}`
+  return tool
+}
+
+/** What the chip of a `jobs_wait` call tells while the call waits: the
+ *  jobs that it waits on, in the order of their starts, as in `waiting on
+ *  model_invoke to FLUX.2 Pro ×3 and ffmpeg`. The jobs of one name
+ *  (`awaitedJobName`) are one entry, with their count when more than one.
+ *  After `MAX_AWAITED_NAMES` entries, the jobs of the other names are a
+ *  count (`and 4 more`). `modelName` gives the name of a model that the
+ *  user reads. Blank for no job. */
+export function awaitedJobsText(jobs: readonly AwaitedJob[], modelName: (model: ModelRef) => string): string {
+  const counts = new Map<string, number>()
+  for (const job of jobs) {
+    const name = awaitedJobName(job, modelName)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  if (counts.size === 0) return ''
+  const entries = [...counts]
+  const shown = entries.slice(0, MAX_AWAITED_NAMES).map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+  const more = entries.slice(MAX_AWAITED_NAMES).reduce((sum, [, count]) => sum + count, 0)
+  return `waiting on ${seriesText(more > 0 ? [...shown, `${more} more`] : shown, 'and')}`
 }
 
 /** The error result of a call to a tool that Dez does not have. */

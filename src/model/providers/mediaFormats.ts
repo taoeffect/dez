@@ -18,6 +18,7 @@ import { generatedBase64Image, generatedImage } from './generatedImages'
 import { imageSizeRules, positiveLimit, type ImageSizeRules, type InputImageLimits } from './imageSize'
 import type { MultipartField } from './multipart'
 import { clipFormFile, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes } from './mediaFormatParts'
+import type { ModelDocs } from './modelDocs'
 import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { priceNumber, roundedPrice, unitPrice, usdText, type ModelPrice } from './modelPrices'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
@@ -186,7 +187,7 @@ export type ImageJob = MediaJob<{ fileUrls: FileUrls } & AnswerCost>
 interface ImageFormatParts {
   // What a request to a model of `kind` can set, as for
   // `ClipFormat.parameters`. Missing: no model of the API has parameters.
-  parameters?(kind: ImageKind, entry: unknown, mediaEntry: unknown): ModelParameter[]
+  parameters?(kind: ImageKind, entry: unknown, mediaEntry: unknown, docs?: ModelDocs): ModelParameter[]
   // The name of the file type that a model of `kind` makes, from the same
   // two entries, when it makes only types that Dez does not store
   // (generatedImages.ts), such as `BMP`; undefined when it makes a type
@@ -265,13 +266,22 @@ export interface ImageQuoteFormat {
   usd(kind: ImageKind, values: ParameterValues, input: ImageQuoteInput): number | undefined
 }
 
+// The fields of a request whose values a price request needs, and that
+// the request does not set to a value that it prices: no value, or one
+// that has no price before the request runs (APIMart's length `-1`, which
+// the model picks).
+export interface QuoteNeeds {
+  needs: string[]
+}
+
 // What a media API tells about the price of one clip before the request.
 export interface ClipQuoteFormat {
   // The request that asks for the price of the clip that
   // `ClipFormat.request` with the same values asks for. `entry` is the
   // model's entry in the provider's model list. Null: the API has no such
   // request for the kind or the model; its prices are in its entries then.
-  request(kind: ClipKind, baseUrl: string, modelId: string, values: ParameterValues, entry: unknown): MediaWireRequest | null
+  // `QuoteNeeds`: the API prices the request only with other values.
+  request(kind: ClipKind, baseUrl: string, modelId: string, values: ParameterValues, entry: unknown): MediaWireRequest | QuoteNeeds | null
   // The price in USD in the JSON of a 2xx response to `request` with
   // `values`, for a price that the answer does not count in full. Throws
   // when it holds none.
@@ -295,12 +305,14 @@ export interface ClipFormat {
   // more (`mediaApi.modelEntryPaths` of the provider's config; `{}` with
   // none). The name of a parameter is the name of its request field, but
   // for one that `request` reads itself (`images_as` of OpenRouter and
-  // APIMart).
-  parameters(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ModelParameter[]
+  // APIMart). `docs` are what the API docs tell of the model
+  // (`ModelInfo.docs`); missing when Dez did not read them, or no page
+  // names the model.
+  parameters(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths, docs?: ModelDocs): ModelParameter[]
   // What a model of `kind` takes as the text of a request, from the same
-  // two entries and `paths`; undefined when the API tells nothing about
-  // it.
-  textRules?(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ClipTextRules | undefined
+  // two entries, `paths`, and `docs`; undefined when the API tells nothing
+  // about it.
+  textRules?(kind: ClipKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths, docs?: ModelDocs): ClipTextRules | undefined
   request(kind: ClipKind, baseUrl: string, modelId: string, input: ClipInput): MediaWireRequest
   // The most input images that a model of `kind` takes, when `body` (the
   // JSON of the provider's refusal of a first request with the status
@@ -382,6 +394,17 @@ export interface MediaFormat {
   // (`values`). Undefined when the entries tell no price, or none that Dez
   // can read with no input of the request.
   listPrice?(kind: MediaKind, values: ParameterValues, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ModelPrice | undefined
+  // The reader of the API's docs, for a provider whose config tells the
+  // address of their index (`mediaApi.docsIndexUrl`): the addresses of the
+  // pages that can tell the request fields of a model, best first, from the
+  // text of the index; and the facts of a page for a model, or null when
+  // the page is not about it. The selector `dez.provider/modelDocs` fetches
+  // the texts, keeps only the pages on the origin of the index, and caps
+  // the facts. Missing: Dez reads no docs of the API.
+  docs?: {
+    pageCandidates(indexText: string, indexUrl: string, modelId: string): string[]
+    pageFacts(pageText: string, modelId: string): ModelDocs | null
+  }
 }
 
 // The price that OpenRouter gives in the JSON `data` of an answer of its

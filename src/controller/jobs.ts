@@ -4,7 +4,7 @@ import { isSavedMediaPath, type MediaTagData } from '../model/chat/mediaTags'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
 import type { ModelRef } from '../model/chat/types'
 import type { GeneratedClip } from '../model/providers/types'
-import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobTimedOutText, MAX_OPEN_JOBS, newJobId, type JobCall, type JobInfo, type JobResultStatus, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
+import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobTimedOutText, MAX_OPEN_JOBS, newJobId, type AwaitedJob, type JobCall, type JobInfo, type JobResultStatus, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
 import { unexpectedToolErrorText } from '../model/tools/registry'
 import { ToolError } from '../model/tools/types'
 import type { ToolRunContext } from './tools'
@@ -123,6 +123,15 @@ export type WaitedJob =
   | { ended: Omit<EndedJob, 'call'> | null }
   | { started: { id: string, number: number } }
 
+/** The options of a wait for the results of jobs (`TabJobs.wait`).
+ *  `onWaiting` gets the jobs that the wait waits on, each time before it
+ *  sleeps (for the chip of a `jobs_wait` call). */
+export interface JobWaitOptions {
+  all?: boolean
+  ids?: readonly string[]
+  onWaiting?: (jobs: AwaitedJob[]) => void
+}
+
 /** The jobs that the caller of a tool sees (`ToolRunContext.jobs`): a
  *  call of the model sees the jobs of its tab (`TabJobs`), and a call of
  *  the code of a script run sees only the jobs that the calls of that run
@@ -133,7 +142,7 @@ export interface ToolJobs {
   startWithWait(tool: string, work: JobWork, options: JobOptions, waitMs: number): Promise<WaitedJob>
   readonly running: number
   readonly ready: number
-  wait(signal: AbortSignal, options?: { all?: boolean, ids?: readonly string[] }): Promise<EndedJob[]>
+  wait(signal: AbortSignal, options?: JobWaitOptions): Promise<EndedJob[]>
   list(): JobInfo[]
   cancel(ids: readonly string[]): string[]
 }
@@ -741,24 +750,30 @@ export class TabJobs implements ToolJobs {
    *  runs, so it gives every result that is left in one call. With `ids`,
    *  it waits until none of those jobs runs, and gives only their results
    *  (an id of no job counts as ended, and a cancelled job gives none).
+   *  Before each sleep, `onWaiting` gets the jobs that it waits on, in the
+   *  order of their starts: of `ids`, the ones that run, else every job
+   *  that runs. So the list gets shorter as jobs end, and gets the jobs of
+   *  a script run that ends; a wait that ends at once gives it nothing.
    *  Rejects with the reason of `signal` when it aborts; the jobs go on,
    *  and the results stay for the next reader. */
-  wait(signal: AbortSignal, options?: { all?: boolean, ids?: readonly string[] }): Promise<EndedJob[]> {
+  wait(signal: AbortSignal, options?: JobWaitOptions): Promise<EndedJob[]> {
     return this.waitIn(this.modelView, signal, options)
   }
 
   // `wait` for the jobs of the view `view`: a job of another view counts
   // as a job of no id.
-  private async waitIn(view: JobView, signal: AbortSignal, { all = false, ids }: { all?: boolean, ids?: readonly string[] } = {}): Promise<EndedJob[]> {
+  private async waitIn(view: JobView, signal: AbortSignal, { all = false, ids, onWaiting }: JobWaitOptions = {}): Promise<EndedJob[]> {
+    const isAwaited = (job: Job | undefined): boolean => job?.status === 'running' && view(job)
     const done = ids
-      ? () => ids.every((id) => {
-          const job = this.jobs.get(id)
-          return job?.status !== 'running' || !view(job)
-        })
+      ? () => !ids.some((id) => isAwaited(this.jobs.get(id)))
       : () => this.runningIn(view) === 0 || (!all && this.unread.some(view))
     for (;;) {
       signal.throwIfAborted()
       if (done()) return this.takeUnread(view, ids)
+      if (onWaiting) {
+        const awaited = [...this.jobs.values()].filter((job) => isAwaited(job) && (!ids || ids.includes(job.id)))
+        onWaiting(awaited.map(({ tool, label, model }) => ({ tool, label, ...(model && { model }) })))
+      }
       await this.nextEnd(signal)
     }
   }

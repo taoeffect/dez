@@ -3,6 +3,7 @@ import { oneLineCut } from '../../utils/oneLineCut'
 import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
 import { tagEscape } from '../chat/tagEscape'
 import type { ToolBlockData } from '../chat/toolBlocks'
+import type { ModelRef } from '../chat/types'
 import { usdText } from '../providers/modelPrices'
 import { argumentWords } from './arguments'
 import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefinition, type ToolParameter } from './types'
@@ -89,6 +90,16 @@ const JOB_LABEL_CHARS = 80
  *  holds. */
 export function jobCallLabel(text: string): string {
   return oneLineCut(text.replace(/"/g, '\''), JOB_LABEL_CHARS)
+}
+
+/** A job that runs and that a `jobs_wait` call waits on, for the chip of
+ *  the call (`awaitedJobsText`, registry.ts): the tool whose call started
+ *  the job, the label of that call (`JobCall.label`), and the model that
+ *  the work calls (`model_invoke`; absent for a job that calls none). */
+export interface AwaitedJob {
+  tool: string
+  label: string
+  model?: ModelRef
 }
 
 /** The result of a call that started the job `jobId` as the job `number`
@@ -636,6 +647,7 @@ export const JOBS_WAIT_TOOL: ToolDefinition = {
   description: 'Wait for the jobs of this reply, and get their results. '
     + 'A Dez tool whose work takes long starts a job: its call returns a job id at once, and the work runs in the background. '
     + `Jobs run at the same time, so start the jobs that you need before you wait. ${OPEN_JOBS_RULE} `
+    + 'In one round of calls, Dez runs `jobs_wait` after your other calls, so it also waits for the jobs that they start. '
     + '`jobs_wait` returns when one or more jobs ended (with `jobs`: when each job that you name ended). '
     + 'It gives the result of each of those jobs once, with its job id and its status (finished, failed, or timed out). '
     + 'The results come in the order in which the jobs ended, which is not the order of your calls. '

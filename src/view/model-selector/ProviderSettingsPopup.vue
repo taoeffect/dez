@@ -150,8 +150,15 @@ const OTHER_ENTRY = -2
 const awaitingText = reactive(new Set<string>())
 
 // A model switch under the open popup (a tab switch) must not open the
-// text field of a parameter of the new model that has the same name.
-watch(() => activeModel.value && modelRefKey(activeModel.value), () => awaitingText.clear())
+// text field of a parameter of the new model that has the same name. The
+// rows of a media model come from its API docs: the panel loads them when
+// it opens, and when the model under it changes. The cache shows the new
+// rows when the load ends.
+watch(() => activeModel.value && modelRefKey(activeModel.value), () => {
+  awaitingText.clear()
+  const model = activeModel.value
+  if (model) void sbp('dez.controller/modelCache/loadDocs', { providerId: model.providerId, modelId: model.modelId })
+}, { immediate: true })
 
 function selectEntry(parameter: OptionsParameter): number {
   if (awaitingText.has(parameter.name)) return OTHER_ENTRY
@@ -272,7 +279,9 @@ function resetToDefaults() {
                 class="provider-settings-parameter"
                 :data-parameter="parameter.name"
               >
-                <span class="provider-settings-label">{{ parameter.label }}</span>
+                <!-- The help of a row is plain text of the provider's docs:
+                     a tooltip, never HTML. -->
+                <span class="provider-settings-label" :title="parameter.help">{{ parameter.label }}</span>
                 <template v-if="'options' in parameter">
                   <select
                     v-if="parameter.options.length > 0"
@@ -318,6 +327,7 @@ function resetToDefaults() {
               <ProviderSettingsSwitch
                 v-else
                 :data-parameter="parameter.name"
+                :title="parameter.help"
                 :label="parameter.label"
                 :on="switchIsOn(parameter)"
                 @toggle="toggleSwitch(parameter)"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveTimes } from '../../model/streams/types'
-import { callPhase, callTime, nextTickDelay, replyTime, timeText, timeWords } from './liveTimes'
+import { awaitedJobs, callPhase, callTime, nextTickDelay, replyTime, timeText, timeWords } from './liveTimes'
 
 const START = 1_000_000
 
@@ -32,11 +32,6 @@ describe('replyTime', () => {
 describe('callTime', () => {
   const now = START + 4500
 
-  it('gives an ended call of a second or more its fixed time, and a shorter one none', () => {
-    expect(callTime(TIMES, 's2', 'c1', now)).toStrictEqual({ ms: 2500, live: false })
-    expect(callTime(TIMES, 's2', 'c2', now)).toBeNull()
-  })
-
   it('counts a call that runs from its first second on', () => {
     expect(callTime(TIMES, 's2', 'c3', START + 4199)).toBeNull()
     expect(callTime(TIMES, 's2', 'c3', START + 4200)).toStrictEqual({ ms: 1000, live: true })
@@ -53,9 +48,27 @@ describe('callTime', () => {
   })
 })
 
+describe('awaitedJobs', () => {
+  const ffmpeg = { tool: 'video', label: 'ffmpeg -i @a out.mp4' }
+  // `c3` waits on a job; `c1` ended with the list that it had last.
+  const waiting: LiveTimes = {
+    ...TIMES,
+    calls: { ...TIMES.calls, c1: { ...TIMES.calls.c1, awaited: [ffmpeg] }, c3: { ...TIMES.calls.c3, awaited: [ffmpeg] } },
+  }
+
+  it('gives the jobs of a call that runs, and none to a call that ended, a call with no list, or a call of another section', () => {
+    expect(awaitedJobs(waiting, 's2', 'c3')).toStrictEqual([ffmpeg])
+    expect(awaitedJobs(waiting, 's2', 'c1')).toStrictEqual([])
+    expect(awaitedJobs(TIMES, 's2', 'c3')).toStrictEqual([])
+    expect(awaitedJobs(waiting, 's1', 'c3')).toStrictEqual([])
+    expect(awaitedJobs(null, 's2', 'c3')).toStrictEqual([])
+    expect(awaitedJobs(waiting, 's2', 'constructor')).toStrictEqual([])
+  })
+})
+
 describe('callPhase', () => {
-  it('marks an ended call, and a call that waits while another runs, and not the call that runs', () => {
-    expect(['c1', 'c2', 'c3', 'c4'].map((id) => callPhase(TIMES, 's2', id))).toStrictEqual(['ended', 'ended', null, 'waiting'])
+  it('marks a call that waits while another runs, and not the call that runs', () => {
+    expect(['c3', 'c4'].map((id) => callPhase(TIMES, 's2', id))).toStrictEqual([null, 'waiting'])
   })
 
   // Between two calls, and before the first call of a group starts, no

@@ -86,9 +86,11 @@ let editorRebuilds: string[] = []
 // delete.
 let leftFiles: CompactionLeftFiles[] = []
 let consoleError: MockInstance<typeof console.error>
-// What the price load of a model does (`dez.controller/modelCache/loadPrice`).
-// Set by a test; else nothing.
+// What the price load and the docs load of a model do
+// (`dez.controller/modelCache/loadPrice`, `loadDocs`). Set by a test; else
+// nothing.
 let loadPrice: (model: ModelRef) => Promise<void>
+let loadDocs: (model: ModelRef) => Promise<void>
 
 // Stand-ins for the provider, the editor and the disk. The editor stub
 // returns false, as for a tab in the background: the store must keep the
@@ -170,6 +172,9 @@ sbp('sbp/selectors/register', {
   },
   async 'dez.controller/modelCache/loadPrice' (model: ModelRef): Promise<void> {
     await loadPrice(model)
+  },
+  async 'dez.controller/modelCache/loadDocs' (model: ModelRef): Promise<void> {
+    await loadDocs(model)
   },
 })
 
@@ -277,6 +282,7 @@ beforeEach(() => {
   providerInfos = async () => []
   cancelStream = async () => {}
   loadPrice = async () => {}
+  loadDocs = async () => {}
   deletedImages = []
   readImages = []
   resetNative()
@@ -1254,14 +1260,16 @@ describe('dez.stream/start tool loop', () => {
       vi.useRealTimers()
     })
 
-    // The blocks of a group stay `running` until the group ends, so the
-    // view learns which call runs, and when an ended call ended, only from
-    // the live times.
+    // Each call gets its final block when it ends, while the next call of
+    // its group runs; the view learns which call runs only from the live
+    // times.
     it('keeps the time of a call of a second or more on its block, and gives the view the times of the calls while the reply runs', async () => {
       const seen: (LiveTimes | null)[] = []
+      let blocksWhileSecondRuns: ReturnType<typeof blocks> = []
       providerInfos = async () => {
         runs++
         seen.push(liveTimes())
+        if (runs === 2) blocksWhileSecondRuns = blocks()
         vi.setSystemTime(Date.now() + (runs === 1 ? 2500 : 300))
         return []
       }
@@ -1272,6 +1280,7 @@ describe('dez.stream/start tool loop', () => {
 
       await startStream({ sendTools: true })
 
+      expect(blocksWhileSecondRuns.map(({ id, status }) => [id, status])).toStrictEqual([['c1', 'success'], ['c2', 'running']])
       expect(callTimes()).toStrictEqual([['c1', 2500], ['c2', undefined]])
       expect(sent[1].at(-1)).toStrictEqual({
         role: 'tool',
@@ -1364,6 +1373,37 @@ describe('dez.stream/start tool loop', () => {
     expect(sectionVisibleText(agentSection())).toBe('Checking.\n')
     expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(false)
     expect(savedConversations).toHaveLength(1)
+    expect(toasts).toStrictEqual([])
+    expect(alerts).toStrictEqual([])
+  })
+
+  // The blocks of a round get a new text when each call ends: a user change
+  // of the group between two calls ends the round, as a delete during a
+  // call does.
+  it('runs no later call of the round when the user deletes the blocks after a call ended', async () => {
+    providerInfos = async () => {
+      runs++
+      if (runs === 2) {
+        sbp('dez.model/tabs/replaceSections', activeTab().id, [
+          { id: 'u1', role: 'user', content: [{ kind: 'text', text: 'Hi' }] },
+          { id: 'a1', role: 'agent', content: [{ kind: 'text', text: 'Checking.\n' }], model },
+        ])
+      }
+      return []
+    }
+    replyRounds([
+      async (input) => {
+        await input.onToken('Checking.')
+        return { requestId: input.requestId as string, toolCalls: [geminiCall, { ...geminiCall, id: 'c2' }, { ...geminiCall, id: 'c3' }] }
+      },
+    ])
+
+    await startStream({ sendTools: true })
+
+    expect(runs).toBe(2)
+    expect(requests).toHaveLength(1)
+    expect(sectionVisibleText(agentSection())).toBe('Checking.\n')
+    expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(false)
     expect(toasts).toStrictEqual([])
     expect(alerts).toStrictEqual([])
   })
@@ -2570,6 +2610,23 @@ describe('dez.stream/start media round', () => {
     expect(alerts).toStrictEqual([])
   })
 
+  // The doc facts of a media model give its prompt limit and its rows
+  // (`dez.controller/modelCache/loadDocs`), which the checks of the submit
+  // read: else a prompt that is too long fails only at the provider.
+  it('loads the docs of the model before the checks of the submit', async () => {
+    useSongModel({})
+    loadDocs = async () => {
+      useSongModel({ maxPromptLength: 5 })
+    }
+    setConversation(conversation('A long rain'))
+
+    await sbp('dez.controller/submitTab', activeTab().id)
+
+    expect(mediaInputs).toStrictEqual([])
+    expect(sectionTexts()).toStrictEqual(conversation('A long rain'))
+    expect(toastTexts()).toStrictEqual([['Cannot send', 'M takes a prompt of at most 5 characters. This one has 11. Make the prompt shorter.']])
+  })
+
   describe('with a money limit', () => {
     const LIMIT = { usd: 1, unknownPrices: false }
     // An answer that gives its quote as generateMedia does: to the last
@@ -3208,6 +3265,46 @@ describe('dez.stream/start pictures that a tool shows', () => {
     expect(stopped.pictures).toBeUndefined()
     expect(native.deletedFiles).toStrictEqual([{ ...native.savedFiles[0].file, folder: false }])
   })
+
+  // Each call writes its final block, with its copies, when it ends. A
+  // later failed write of the group, or a stop, leaves that block in the
+  // text, so its copies stay.
+  describe('when the user deletes the running block of the second call while it saves its copy', () => {
+    const deleteRunningBlock = (id: string) => {
+      const [user, agent] = activeTab().sections
+      const text = sectionVisibleText(agent)
+      const block = findToolBlocks(text).find((each) => each.id === id)
+      if (!block) throw new Error(`No block ${id}`)
+      sbp('dez.model/tabs/replaceSections', activeTab().id, [user, { ...agent, content: [{ kind: 'text', text: text.slice(0, block.from) + text.slice(block.to) }] }])
+    }
+    const runTwoViews = async (atSecondSave: () => Promise<void>) => {
+      let saves = 0
+      native.saveAppFile = async () => {
+        if (++saves === 2) await atSecondSave()
+      }
+      replyRounds([async (input) => ({ requestId: input.requestId as string, toolCalls: [viewCall, { ...viewCall, id: 'c3' }] })])
+      await startStream({ sendTools: true })
+    }
+
+    it('deletes only the copy of the second call, which no block names', async () => {
+      await runTwoViews(async () => deleteRunningBlock('c3'))
+
+      const [first, second] = native.savedFiles
+      expect(findToolBlocks(sectionVisibleText(agentSection())).map(({ id, pictures }) => ({ id, pictures }))).toStrictEqual([{ id: 'c1', pictures: [copyOf(first)] }])
+      expect(native.deletedFiles).toStrictEqual([{ ...second.file, folder: false }])
+    })
+
+    it('deletes only the copy of the second call at a stop', async () => {
+      await runTwoViews(async () => {
+        deleteRunningBlock('c3')
+        await sbp('dez.stream/stop', activeTab().id)
+      })
+
+      const [first, second] = native.savedFiles
+      expect(findToolBlocks(sectionVisibleText(agentSection())).map(({ id, pictures }) => ({ id, pictures }))).toStrictEqual([{ id: 'c1', pictures: [copyOf(first)] }])
+      expect(native.deletedFiles).toStrictEqual([{ ...second.file, folder: false }])
+    })
+  })
 })
 
 describe('dez.stream/start clips that a tool makes', () => {
@@ -3463,6 +3560,42 @@ describe('dez.stream/start jobs', () => {
     const text = sectionVisibleText(agentSection())
     expect(callResult('c2')).toBe(result)
     expect(text.slice(text.lastIndexOf('</dez:tool>\n'))).toBe(`</dez:tool>\n\n${foxReference('c1')}\n\nHere it is.`)
+    expect(toasts).toStrictEqual([])
+  })
+
+  // A model can put `jobs_wait` first in a round that also starts a job. The
+  // wait runs after the other calls, so it gets the result of that job, and
+  // each call that ended shows its final block while it waits. Only the call
+  // that started the job saves the tab (`runToolRound`).
+  it('runs a jobs_wait call after the other calls of its round, which show their final blocks while it waits', async () => {
+    const savedBlocks = () => {
+      const nodes = savedConversations.at(-1)?.sections[1].nodes ?? []
+      return findToolBlocks(nodes.map((node) => node.kind === 'text' ? node.text : '').join('')).map(({ id, status }) => [id, status])
+    }
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c1', name: 'jobs_wait', argumentsText: '{}' }, invokeCall('c2'), { ...geminiCall, id: 'c3' }] }),
+      async (input) => {
+        await input.onToken('Here it is.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    expect(requests).toHaveLength(1)
+    expect(findToolBlocks(sectionVisibleText(agentSection())).map(({ id, status }) => [id, status])).toStrictEqual([['c1', 'running'], ['c2', 'success'], ['c3', 'success']])
+    // The save right after the start of the job, before the call after it
+    // ended.
+    expect(savedBlocks()).toStrictEqual([['c1', 'running'], ['c2', 'success'], ['c3', 'running']])
+    jobs[0].end({ media: [png], clips: [] })
+    await stream
+
+    const result = jobsWaitText([{ id: jobId('c2'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT } }], 0)
+    expect(callResult('c1')).toBe(result)
+    expect(sent[1].at(-1)).toMatchObject({
+      role: 'tool',
+      results: [{ callId: 'c1', content: result }, { callId: 'c2' }, { callId: 'c3' }],
+    })
     expect(toasts).toStrictEqual([])
   })
 

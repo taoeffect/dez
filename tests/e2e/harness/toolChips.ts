@@ -51,8 +51,8 @@ export async function toolChips (browser: E2EBrowser): Promise<ToolChipView[]> {
  *  src/view/editor/toolCalls.ts), and where its call is while its group
  *  runs. */
 export interface ToolChipTimeView {
-  /** `data-phase` of the chip: "ended" or "waiting" for a call of a group
-   *  that runs, which does not run now; else null. */
+  /** `data-phase` of the chip: "waiting" for a call of a group that runs,
+   *  which waits for its turn; else null. */
   phase: string | null
   /** The first part of the chip: "spinner" or "triangle". */
   lead: string | null

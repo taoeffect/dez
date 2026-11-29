@@ -4,9 +4,10 @@ import { MODEL_OUTPUT_IDS, OUTPUT_LETTER_LEGEND, outputLetters, parseOutputTypes
 import { availableModels, matchingModelsByProvider } from '../modelSearch'
 import type { ModelCache } from '../persistence/types'
 import { effectiveParameterValues } from '../providers/modelParameters'
-import { freshQuote, isFreshPrice, PRICE_LIFETIME_MS, PRICE_UNITS, priceText, type ModelPrice, type PriceQuote } from '../providers/modelPrices'
+import { freshQuote, PRICE_LIFETIME_MS, PRICE_UNITS, priceText, type ModelPrice, type PriceQuote } from '../providers/modelPrices'
 import { effectiveRequest, isClipKind, isTextKind, type ModelInfo, type ProviderInfo } from '../providers/types'
 import { searchTerms } from '../textSearch'
+import { isFresh } from '../../utils/freshness'
 import { unknownValuesText } from './arguments'
 import { ToolError, type ToolArguments, type ToolDefinition } from './types'
 
@@ -300,7 +301,7 @@ export function modelListText(cache: ModelCache, providers: readonly ProviderInf
   // still running when the call came keeps the list of its last good
   // check, whose prices can be old.
   const oldPriceProviders = [...new Set(rows.filter((row) => row.model.price).map((row) => row.provider))]
-    .filter((provider) => !isFreshPrice(cache.providers[provider.id]?.updatedAt ?? 0, now))
+    .filter((provider) => !isFresh(cache.providers[provider.id]?.updatedAt ?? 0, now, PRICE_LIFETIME_MS))
   const priceNote = oldPriceProviders.map((provider) =>
     ` The prices of ${columnText(provider.name)} can be old: its model list did not load in the last ${PRICE_LIFETIME_MS / 60_000} minutes.`).join('')
 
