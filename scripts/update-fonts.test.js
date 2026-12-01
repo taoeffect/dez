@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FONT_SOURCES, fontNames, fontProblem, licenseProblem, manifestText } from './update-fonts.js';
+import { FONT_SOURCES, fontNames, fontProblem, manifestText } from './update-fonts.js';
 
 // A name record of a font: platform, encoding, language, name ID, text.
 const english = (id, text) => [3, 1, 0x409, id, text];
@@ -92,14 +92,6 @@ describe('fontNames', () => {
   });
 });
 
-describe('licenseProblem', () => {
-  it('takes the OFL 1.1 with its lines broken anywhere, and refuses another license', () => {
-    expect(licenseProblem('This Font Software is licensed under the SIL Open Font License,\nVersion 1.1.\n')).toBeUndefined();
-    expect(licenseProblem('Licensed under the Apache License, Version 2.0')).toMatch(/not the SIL Open Font License/);
-    expect(licenseProblem('SIL Open Font License, Version 1.0')).toMatch(/not the SIL Open Font License/);
-  });
-});
-
 describe('manifestText', () => {
   it('names each font file with its names, source, license, size, and SHA-256', () => {
     const [notoSans, , , , cjkSans] = FONT_SOURCES;
@@ -146,6 +138,6 @@ describe('FONT_SOURCES', () => {
     const licenses = FONT_SOURCES.map(source => source.licenseFile);
     expect(new Set([...files, ...licenses]).size).toBe(files.length + licenses.length);
     for (const file of files) expect(file).toMatch(/^[A-Za-z0-9-]+\.(ttf|otf)$/);
-    for (const file of licenses) expect(file).toMatch(/^[A-Za-z0-9-]+-OFL\.txt$/);
+    for (const file of licenses) expect(file).toMatch(/^[A-Za-z0-9-]+\.txt$/);
   });
 });

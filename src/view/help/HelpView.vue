@@ -95,13 +95,17 @@ const CODE_LIMITS = {
 }
 
 // The sources of the fonts that Dez ships, for the Thank You page:
-// each repository once, in the order of the manifest, with the families of
-// its fonts.
-const FONT_SOURCES: { repository: string; families: string[] }[] = []
-for (const { repository, family } of Object.values(bundledFonts.fonts)) {
+// each repository once, in the order of the manifest, with the families and
+// the licenses of its fonts.
+const FONT_SOURCES: { repository: string; families: string[]; licenses: string[] }[] = []
+for (const { repository, family, license } of Object.values(bundledFonts.fonts)) {
   const source = FONT_SOURCES.find((known) => known.repository === repository)
-  if (!source) FONT_SOURCES.push({ repository, families: [family] })
-  else if (!source.families.includes(family)) source.families.push(family)
+  if (!source) {
+    FONT_SOURCES.push({ repository, families: [family], licenses: [license] })
+    continue
+  }
+  if (!source.families.includes(family)) source.families.push(family)
+  if (!source.licenses.includes(license)) source.licenses.push(license)
 }
 
 // The libraries that Dez ships, for the Thank You page: each package with
@@ -1151,20 +1155,19 @@ function onOverlayClick(event: MouseEvent) {
 
             <!-- The fonts and their sources come from the manifest of the
                  fonts that this build holds. scripts/update-fonts.js, its one
-                 writer, takes only fonts of the SIL Open Font License 1.1, and
-                 the bundle holds the whole folder: the license file of each
-                 source is next to its fonts. -->
+                 writer, records the license of each source, and the bundle
+                 holds the whole folder: the license file of each source is
+                 next to its fonts. -->
             <h3>Fonts</h3>
             <p>
               Dez comes with fonts for the text that the Dez tool <code>video</code> and the script
               apps draw on images and clips, as these programs can use no font of your system. The
-              fonts have their
-              own license, the SIL Open Font License, version 1.1, and Dez ships the license with
-              them. They come from these projects:
+              fonts have their own licenses, and Dez ships the license of each project with its
+              fonts. They come from these projects:
             </p>
             <ul>
               <li v-for="source in FONT_SOURCES" :key="source.repository">
-                {{ source.families.join(', ') }}:
+                {{ source.families.join(', ') }} (license: {{ source.licenses.join(', ') }}):
                 <button type="button" class="help-link help-link--font" @click="sbp('dez.controller/openUrl', source.repository)">
                   {{ source.repository }}
                 </button>
