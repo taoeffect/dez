@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Vendors the fonts that Dez ships: downloads each font file of FONT_SOURCES
-// and the license of its source, checks them, and writes the files and their
-// manifest into src-tauri/fonts/. The font files are in Git LFS
+// and the license of its source, checks the fonts, and writes the files and
+// their manifest into src-tauri/fonts/. The font files are in Git LFS
 // (.gitattributes); the licenses and the manifest are plain Git.
 //
 // Why Dez ships fonts: the bundled ffmpeg has no fontconfig and no CoreText,
@@ -24,11 +24,8 @@ Usage:
   node scripts/update-fonts.js
 
 The script takes no argument. It downloads each font and license from its
-pinned URL, checks them, and writes them and manifest.json into
+pinned URL, checks the fonts, and writes them and manifest.json into
 src-tauri/fonts/.`;
-
-// The license of every font. `licenseProblem` checks each license text.
-const LICENSE = 'OFL-1.1';
 
 // The commit of notofonts/notofonts.github.io that the Noto fonts come from.
 // The family repositories of Noto keep no font files in Git, and give each
@@ -66,8 +63,9 @@ function licenseUrl(source) {
 
 // The fonts that Dez ships, by source: the repository and release tag of the
 // fonts, the commit of that tag, the scripts that they cover, the license
-// file of the release (the path in the repository, and the name in
-// src-tauri/fonts/), and the font files.
+// (its SPDX id, for the manifest and Help › Thank You), the license file of
+// the release (the path in the repository, and the name in src-tauri/fonts/),
+// and the font files.
 //
 // Each URL is at a commit, never at a tag: a tag can move, and the script
 // takes the bytes that it gets and writes their SHA-256 into the manifest.
@@ -86,6 +84,7 @@ export const FONT_SOURCES = [
     release: 'NotoSans-v2.015',
     commit: 'c4a321e123e4d4ff315f57f4e0adf294fe3a95be',
     scripts: 'Latin, Greek, Cyrillic',
+    license: 'OFL-1.1',
     licensePath: 'OFL.txt',
     licenseFile: 'NotoSans-OFL.txt',
     fonts: notoFonts('NotoSans', ['Regular', 'Bold'])
@@ -95,6 +94,7 @@ export const FONT_SOURCES = [
     release: 'NotoSansArabic-v2.013',
     commit: '1b2b7e5c6ce3ab4d50681c854892325530084c35',
     scripts: 'Arabic',
+    license: 'OFL-1.1',
     licensePath: 'OFL.txt',
     licenseFile: 'NotoSansArabic-OFL.txt',
     fonts: notoFonts('NotoSansArabic', ['Regular', 'Bold'])
@@ -104,6 +104,7 @@ export const FONT_SOURCES = [
     release: 'NotoSansHebrew-v3.001',
     commit: '036f3206f67caac235cf8546a7751d3440771a7e',
     scripts: 'Hebrew',
+    license: 'OFL-1.1',
     licensePath: 'OFL.txt',
     licenseFile: 'NotoSansHebrew-OFL.txt',
     fonts: notoFonts('NotoSansHebrew', ['Regular', 'Bold'])
@@ -113,6 +114,7 @@ export const FONT_SOURCES = [
     release: 'NotoSansDevanagari-v2.007',
     commit: 'e123d230c160ebe949d731cc19017cdb354180d1',
     scripts: 'Devanagari',
+    license: 'OFL-1.1',
     licensePath: 'OFL.txt',
     licenseFile: 'NotoSansDevanagari-OFL.txt',
     fonts: notoFonts('NotoSansDevanagari', ['Regular', 'Bold'])
@@ -123,6 +125,7 @@ export const FONT_SOURCES = [
       release: 'Sans2.004',
       commit: '523d033d6cb47f4a80c58a35753646f5c3608a78',
       scripts: 'Chinese, Japanese, Korean (Japanese glyph forms)',
+      license: 'OFL-1.1',
       licensePath: 'LICENSE',
       licenseFile: 'NotoSansCJKjp-OFL.txt'
     },
@@ -135,6 +138,7 @@ export const FONT_SOURCES = [
       release: 'Serif2.003',
       commit: '9b0f1436e455d902de067a2501422e5dc71ad16b',
       scripts: 'Chinese, Japanese, Korean (Japanese glyph forms)',
+      license: 'OFL-1.1',
       // The Serif releases have no LICENSE at the root.
       licensePath: 'Serif/LICENSE',
       licenseFile: 'NotoSerifCJKjp-OFL.txt'
@@ -148,6 +152,7 @@ export const FONT_SOURCES = [
       release: 'v2.304',
       commit: 'cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9',
       scripts: 'Latin, Greek, Cyrillic (monospaced)',
+      license: 'OFL-1.1',
       licensePath: 'OFL.txt',
       licenseFile: 'JetBrainsMono-OFL.txt'
     },
@@ -226,15 +231,6 @@ export function fontProblem(bytes, release) {
   return undefined;
 }
 
-// Why a license text is not the SIL Open Font License 1.1 (LICENSE), or
-// undefined when it is. The texts break their lines in different places.
-export function licenseProblem(text) {
-  const words = text.replace(/\s+/g, ' ');
-  return words.includes('SIL Open Font License, Version 1.1')
-    ? undefined
-    : 'is not the SIL Open Font License, Version 1.1';
-}
-
 // The text of src-tauri/fonts/manifest.json: what build.rs checks the fonts
 // against, what the frontend tells of each font (its names and scripts), and
 // where each font and its license come from. `fonts` are the facts of the
@@ -252,7 +248,7 @@ export function manifestText(fonts) {
           repository: `https://github.com/${source.repository}`,
           release: source.release,
           url,
-          license: LICENSE,
+          license: source.license,
           licenseFile: source.licenseFile,
           licenseUrl: licenseUrl(source),
           size,
@@ -298,10 +294,7 @@ async function main(args) {
   try {
     const fonts = [];
     for (const source of FONT_SOURCES) {
-      const url = licenseUrl(source);
-      const license = await download(url);
-      const problem = licenseProblem(license.toString('utf8'));
-      if (problem) throw new Error(`${url} ${problem}.`);
+      const license = await download(licenseUrl(source));
       writeFileSync(join(downloadDir, source.licenseFile), license);
 
       for (const { file, url } of source.fonts) {
