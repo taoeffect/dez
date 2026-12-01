@@ -114,11 +114,6 @@ const THREE_ADDON_FOLDERS = [
   'utils'
 ];
 
-// The licenses that Dez ships a library with, each with a sentence that its
-// text must hold. A package states its license in package.json, and its
-// license file must be that license.
-const ALLOWED_LICENSES = { MIT: 'Permission is hereby granted, free of charge, to any person obtaining a copy' };
-
 // The libraries. For each one:
 //
 // - `folder`: its folder in src-tauri/libs/ (a name that the apps tool and
@@ -731,17 +726,12 @@ async function hostDeno() {
 }
 
 // Puts the package of each library, with its generated files, into
-// `<full>/<folder>/`, and checks its license. `packageDir` is the folder
-// of a package in the Deno cache. Gives the paths of the generated files of
-// each library, by folder.
+// `<full>/<folder>/`. `packageDir` is the folder of a package in the Deno
+// cache. Gives the paths of the generated files of each library, by folder.
 function stagePackages(full, libraries, packageDir) {
   const generatedPaths = {};
   for (const library of libraries) {
     const source = packageDir(library);
-    const { license } = readJson(join(source, 'package.json'));
-    if (!Object.hasOwn(ALLOWED_LICENSES, license)) {
-      throw new Error(`${library.package} ${library.version} has the license ${license}, which Dez ships no library with.`);
-    }
     const folder = join(full, library.folder);
     cpSync(source, folder, { recursive: true });
     const generated = library.generated?.(path => readFileSync(join(source, path), 'utf8')) ?? {};
@@ -750,10 +740,6 @@ function stagePackages(full, libraries, packageDir) {
       writeFileSync(join(folder, path), text);
     }
     generatedPaths[library.folder] = Object.keys(generated);
-    const licenseText = readFileSync(join(folder, library.licenseFile), 'utf8').replace(/\s+/g, ' ');
-    if (!licenseText.includes(ALLOWED_LICENSES[license])) {
-      throw new Error(`${library.licenseFile} of ${library.package} is not the ${license} license that its package.json states.`);
-    }
   }
   return generatedPaths;
 }

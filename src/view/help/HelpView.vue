@@ -1137,7 +1137,7 @@ function onOverlayClick(event: MouseEvent) {
             </p>
             <ul>
               <li v-for="library in LIBRARY_SOURCES" :key="library.package">
-                {{ library.package }} {{ library.version }} ({{ library.license }} License):
+                {{ library.package }} {{ library.version }} (license: {{ library.license }}):
                 <button type="button" class="help-link help-link--library" @click="sbp('dez.controller/openUrl', library.repository)">
                   {{ library.repository }}
                 </button>
