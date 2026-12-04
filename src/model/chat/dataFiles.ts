@@ -1,5 +1,6 @@
 import { regExpSource } from '../../utils/regExpSource'
 import { WORK_VIRTUAL_ROOT } from '../tools/conversationWork'
+import { fontTypeOfBytes } from './fileSignatures'
 
 // The data files that a user pastes or drops into a conversation: Dez
 // copies each into the work folder of the conversation
@@ -8,10 +9,20 @@ import { WORK_VIRTUAL_ROOT } from '../tools/conversationWork'
 // (`/work/data-1.csv`). A data file is no asset: it has no id, no tag, and
 // no stored file of its own. The copy has a neutral name, so no request
 // holds the name of the user's file.
+//
+// A font file of the user (`ttf`, `otf`) is a data file too: `video
+// ffmpeg` takes its path in `fonts`, and the code of a run reads it from
+// the work folder. Its bytes must be those of a font (`fitsDataFileBytes`),
+// as a model cannot read a font file to see that it is broken.
+
+/** The endings of the font files that a paste or a drop copies as data
+ *  files. Either ending takes either kind of font (`fontTypeOfBytes`), and
+ *  the copy keeps the ending of the user's file. */
+export const FONT_FILE_EXTENSIONS = ['ttf', 'otf'] as const
 
 /** The endings of the files that a paste or a drop copies as data files:
- *  the text data that the Dez tools and the libraries read. */
-export const DATA_FILE_EXTENSIONS = ['csv', 'tsv', 'json', 'txt'] as const
+ *  the text data that the Dez tools and the libraries read, and fonts. */
+export const DATA_FILE_EXTENSIONS = ['csv', 'tsv', 'json', 'txt', ...FONT_FILE_EXTENSIONS] as const
 
 export type DataFileExtension = typeof DATA_FILE_EXTENSIONS[number]
 
@@ -24,6 +35,17 @@ export const MAX_DATA_FILE_BYTES = 50 * 1024 ** 2
 export function dataFileExtension(fileName: string): DataFileExtension | null {
   const extension = /\.([A-Za-z0-9]+)$/.exec(fileName)?.[1].toLowerCase()
   return DATA_FILE_EXTENSIONS.find((known) => known === extension) ?? null
+}
+
+/** Whether the data file of `extension` is a font file. */
+export function isFontFileExtension(extension: DataFileExtension): boolean {
+  return (FONT_FILE_EXTENSIONS as readonly string[]).includes(extension)
+}
+
+/** Whether `bytes` can be the data file of `extension`: a font file must
+ *  start as a font (`fontTypeOfBytes`); a text file can hold any bytes. */
+export function fitsDataFileBytes(bytes: Uint8Array, extension: DataFileExtension): boolean {
+  return !isFontFileExtension(extension) || fontTypeOfBytes(bytes) !== null
 }
 
 // The number of a data file name, in a name of the work folder

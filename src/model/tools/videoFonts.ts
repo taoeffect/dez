@@ -1,14 +1,19 @@
 import fontsManifest from '../../../src-tauri/fonts/manifest.json'
+import { FONT_FILE_EXTENSIONS } from '../chat/dataFiles'
+import type { AppsPath } from './appsTool'
 import { argumentWords, unknownValuesText } from './arguments'
-import { tellUserConsole } from './programRuns'
+import { WORK_VIRTUAL_ROOT } from './conversationWork'
+import { tellUserConsole, workPath } from './programRuns'
 import { ToolError, type ToolArguments } from './types'
 
 // The fonts of the text that an ffmpeg run of the `video` tool draws
 // (videoTool.ts). The ffmpeg that Dez ships has no fontconfig, so a run
 // sees no font of the system: only the fonts that Dez ships
-// (src-tauri/fonts/, a resource of the bundle). A call names the fonts
-// that it needs in its `fonts` parameter, and its run gets a copy of each
-// one in the subfolder `fonts` of its work folder (controller/videoTool.ts).
+// (src-tauri/fonts/, a resource of the bundle), and the font files of
+// `/work` (a font of the user is a data file, model/chat/dataFiles.ts). A
+// call names the fonts that it needs in its `fonts` parameter, and its run
+// gets a copy of each one in the subfolder `fonts` of its work folder
+// (controller/videoTool.ts).
 //
 // The checks of a call (`fontProblem`) refuse a font option that names
 // another font or another folder before the run: drawtext fails with no
@@ -64,17 +69,66 @@ export const SHIPPED_FAMILIES_TEXT = FAMILIES
   .map((fonts) => `"${fonts[0].family}" for ${fonts[0].scripts}`)
   .join('; ')
 
-/** The fonts that the `fonts` argument of an ffmpeg call names (its words,
- *  `argumentWords`), each one once, in the order of the call. Throws a
- *  `ToolError` for a name of no font that Dez ships; `notDone` tells what
- *  Dez did not do. */
-export function fontsArgument(args: ToolArguments, notDone: string): string[] {
-  const names = [...new Set(argumentWords(args, 'fonts'))]
-  const unknown = names.filter((name) => !SHIPPED_FONTS.some(({ file }) => file === name))
-  if (unknown.length > 0) {
-    throw new ToolError(`${unknownValuesText('fonts', unknown, `the file names, with no folder, of the fonts that Dez ships: ${SHIPPED_NAMES}`)} ${notDone}`)
+/** A font that an ffmpeg run gets in its fonts folder, as the copy `file`:
+ *  a font that Dez ships, or a font file of `/work` (`path`), whose copy
+ *  keeps its name. */
+export type RunFont =
+  | { kind: 'shipped', file: string }
+  | { kind: 'work', file: string, path: AppsPath }
+
+// Where the fonts of `fonts` come from, for the texts of a refusal.
+const FONT_SOURCES = `the file names, with no folder, of the fonts that Dez ships (${SHIPPED_NAMES}), `
+  + `or the paths of font files of ${WORK_VIRTUAL_ROOT}, as ${WORK_VIRTUAL_ROOT}/data-1.ttf`
+const FONT_FILE_ENDING = new RegExp(`\\.(?:${FONT_FILE_EXTENSIONS.join('|')})$`, 'i')
+
+function isWorkWord(word: string): boolean {
+  return word === WORK_VIRTUAL_ROOT || word.startsWith(`${WORK_VIRTUAL_ROOT}/`)
+}
+
+// The font file of `/work` that the word `word` of `fonts` names. Its copy
+// keeps its name, so the name must be no name of a font that Dez ships:
+// two copies cannot have one name, and a filter that names the copy must
+// name one font.
+function workFont(word: string, conversationId: string, notDone: string): RunFont {
+  const path = workPath(word, 'fonts', conversationId, notDone)
+  const file = path.names.at(-1)
+  if (file === undefined) {
+    throw new ToolError(`\`fonts\` names ${path.virtual}, the work folder itself. Name a font file of it by its path, as in "${WORK_VIRTUAL_ROOT}/data-1.ttf". ${notDone}`)
   }
-  return names
+  if (!FONT_FILE_ENDING.test(file)) {
+    throw new ToolError(`\`fonts\` names ${path.virtual}, which is no font file: Dez gives a run a font file of ${WORK_VIRTUAL_ROOT} only when its name ends in .ttf or .otf. ${notDone}`)
+  }
+  const shipped = SHIPPED_FONTS.find((font) => font.file.toLowerCase() === file.toLowerCase())
+  if (shipped !== undefined) {
+    throw new ToolError(`\`fonts\` names ${path.virtual}, and Dez ships a font with the name ${shipped.file}: the fonts folder of the run cannot hold two files with one name. `
+      + `Give the file another name with \`apps mv\`, and call again with its new path. ${notDone}`)
+  }
+  return { kind: 'work', file, path }
+}
+
+/** The fonts that the `fonts` argument of an ffmpeg call of the
+ *  conversation `conversationId` names (its words, `argumentWords`), each
+ *  one once, in the order of the call: a font that Dez ships by its file
+ *  name, or a font file of `/work` by its path. Throws a `ToolError` for
+ *  any other word, for a path of `/work` that names no font file, and for
+ *  two fonts whose copies would have one name (in any case, as the files
+ *  of macOS are); `notDone` tells what Dez did not do. */
+export function fontsArgument(args: ToolArguments, conversationId: string, notDone: string): RunFont[] {
+  const words = argumentWords(args, 'fonts')
+  const unknown = [...new Set(words.filter((word) => !isWorkWord(word) && !SHIPPED_FONTS.some(({ file }) => file === word)))]
+  if (unknown.length > 0) throw new ToolError(`${unknownValuesText('fonts', unknown, FONT_SOURCES)} ${notDone}`)
+  const fonts: RunFont[] = []
+  for (const word of words) {
+    const font: RunFont = isWorkWord(word) ? workFont(word, conversationId, notDone) : { kind: 'shipped', file: word }
+    const same = fonts.find(({ file }) => file.toLowerCase() === font.file.toLowerCase())
+    if (same === undefined) {
+      fonts.push(font)
+    } else if (font.kind === 'work' && same.kind === 'work' && font.path.virtual !== same.path.virtual) {
+      throw new ToolError(`\`fonts\` names ${same.path.virtual} and ${font.path.virtual}, and the fonts folder of the run cannot hold two files with one name. `
+        + `Give one of them another name with \`apps mv\`, and call again. ${notDone}`)
+    }
+  }
+  return fonts
 }
 
 /** The text of a run whose font Dez cannot find in its own install. */
@@ -122,23 +176,24 @@ const FONT_FILE_FORM = new RegExp(String.raw`^(?:\./)?${FONT_FOLDER}/(.+)$`)
 const FONTS_DIR_FORM = new RegExp(String.raw`^(?:\./)?${FONT_FOLDER}/?$`)
 
 const ADD_TO_FONTS = 'Add it to the `fonts` parameter of the ffmpeg subcommand, so that the fonts folder of the run gets a copy of it.'
+const FONTS_FOLDER_RULE = `The fonts folder of the run holds only the fonts of the \`fonts\` parameter of the ffmpeg subcommand: ${FONT_SOURCES}. `
+  + `Each copy keeps the name of its file, so a filter names ${WORK_VIRTUAL_ROOT}/data-1.ttf as ${FONT_FOLDER}/data-1.ttf.`
 
 // Why Dez refuses a word that names the font file `file` of the fonts
-// folder; null for a font that the run gets.
+// folder, whose files are `fonts`; null for a font that the run gets.
 function fontFileProblem(file: string, fonts: readonly string[]): string | null {
-  if (!SHIPPED_FONTS.some((font) => font.file === file)) {
-    return `it names ${JSON.stringify(file)} in the fonts folder, and Dez ships no font with that name. The fonts that Dez ships: ${SHIPPED_NAMES}.`
-  }
-  if (!fonts.includes(file)) return `it names the font ${file}, but \`fonts\` does not name it. ${ADD_TO_FONTS}`
-  return null
+  if (fonts.includes(file)) return null
+  if (SHIPPED_FONTS.some((font) => font.file === file)) return `it names the font ${file}, but \`fonts\` does not name it. ${ADD_TO_FONTS}`
+  return `it names ${JSON.stringify(file)} in the fonts folder, and no font of \`fonts\` has that name. ${FONTS_FOLDER_RULE}`
 }
 
 /** Why Dez refuses a word of an ffmpeg or ffprobe command line for its
  *  fonts; null for a word that can go. `forms` are the forms of the word
  *  that the argument checks of videoTool.ts read (the word, without its
  *  quotes, and as the filter graph parser gives it), and `fonts` are the
- *  fonts of the run (none for ffprobe). The text starts with "it", for the
- *  refusal text of the word. */
+ *  names of the files of the fonts folder of the run (`RunFont.file`;
+ *  none for ffprobe). The text starts with "it", for the refusal text of
+ *  the word. */
 export function fontProblem(forms: readonly string[], fonts: readonly string[]): string | null {
   const values = (pattern: RegExp) => forms.flatMap((form) => [...form.matchAll(pattern)].map((match) => (match[1] ?? match[2]).replaceAll('\'', '').trim()))
 
@@ -146,7 +201,7 @@ export function fontProblem(forms: readonly string[], fonts: readonly string[]):
     const file = FONT_FILE_FORM.exec(value)?.[1]
     if (file === undefined) {
       return 'its font is no file of the fonts folder. This ffmpeg has no font of the system: drawtext reads a font only from the fonts folder of the run. '
-        + `Give the font as fontfile=fonts/<file>, and the file in \`fonts\`. The fonts that Dez ships: ${SHIPPED_NAMES}.`
+        + `Give the font as fontfile=${FONT_FOLDER}/<file>. ${FONTS_FOLDER_RULE}`
     }
     const problem = fontFileProblem(file, fonts)
     if (problem !== null) return problem

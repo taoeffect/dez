@@ -5,7 +5,7 @@ import { MAX_REQUEST_IMAGE_BYTES } from '../../src/model/streams/pictureBudget'
 import { ASSET_INFO_COLUMNS } from '../../src/model/tools/assetInfo'
 import { pictureBudgetLeftText, PICTURES_SHOWN_NOTE } from '../../src/model/tools/assetView'
 import { jobStartedText, jobsWaitResults, startedJobId } from '../../src/model/tools/jobs'
-import { REFUSED_DEVICES, REFUSED_PROTOCOLS, workInputNotFileText, workPathUnreadableText } from '../../src/model/tools/videoTool'
+import { REFUSED_DEVICES, REFUSED_PROTOCOLS, workFontNotFileText, workInputNotFileText, workPathUnreadableText } from '../../src/model/tools/videoTool'
 import { byteSizeText } from '../../src/utils/byteSize'
 import { sentImageUrls } from './harness/chatBody'
 import { consoleErrors, pointerClick, resetConsoleErrors, screenshotOnFailure, waitForValue } from './harness/dom'
@@ -36,7 +36,8 @@ import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolC
 //   examples of the help); a PNG image goes as its own file, and a new PNG
 //   image keeps the transparent pixels of its source; drawtext and
 //   `subtitles` (the examples of the help) draw text with the fonts that
-//   Dez ships, the subtitles from a text file of the call; a run with
+//   Dez ships, the subtitles from a text file of the call; drawtext draws
+//   with a font file of `/work` that `fonts` names; a run with
 //   `-f null -` gives only its log; with `is_intermediate`, its new clip
 //   is hidden under the chip of its call;
 // - `ffprobe` gives its output as the result of its call, with the neutral
@@ -150,6 +151,8 @@ const ALPHA_COLOR = '32,128,255,127'
 // clip `@a`.
 const TITLE_FONT = 'NotoSans-Bold.ttf'
 const TITLE_ARGS = `-ss 1 -i @a -frames:v 1 -vf "drawtext=fontfile=fonts/${TITLE_FONT}:text='Night Drive':fontsize=64:fontcolor=white:borderw=4:x=(w-text_w)/2:y=h-text_h-40" -update 1 title.png`
+// The bytes of `TITLE_FONT`, as a font file that the user added to /work.
+const USER_FONT = fs.readFileSync(new URL(`../../src-tauri/fonts/${TITLE_FONT}`, import.meta.url))
 // The font, the text file, and the arguments of the subtitles example of
 // the help, for the clip `@a`. The subtitle ends at 2.5 s. The help encodes
 // H.264 in MP4; here VP9 in WebM takes its place, as the GStreamer of CI has
@@ -1035,6 +1038,39 @@ describe('video tool', () => {
     expect(lightPixels(titlePath)).toBeGreaterThan(100)
     expect(lightPixels(subtitledPath, 1)).toBeGreaterThan(100)
     expect(lightPixels(subtitledPath, 2.8)).toBe(0)
+    await expectCleanEnd({})
+  })
+
+  // A font of the user is a data file of /work: the run gets a copy of it in
+  // its fonts folder, under its own name. A copy of a font that Dez ships
+  // stands in for it.
+  it('draws a title with a font file of /work that fonts names, and refuses a font of /work that is not there', async () => {
+    const imagesBefore = await filesIn(imagesDir)
+    await submit(browser, 'Write a title in my font.')
+    const workFolder = appFilePath(setup.app.home, 'work', await activeConversationId(browser))
+    await writeTestFile(path.join(workFolder, 'data-1.ttf'), USER_FONT)
+
+    const args = '-f lavfi -i color=c=black:size=320x180 -frames:v 1 -vf "drawtext=fontfile=fonts/data-1.ttf:text=\'Night Drive\':fontsize=40:fontcolor=white:x=20:y=60" -update 1 title.png'
+    const title = await runJob(await chatRequest(), 'call_title', 'ffmpeg', { arguments: args, fonts: '/work/data-1.ttf' })
+    expect(title.started).toBe(`${jobStartedText(title.jobId, 1)}\nThe run has no input image and no input clip. The fonts of the run, in its fonts folder: /work/data-1.ttf as data-1.ttf.`)
+    expect(title.result.text).toMatch(/^ffmpeg ended with no error and made 1 file that Dez keeps: title\.png \(image\)\. [\s\S]+\nMade the image @a\.$/)
+
+    sendToolCalls(title.next.reply, [videoCall('call_gone', 'ffmpeg', { arguments: args.replace('data-1.ttf', 'gone.ttf'), fonts: '/work/gone.ttf' })])
+    const refused = await chatRequest()
+    expect(toolResult(refused, 'call_gone')).toBe(workFontNotFileText('/work/gone.ttf', 'missing'))
+    // Each refused call logs its error too.
+    expect(await consoleErrors(browser)).toStrictEqual([expect.stringContaining('`fonts` names /work/gone.ttf')])
+    await resetConsoleErrors(browser)
+    // No request names the work folder of the conversation.
+    expect(refused.body).not.toContain(workFolder)
+    await sendChatReply(refused.reply, CALLER.modelName)
+
+    await endedReply(browser)
+    const titlePath = path.join(imagesDir, await newFileIn(browser, imagesDir, imagesBefore))
+    expect(mediaFacts(setup.app, titlePath)).toStrictEqual({ streams: ['video png 320x180'], seconds: null })
+    // White text on black: drawtext fails with no font.
+    expect(lightPixels(titlePath)).toBeGreaterThan(100)
+    expect(await filesIn(workFolder)).toStrictEqual(['data-1.ttf'])
     await expectCleanEnd({})
   })
 

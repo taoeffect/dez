@@ -3,8 +3,9 @@
 // the block of a `js_eval` call whose code did), which the model tests and
 // the editor tests share; the reference of an image with an id; a
 // compaction tag, the data of its notes, a message part and a reply part
-// of its notes, and an origin of its notes; and the start of a JPEG file
-// with no picture data, which the model tests and the controller tests
+// of its notes, and an origin of its notes; the start of a JPEG file with
+// no picture data, which the model tests and the controller tests share;
+// and the start of a font file, which the model tests and the editor tests
 // share.
 import type { PromptInput } from '../streams/mediaRequest'
 import { jobStartedText } from '../tools/jobs'
@@ -142,4 +143,15 @@ export function jpegHeader(width: number, height: number): Uint8Array {
     0xFF, 0xC0, 0x00, 0x11, 0x08, height >> 8, height & 0xFF, width >> 8, width & 0xFF, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
     0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00,
   ])
+}
+
+/** The start of a font file (an sfnt) whose first 4 bytes are `tag` (the
+ *  bytes, or their ASCII text), with `tableCount` tables: its header, then
+ *  a table directory of zeros. */
+export function fontHeader(tag: readonly number[] | string, tableCount = 4): Uint8Array {
+  const bytes = new Uint8Array(12 + 16 * tableCount)
+  bytes.set(typeof tag === 'string' ? [...tag].map((character) => character.charCodeAt(0)) : tag)
+  bytes[4] = tableCount >> 8
+  bytes[5] = tableCount & 0xFF
+  return bytes
 }

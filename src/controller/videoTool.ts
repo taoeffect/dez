@@ -6,7 +6,7 @@ import { jobTimedOutText } from '../model/tools/jobs'
 import { withoutLocalPaths } from '../model/tools/localPaths'
 import { PROGRAM_READS_INPUTS, programNotStartedText, type ClipInput, type KeptFile, type ProgramEnd } from '../model/tools/programRuns'
 import { ToolError } from '../model/tools/types'
-import { FONT_FOLDER, fontNotFoundText } from '../model/tools/videoFonts'
+import { FONT_FOLDER, fontNotFoundText, type RunFont } from '../model/tools/videoFonts'
 import type { TextFile } from '../model/tools/videoTextFiles'
 import {
   clipFacts,
@@ -33,6 +33,7 @@ import {
   saveToNotFolderText,
   VIDEO_TOOL,
   workFilesNotSavedText,
+  workFontNotFileText,
   workInputNotFileText,
   workPathUnreadableText,
   type ClipFacts,
@@ -128,23 +129,33 @@ async function kindAt(file: string, virtual: string, program: VideoProgram): Pro
 
 /** Checks the paths of `/work` of a call before it starts a job or a run,
  *  so that a model that names a wrong path learns it at once: each input
- *  must be a regular file, and `saveTo` a folder or nothing (the save
- *  makes it). Throws a `ToolError` that tells the model what is wrong. */
-export async function checkWorkPaths(call: Pick<ProgramCall, 'workInputs'> & { saveTo?: AppsPath | null }, program: VideoProgram): Promise<void> {
+ *  and each font of `/work` must be a regular file, and `saveTo` a folder
+ *  or nothing (the save makes it). Throws a `ToolError` that tells the
+ *  model what is wrong. */
+export async function checkWorkPaths(
+  call: Pick<ProgramCall, 'workInputs'> & { fonts?: readonly RunFont[], saveTo?: AppsPath | null },
+  program: VideoProgram,
+): Promise<void> {
   for (const input of call.workInputs) {
     const kind = await kindAt(input.file, input.virtual, program)
     if (kind !== 'file') throw new ToolError(workInputNotFileText(input, kind, program))
+  }
+  for (const font of call.fonts ?? []) {
+    if (font.kind !== 'work') continue
+    const kind = await kindAt(font.path.file, font.path.virtual, program)
+    if (kind !== 'file') throw new ToolError(workFontNotFileText(font.path.virtual, kind))
   }
   if (!call.saveTo) return
   const kind = await kindAt(call.saveTo.file, call.saveTo.virtual, program)
   if (kind === 'file' || kind === 'other') throw new ToolError(saveToNotFolderText(call.saveTo, kind))
 }
 
-// The copies of the inputs of `/work` of a call, each at its path in the
-// run folder (`WorkInput.name`). The run copies them from the work folder
-// of the conversation, and refuses a source that goes through a link there
-// (`link_roots`, src-tauri/src/persistence.rs).
-async function workInputCopies(inputs: readonly WorkInput[], program: VideoProgram): Promise<BundledToolInput[]> {
+// The copies of files of `/work` of a call, each at its path `name` in the
+// run folder (`WorkInput.name`, or the fonts folder for a font). The run
+// copies them from the work folder of the conversation, and refuses a
+// source that goes through a link there (`link_roots`,
+// src-tauri/src/persistence.rs).
+async function workInputCopies(inputs: readonly Pick<WorkInput, 'name' | 'file'>[], program: VideoProgram): Promise<BundledToolInput[]> {
   if (inputs.length === 0) return []
   try {
     const appDir = await sbp('dez.native/getAppDir') as string
@@ -155,14 +166,14 @@ async function workInputCopies(inputs: readonly WorkInput[], program: VideoProgr
   }
 }
 
-// The copies of the fonts of a call (videoFonts.ts): the files that Dez
-// ships in the fonts folder of its resource folder, which go into the
-// folder of the same name in the work folder. Throws a `ToolError` for a
-// font that Dez cannot find (an install that lacks it), and the stop of
-// `signal`.
-async function fontInputs(fonts: readonly string[], signal: AbortSignal): Promise<BundledToolInput[]> {
-  const copies: BundledToolInput[] = []
-  for (const file of fonts) {
+// The copies of the fonts of a call (videoFonts.ts), in the folder of the
+// same name in the work folder: a font file of `/work` from the work folder
+// of the conversation, and a font that Dez ships from the fonts folder of
+// its resource folder. Throws a `ToolError` for a shipped font that Dez
+// cannot find (an install that lacks it), and the stop of `signal`.
+async function fontInputs(fonts: readonly RunFont[], signal: AbortSignal): Promise<BundledToolInput[]> {
+  const copies = await workInputCopies(fonts.flatMap((font) => (font.kind === 'work' ? [{ name: `${FONT_FOLDER}/${font.file}`, file: font.path.file }] : [])), 'ffmpeg')
+  for (const { file } of fonts.filter((font) => font.kind === 'shipped')) {
     signal.throwIfAborted()
     const name = `${FONT_FOLDER}/${file}`
     let source: string

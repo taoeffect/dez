@@ -10,15 +10,15 @@ import { newMediaIds } from '../chat/mediaIds'
 import type { Section } from '../chat/types'
 import { conversationAssets, type ConversationAssets } from '../streams/mediaRequest'
 import { titleOverlayArguments, VIDEO_ALIASES } from './appAliases'
-import { appsPath, HIDDEN_NAMES, type AppsPath } from './appsTool'
+import { HIDDEN_NAMES, type AppsPath } from './appsTool'
 import { assetIdWords } from './arguments'
-import { conversationWorkFolder, WORK_VIRTUAL_ROOT } from './conversationWork'
+import { WORK_VIRTUAL_ROOT } from './conversationWork'
 import { ASSET_NAMES, INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter } from './jobs'
-import { clipInput, tellUserConsole, type ClipInput, type KeptFile, type ProgramEnd, type ShippedProgram } from './programRuns'
+import { clipInput, tellUserConsole, workPath, type ClipInput, type KeptFile, type ProgramEnd, type ShippedProgram } from './programRuns'
 import { subcommandToolDefinition, type SubcommandTool } from './subcommands'
 import { assetText, unknownInputsProblem } from './toolInputs'
 import { ToolError, type ToolArguments, type ToolParameter } from './types'
-import { fontProblem, fontsArgument, SHIPPED_FAMILIES_TEXT, SHIPPED_FONTS_TEXT } from './videoFonts'
+import { fontProblem, fontsArgument, SHIPPED_FAMILIES_TEXT, SHIPPED_FONTS_TEXT, type RunFont } from './videoFonts'
 import { MAX_TEXT_FILES, MAX_TEXT_FILES_BYTES, TEXT_FILE_NAME_TEXT, textFilesArgument, type TextFile } from './videoTextFiles'
 
 // The `video` tool: ffmpeg and ffprobe, the programs that Dez ships
@@ -131,8 +131,9 @@ const ARGUMENTS_PARAMETER: ToolParameter = {
 const FONTS_PARAMETER: ToolParameter = {
   name: 'fonts',
   type: 'string',
-  description: 'The file names of the fonts that the text of the run needs, as in "NotoSans-Bold.ttf NotoSansArabic-Regular.ttf". '
-    + 'Dez puts a copy of each one into the folder fonts of the run folder. The help of the subcommand lists the fonts and tells how to use them.',
+  description: 'The fonts that the text of the run needs: the file names of fonts that Dez ships, as in "NotoSans-Bold.ttf NotoSansArabic-Regular.ttf", '
+    + `or the paths of font files of ${WORK_VIRTUAL_ROOT}, as in "${WORK_VIRTUAL_ROOT}/data-1.ttf". `
+    + 'Dez puts a copy of each one into the folder fonts of the run folder, with the name of its file. The help of the subcommand lists the fonts and tells how to use them.',
   required: false,
 }
 
@@ -197,6 +198,10 @@ const FFMPEG_HELP = [
     + 'The ffprobe subcommand gives the full lists with no job (-encoders, -filters, -h filter=scale).',
   'Text (drawtext, subtitles, ass): this ffmpeg has no font of the system. It reads a font only from the folder fonts of the run folder, which holds a copy of each font that the `fonts` parameter names. '
     + `The fonts that Dez ships: ${SHIPPED_FONTS_TEXT}. `
+    + `A font of the user is a font file of ${WORK_VIRTUAL_ROOT} (a .ttf or .otf file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): give its path in \`fonts\`, `
+    + 'and its copy keeps the name of its file, as fontfile=fonts/data-1.ttf. '
+    + 'A style names the family of a font, which is in its file: js_eval gives it with '
+    + '`const { parse } = await import("opentype.js"); return parse(await Deno.readFile(dez.workFolder + "/data-1.ttf")).getEnglishName("fontFamily")`. '
     + 'drawtext needs the font as fontfile=fonts/<file>, as in the example; with no fontfile, it fails. '
     + 'A text= value cannot hold ":" (ffmpeg needs a backslash escape for it, which Dez refuses): put such a text into a file of `text_files`, and give it to drawtext as textfile=<name>. '
     + 'drawtext reads %{…} in a text as a function, so a text with "%" needs expansion=none. '
@@ -250,7 +255,8 @@ const FFMPEG_HELP = [
 export const VIDEO_TOOL: SubcommandTool = {
   name: 'video',
   summary: 'Join, cut, mix, and convert the video clips, the audio clips, and the images of this conversation with ffmpeg, and read their facts with ffprobe. '
-    + `ffmpeg can also write text on them, but only with the fonts that Dez ships, never a font of the computer: ${SHIPPED_FAMILIES_TEXT}. `
+    + `ffmpeg can also write text on them, but only with the fonts that Dez ships and the font files of ${WORK_VIRTUAL_ROOT} that the user added, never a font of the computer. `
+    + `The fonts that Dez ships: ${SHIPPED_FAMILIES_TEXT}. `
     + 'The help of the ffmpeg subcommand gives their files and tells how to use them. '
     + 'Find the exact cuts of a video clip with the cuts subcommand, and check whether the cuts of an edit are on the beats of its song with the sync subcommand. '
     + 'Make an animated title clip with a transparent background, to put over a video clip, with the title subcommand.',
@@ -633,28 +639,6 @@ const WORK_PATH = new RegExp(String.raw`(?<![${NAME_CHARS}.)\]])${WORK_VIRTUAL_R
 // for one by its name (`HLS_NAME`).
 const HLS_ENDING = /\.m3u8?$/i
 
-// The text of a call whose conversation has no work folder: only a hand
-// edit of app_state.json gives a conversation an id that can name none.
-function noWorkFolderText(conversationId: string): string | null {
-  return conversationWorkFolder(conversationId) === null
-    ? `This conversation has no ${WORK_VIRTUAL_ROOT} folder, as its id can name no folder. This is a fault of Dez, not of your call: tell the user.`
-    : null
-}
-
-// The path of `/work` of the conversation `conversationId` that `text`
-// names, by the path rule of the apps tool (`appsPath`), with the text of
-// `notDone` after the text of each refusal.
-function workPath(text: string, parameter: string, conversationId: string, notDone: string): AppsPath {
-  const noFolder = noWorkFolderText(conversationId)
-  if (noFolder !== null) throw new ToolError(`${noFolder} ${notDone}`)
-  try {
-    return appsPath(text, parameter, conversationId)
-  } catch (error) {
-    if (error instanceof ToolError) throw new ToolError(`${error.explanation} ${notDone}`, error.details, { cause: error })
-    throw error
-  }
-}
-
 // The input of the path `virtual` of `/work` in the arguments of a call.
 // Throws a `ToolError` for a path that names no file in the folder, and
 // for an HLS playlist: the mask of the path hides its name from
@@ -690,6 +674,16 @@ export function workInputNotFileText(input: WorkInput, kind: 'missing' | 'folder
     ? ` A path of ${WORK_VIRTUAL_ROOT}/ in \`arguments\` names an input: to write new files into ${WORK_VIRTUAL_ROOT}/, give each output a name with no folder, and the folder in \`save_to\`.`
     : ''
   return `${what}. Check the path with \`apps ls\` or \`apps find\`, and call again.${output} ${NOT_DONE[program]}`
+}
+
+/** The error result of an ffmpeg call whose font `virtual` of `/work`
+ *  (`fonts`) is no file that Dez can copy: `kind` tells what is at its
+ *  path, as for `workInputNotFileText`. */
+export function workFontNotFileText(virtual: string, kind: 'missing' | 'folder' | 'other'): string {
+  const what = kind === 'missing' ? `There is no file ${virtual}`
+    : kind === 'folder' ? `${virtual} is a folder, not a font file`
+      : `${virtual} is a special file, and Dez copies only a regular file`
+  return `\`fonts\` names ${virtual}. ${what}. Check the path with \`apps ls\` or \`apps find\`, and call again. ${NOT_DONE.ffmpeg}`
 }
 
 /** The error result of a call whose path `virtual` of `/work` Dez could
@@ -843,7 +837,7 @@ function saveToArgument(args: ToolArguments, conversationId: string): AppsPath |
 /** The run of an `ffmpeg` call, as a job. */
 export interface FfmpegCall extends ProgramCall {
   /** The fonts that the run gets in its fonts folder (videoFonts.ts). */
-  fonts: string[]
+  fonts: RunFont[]
   /** The text files that Dez writes into the work folder before the run
    *  (videoTextFiles.ts). */
   textFiles: TextFile[]
@@ -859,16 +853,16 @@ export interface FfmpegCall extends ProgramCall {
 
 /** The run that a `video ffmpeg` call asks for, from its checked arguments
  *  and its tab. Throws a `ToolError`, whose text tells the model how to
- *  fix the call, for a bad time limit, a font that Dez does not ship, text
- *  files that Dez does not write (`textFilesArgument`), a `save_to` that
- *  names no folder of `/work`, and arguments that Dez does not run
- *  (`programCall`). */
+ *  fix the call, for a bad time limit, a font that Dez does not give a run
+ *  (`fontsArgument`), text files that Dez does not write
+ *  (`textFilesArgument`), a `save_to` that names no folder of `/work`, and
+ *  arguments that Dez does not run (`programCall`). */
 export function ffmpegCall(args: ToolArguments, context: CallContext): FfmpegCall {
   const timeoutMs = jobTimeoutMs(args, DEFAULT_VIDEO_TIMEOUT_SECONDS)
-  const fonts = fontsArgument(args, NOT_DONE.ffmpeg)
+  const fonts = fontsArgument(args, context.conversationId, NOT_DONE.ffmpeg)
   const textFiles = textFilesArgument(args, NOT_DONE.ffmpeg)
   const saveTo = saveToArgument(args, context.conversationId)
-  const call = programCall('ffmpeg', FFMPEG_FIXED_ARGS, args, context, fonts)
+  const call = programCall('ffmpeg', FFMPEG_FIXED_ARGS, args, context, fonts.map(({ file }) => file))
   return { ...call, fonts, textFiles, timeoutMs, nullOutput: call.args.some((word, index) => word === 'null' && FORMAT_OPTION.test(call.args[index - 1] ?? '')), saveTo }
 }
 
@@ -889,7 +883,7 @@ const JPEG_COPY_NOTE = 'a JPEG copy, with white in place of transparent pixels'
 export function videoInputsText({ inputs, workInputs = [], fonts = [], textFiles = [], saveTo = null }: {
   inputs: readonly VideoInput[]
   workInputs?: readonly WorkInput[]
-  fonts?: readonly string[]
+  fonts?: readonly RunFont[]
   textFiles?: readonly TextFile[]
   saveTo?: AppsPath | null
 }): string {
@@ -899,7 +893,7 @@ export function videoInputsText({ inputs, workInputs = [], fonts = [], textFiles
   ]
   return [
     parts.length === 0 ? 'The run has no input image and no input clip.' : `The inputs of the run: ${parts.join(', ')}.`,
-    ...(fonts.length === 0 ? [] : [`The fonts of the run, in its fonts folder: ${fonts.join(', ')}.`]),
+    ...(fonts.length === 0 ? [] : [`The fonts of the run, in its fonts folder: ${fonts.map((font) => (font.kind === 'work' ? `${font.path.virtual} as ${font.file}` : font.file)).join(', ')}.`]),
     ...(textFiles.length === 0 ? [] : [`The text files of the run, in its run folder: ${textFiles.map(({ name }) => name).join(', ')}.`]),
     ...(saveTo === null ? [] : [`Dez moves the new files of the run into ${saveTo.virtual}.`]),
   ].join(' ')

@@ -110,7 +110,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/images.ts`: `dez.controller/images/*`: store, delete, read, and redraw images; file drops.
 - `controller/media.ts`, `clipSources.ts`: `dez.controller/media/*`: save, delete, read, and decode clips; the cleanup of old temp copies.
 - `controller/playCopies.ts`, `model/chat/playCopies.ts`: `dez.controller/media/playCopy`, the copy that a local video plays from when this computer cannot play its file, and its memo.
-- `model/chat/dataFiles.ts`, `controller/dataFiles.ts`: a pasted or dropped data file (`.csv`, `.tsv`, `.json`, `.txt`) is copied into the work folder of the conversation as `/work/data-<n>.<ext>`, with no id: it is no asset.
+- `model/chat/dataFiles.ts`, `controller/dataFiles.ts`: a pasted or dropped data file (`.csv`, `.tsv`, `.json`, `.txt`; `.ttf`, `.otf` fonts after a byte check in `view/editor/imageInsert.ts`) is copied into the work folder of the conversation as `/work/data-<n>.<ext>`, with no id: it is no asset.
 - `controller/exportAsset.ts`, `model/chat/assetExport.ts`: `dez.controller/exportAsset`, the Export of the asset menu (the save dialog, then a copy of the file or a download of a URL clip).
 - `controller/unusedFiles.ts`, `cacheHolds.ts`: the two cleanups of Settings: the files and the cache entries that nothing uses (with the work folders of the conversations that are gone), and the apps that no text names. `controller/workFolders.ts`: the start cleanup of the old run folders of the cache root.
 - `model/chat/`: `Section` / `ContentNode` types and helpers, and the text forms of a conversation, each with one writer and recognizer:

@@ -290,6 +290,9 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + '`const families = useShippedFonts(dez.fonts)` (`import { useShippedFonts } from "dez-media/canvas"`). It returns the shipped families as one list for `ctx.font`, '
   + 'which draws each script that the fonts cover, as in ``ctx.font = `bold 48px ${families}` ``; a family of `dez.fonts` alone draws only its own scripts. '
   + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
+  + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a .ttf or .otf file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
+  + '``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first; '
+  + '`renderScene` takes its path in its `fonts` option. '
   + 'Some file calls fail in the sandbox: a rename or a hard link from one folder to another (copy the file, then delete the old one), '
   + '`Deno.chmod`, `Deno.utime`, `Deno.symlink`, and `Deno.watchFs`. '
   + 'In each text that the code gives a tool, Dez cuts a path of a file of the user\'s computer after its start, with the rest of its line: '

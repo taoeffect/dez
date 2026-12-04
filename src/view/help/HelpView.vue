@@ -540,8 +540,9 @@ function onOverlayClick(event: MouseEvent) {
               <code v-if="runFoldersDir">{{ runFoldersDir }}</code><template v-else>the cache folder of the system</template>,
               so the files that it reads stay as they are. When the tool draws text, the run
               folder also holds copies of the fonts that it uses (fonts that come with Dez, see
-              <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>),
-              and the text files that the model writes for it, for example subtitles or a title.
+              <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>,
+              and font files of the work folder), and the text files that the model writes for it,
+              for example subtitles or a title.
               Dez does not store these files as assets. Dez deletes the run folder at the end
               of the work, or {{ WORK_FOLDER_HOURS }} hours later if Dez closed before that. Before
               that time, Delete Unreferenced Files deletes such a run folder.
@@ -611,6 +612,13 @@ function onOverlayClick(event: MouseEvent) {
               your file go to no model. Dez always copies a data file, from any folder, and leaves
               out a larger file, with a message. An incognito tab takes no data file, as it has no
               Dez tools.
+            </p>
+            <p>
+              A font file (.ttf or .otf) is a data file too: with it, the <code>video</code> tool,
+              the code of <code>js_eval</code>, and a script app can draw text in a font that does
+              not come with Dez. Dez checks the bytes of the file first: it adds only one TrueType
+              or OpenType font, not a font collection (.ttc) or a web font (.woff, .woff2). For
+              another file, Dez shows a message and adds nothing.
             </p>
             <p>
               The work folder goes with its conversation: the delete of the conversation in History
@@ -896,7 +904,8 @@ function onOverlayClick(event: MouseEvent) {
               that draw with skia-canvas or write files. The code of <code>js_eval</code> can always
               import skia-canvas, and a script app only when its <code>{{ MANIFEST_FILE }}</code> asks
               for it. Wanim draws on a canvas of skia-canvas. The canvas draws text with the fonts that
-              come with Dez: the run sees no font of your computer. No code loads a library from the
+              come with Dez and the font files of the work folder: the run sees no other font of your
+              computer. No code loads a library from the
               internet. The
               <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>
               page names the projects of the libraries.
@@ -1183,9 +1192,9 @@ function onOverlayClick(event: MouseEvent) {
             <h3>Fonts</h3>
             <p>
               Dez comes with fonts for the text that the Dez tool <code>video</code> and the script
-              apps draw on images and clips, as these programs can use no font of your system. The
-              fonts have their own licenses, and Dez ships the license of each project with its
-              fonts. They come from these projects:
+              apps draw on images and clips, as these programs can use no font that your system has
+              installed. The fonts have their own licenses, and Dez ships the license of each
+              project with its fonts. They come from these projects:
             </p>
             <ul>
               <li v-for="source in FONT_SOURCES" :key="source.repository">

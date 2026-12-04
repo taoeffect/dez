@@ -32,6 +32,7 @@ import {
   OutputStart,
   PROGRAM_OUTPUT_CAP,
   workFilesNotSavedText,
+  workFontNotFileText,
   workInputNotFileText,
   workPathUnreadableText,
   type ClipFacts,
@@ -485,6 +486,22 @@ describe('the files of /work', () => {
     deletedWorkFolder()
   })
 
+  it('copies a font file of /work into the fonts folder of the run, under its own name, with the shipped fonts', async () => {
+    const call = ffmpegCall({
+      arguments: '-i @c -vf drawtext=fontfile=fonts/data-1.ttf:text=Hi out.mp4',
+      fonts: 'NotoSans-Bold.ttf /work/type/data-1.ttf',
+    }, videoContext(CONVERSATION))
+
+    await runFfmpegJob(call, running(), report)
+
+    expect(native.runs[0].run.inputs).toStrictEqual([
+      { name: 'c.webm', source: FILM.src },
+      { name: 'fonts/data-1.ttf', source: `${APP_DIR}/${CONVERSATION_WORK_FOLDER}/type/data-1.ttf` },
+      { name: 'fonts/NotoSans-Bold.ttf', source: `${RESOURCE_DIR}/fonts/NotoSans-Bold.ttf` },
+    ])
+    expect(native.runs[0].run.args).toContain('drawtext=fontfile=fonts/data-1.ttf:text=Hi')
+  })
+
   it('gives ffprobe the copies of the files of /work, and runs it only when each one is a file', async () => {
     native.fileTree = workTree({ 'a.mp4': 'file' })
 
@@ -502,6 +519,20 @@ describe('the files of /work', () => {
     for (const saveTo of ['/work/frames', '/work/new', '']) {
       await expect(checkWorkPaths(ffmpegCall({ arguments: '-i /work/a.mp4 f%04d.png', save_to: saveTo }, videoContext(CONVERSATION)), 'ffmpeg')).resolves.toBeUndefined()
     }
+  })
+
+  it.each([
+    ['missing', '/work/gone.ttf'],
+    ['folder', '/work/fonts.ttf'],
+    ['other', '/work/pipe.ttf'],
+  ] as const)('refuses a font of /work that is %s before a job starts', async (kind, path) => {
+    native.fileTree = workTree({ 'fonts.ttf': 'folder', 'pipe.ttf': 'other', 'real.ttf': 'file' })
+    const call = ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=fonts/real.ttf:text=Hi out.mp4', fonts: `/work/real.ttf ${path}` }, videoContext(CONVERSATION))
+
+    const refusal = await refusalOf(checkWorkPaths(call, 'ffmpeg'))
+
+    expect(refusal).toBe(workFontNotFileText(path, kind))
+    expect(refusal).toContain('Dez started no job.')
   })
 
   it.each([

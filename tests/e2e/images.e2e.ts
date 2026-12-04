@@ -57,7 +57,9 @@ const UNDO_STEP_MS = 600
 
 const QUESTION = ' What color?'
 const UNSUPPORTED_DROP_MESSAGE = 'Only images, audio and video clips, and data files can be dropped into a conversation. '
-  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, and data files csv, tsv, json, or txt files.'
+  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, and data files csv, tsv, json, txt, ttf, or otf files.'
+// A small font that Dez ships, as the font file of a user.
+const USER_FONT = fs.readFileSync(new URL('../../src-tauri/fonts/NotoSansHebrew-Regular.ttf', import.meta.url))
 const PASTED_PNG = solidPng(48, 32, [220, 40, 40])
 const DROPPED_PNG = solidPng(40, 24, [40, 90, 220])
 // PASTED_PNG as an OpenAI-format image part.
@@ -918,6 +920,29 @@ describe('images', () => {
     expect(await fs.promises.readFile(path.join(workDir, 'data-1.csv'))).toEqual(salesCsv)
     expect(await fs.promises.readFile(path.join(workDir, 'data-2.json'))).toEqual(budgetJson)
     expect(await openToasts(browser)).toEqual([])
+  })
+
+  // A font file is a data file too, after a check of its bytes: a model
+  // cannot read a font file to see that it is broken.
+  it('copies a dropped font file into the work folder, and leaves out a .ttf file whose bytes are no font', async () => {
+    await newTab(browser)
+    await focusEditor(browser)
+    await typeKeys(browser, 'Use ')
+    await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Use ')
+
+    const accepted = await dropFiles(browser, await docPoint('Use '.length), [
+      { name: 'Notes.ttf', type: '', base64: Buffer.from('no font here\n').toString('base64') },
+      { name: 'My Hebrew.ttf', type: 'font/ttf', base64: USER_FONT.toString('base64') },
+    ])
+    expect(accepted).toEqual({ dragover: true, drop: true })
+    const doc = 'Use \n/work/data-1.ttf'
+    await waitForValue(browser, 'dropped font file', docAndCaret, { doc, caret: doc.length })
+
+    const workDir = appFilePath(setup.app.home, 'work', await activeConversationId(browser))
+    expect(await filesIn(workDir)).toEqual(['data-1.ttf'])
+    expect(await fs.promises.readFile(path.join(workDir, 'data-1.ttf'))).toEqual(USER_FONT)
+    await waitForValue(browser, 'not-a-font toast', async () => (await openToasts(browser, 'warning')).map(({ title }) => title), ['Data file not added'])
+    expect((await openToasts(browser, 'warning'))[0].message).toContain('Notes.ttf: the file is no TrueType or OpenType font')
   })
 
   // A file in a dot folder, with a space and parens in its name: the asset

@@ -2,9 +2,11 @@ import { byteSizeText } from '../../utils/byteSize'
 import { MAX_SAVED_CLIP_BYTES, mediaFileExtension } from '../chat/mediaFiles'
 import type { MediaTagKind } from '../chat/mediaTags'
 import type { ClipAttachment } from '../providers/clipInputs'
-import { APPS_INVOKE, APPS_TOOL } from './appsTool'
+import { APPS_INVOKE, APPS_TOOL, appsPath, type AppsPath } from './appsTool'
+import { conversationWorkFolder, WORK_VIRTUAL_ROOT } from './conversationWork'
 import type { JobAssetKind } from './jobs'
 import { JS_EVAL_TOOL } from './jsEval'
+import { ToolError } from './types'
 
 // What the tools that run a program that Dez ships (src-tauri/binaries/)
 // share about a run: its input clips, its end, the new files that Dez
@@ -55,6 +57,24 @@ export interface KeptFile {
 export function tellUserConsole(tool: string): string {
   return `This is not a fault of the call. Tell the user that the ${tool} tool failed and that Help › Developer Console shows why, `
     + `and call the ${tool} tool again only when the user asks for it.`
+}
+
+/** The path of `/work` of the conversation `conversationId` that `text`
+ *  names, by the path rule of the apps tool (`appsPath`), for a value of
+ *  the parameter `parameter` of a call of a tool that runs a program, with
+ *  the text of `notDone` after the text of each refusal. */
+export function workPath(text: string, parameter: string, conversationId: string, notDone: string): AppsPath {
+  // Only a hand edit of app_state.json gives a conversation an id that can
+  // name no folder.
+  if (conversationWorkFolder(conversationId) === null) {
+    throw new ToolError(`This conversation has no ${WORK_VIRTUAL_ROOT} folder, as its id can name no folder. This is a fault of Dez, not of your call: tell the user. ${notDone}`)
+  }
+  try {
+    return appsPath(text, parameter, conversationId)
+  } catch (error) {
+    if (error instanceof ToolError) throw new ToolError(`${error.explanation} ${notDone}`, error.details, { cause: error })
+    throw error
+  }
 }
 
 /** The error result of a run for the tool `tool` that did not start: the

@@ -2,7 +2,7 @@ import sbp from '@sbp/sbp'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, dropCursor } from '@codemirror/view'
 import { SENTINEL_CHAR } from '../../model/chat/content'
-import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileExtension, type DataFileExtension } from '../../model/chat/dataFiles'
+import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileExtension, fitsDataFileBytes, isFontFileExtension, type DataFileExtension } from '../../model/chat/dataFiles'
 import { wholeImageDrawing, type DrawnImage } from '../../model/chat/imageDrawing'
 import { requestParts } from '../../model/chat/incognito'
 import { imageMarkdown, isImageMediaType, isLinkedImagePath, type ImageMediaType } from '../../model/chat/images'
@@ -111,10 +111,22 @@ function showClipTooLargeToast(name: string, size: number): void {
     + 'Make the clip smaller with another app (shorter, or at a lower quality), and add it again.')
 }
 
-/** The warning for a data file that is larger than `MAX_DATA_FILE_BYTES`. */
+/** The warning for a data file that is larger than `MAX_DATA_FILE_BYTES`;
+ *  its advice follows the ending of `name`. */
 function showDataTooLargeToast(name: string, size: number): void {
-  showNotAddedToast('data', `Dez cannot add ${name || 'the data file'}: the file is ${byteSizeText(size)}, and Dez adds data files of up to ${byteSizeText(MAX_DATA_FILE_BYTES)}. `
-    + 'Leave out the rows or the fields that the model does not need, or split the file, and add it again.')
+  const extension = dataFileExtension(name)
+  const advice = extension !== null && isFontFileExtension(extension)
+    ? 'Use a smaller font file (one face, with fewer scripts), and add it again.'
+    : 'Leave out the rows or the fields that the model does not need, or split the file, and add it again.'
+  showNotAddedToast('data', `Dez cannot add ${name || 'the data file'}: the file is ${byteSizeText(size)}, and Dez adds data files of up to ${byteSizeText(MAX_DATA_FILE_BYTES)}. ${advice}`)
+}
+
+/** The warning for a font file whose bytes are no font that Dez can use
+ *  (`fitsDataFileBytes`). */
+function showNotAFontToast(name: string): void {
+  showNotAddedToast('data', `Dez cannot add ${name || 'the font file'}: the file is no TrueType or OpenType font. `
+    + 'Dez takes one font in a ttf or otf file, not a font collection (ttc) or a web font (woff, woff2). '
+    + 'Save the font as a ttf or otf file with a font app, and add it again.')
 }
 
 /** The bytes of a pasted or dropped clip or data file. Null, after a
@@ -193,8 +205,9 @@ async function storeClip(source: File | Promise<File | null>, clip: StorableClip
 /** Copies one data file, or the file that `source` gives, into the work
  *  folder of the conversation of the tab `tabId`
  *  (`dez.controller/dataFiles/save`). A file that is larger than
- *  `MAX_DATA_FILE_BYTES` is not read. Null when it was not copied; the user
- *  has seen a toast. */
+ *  `MAX_DATA_FILE_BYTES` is not read, and a font file whose bytes are no
+ *  font is not copied. Null when it was not copied; the user has seen a
+ *  toast. */
 async function storeData(source: File | Promise<File | null>, extension: DataFileExtension, tabId: string): Promise<AddedFile | null> {
   const file = await source
   if (!file) return null
@@ -204,6 +217,10 @@ async function storeData(source: File | Promise<File | null>, extension: DataFil
   }
   const bytes = await fileBytes(file, 'data')
   if (!bytes) return null
+  if (!fitsDataFileBytes(bytes, extension)) {
+    showNotAFontToast(file.name)
+    return null
+  }
   try {
     return { kind: 'data', path: await sbp('dez.controller/dataFiles/save', tabId, bytes, extension) as string }
   } catch {

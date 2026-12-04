@@ -8,6 +8,7 @@ import type { DrawnImage, DrawnMediaType, ImageDrawing, ImageSize } from '../../
 import { imageMarkdown } from '../../model/chat/images'
 import { FileTooLargeError, MAX_SAVED_CLIP_BYTES } from '../../model/chat/mediaFiles'
 import { mediaTagText, type MediaTagData, type MediaTagKind } from '../../model/chat/mediaTags'
+import { fontHeader } from '../../model/chat/testing'
 import type { Role } from '../../model/chat/types'
 import { SECTION_SEP, clipboardPasteTransaction, encodePrompt, pillsField, sectionsField } from '../thread/cmEditor'
 import { dropFilePaths, dropFiles, filePasteAndDrop, insertSavedFile, pasteFiles } from './imageInsert'
@@ -34,7 +35,7 @@ interface Toast {
 const IMAGE_FOLDER = '/home/u/.config/dez/assets/images'
 const PNG_BYTES = new Uint8Array([137, 80, 78, 71])
 const UNSUPPORTED_DROP_MESSAGE = 'Only images, audio and video clips, and data files can be dropped into a conversation. '
-  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, and data files csv, tsv, json, or txt files.'
+  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, and data files csv, tsv, json, txt, ttf, or otf files.'
 
 let saveCalls: SaveCall[] = []
 let holdSaves = false
@@ -606,6 +607,32 @@ describe('dropFiles', () => {
     expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Data file not added', variant: 'warning' })])
     expect(toasts[0].message).toContain('log.txt')
     expect(toasts[0].message).toContain('50.0 MB')
+  })
+
+  // A model cannot read a font file to see that it is broken, so Dez checks
+  // its bytes before the copy.
+  it('copies a font file whose bytes are a font, and leaves out one whose bytes are no font', async () => {
+    const editor = createEditor('', 0)
+
+    drop(editor.view, 0, { files: [dataFile('Fake.ttf', 'a font, says its name'), new File([fontHeader('OTTO')], 'Title.otf')] })
+
+    await vi.waitFor(() => expect(editor.doc()).toBe('/work/data-1.otf'))
+    expect(dataSaves.map((save) => save.extension)).toStrictEqual(['otf'])
+    expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Data file not added', variant: 'warning' })])
+    expect(toasts[0].message).toContain('Fake.ttf: the file is no TrueType or OpenType font')
+  })
+
+  it('gives a font file that is too large the advice of a font', async () => {
+    const tooLarge = new File([fontHeader([0, 1, 0, 0])], 'Noto.ttf')
+    Object.defineProperty(tooLarge, 'size', { value: MAX_DATA_FILE_BYTES + 1 })
+    const editor = createEditor('', 0)
+
+    drop(editor.view, 0, { files: [tooLarge] })
+
+    await vi.waitFor(() => expect(toasts).toHaveLength(1))
+    expect(toasts[0].message).toContain('Use a smaller font file')
+    expect(dataSaves).toStrictEqual([])
+    expect(editor.doc()).toBe('')
   })
 
   // A linked path counts only in a user section: in an agent section the

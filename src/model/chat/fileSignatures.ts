@@ -3,10 +3,11 @@ import { mediaFileExtension } from './mediaFiles'
 import type { MediaTagKind } from './mediaTags'
 
 // The type of a file from its first bytes, for a file whose name and
-// whose stated type Dez cannot trust: the answer of a provider, and a file
-// that the code of a model wrote. Only the types that Dez stores as assets
-// are here (`isImageMediaType`, images.ts; `knownMediaType`,
-// mediaFiles.ts).
+// whose stated type Dez cannot trust: the answer of a provider, a file
+// that the code of a model wrote, and a font file that the user adds. Only
+// the types that Dez stores as assets are here (`isImageMediaType`,
+// images.ts; `knownMediaType`, mediaFiles.ts), and the font files that
+// Dez copies as data files (dataFiles.ts).
 //
 // The check tells what a file claims to be at its start. It does not
 // decode the file, so a file that starts as a PNG and holds no picture
@@ -142,4 +143,25 @@ export function storedTypeOfBytes(data: Uint8Array): StoredFileType | null {
   const extension = type === null ? null : mediaFileExtension(type, null)
   if (type === null || extension === null) return null
   return { kind: type.startsWith('audio/') ? 'audio' : 'video', type, extension }
+}
+
+// The size of the table directory of an sfnt font file: a header of 12
+// bytes, then 16 bytes for each table.
+const SFNT_HEADER_BYTES = 12
+const SFNT_TABLE_RECORD_BYTES = 16
+
+/** The type of a single font file (an sfnt: TrueType or OpenType) from its
+ *  first bytes; null for any other bytes. A TrueType file starts with the
+ *  version 00 01 00 00 (or `true`, Apple's tag), and an OpenType file with
+ *  CFF outlines with `OTTO`. The file must also hold the table directory
+ *  that its header tells (at least one table), so a text that starts with
+ *  "true" fails. A font collection (`ttcf`) and a web font (`wOFF`,
+ *  `wOF2`) give null: ffmpeg and the canvas of a run read neither. */
+export function fontTypeOfBytes(data: Uint8Array): 'font/ttf' | 'font/otf' | null {
+  const type = hasBytes(data, 0, [0, 1, 0, 0]) || hasText(data, 0, 'true')
+    ? 'font/ttf'
+    : hasText(data, 0, 'OTTO') ? 'font/otf' : null
+  if (type === null || data.length < SFNT_HEADER_BYTES) return null
+  const tableCount = (data[4] << 8) | data[5]
+  return tableCount > 0 && data.length >= SFNT_HEADER_BYTES + SFNT_TABLE_RECORD_BYTES * tableCount ? type : null
 }

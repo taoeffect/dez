@@ -103,16 +103,16 @@ describe('the video tool', () => {
     expect(ffmpegWords(String(examples[0].arguments))).toStrictEqual(['-i', 'c.webm', '-i', 'b.wav', '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', 'out.mp4'])
     // The filter graph of the mix is one word, without its quotes.
     expect(ffmpegWords(String(examples[7].arguments))).toContain('[1:a]volume=0.25[music];[0:a][music]amix=inputs=2:duration=first:normalize=0[a]')
-    expect(ffmpegCall(examples[9], videoContext(CONVERSATION)).fonts).toStrictEqual(['NotoSans-Bold.ttf'])
+    expect(ffmpegCall(examples[9], videoContext(CONVERSATION)).fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }])
     expect(ffmpegCall(examples[10], videoContext(CONVERSATION))).toMatchObject({
-      fonts: ['NotoSans-Regular.ttf'],
+      fonts: [{ kind: 'shipped', file: 'NotoSans-Regular.ttf' }],
       textFiles: [{ name: 'words.srt', text: '1\n00:00:00,000 --> 00:00:02,500\nNight: Drive\n' }],
     })
     expect(ffmpegCall(examples[11], videoContext(CONVERSATION)).saveTo?.virtual).toBe('/work/frames')
     expect(ffmpegCall(examples[12], videoContext(CONVERSATION)).workInputs.map(({ name }) => name)).toStrictEqual(['work/parts/scene.mp4', 'work/parts/voice.wav'])
     expect(ffmpegCall(examples[13], videoContext(CONVERSATION)).saveTo?.virtual).toBe('/work/seg')
     expect(ffmpegCall(examples[14], videoContext(CONVERSATION)).workInputs.map(({ name }) => name)).toStrictEqual(['work/seg/s1.mov', 'work/seg/s2.mov'])
-    expect(ffmpegCall(examples[15], videoContext(CONVERSATION)).fonts).toStrictEqual(['NotoSans-Bold.ttf'])
+    expect(ffmpegCall(examples[15], videoContext(CONVERSATION)).fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }])
     expect(ffmpegCall(examples[17], videoContext(CONVERSATION)).nullOutput).toBe(true)
     expect(ffmpegWords(String(examples[19].arguments))).toStrictEqual(['-i', 'b.wav', '-af', 'rubberband=tempo=0.8:pitch=1.189:formant=preserved:pitchq=quality', 'voice.wav'])
     expect(ffmpegCall(examples[20], videoContext(CONVERSATION))).toMatchObject({ nullOutput: true, saveTo: { virtual: '/work/stab' } })
@@ -222,10 +222,28 @@ describe('ffmpegCall', () => {
   it('gives the fonts of the call to the run, and names them with the inputs', () => {
     const call = ffmpegCall({ arguments: '-i @c -vf "drawtext=fontfile=\'fonts/NotoSansArabic-Regular.ttf\':text=\'a, b\'" out.mp4', fonts: 'NotoSans-Bold.ttf NotoSansArabic-Regular.ttf' }, videoContext(CONVERSATION))
 
-    expect(call.fonts).toStrictEqual(['NotoSans-Bold.ttf', 'NotoSansArabic-Regular.ttf'])
+    expect(call.fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }, { kind: 'shipped', file: 'NotoSansArabic-Regular.ttf' }])
     expect(call.args.at(-2)).toBe('drawtext=fontfile=\'fonts/NotoSansArabic-Regular.ttf\':text=\'a, b\'')
     expect(videoInputsText(call)).toContain('NotoSans-Bold.ttf, NotoSansArabic-Regular.ttf')
     expect(refusal(() => ffmpegCall({ arguments: '-i @c out.mp4', fonts: 'Arial.ttf' }, videoContext(CONVERSATION)))).toContain('Dez started no job.')
+  })
+
+  // A font of the user is a data file of /work; its copy in the fonts folder
+  // keeps its name.
+  it('gives a font file of /work to the run as a copy in its fonts folder, which a filter names', () => {
+    const call = ffmpegCall({
+      arguments: '-i @c -vf "drawtext=fontfile=fonts/data-2.otf:text=Hi,drawtext=fontfile=fonts/NotoSans-Bold.ttf:text=Yo" out.mp4',
+      fonts: '/work/data-2.otf NotoSans-Bold.ttf',
+    }, videoContext(CONVERSATION))
+
+    expect(call.fonts).toStrictEqual([
+      { kind: 'work', file: 'data-2.otf', path: expect.objectContaining({ virtual: '/work/data-2.otf', file: `work/${CONVERSATION_ID}/data-2.otf` }) },
+      { kind: 'shipped', file: 'NotoSans-Bold.ttf' },
+    ])
+    expect(call.workInputs).toStrictEqual([])
+    expect(videoInputsText(call)).toContain('The fonts of the run, in its fonts folder: /work/data-2.otf as data-2.otf, NotoSans-Bold.ttf.')
+    expect(refusal(() => ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=fonts/data-3.otf:text=Hi out.mp4', fonts: '/work/data-2.otf' }, videoContext(CONVERSATION))))
+      .toContain('it names "data-3.otf" in the fonts folder, and no font of `fonts` has that name')
   })
 
   it('gives the text files of the call to the run, and names them after the inputs and the fonts', () => {

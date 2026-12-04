@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { imageTypeOfBytes, storedTypeOfBytes } from './fileSignatures'
+import { fontTypeOfBytes, imageTypeOfBytes, storedTypeOfBytes } from './fileSignatures'
+import { fontHeader } from './testing'
 
 const bytes = (hex: string) => Uint8Array.from(hex.split(/\s+/).filter((byte) => byte !== '').map((byte) => Number.parseInt(byte, 16)))
 const text = (value: string) => new TextEncoder().encode(value)
@@ -95,5 +96,30 @@ describe('storedTypeOfBytes', () => {
 describe('imageTypeOfBytes', () => {
   it('gives no type for a clip', () => {
     for (const start of [STARTS.mp4, STARTS.webm, STARTS.wav, STARTS.mp3]) expect(imageTypeOfBytes(bytes(start))).toBeNull()
+  })
+})
+
+describe('fontTypeOfBytes', () => {
+  it.each([
+    ['a TrueType font', fontHeader([0, 1, 0, 0]), 'font/ttf'],
+    ['a TrueType font of Apple', fontHeader('true'), 'font/ttf'],
+    ['an OpenType font with CFF outlines', fontHeader('OTTO', 12), 'font/otf'],
+  ])('tells %s by its header', (_case, data, type) => {
+    expect(fontTypeOfBytes(data)).toBe(type)
+  })
+
+  // A file that the user named .ttf or .otf: ffmpeg and the canvas of a run
+  // read only a single sfnt font.
+  it.each([
+    ['a text that starts with "true"', text('true story: no font here')],
+    ['a font header with no table', fontHeader([0, 1, 0, 0], 0)],
+    ['a font cut in its table directory', fontHeader('OTTO', 10).subarray(0, 12 + 16 * 9)],
+    ['a font header with no table count', fontHeader('OTTO').subarray(0, 11)],
+    ['a font collection', fontHeader('ttcf')],
+    ['a WOFF web font', fontHeader('wOFF')],
+    ['a WOFF2 web font', fontHeader('wOF2')],
+    ['a PNG image', bytes(STARTS.png)],
+  ])('gives no type for %s', (_case, data) => {
+    expect(fontTypeOfBytes(data)).toBeNull()
   })
 })
