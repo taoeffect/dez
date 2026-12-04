@@ -126,7 +126,15 @@
       "licenseFile": "LICENSE",
       "repository": "https://github.com/opentypejs/opentype.js",
       "tarball": "https://registry.npmjs.org/opentype.js/-/opentype.js-2.0.0.tgz",
-      "integrity": "sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A=="
+      "integrity": "sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A==",
+      "bundled": [
+        {
+          "package": "tiny-inflate",
+          "version": "1.0.3",
+          "license": "MIT",
+          "repository": "https://github.com/devongovett/tiny-inflate"
+        }
+      ]
     }
   },
   "files": {
@@ -1537,6 +1545,10 @@
     "numpy-ts/dist/esm/io/zip/writer.js": {
       "size": 3214,
       "sha256": "71a8535a3062f84acdc0778b993783e8e4f6287f8c3a8be6c713da5c87b2e821"
+    },
+    "opentype.js/BUNDLED-LICENSES.txt": {
+      "size": 1881,
+      "sha256": "81343ff32076a847d5ebae53fb728a7ff7e1216f19a8b9b888ff284748ba14f7"
     },
     "opentype.js/LICENSE": {
       "size": 1085,

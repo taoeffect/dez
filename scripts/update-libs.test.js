@@ -307,4 +307,13 @@ describe('bundledLicensesProblem', () => {
   it('names a listed package whose code no file bundles', () => {
     expect(bundledLicensesProblem(library, bundle.slice(1))).toMatch(/list math 3\.2\.2, whose code no shipped file/);
   });
+
+  it('takes the comment line of a copy in the source of the library as its code, at its version', () => {
+    const copy = ['// src/tiny-inflate@1.0.3.esm.mjs\nvar TINF_OK = 0;\n// src/bbox.mjs\nconst note = "// src/other@2.0.0.js";\n'];
+    const inflate = { package: 'tiny-inflate', version: '1.0.3' };
+    expect(bundledLicensesProblem({ package: 'fonts', version: '2.0.0', bundledLicenses: [inflate] }, copy)).toBeUndefined();
+    expect(bundledLicensesProblem({ package: 'fonts', version: '2.0.0' }, copy)).toMatch(/bundles the code of tiny-inflate 1\.0\.3, which/);
+    const older = { package: 'fonts', version: '2.0.0', bundledLicenses: [{ ...inflate, version: '1.0.2' }] };
+    expect(bundledLicensesProblem(older, copy)).toMatch(/bundles the code of tiny-inflate 1\.0\.3, which/);
+  });
 });

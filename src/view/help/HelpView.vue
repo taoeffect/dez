@@ -1146,9 +1146,9 @@ function onOverlayClick(event: MouseEvent) {
                  folder: the license file of each library is in its folder,
                  the license texts of the native file of skia-canvas are
                  skia-canvas/NATIVE-LICENSES.txt, and those of the packages
-                 whose code a library bundles (Wanim: MathJax) are
-                 BUNDLED-LICENSES.txt in its folder. dez-media is code of
-                 Dez, so the manifest does not list it. -->
+                 whose code a library bundles (Wanim: MathJax; opentype.js:
+                 tiny-inflate) are BUNDLED-LICENSES.txt in its folder.
+                 dez-media is code of Dez, so the manifest does not list it. -->
             <h3>Libraries</h3>
             <p>
               Dez comes with these libraries for the code that a model runs and for the pages of

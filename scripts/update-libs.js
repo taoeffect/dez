@@ -265,7 +265,17 @@ export const LIBRARIES = [
     version: '2.0.0',
     repository: 'https://github.com/opentypejs/opentype.js',
     licenseFile: 'LICENSE',
-    imports: { 'opentype.js': 'dist/opentype.mjs' }
+    imports: { 'opentype.js': 'dist/opentype.mjs' },
+    // dist/opentype.mjs bundles opentype.js's own copy of tiny-inflate
+    // (src/tiny-inflate@1.0.3.esm.mjs) without its license header.
+    bundledLicenses: [
+      {
+        package: 'tiny-inflate',
+        version: '1.0.3',
+        repository: 'https://github.com/devongovett/tiny-inflate',
+        integrity: 'sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw=='
+      }
+    ]
   }
 ];
 
@@ -598,10 +608,16 @@ export function badPaths(paths) {
 // folder in `.pnpm` also tells the version (`@scope+name@1.0.0_peer`).
 const BUNDLED_MODULE_PATH = /node_modules\/(?:\.pnpm\/(@?[^@/\s"'`]+)@([^_(/\s"'`]+)[^/\s"'`]*\/node_modules\/)?((?:@[^/\s"'`]+\/)?[^./\s"'`][^/\s"'`]*)\//g;
 
+// A package that a library keeps as a copy in its own source, as
+// `<name>@<version>.<ext>`. esbuild names that file in a comment line of
+// the bundle (opentype.js: `// src/tiny-inflate@1.0.3.esm.mjs`).
+const BUNDLED_COPY_PATH = /^\/\/ (?:[^\s/]+\/)*([^\s/@.][^\s/@]*)@(\d[^\s/]*?)\.(?:esm\.)?m?[jt]s$/gm;
+
 // The problem of the `bundledLicenses` of a library, or undefined when they
 // list each package whose code the shipped JavaScript files of the library
 // bundle (their texts, `texts`), and no other one. A file that names
-// another package in a module path (`BUNDLED_MODULE_PATH`) holds its code.
+// another package in a module path (`BUNDLED_MODULE_PATH`), or in the name
+// of its copy in a source folder (`BUNDLED_COPY_PATH`), holds its code.
 // The list is written by hand, so a new version of a library could bundle a
 // package whose license text Dez would not ship. A text of a message that
 // names such a path counts too: then a person reads the file and decides.
@@ -613,6 +629,9 @@ export function bundledLicensesProblem(library, texts) {
       // A pnpm folder names its package with `+` for the `/` of a scope.
       const version = store?.replace('+', '/') === name ? storeVersion : undefined;
       found.set(version ? `${name} ${version}` : name, { name, version });
+    }
+    for (const [, name, version] of text.matchAll(BUNDLED_COPY_PATH)) {
+      found.set(`${name} ${version}`, { name, version });
     }
   }
   const listed = library.bundledLicenses ?? [];
