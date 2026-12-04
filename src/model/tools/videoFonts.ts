@@ -76,8 +76,8 @@ export type RunFont =
   | { kind: 'shipped', file: string }
   | { kind: 'work', file: string, path: AppsPath }
 
-// Where the fonts of `fonts` come from, for the texts of a refusal.
-const FONT_SOURCES = `the file names, with no folder, of the fonts that Dez ships (${SHIPPED_NAMES}), `
+// The values that `fonts` takes, for the texts of a refusal.
+const FONTS_VALUES_TEXT = `the file names, with no folder, of the fonts that Dez ships (${SHIPPED_NAMES}), `
   + `or the paths of font files of ${WORK_VIRTUAL_ROOT}, as ${WORK_VIRTUAL_ROOT}/data-1.ttf`
 
 function isWorkWord(word: string): boolean {
@@ -116,7 +116,7 @@ function workFont(word: string, conversationId: string, notDone: string): RunFon
 export function fontsArgument(args: ToolArguments, conversationId: string, notDone: string): RunFont[] {
   const words = argumentWords(args, 'fonts')
   const unknown = [...new Set(words.filter((word) => !isWorkWord(word) && !SHIPPED_FONTS.some(({ file }) => file === word)))]
-  if (unknown.length > 0) throw new ToolError(`${unknownValuesText('fonts', unknown, FONT_SOURCES)} ${notDone}`)
+  if (unknown.length > 0) throw new ToolError(`${unknownValuesText('fonts', unknown, FONTS_VALUES_TEXT)} ${notDone}`)
   const fonts: RunFont[] = []
   for (const word of words) {
     const font: RunFont = isWorkWord(word) ? workFont(word, conversationId, notDone) : { kind: 'shipped', file: word }
@@ -176,7 +176,7 @@ const FONT_FILE_FORM = new RegExp(String.raw`^(?:\./)?${FONT_FOLDER}/(.+)$`)
 const FONTS_DIR_FORM = new RegExp(String.raw`^(?:\./)?${FONT_FOLDER}/?$`)
 
 const ADD_TO_FONTS = 'Add it to the `fonts` parameter of the ffmpeg subcommand, so that the fonts folder of the run gets a copy of it.'
-const FONTS_FOLDER_RULE = `The fonts folder of the run holds only the fonts of the \`fonts\` parameter of the ffmpeg subcommand: ${FONT_SOURCES}. `
+const FONTS_FOLDER_RULE = `The fonts folder of the run holds only the fonts of the \`fonts\` parameter of the ffmpeg subcommand: ${FONTS_VALUES_TEXT}. `
   + `Each copy keeps the name of its file, so a filter names ${WORK_VIRTUAL_ROOT}/data-1.ttf as ${FONT_FOLDER}/data-1.ttf.`
 
 // Why Dez refuses a word that names the font file `file` of the fonts
