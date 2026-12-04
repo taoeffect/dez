@@ -167,10 +167,11 @@ async function workInputCopies(inputs: readonly Pick<WorkInput, 'name' | 'file'>
 }
 
 // The copies of the fonts of a call (videoFonts.ts), in the folder of the
-// same name in the work folder: a font file of `/work` from the work folder
+// same name in the run folder: a font file of `/work` from the work folder
 // of the conversation, and a font that Dez ships from the fonts folder of
 // its resource folder. Throws a `ToolError` for a shipped font that Dez
-// cannot find (an install that lacks it), and the stop of `signal`.
+// cannot find (an install that lacks it), the text of a run that did not
+// start when Dez cannot find its app folder, and the stop of `signal`.
 async function fontInputs(fonts: readonly RunFont[], signal: AbortSignal): Promise<BundledToolInput[]> {
   const copies = await workInputCopies(fonts.flatMap((font) => (font.kind === 'work' ? [{ name: `${FONT_FOLDER}/${font.file}`, file: font.path.file }] : [])), 'ffmpeg')
   for (const { file } of fonts.filter((font) => font.kind === 'shipped')) {

@@ -46,7 +46,7 @@ export const SHIPPED_FONTS: readonly ShippedFont[] = Object.entries(fontsManifes
   }))
 
 /** The folder of the fonts: in the resource folder of the bundle, and in
- *  the work folder of a run. */
+ *  the run folder of an ffmpeg run. */
 export const FONT_FOLDER = 'fonts'
 
 const SHIPPED_NAMES = SHIPPED_FONTS.map(({ file }) => file).join(', ')
@@ -207,7 +207,7 @@ export function fontProblem(forms: readonly string[], fonts: readonly string[]):
     if (problem !== null) return problem
   }
   for (const value of values(FONTS_DIR_VALUE)) {
-    // libass reads every file of its folder, and the work folder holds the
+    // libass reads every file of its folder, and the run folder holds the
     // clips of the run.
     if (!FONTS_DIR_FORM.test(value)) {
       return 'its fonts folder is not the fonts folder of the run. libass reads every file of its folder: give fontsdir=fonts, and the fonts of the text in `fonts`.'
