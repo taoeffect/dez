@@ -26,6 +26,13 @@ describe('fontsArgument', () => {
     for (const { file } of SHIPPED_FONTS) expect(message).toContain(file)
     expect(message).toContain('Dez started no job.')
   })
+
+  // A poster font is no part of a fallback list, but ffmpeg draws with it
+  // as with any other shipped font.
+  it('takes a poster font that Dez ships', () => {
+    expect(fontsArgument({ fonts: 'Anton-Regular.ttf BebasNeue-Regular.ttf' }, '')).toStrictEqual(['Anton-Regular.ttf', 'BebasNeue-Regular.ttf'])
+    expect(fontProblem(['drawtext=fontfile=fonts/Anton-Regular.ttf:text=Hi'], ['Anton-Regular.ttf'])).toBeNull()
+  })
 })
 
 describe('fontProblem', () => {

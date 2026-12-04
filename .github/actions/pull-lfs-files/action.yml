@@ -3,7 +3,7 @@
 # `lfs: true`, which leaves a small pointer file in the place of every LFS
 # file.
 #
-# Why not `lfs: true`: it downloads the files (about 60 MB, most of it the
+# Why not `lfs: true`: it downloads the files (about 63 MB, most of it the
 # fonts) in every job, and GitHub counts each download against the LFS
 # bandwidth of the repository. The cache of this action keeps the LFS
 # objects, and `git lfs pull` downloads nothing that the local LFS store

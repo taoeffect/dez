@@ -263,7 +263,7 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + '- `dez.appFolder`: the path of the folder of the app. The code reads and writes the files of its app there, and they stay for the next run: '
   + 'keep the state of an app in a file of this folder.\n'
   + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the file subcommands name ${WORK_VIRTUAL_ROOT}/. Its files stay for the next run and for the other tools.\n`
-  + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file.\n'
+  + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file, with `display: true` for a poster font.\n'
   + '- `dez.sbp`: calls a Dez tool, as `await dez.sbp("dez.tools/<tool>", { …arguments })`, or `await dez.sbp("dez.tools/<tool>/<subcommand>", { …parameters })` for a subcommand, '
   + 'as in `await dez.sbp("dez.tools/image/flip", { image: dez.inputs[0].id, direction: "horizontal" })`. '
   + 'A call gives the result text of the tool, and it throws an error with that text when the tool gives an error. '
@@ -283,8 +283,9 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + `The code of the built-in apps (${APPS_VIRTUAL_ROOT}/${BUILT_IN_APP_PREFIX}<name>/${SCRIPT_MAIN_FILE}) is a good start for an app of your own: read it, and write a copy into your app. `
   + `To draw with ${NATIVE_CANVAS_LIBRARY} (\`import { Canvas } from "${NATIVE_CANVAS_LIBRARY}"\`), the ${MANIFEST_FILE} of the app must have the field \`${NATIVE_FIELD_EXAMPLE}\`, `
   + 'and each canvas must draw with no GPU: `new Canvas(1280, 720, { gpu: false })`. The run sees no font of the computer, so a canvas draws text only after '
-  + '`const families = useShippedFonts(dez.fonts)` (`import { useShippedFonts } from "dez-media/canvas"`). It returns a list of every shipped family for `ctx.font`, '
+  + '`const families = useShippedFonts(dez.fonts)` (`import { useShippedFonts } from "dez-media/canvas"`). It returns the shipped families as one list for `ctx.font`, '
   + 'which draws each script that the fonts cover, as in ``ctx.font = `bold 48px ${families}` ``; a family of `dez.fonts` alone draws only its own scripts. '
+  + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
   + 'Some file calls fail in the sandbox: a rename or a hard link from one folder to another (copy the file, then delete the old one), '
   + '`Deno.chmod`, `Deno.utime`, `Deno.symlink`, and `Deno.watchFs`. '
   + 'In each text that the code gives a tool, Dez cuts a path of a file of the user\'s computer after its start, with the rest of its line: '

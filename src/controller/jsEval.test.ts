@@ -166,7 +166,7 @@ describe('runJsEval', () => {
       ],
       outputFolder: `${CACHE_DIR}/${folder}/output`,
       workFolder: `${APP_DIR}/${CONVERSATION_WORK_FOLDER}`,
-      fonts: SHIPPED_FONTS.map(({ file, family, weight, scripts }) => ({ file, family, weight, scripts, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${file}` })),
+      fonts: SHIPPED_FONTS.map((font) => ({ ...font, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${font.file}` })),
     })
     // The input of the program takes the answers of the tool calls, and
     // the code can always load skia-canvas.

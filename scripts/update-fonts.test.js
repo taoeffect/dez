@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { FONT_SOURCES, fontNames, fontProblem, manifestText } from './update-fonts.js';
+import { FONT_SOURCES, fontNames, fontProblem, fontWeight, manifestText } from './update-fonts.js';
 
 // A name record of a font: platform, encoding, language, name ID, text.
 const english = (id, text) => [3, 1, 0x409, id, text];
 
 // A small sfnt font: its signature, a name table of the given name records
-// (Windows texts are UTF-16BE, Mac texts Latin-1), and more tables with no
-// content.
+// (Windows texts are UTF-16BE, Mac texts Latin-1), an OS/2 table with its
+// weight (none when `weight` is null), and more tables with no content.
 function font({
   signature = '00010000',
   names = [english(1, 'Noto Sans'), english(2, 'Regular'), english(5, 'Version 2.015')],
+  weight = 400,
   tables = []
 } = {}) {
   const texts = names.map(([platform, , , , text]) =>
@@ -26,7 +27,14 @@ function font({
     );
     textOffset += texts[index].length;
   });
-  const contents = [['name', Buffer.concat([nameHeader, ...texts])], ...tables.map(tag => [tag, Buffer.alloc(4)])];
+  // usWeightClass is at offset 4 of the OS/2 table.
+  const os2 = Buffer.alloc(8);
+  if (weight !== null) os2.writeUInt16BE(weight, 4);
+  const contents = [
+    ['name', Buffer.concat([nameHeader, ...texts])],
+    ...(weight === null ? [] : [['OS/2', os2]]),
+    ...tables.map(tag => [tag, Buffer.alloc(4)])
+  ];
 
   const header = Buffer.alloc(12 + contents.length * 16);
   header.write(signature, 0, 'hex');
@@ -61,6 +69,11 @@ describe('fontProblem', () => {
     expect(fontProblem(Buffer.from('<html>'), 'NotoSans-v2.015')).toMatch(/not a font/);
   });
 
+  // The manifest gives the weight of each font to the runs that draw text.
+  it('refuses a font with no OS/2 table', () => {
+    expect(fontProblem(font({ weight: null }), 'NotoSans-v2.015')).toMatch(/no OS\/2 table/);
+  });
+
   it('refuses a font of another release, or with no version name', () => {
     const names = version => [english(1, 'A'), english(2, 'Regular'), english(5, version)];
     expect(fontProblem(font({ names: names('Version 2.014') }), 'NotoSans-v2.015')).toMatch(
@@ -92,18 +105,32 @@ describe('fontNames', () => {
   });
 });
 
+describe('fontWeight', () => {
+  // Noto Sans Light and Noto Serif CJK JP Black have the style "Regular".
+  it.each([300, 900])('reads the weight %i of the OS/2 table, whatever the style name', weight => {
+    expect(fontWeight(font({ weight }))).toBe(weight);
+  });
+
+  it('throws for a font with no OS/2 table', () => {
+    expect(() => fontWeight(font({ weight: null }))).toThrow(/no OS\/2 table/);
+  });
+});
+
 describe('manifestText', () => {
-  it('names each font file with its names, source, license, size, and SHA-256', () => {
-    const [notoSans, , , , cjkSans] = FONT_SOURCES;
+  it('names each font file with its names, weight, source, license, size, and SHA-256, and marks a poster font', () => {
+    const source = release => FONT_SOURCES.find(known => known.release === release);
+    const [notoSans, cjkSans, anton] = [source('NotoSans-v2.015'), source('Sans2.004'), source('Anton-v2.116')];
     const fonts = [
-      { source: notoSans, ...notoSans.fonts[0], family: 'Noto Sans', style: 'Regular', size: 10, sha256: 'a'.repeat(64) },
-      { source: cjkSans, ...cjkSans.fonts[1], family: 'Noto Sans CJK JP', style: 'Bold', size: 20, sha256: 'b'.repeat(64) }
+      { source: notoSans, ...notoSans.fonts[0], family: 'Noto Sans', style: 'Regular', weight: 400, size: 10, sha256: 'a'.repeat(64) },
+      { source: cjkSans, ...cjkSans.fonts[1], family: 'Noto Sans CJK JP', style: 'Bold', weight: 700, size: 20, sha256: 'b'.repeat(64) },
+      { source: anton, ...anton.fonts[0], family: 'Anton', style: 'Regular', weight: 400, size: 30, sha256: 'c'.repeat(64) }
     ];
     const manifest = JSON.parse(manifestText(fonts));
-    expect(Object.keys(manifest.fonts)).toEqual(['NotoSans-Regular.ttf', 'NotoSansCJKjp-Bold.otf']);
+    expect(Object.keys(manifest.fonts)).toEqual(['NotoSans-Regular.ttf', 'NotoSansCJKjp-Bold.otf', 'Anton-Regular.ttf']);
     expect(manifest.fonts['NotoSansCJKjp-Bold.otf']).toEqual({
       family: 'Noto Sans CJK JP',
       style: 'Bold',
+      weight: 700,
       scripts: 'Chinese, Japanese, Korean (Japanese glyph forms)',
       repository: 'https://github.com/notofonts/noto-cjk',
       release: 'Sans2.004',
@@ -117,6 +144,7 @@ describe('manifestText', () => {
     expect(manifest.fonts['NotoSans-Regular.ttf'].licenseUrl).toBe(
       'https://raw.githubusercontent.com/notofonts/latin-greek-cyrillic/c4a321e123e4d4ff315f57f4e0adf294fe3a95be/OFL.txt'
     );
+    expect(manifest.fonts['Anton-Regular.ttf']).toMatchObject({ family: 'Anton', weight: 400, display: true });
   });
 });
 

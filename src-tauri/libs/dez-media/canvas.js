@@ -11,8 +11,9 @@
 import { Canvas, FontLibrary } from 'skia-canvas'
 
 /**
- * A font that Dez ships, as `dez.fonts` of a Deno run lists it.
- * @typedef {{ file: string, family: string, weight: number, scripts: string, path: string }} ShippedFont
+ * A font that Dez ships, as `dez.fonts` of a Deno run lists it. `display`
+ * marks a poster font (Anton, Bebas Neue).
+ * @typedef {{ file: string, family: string, weight: number, display?: true, scripts: string, path: string }} ShippedFont
  */
 
 // The shipped family of each generic family that a canvas font can name.
@@ -25,11 +26,14 @@ const GENERIC_FAMILIES = { 'sans-serif': 'Noto Sans', monospace: 'JetBrains Mono
  * `sans-serif` and `monospace` as shipped families. A Deno run sees no
  * font of the computer, so a canvas draws no text before this call.
  *
- * Returns every shipped family as one list for `ctx.font`, Noto Sans first:
- * skia-canvas takes each character from the first family of the list that
- * has it, so the list draws each script that the fonts cover
- * (`ctx.font = \`bold 48px ${families}\``). One family alone draws only
- * its own scripts.
+ * Returns the shipped families of text as one list for `ctx.font`, in the
+ * order of `dez.fonts` (Noto Sans first): skia-canvas takes each character
+ * from the first family of the list that has it, so the list draws each
+ * script that the fonts cover (`ctx.font = \`bold 48px ${families}\``). One
+ * family alone draws only its own scripts. The list leaves out the poster
+ * fonts (`display`), so that no character of a plain text draws in a
+ * poster face. A text names one first:
+ * `ctx.font = \`96px "Bebas Neue", ${families}\``.
  *
  * @param {readonly ShippedFont[]} fonts `dez.fonts`
  * @returns {string}
@@ -44,7 +48,8 @@ export function useShippedFonts(fonts) {
     const paths = families.get(family)
     if (paths) FontLibrary.use(generic, paths)
   }
-  return [...families.keys()].map((family) => `"${family}"`).join(', ')
+  const posters = new Set(fonts.filter(({ display }) => display).map(({ family }) => family))
+  return [...families.keys()].filter((family) => !posters.has(family)).map((family) => `"${family}"`).join(', ')
 }
 
 /** @typedef {import('skia-canvas').CanvasRenderingContext2D} Context */

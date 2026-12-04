@@ -141,7 +141,7 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + '`FrameWriter` of `dez-media/frames` writes one (its SKILL.md tells how).\n'
     + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the \`${APPS_TOOL.name}\` tool names \`${WORK_VIRTUAL_ROOT}/\`. `
     + 'Its files stay from one call to the next.\n'
-    + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file.\n'
+    + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file, with `display: true` for a poster font.\n'
     + '- `dez.sbp`: calls the other Dez tools: `await dez.sbp("dez.tools/<tool>", { …arguments })`, '
     + 'and `await dez.sbp("dez.tools/<tool>/<subcommand>", { …parameters })` for a subcommand, '
     + 'as in `await dez.sbp("dez.tools/image/scale", { image: dez.inputs[0].id, width: 1024 })`. '
@@ -163,6 +163,7 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + `The libraries: ${LIBRARIES_TEXT} `
     + `A canvas of ${NATIVE_CANVAS_LIBRARY} must draw with no GPU: \`new Canvas(1280, 720, { gpu: false })\`. The run sees no font of the computer, so a canvas draws text only after `
     + '`const families = useShippedFonts(dez.fonts)` (`useShippedFonts` of `dez-media/canvas`), with `ctx.font` as in ``ctx.font = `bold 48px ${families}` ``. '
+    + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
     + 'In each text that the code gives a tool, Dez cuts a path of a file of the user\'s computer after its start, with the rest of its line '
     + '(`/home/…`, `/tmp/…`, `~/…`): name an image or a clip by its id or its handle, not by the path of its copy, and give a tool a text that needs such a path in a call of your own. '
     + 'The clock and the time zone are those of the user\'s computer. '

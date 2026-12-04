@@ -40,8 +40,13 @@ export default async function main(parameters, dez) {
 
 - Make each canvas with `{ gpu: false }`: the run has no GPU.
 - The run sees no font of the computer. A canvas draws no text before `useShippedFonts(dez.fonts)` of
-  `dez-media/canvas`. It gives a list of every shipped family for `ctx.font`, which draws each script that the fonts
-  cover. One family of `dez.fonts` alone draws only its own scripts.
+  `dez-media/canvas`. It gives the shipped families as one list for `ctx.font`, which draws each script that the
+  fonts cover. One family of `dez.fonts` alone draws only its own scripts.
+- The list leaves out the poster fonts (`display: true` in `dez.fonts`: Anton, Bebas Neue). A text draws with one
+  only when it names it first: ``ctx.font = `96px "Bebas Neue", ${families}` ``.
+- Each entry of `dez.fonts` has the `family` and the `weight` of its face. A light, condensed, or black
+  face has a family of its own: ``ctx.font = `48px "Noto Sans Light", ${families}` ``. `bold` takes the bold face of
+  a family that has one.
 - `loadImage(path)` reads an image file: an input copy (`dez.inputs[i].path`) or a file of the work folder.
 - `await canvas.toBuffer("png")` (or `"jpg"`, `"webp"`) gives the bytes of a file. Dez keeps the image files of
   `dez.outputFolder` as new images of the conversation.

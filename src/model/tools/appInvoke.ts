@@ -447,7 +447,8 @@ export interface AppRunFolders extends RunFolders {
 // `inputs` with the path of its copy and the facts of its decoded files
 // (`decoded`, by id; `decodedInputFacts`), the output folder, the work
 // folder of the conversation, and each font that Dez ships with the path
-// of its file, for `useShippedFonts` of `dez-media/canvas`.
+// of its file (and its `display` mark), for `useShippedFonts` of
+// `dez-media/canvas`.
 function runDezFields(inputs: readonly AppInput[], folders: RunFolders, decoded: ReadonlyMap<string, DecodedClip>) {
   return {
     inputs: inputs.map((input) => {
@@ -462,7 +463,7 @@ function runDezFields(inputs: readonly AppInput[], folders: RunFolders, decoded:
     }),
     outputFolder: `${folders.run}/${APP_OUTPUT_FOLDER}`,
     workFolder: folders.work,
-    fonts: SHIPPED_FONTS.map(({ file, family, weight, scripts }) => ({ file, family, weight, scripts, path: `${folders.fonts}/${file}` })),
+    fonts: SHIPPED_FONTS.map((font) => ({ ...font, path: `${folders.fonts}/${font.file}` })),
   }
 }
 

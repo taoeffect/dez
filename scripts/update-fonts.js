@@ -50,7 +50,7 @@ function notoFonts(family, styles) {
 }
 
 // A source whose fonts are files of its own repository, at the commit of its
-// release.
+// release (or of its label, for a repository with no tags).
 function releaseFonts(source, folder, files) {
   const fonts = files.map(file => ({ file, url: githubFile(source.repository, source.commit, `${folder}/${file}`) }));
   return { ...source, fonts };
@@ -62,10 +62,21 @@ function licenseUrl(source) {
 }
 
 // The fonts that Dez ships, by source: the repository and release tag of the
-// fonts, the commit of that tag, the scripts that they cover, the license
-// (its SPDX id, for the manifest and Help › Thank You), the license file of
-// the release (the path in the repository, and the name in src-tauri/fonts/),
-// and the font files.
+// fonts (or, for a repository with no tags, a label that ends with the
+// version of its fonts), the commit of that tag, the scripts that they
+// cover, the license (its SPDX id, for the manifest and Help › Thank You),
+// the license file of the release (the path in the repository, and the name
+// in src-tauri/fonts/), and the font files.
+//
+// `display: true` marks a poster font. A run gets it in `dez.fonts`, and
+// the video tool takes it, but the fallback list of `useShippedFonts`
+// (dez-media/canvas) leaves it out: a text draws with it only when it names
+// it first.
+//
+// The order of the list is the order of the manifest, of `dez.fonts`, and
+// of each fallback list: a run takes a character from the first family that
+// has it, so the math and symbol fonts come before the fonts of other
+// scripts, whose own symbol glyphs do not match Noto Sans.
 //
 // Each URL is at a commit, never at a tag: a tag can move, and the script
 // takes the bytes that it gets and writes their SHA-256 into the manifest.
@@ -77,7 +88,7 @@ function licenseUrl(source) {
 // its file, so a collection (.ttc) would give one of its fonts, and a
 // variable font only its default style. The Japanese CJK fonts hold the
 // whole Pan-CJK glyph set, with the Japanese glyph forms. All the files are
-// about 60 MB, of which the CJK files are 58 MB.
+// about 63 MB, of which the CJK files are 58 MB.
 export const FONT_SOURCES = [
   {
     repository: 'notofonts/latin-greek-cyrillic',
@@ -87,7 +98,27 @@ export const FONT_SOURCES = [
     license: 'OFL-1.1',
     licensePath: 'OFL.txt',
     licenseFile: 'NotoSans-OFL.txt',
-    fonts: notoFonts('NotoSans', ['Regular', 'Bold'])
+    fonts: notoFonts('NotoSans', ['Regular', 'Bold', 'Light', 'ExtraCondensedBold', 'ExtraCondensedBlack'])
+  },
+  {
+    repository: 'notofonts/math',
+    release: 'NotoSansMath-v3.000',
+    commit: '00e9941d95b2a355399a66f3990ffde6e4985676',
+    scripts: 'math symbols and letters',
+    license: 'OFL-1.1',
+    licensePath: 'OFL.txt',
+    licenseFile: 'NotoSansMath-OFL.txt',
+    fonts: notoFonts('NotoSansMath', ['Regular'])
+  },
+  {
+    repository: 'notofonts/symbols',
+    release: 'NotoSansSymbols2-v2.008',
+    commit: '25b00f0d3f40873a005287514ba2a48558655314',
+    scripts: 'symbols (arrows, check marks, shapes)',
+    license: 'OFL-1.1',
+    licensePath: 'OFL.txt',
+    licenseFile: 'NotoSansSymbols2-OFL.txt',
+    fonts: notoFonts('NotoSansSymbols2', ['Regular'])
   },
   {
     repository: 'notofonts/arabic',
@@ -158,6 +189,36 @@ export const FONT_SOURCES = [
     },
     'fonts/ttf',
     ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf']
+  ),
+  // Anton and Bebas Neue have no release tags: their labels name the
+  // version of the font (name ID 5), which `fontProblem` checks.
+  releaseFonts(
+    {
+      repository: 'googlefonts/AntonFont',
+      release: 'Anton-v2.116',
+      commit: 'beb92fcad87808357123bb66881b4032dc96efe7',
+      scripts: 'Latin (a tall, heavy poster face)',
+      license: 'OFL-1.1',
+      licensePath: 'OFL.txt',
+      licenseFile: 'Anton-OFL.txt',
+      display: true
+    },
+    'fonts',
+    ['Anton-Regular.ttf']
+  ),
+  releaseFonts(
+    {
+      repository: 'dharmatype/Bebas-Neue',
+      release: 'BebasNeue-v2.000',
+      commit: '686d14af640c17af3691c597778f121d840d9051',
+      scripts: 'Latin (tall poster capitals only)',
+      license: 'OFL-1.1',
+      licensePath: 'OFL.txt',
+      licenseFile: 'BebasNeue-OFL.txt',
+      display: true
+    },
+    'fonts/BebasNeue(2018)ByDhamraType/ttf',
+    ['BebasNeue-Regular.ttf']
   )
 ];
 
@@ -206,6 +267,16 @@ export function fontNames(bytes) {
   return { family, style, version };
 }
 
+// The weight of a font: `usWeightClass` of its OS/2 table (100 thin to 900
+// black), which CSS, skia-canvas, and libass take. The style names cannot
+// tell it: Noto Sans Light and Noto Serif CJK JP Black have the style
+// "Regular". Throws when the table is missing.
+export function fontWeight(bytes) {
+  const table = fontTables(bytes).get('OS/2');
+  if (!table) throw new Error('has no OS/2 table, which tells its weight');
+  return bytes.readUInt16BE(table.offset + 4);
+}
+
 // Why a downloaded file is not a font that Dez may ship as a font of
 // `release`, or undefined when it is one.
 export function fontProblem(bytes, release) {
@@ -217,6 +288,7 @@ export function fontProblem(bytes, release) {
   let version;
   try {
     ({ version } = fontNames(bytes));
+    fontWeight(bytes);
   } catch (error) {
     return error.message;
   }
@@ -232,18 +304,20 @@ export function fontProblem(bytes, release) {
 }
 
 // The text of src-tauri/fonts/manifest.json: what build.rs checks the fonts
-// against, what the frontend tells of each font (its names and scripts), and
-// where each font and its license come from. `fonts` are the facts of the
-// downloaded files: for each font of FONT_SOURCES its source, file, names,
-// size, and SHA-256.
+// against, what the frontend tells of each font (its names, weight, scripts,
+// and display mark), and where each font and its license come from. `fonts`
+// are the facts of the downloaded files: for each font of FONT_SOURCES its
+// source, file, names, weight, size, and SHA-256.
 export function manifestText(fonts) {
   const manifest = {
     fonts: Object.fromEntries(
-      fonts.map(({ source, file, url, family, style, size, sha256 }) => [
+      fonts.map(({ source, file, url, family, style, weight, size, sha256 }) => [
         file,
         {
           family,
           style,
+          weight,
+          ...(source.display && { display: true }),
           scripts: source.scripts,
           repository: `https://github.com/${source.repository}`,
           release: source.release,
@@ -305,7 +379,7 @@ async function main(args) {
         const { family, style } = fontNames(bytes);
         writeFileSync(join(downloadDir, file), bytes);
         const sha256 = createHash('sha256').update(bytes).digest('hex');
-        fonts.push({ source, file, url, family, style, size: bytes.length, sha256 });
+        fonts.push({ source, file, url, family, style, weight: fontWeight(bytes), size: bytes.length, sha256 });
       }
     }
 

@@ -3,6 +3,7 @@
     "NotoSans-Regular.ttf": {
       "family": "Noto Sans",
       "style": "Regular",
+      "weight": 400,
       "scripts": "Latin, Greek, Cyrillic",
       "repository": "https://github.com/notofonts/latin-greek-cyrillic",
       "release": "NotoSans-v2.015",
@@ -16,6 +17,7 @@
     "NotoSans-Bold.ttf": {
       "family": "Noto Sans",
       "style": "Bold",
+      "weight": 700,
       "scripts": "Latin, Greek, Cyrillic",
       "repository": "https://github.com/notofonts/latin-greek-cyrillic",
       "release": "NotoSans-v2.015",
@@ -26,9 +28,80 @@
       "size": 432376,
       "sha256": "87cb2d84472a7d66da659ee47b6cdb9552326e8c128245231f191b6ac72529d9"
     },
+    "NotoSans-Light.ttf": {
+      "family": "Noto Sans Light",
+      "style": "Regular",
+      "weight": 300,
+      "scripts": "Latin, Greek, Cyrillic",
+      "repository": "https://github.com/notofonts/latin-greek-cyrillic",
+      "release": "NotoSans-v2.015",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/ebbf5a34c2aaac39770e02d24afcfe9a8ad55e3e/fonts/NotoSans/unhinted/ttf/NotoSans-Light.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/notofonts/latin-greek-cyrillic/c4a321e123e4d4ff315f57f4e0adf294fe3a95be/OFL.txt",
+      "size": 428720,
+      "sha256": "8897d5cba2567d06d437b1de90b65d37ea4c4b40db6b8979ea26d8789ce6e030"
+    },
+    "NotoSans-ExtraCondensedBold.ttf": {
+      "family": "Noto Sans ExtraCondensed",
+      "style": "Bold",
+      "weight": 700,
+      "scripts": "Latin, Greek, Cyrillic",
+      "repository": "https://github.com/notofonts/latin-greek-cyrillic",
+      "release": "NotoSans-v2.015",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/ebbf5a34c2aaac39770e02d24afcfe9a8ad55e3e/fonts/NotoSans/unhinted/ttf/NotoSans-ExtraCondensedBold.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/notofonts/latin-greek-cyrillic/c4a321e123e4d4ff315f57f4e0adf294fe3a95be/OFL.txt",
+      "size": 424136,
+      "sha256": "6557ab3033b1bfb42882484b15e9f802731354d9c222b6abd884488061ce8be3"
+    },
+    "NotoSans-ExtraCondensedBlack.ttf": {
+      "family": "Noto Sans ExtraCondensed Black",
+      "style": "Regular",
+      "weight": 900,
+      "scripts": "Latin, Greek, Cyrillic",
+      "repository": "https://github.com/notofonts/latin-greek-cyrillic",
+      "release": "NotoSans-v2.015",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/ebbf5a34c2aaac39770e02d24afcfe9a8ad55e3e/fonts/NotoSans/unhinted/ttf/NotoSans-ExtraCondensedBlack.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/notofonts/latin-greek-cyrillic/c4a321e123e4d4ff315f57f4e0adf294fe3a95be/OFL.txt",
+      "size": 424428,
+      "sha256": "4129b1b69ba06f71788b949e2d8f260ecba4f56412e66e662f903a91bb09b788"
+    },
+    "NotoSansMath-Regular.ttf": {
+      "family": "Noto Sans Math",
+      "style": "Regular",
+      "weight": 400,
+      "scripts": "math symbols and letters",
+      "repository": "https://github.com/notofonts/math",
+      "release": "NotoSansMath-v3.000",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/ebbf5a34c2aaac39770e02d24afcfe9a8ad55e3e/fonts/NotoSansMath/unhinted/ttf/NotoSansMath-Regular.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansMath-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/notofonts/math/00e9941d95b2a355399a66f3990ffde6e4985676/OFL.txt",
+      "size": 657440,
+      "sha256": "b127e84699212b6b2ef50aff58e0ebebeec04ffe6db1b9eb9e209c8c3d97b4aa"
+    },
+    "NotoSansSymbols2-Regular.ttf": {
+      "family": "Noto Sans Symbols 2",
+      "style": "Regular",
+      "weight": 400,
+      "scripts": "symbols (arrows, check marks, shapes)",
+      "repository": "https://github.com/notofonts/symbols",
+      "release": "NotoSansSymbols2-v2.008",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/ebbf5a34c2aaac39770e02d24afcfe9a8ad55e3e/fonts/NotoSansSymbols2/unhinted/ttf/NotoSansSymbols2-Regular.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansSymbols2-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/notofonts/symbols/25b00f0d3f40873a005287514ba2a48558655314/OFL.txt",
+      "size": 671568,
+      "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d"
+    },
     "NotoSansArabic-Regular.ttf": {
       "family": "Noto Sans Arabic",
       "style": "Regular",
+      "weight": 400,
       "scripts": "Arabic",
       "repository": "https://github.com/notofonts/arabic",
       "release": "NotoSansArabic-v2.013",
@@ -42,6 +115,7 @@
     "NotoSansArabic-Bold.ttf": {
       "family": "Noto Sans Arabic",
       "style": "Bold",
+      "weight": 700,
       "scripts": "Arabic",
       "repository": "https://github.com/notofonts/arabic",
       "release": "NotoSansArabic-v2.013",
@@ -55,6 +129,7 @@
     "NotoSansHebrew-Regular.ttf": {
       "family": "Noto Sans Hebrew",
       "style": "Regular",
+      "weight": 400,
       "scripts": "Hebrew",
       "repository": "https://github.com/notofonts/hebrew",
       "release": "NotoSansHebrew-v3.001",
@@ -68,6 +143,7 @@
     "NotoSansHebrew-Bold.ttf": {
       "family": "Noto Sans Hebrew",
       "style": "Bold",
+      "weight": 700,
       "scripts": "Hebrew",
       "repository": "https://github.com/notofonts/hebrew",
       "release": "NotoSansHebrew-v3.001",
@@ -81,6 +157,7 @@
     "NotoSansDevanagari-Regular.ttf": {
       "family": "Noto Sans Devanagari",
       "style": "Regular",
+      "weight": 400,
       "scripts": "Devanagari",
       "repository": "https://github.com/notofonts/devanagari",
       "release": "NotoSansDevanagari-v2.007",
@@ -94,6 +171,7 @@
     "NotoSansDevanagari-Bold.ttf": {
       "family": "Noto Sans Devanagari",
       "style": "Bold",
+      "weight": 700,
       "scripts": "Devanagari",
       "repository": "https://github.com/notofonts/devanagari",
       "release": "NotoSansDevanagari-v2.007",
@@ -107,6 +185,7 @@
     "NotoSansCJKjp-Regular.otf": {
       "family": "Noto Sans CJK JP",
       "style": "Regular",
+      "weight": 400,
       "scripts": "Chinese, Japanese, Korean (Japanese glyph forms)",
       "repository": "https://github.com/notofonts/noto-cjk",
       "release": "Sans2.004",
@@ -120,6 +199,7 @@
     "NotoSansCJKjp-Bold.otf": {
       "family": "Noto Sans CJK JP",
       "style": "Bold",
+      "weight": 700,
       "scripts": "Chinese, Japanese, Korean (Japanese glyph forms)",
       "repository": "https://github.com/notofonts/noto-cjk",
       "release": "Sans2.004",
@@ -133,6 +213,7 @@
     "NotoSerifCJKjp-Black.otf": {
       "family": "Noto Serif CJK JP Black",
       "style": "Regular",
+      "weight": 900,
       "scripts": "Chinese, Japanese, Korean (Japanese glyph forms)",
       "repository": "https://github.com/notofonts/noto-cjk",
       "release": "Serif2.003",
@@ -146,6 +227,7 @@
     "JetBrainsMono-Regular.ttf": {
       "family": "JetBrains Mono",
       "style": "Regular",
+      "weight": 400,
       "scripts": "Latin, Greek, Cyrillic (monospaced)",
       "repository": "https://github.com/JetBrains/JetBrainsMono",
       "release": "v2.304",
@@ -159,6 +241,7 @@
     "JetBrainsMono-Bold.ttf": {
       "family": "JetBrains Mono",
       "style": "Bold",
+      "weight": 700,
       "scripts": "Latin, Greek, Cyrillic (monospaced)",
       "repository": "https://github.com/JetBrains/JetBrainsMono",
       "release": "v2.304",
@@ -168,6 +251,36 @@
       "licenseUrl": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9/OFL.txt",
       "size": 277828,
       "sha256": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb"
+    },
+    "Anton-Regular.ttf": {
+      "family": "Anton",
+      "style": "Regular",
+      "weight": 400,
+      "display": true,
+      "scripts": "Latin (a tall, heavy poster face)",
+      "repository": "https://github.com/googlefonts/AntonFont",
+      "release": "Anton-v2.116",
+      "url": "https://raw.githubusercontent.com/googlefonts/AntonFont/beb92fcad87808357123bb66881b4032dc96efe7/fonts/Anton-Regular.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "Anton-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/googlefonts/AntonFont/beb92fcad87808357123bb66881b4032dc96efe7/OFL.txt",
+      "size": 170812,
+      "sha256": "a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab"
+    },
+    "BebasNeue-Regular.ttf": {
+      "family": "Bebas Neue",
+      "style": "Regular",
+      "weight": 400,
+      "display": true,
+      "scripts": "Latin (tall poster capitals only)",
+      "repository": "https://github.com/dharmatype/Bebas-Neue",
+      "release": "BebasNeue-v2.000",
+      "url": "https://raw.githubusercontent.com/dharmatype/Bebas-Neue/686d14af640c17af3691c597778f121d840d9051/fonts/BebasNeue(2018)ByDhamraType/ttf/BebasNeue-Regular.ttf",
+      "license": "OFL-1.1",
+      "licenseFile": "BebasNeue-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/dharmatype/Bebas-Neue/686d14af640c17af3691c597778f121d840d9051/OFL.txt",
+      "size": 61400,
+      "sha256": "08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73"
     }
   }
 }

@@ -334,7 +334,7 @@ describe('runScriptJob', () => {
       outputFolder: `${CACHE_DIR}/${folder}/output`,
       appFolder: `${APP_DIR}/apps/notes`,
       workFolder: `${APP_DIR}/${CONVERSATION_WORK_FOLDER}`,
-      fonts: SHIPPED_FONTS.map(({ file, family, weight, scripts }) => ({ file, family, weight, scripts, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${file}` })),
+      fonts: SHIPPED_FONTS.map((font) => ({ ...font, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${font.file}` })),
     })
     expect(native.runs).toHaveLength(1)
     const { run } = native.runs[0]
