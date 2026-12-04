@@ -23,6 +23,7 @@
       "dez-media": ["./src-tauri/libs/dez-media/mod.js"],
       "dez-media/canvas": ["./src-tauri/libs/dez-media/canvas.js"],
       "dez-media/frames": ["./src-tauri/libs/dez-media/frames.js"],
+      "dez-media/scene": ["./src-tauri/libs/dez-media/scene.js"],
       "skia-canvas": ["./src-tauri/libs/skia-canvas/lib/index.d.ts"],
       "chart.js": ["./src-tauri/libs/chart.js/dist/chart.js"],
       "wanim": ["./src-tauri/libs/wanim/dist/index.d.ts"],

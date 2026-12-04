@@ -138,7 +138,7 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + `and the result gives their ids. Dez keeps only a file of a type that it stores, which it reads from the first bytes of the file and not from its name ${STORED_TYPES}, `
     + `at most ${APP_RUN_MAX_OUTPUT_FILES} files of one run, and at most ${byteSizeText(APP_RUN_MAX_OUTPUT_BYTES)} for one file. `
     + 'A folder `<name>.frames` directly in the output folder is a frame sequence, which Dez encodes into one clip after the run: '
-    + '`FrameWriter` of `dez-media/frames` writes one (its SKILL.md tells how).\n'
+    + '`FrameWriter` of `dez-media/frames` writes one, and `renderScene` of `dez-media/scene` writes the frames of a scene of Wanim into one (the SKILL.md of dez-media tells how).\n'
     + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the \`${APPS_TOOL.name}\` tool names \`${WORK_VIRTUAL_ROOT}/\`. `
     + 'Its files stay from one call to the next.\n'
     + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file, with `display: true` for a poster font.\n'

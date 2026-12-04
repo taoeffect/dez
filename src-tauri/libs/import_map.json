@@ -15,6 +15,7 @@
     "opentype.js": "./opentype.js/dist/opentype.mjs",
     "dez-media": "./dez-media/mod.js",
     "dez-media/canvas": "./dez-media/canvas.js",
-    "dez-media/frames": "./dez-media/frames.js"
+    "dez-media/frames": "./dez-media/frames.js",
+    "dez-media/scene": "./dez-media/scene.js"
   }
 }

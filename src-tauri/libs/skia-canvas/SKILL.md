@@ -71,3 +71,6 @@ frames.end()
 The clip is H.264 in MP4, whose width and height must be even. With `{ alpha: true }`, it is a MOV clip that keeps
 the alpha of each pixel, for an overlay with `video ffmpeg`. Read `/libs/dez-media/SKILL.md` for the rules of a
 frame sequence.
+
+For an animation of shapes, text, and TeX formulas, write a scene of Wanim (`/libs/wanim/SKILL.md`):
+`renderScene` of `dez-media/scene` makes the canvas and writes its frames.

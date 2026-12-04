@@ -2,16 +2,17 @@
 
 Dez's own library: the measurements of sound and video (beats, onsets, align, cuts, sync), signal functions with the
 names and the results of NumPy, tables of CSV and JSON data, the checks of the parameters and the inputs of a script
-app, result files, animated titles, and frame sequences.
+app, result files, animated titles, frame sequences, and the clips of Wanim scenes.
 The source is in this folder: read a file for the details of a function.
 
 ## Import
 
 | Name | Has | Loads in |
 | --- | --- | --- |
-| `dez-media` | all but the two below | a script app, `js_eval`, a UI page |
+| `dez-media` | all but the three below | a script app, `js_eval`, a UI page |
 | `dez-media/canvas` | `useShippedFonts`, `titleLayer`, `drawTitleFrame` | `js_eval`, a script app with `"native": ["skia-canvas"]` |
 | `dez-media/frames` | `FrameWriter` | a script app, `js_eval` |
+| `dez-media/scene` | `renderScene` | `js_eval`, a script app with `"native": ["skia-canvas"]` |
 
 ```js
 import { beatGrid, f32Samples } from "dez-media"           // a script app, a UI page
@@ -107,6 +108,61 @@ and the height must be even); with `"alpha": true` it is MOV with the PNG codec.
 `new FrameWriter(dez.outputFolder, "intro", { fps, width, height, alpha })` writes such a folder:
 `frames.add(canvas)` or `frames.add(rgbaBytes)` for each frame, then `frames.end()`. It throws at once for facts
 out of these limits, and for a frame past the 36,000th.
+
+## Scenes of Wanim
+
+`renderScene(SceneClass, dez, { name, quality, alpha, fonts })` renders a scene of Wanim (`/libs/wanim/SKILL.md`)
+into the frame sequence `<name>.frames`, which Dez encodes into one clip after the run. It gives
+`{ frames, fps, width, height }`.
+
+- `SceneClass`: the class of the scene (it extends `Scene` of `wanim`), not an object of it.
+- `name`: the name of the clip; the name of the class by default.
+- `quality`: `"-ql"` (854 × 480 at 15 fps), `"-qm"` (1280 × 720 at 30 fps, the default), `"-qh"` (1920 × 1080 at
+  60 fps), or `"-q4k"` (3840 × 2160 at 60 fps).
+- `alpha: true`: a clear background, for an overlay with `video ffmpeg` (MOV with the PNG codec). Else the clip is
+  H.264 in MP4, with the background of the scene: black, or `this.camera.background_color = "#0e1117"` in
+  `construct`.
+- `fonts`: the paths of font files that Wanim tries before the shipped fonts.
+
+It sets the fonts of Wanim (the regular face of each family of text of `dez.fonts`) and loads MathJax before the
+scene, so make each `Text` and each `MathTex` in `construct`: a `Text` that the code makes before `renderScene` runs
+fails. Each frame of the scene is one frame of the clip: a play of t seconds gives t × fps frames (rounded up), and a
+`wait` gives the frames of its time too (rounded down). At `-ql`, a play of 1 s and `this.wait(0.5)` give
+15 + 7 = 22 frames. In a test, a frame took about 7 ms at `-qm` and 15 ms at `-qh`, so a scene of one minute at
+`-qm` (1,800 frames) renders in about 15 s, and Dez then encodes the clip.
+
+```ts
+// /apps/explainer/scenes.ts: one class for each scene of the video.
+import * as W from "wanim"
+
+export class Intro extends W.Scene {
+  construct() {
+    this.camera.background_color = "#0e1117"
+    const title = new W.Text("Primes").to_edge(W.UP)
+    this.play(new W.Write(title))
+    this.play(new W.Write(new W.MathTex("\\pi(x) \\approx \\frac{x}{\\ln x}")))
+    this.wait(1)
+  }
+}
+
+// /apps/explainer/main.ts: the scene of the call.
+import { choiceParameter } from "dez-media"
+import { renderScene } from "dez-media/scene"
+import * as scenes from "./scenes.ts"
+
+export default async function main(parameters, dez) {
+  const name = choiceParameter(parameters, "scene", Object.keys(scenes))
+  const clip = await renderScene(scenes[name], dez, { name })
+  return `${name}: ${clip.frames} frames at ${clip.fps} fps.`
+}
+```
+
+For a video of many scenes, make one script app with `"native": ["skia-canvas"]` in its `manifest.json`: a file
+of the parts that the scenes share (colors, a title, a layout), one file of scenes, and a `main.ts` that renders
+the scene of `parameters.scene`. Then start one `apps invoke` for each scene, as `{"scene": "Intro"}`, and join the
+clips with `video join_clips`. A failed scene then costs only its own run, and you can render it again alone. A run
+has 300 s by default; give `timeout_seconds` (at most 3,600) for a long scene. In `js_eval`, put the scene class in
+the code and load the modules with `await import("wanim")` and `await import("dez-media/scene")`.
 
 ## Titles
 

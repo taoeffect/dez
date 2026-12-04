@@ -55,7 +55,7 @@ export default defineConfig(async () => ({
   test: {
     alias: [
       { find: /^dez-media$/, replacement: fileURLToPath(new URL("./src-tauri/libs/dez-media/mod.js", import.meta.url)) },
-      { find: /^dez-media\/(canvas|frames)$/, replacement: fileURLToPath(new URL("./src-tauri/libs/dez-media/$1.js", import.meta.url)) },
+      { find: /^dez-media\/(canvas|frames|scene)$/, replacement: fileURLToPath(new URL("./src-tauri/libs/dez-media/$1.js", import.meta.url)) },
     ],
   },
 

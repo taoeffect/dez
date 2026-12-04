@@ -86,7 +86,7 @@ export const SHIPPED_LIBRARIES: readonly { name: string, use: string }[] = [
   // so the use names the clips and what they are for.
   { name: NATIVE_CANVAS_LIBRARY, use: 'a 2D canvas that draws images, and frames that Dez encodes into a clip, such as a title, subtitles, or notes over a video; not in a page' },
   { name: 'wanim', use: 'Manim-style animations (shapes, text, TeX formulas, graphs) drawn on a skia-canvas canvas, for the frames of a clip; not in a page' },
-  { name: 'dez-media', use: 'the media measurements of Dez, NumPy-style signal functions, data tables, and frame sequences' },
+  { name: 'dez-media', use: 'the media measurements of Dez, NumPy-style signal functions, data tables, frame sequences, and the clips of Wanim scenes' },
 ]
 
 /** The libraries as the tool texts list them, with where each one tells
@@ -261,7 +261,9 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + 'The clip is H.264 in MP4, whose width and height must be even; with `"alpha": true`, it is MOV with the PNG codec, which keeps the alpha of each pixel (for an overlay with `video ffmpeg`). '
   + 'Dez scales a PNG frame of another size to width × height. '
   + '`import { FrameWriter } from "dez-media/frames"` writes such a folder: `const frames = new FrameWriter(dez.outputFolder, "intro", { fps: 30, width: 1280, height: 720 })`, '
-  + 'then `frames.add(canvas)` or `frames.add(rgbaBytes)` for each frame, and `frames.end()` after the last one.\n'
+  + 'then `frames.add(canvas)` or `frames.add(rgbaBytes)` for each frame, and `frames.end()` after the last one. '
+  + '`import { renderScene } from "dez-media/scene"` writes the frames of a scene of Wanim into such a folder: `await renderScene(Intro, dez, { quality: "-qm" })`; '
+  + `it draws with ${NATIVE_CANVAS_LIBRARY}, so the ${MANIFEST_FILE} of the app needs the field \`${NATIVE_FIELD_EXAMPLE}\` (below).\n`
   + '- `dez.appFolder`: the path of the folder of the app. The code reads and writes the files of its app there, and they stay for the next run: '
   + 'keep the state of an app in a file of this folder.\n'
   + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the file subcommands name ${WORK_VIRTUAL_ROOT}/. Its files stay for the next run and for the other tools.\n`

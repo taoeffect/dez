@@ -49,6 +49,12 @@ import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolC
 //   dez-media/canvas), and a text of the run names a font by the name of
 //   its file; the run of an app without the field cannot load skia-canvas,
 //   and its result tells the model to add the field;
+// - an app with that field renders a scene of Wanim from another file of
+//   the app with dez-media/scene: the text draws with the shipped fonts and
+//   the formula with MathJax, each frame of the scene (also of a wait) is
+//   one frame of the clip, and the clear background stays clear after the
+//   objects fade out; a call with a bad quality gets a text that names the
+//   qualities;
 // - the code writes two frame sequences with dez-media/frames, and the
 //   real ffmpeg encodes each into one clip after the run: H.264 in MP4,
 //   and PNG in MOV, which keeps the alpha of each pixel;
@@ -233,6 +239,50 @@ const REEL_MAIN = [
   'export default function main(parameters, dez) {',
   WRITE_FRAMES,
   `  return { reel: writeFrames("reel", ${JSON.stringify([...REEL_COLOR, 255])}, false), glow: writeFrames("glow", ${JSON.stringify(GLOW_COLOR)}, true) }`,
+  '}',
+].join('\n')
+
+// The scenes of the `scenes` app: a title that stays, a formula that the
+// scene writes in 1 s, a fade out of both in 1 s, and a wait of 1 s.
+const SCENES_FILE = [
+  'import { FadeOut, MathTex, Scene, Text, UP, Write } from "wanim"',
+  '',
+  'export class Euler extends Scene {',
+  '  construct() {',
+  '    const title = new Text("Euler").to_edge(UP)',
+  '    const formula = new MathTex("e^{i\\\\pi} + 1 = 0")',
+  '    this.add(title)',
+  '    this.play(new Write(formula))',
+  '    this.play(new FadeOut(title), new FadeOut(formula))',
+  '    this.wait(1)',
+  '  }',
+  '}',
+].join('\n')
+
+// The code of the `scenes` app: it renders the scene of the call with a
+// clear background, and gives the facts of the clip with the pixels that
+// are not clear in two frames: in two bands of rows of the first frame of
+// the fade out (the title at the top, the formula in the middle), and in
+// all of the last frame.
+const SCENES_MAIN = [
+  'import { Canvas, loadImage } from "skia-canvas"',
+  'import { renderScene } from "dez-media/scene"',
+  'import * as scenes from "./scenes.ts"',
+  '',
+  'export default async function main(parameters, dez) {',
+  '  const scene = scenes[parameters.scene]',
+  '  const clip = await renderScene(scene, dez, { quality: parameters.quality, alpha: true })',
+  '  const ink = async (frame, top, bottom) => {',
+  '    const image = await loadImage(`${dez.outputFolder}/${scene.name}.frames/${String(frame).padStart(6, "0")}.png`)',
+  '    const canvas = new Canvas(image.width, image.height, { gpu: false })',
+  '    const ctx = canvas.getContext("2d")',
+  '    ctx.drawImage(image, 0, 0)',
+  '    const { data } = ctx.getImageData(0, top, image.width, bottom - top)',
+  '    let count = 0',
+  '    for (let index = 3; index < data.length; index += 4) if (data[index] > 128) count += 1',
+  '    return count',
+  '  }',
+  '  return { ...clip, title: await ink(15, 0, 120), formula: await ink(15, 180, 300), last: await ink(clip.frames - 1, 0, clip.height) }',
   '}',
 ].join('\n')
 
@@ -717,6 +767,40 @@ describe('apps invoke', () => {
     // each color near to its value.
     expect(pixelColors(setup.app, glowPath)).toStrictEqual([GLOW_COLOR.join(',')])
     for (const color of pixelColors(setup.app, reelPath)) expect(colorDistance(color.split(',').map(Number), REEL_COLOR)).toBeLessThanOrEqual(8)
+    await expectRunsEnded(setup)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('renders a scene of Wanim from another file of the app with dez-media/scene into one clip, with each frame of the scene and a clear background', async () => {
+    const manifest = { name: 'scenes', description: 'Renders scenes.', kind: 'script' } as const
+    await seedApp(appsDir, manifest, { 'main.ts': SCENES_MAIN, 'scenes.ts': SCENES_FILE, 'manifest.json': JSON.stringify({ ...manifest, native: ['skia-canvas'] }) })
+    const before = await filesIn(videoDir)
+    await submit(browser, 'Animate a formula.')
+
+    const wrong = await invoke(await chatRequest(), 'call_wrong', { name: 'scenes', parameters: { scene: 'Euler', quality: 'low' } })
+    expect(wrong.result.status).toBe('failed')
+    expect(wrong.result.text.split('\n')[1]).toBe('RangeError: renderScene takes `quality` as "-ql" (854 × 480 at 15 fps), "-qm" (1280 × 720 at 30 fps), '
+      + '"-qh" (1920 × 1080 at 60 fps), "-q4k" (3840 × 2160 at 60 fps): "low" is not one.')
+
+    // The clip is intermediate, so that no player loads it, as in the test
+    // of dez-media/frames.
+    const run = await invoke(wrong.next, 'call_scene', { name: 'scenes', parameters: { scene: 'Euler', quality: '-ql' }, is_intermediate: true })
+    expect(run.result.status).toBe('finished')
+    // `-ql` is 854 by 480 pixels at 15 frames a second: 15 frames for each
+    // of the write, the fade out, and the wait.
+    const { title, formula, ...clip } = JSON.parse(run.result.text.split('\n\n')[0]) as { title: number, formula: number }
+    expect(clip).toStrictEqual({ frames: 45, fps: 15, width: 854, height: 480, last: 0 })
+    expect(title).toBeGreaterThan(300)
+    expect(formula).toBeGreaterThan(100)
+    expect(run.result.text).toContain('Dez keeps 1 file of the output folder: Euler.frames/ (video clip: 45 frames, PNG in MOV with alpha).')
+    expect(run.result.text.endsWith('\nMade the video clip @a.')).toBe(true)
+    await sendChatReply(run.next.reply, CALLER.modelName)
+
+    await endedReply(browser)
+    const made = (await filesIn(videoDir)).filter((name) => !before.includes(name))
+    expect(made).toHaveLength(1)
+    expect(made[0]).toMatch(storedFileName('mov'))
+    expect(mediaFacts(setup.app, path.join(videoDir, made[0]))).toStrictEqual({ streams: ['video png 854x480'], seconds: 3 })
     await expectRunsEnded(setup)
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
