@@ -4,6 +4,7 @@ import { countOf, countText } from '../../utils/countText'
 import { longDuration } from '../../utils/durationText'
 import { regExpSource } from '../../utils/regExpSource'
 import { endOf, startOf } from '../../utils/textCut'
+import { FONT_FILE_ENDINGS_TEXT } from '../chat/dataFiles'
 import { NATIVE_CANVAS_LIBRARY } from './appManifest'
 import { APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APPS_INVOKE, APPS_SHOW, APPS_TOOL, APPS_VIRTUAL_ROOT, LIBRARIES_TEXT, LIBS_VIRTUAL_ROOT, STORED_TYPES } from './appsTool'
 import { WORK_VIRTUAL_ROOT } from './conversationWork'
@@ -164,7 +165,7 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + `A canvas of ${NATIVE_CANVAS_LIBRARY} must draw with no GPU: \`new Canvas(1280, 720, { gpu: false })\`. The run sees no font of the computer, so a canvas draws text only after `
     + '`const families = useShippedFonts(dez.fonts)` (`useShippedFonts` of `dez-media/canvas`), with `ctx.font` as in ``ctx.font = `bold 48px ${families}` ``. '
     + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
-    + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a .ttf or .otf file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
+    + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a ${FONT_FILE_ENDINGS_TEXT} file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
     + '``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first; '
     + '`renderScene` takes its path in its `fonts` option. '
     + 'In each text that the code gives a tool, Dez cuts a path of a file of the user\'s computer after its start, with the rest of its line '

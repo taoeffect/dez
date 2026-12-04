@@ -3,6 +3,7 @@ import { countOf, countText } from '../../utils/countText'
 import { oneLineCut } from '../../utils/oneLineCut'
 import { seriesText } from '../../utils/seriesText'
 import { startOf } from '../../utils/textCut'
+import { FONT_FILE_ENDINGS_TEXT } from '../chat/dataFiles'
 import { searchTerms, textMatches } from '../textSearch'
 import { APP_HANDLER_EXAMPLE, APP_READ_ASSET, APP_RUN_FRAME_SIZE, APP_SAVE_ASSET } from './appBridge'
 import { APP_KINDS, BUILT_IN_APP_PREFIX, isAppName, isBuiltInApp, MANIFEST_FILE, MANIFEST_MAX_BYTES, MAX_DESCRIPTION_LENGTH, NATIVE_CANVAS_LIBRARY, NATIVE_FIELD_EXAMPLE, parseAppManifest, UNKNOWN_APP_KIND, type AppKind, type AppManifest, type ListedAppKind } from './appManifest'
@@ -290,7 +291,7 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + '`const families = useShippedFonts(dez.fonts)` (`import { useShippedFonts } from "dez-media/canvas"`). It returns the shipped families as one list for `ctx.font`, '
   + 'which draws each script that the fonts cover, as in ``ctx.font = `bold 48px ${families}` ``; a family of `dez.fonts` alone draws only its own scripts. '
   + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
-  + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a .ttf or .otf file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
+  + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a ${FONT_FILE_ENDINGS_TEXT} file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
   + '``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first; '
   + '`renderScene` takes its path in its `fonts` option. '
   + 'Some file calls fail in the sandbox: a rename or a hard link from one folder to another (copy the file, then delete the old one), '

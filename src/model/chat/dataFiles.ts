@@ -1,4 +1,5 @@
 import { regExpSource } from '../../utils/regExpSource'
+import { seriesText } from '../../utils/seriesText'
 import { WORK_VIRTUAL_ROOT } from '../tools/conversationWork'
 import { fontTypeOfBytes } from './fileSignatures'
 
@@ -19,6 +20,9 @@ import { fontTypeOfBytes } from './fileSignatures'
  *  files. Either ending takes either kind of font (`fontTypeOfBytes`), and
  *  the copy keeps the ending of the user's file. */
 export const FONT_FILE_EXTENSIONS = ['ttf', 'otf'] as const
+
+/** The endings of the font files, for a text: ".ttf or .otf". */
+export const FONT_FILE_ENDINGS_TEXT = seriesText(FONT_FILE_EXTENSIONS.map((extension) => `.${extension}`), 'or')
 
 /** The endings of the files that a paste or a drop copies as data files:
  *  the text data that the Dez tools and the libraries read, and fonts. */

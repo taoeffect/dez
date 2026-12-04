@@ -1,5 +1,5 @@
 import fontsManifest from '../../../src-tauri/fonts/manifest.json'
-import { FONT_FILE_EXTENSIONS } from '../chat/dataFiles'
+import { dataFileExtension, FONT_FILE_ENDINGS_TEXT, isFontFileExtension } from '../chat/dataFiles'
 import type { AppsPath } from './appsTool'
 import { argumentWords, unknownValuesText } from './arguments'
 import { WORK_VIRTUAL_ROOT } from './conversationWork'
@@ -79,7 +79,6 @@ export type RunFont =
 // Where the fonts of `fonts` come from, for the texts of a refusal.
 const FONT_SOURCES = `the file names, with no folder, of the fonts that Dez ships (${SHIPPED_NAMES}), `
   + `or the paths of font files of ${WORK_VIRTUAL_ROOT}, as ${WORK_VIRTUAL_ROOT}/data-1.ttf`
-const FONT_FILE_ENDING = new RegExp(`\\.(?:${FONT_FILE_EXTENSIONS.join('|')})$`, 'i')
 
 function isWorkWord(word: string): boolean {
   return word === WORK_VIRTUAL_ROOT || word.startsWith(`${WORK_VIRTUAL_ROOT}/`)
@@ -95,8 +94,9 @@ function workFont(word: string, conversationId: string, notDone: string): RunFon
   if (file === undefined) {
     throw new ToolError(`\`fonts\` names ${path.virtual}, the work folder itself. Name a font file of it by its path, as in "${WORK_VIRTUAL_ROOT}/data-1.ttf". ${notDone}`)
   }
-  if (!FONT_FILE_ENDING.test(file)) {
-    throw new ToolError(`\`fonts\` names ${path.virtual}, which is no font file: Dez gives a run a font file of ${WORK_VIRTUAL_ROOT} only when its name ends in .ttf or .otf. ${notDone}`)
+  const extension = dataFileExtension(file)
+  if (extension === null || !isFontFileExtension(extension)) {
+    throw new ToolError(`\`fonts\` names ${path.virtual}, which is no font file: Dez gives a run a font file of ${WORK_VIRTUAL_ROOT} only when its name ends in ${FONT_FILE_ENDINGS_TEXT}. ${notDone}`)
   }
   const shipped = SHIPPED_FONTS.find((font) => font.file.toLowerCase() === file.toLowerCase())
   if (shipped !== undefined) {

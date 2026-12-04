@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
-import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
+import { DATA_FILE_EXTENSIONS, FONT_FILE_ENDINGS_TEXT, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
 import { IMAGE_FOLDERS } from '../../model/chat/images'
 import { MEDIA_TEMP_LIFETIME_MS } from '../../model/chat/mediaFiles'
 import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from '../../model/chat/mediaTags'
@@ -614,7 +614,7 @@ function onOverlayClick(event: MouseEvent) {
               Dez tools.
             </p>
             <p>
-              A font file (.ttf or .otf) is a data file too: with it, the <code>video</code> tool,
+              A font file ({{ FONT_FILE_ENDINGS_TEXT }}) is a data file too: with it, the <code>video</code> tool,
               the code of <code>js_eval</code>, and a script app can draw text in a font that does
               not come with Dez. Dez checks the bytes of the file first: it adds only one TrueType
               or OpenType font, not a font collection (.ttc) or a web font (.woff, .woff2). For

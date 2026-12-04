@@ -3,6 +3,7 @@ import { byteSizeText } from '../../utils/byteSize'
 import { countOf, countText } from '../../utils/countText'
 import { startOf } from '../../utils/textCut'
 import { sectionPlainText } from '../chat/content'
+import { FONT_FILE_ENDINGS_TEXT } from '../chat/dataFiles'
 import { findAssetMentions } from '../chat/imageMentions'
 import { imageExtension, imageMediaType } from '../chat/images'
 import { CLIP_FILE_EXTENSIONS, MAX_SAVED_CLIP_BYTES, storableClip } from '../chat/mediaFiles'
@@ -198,7 +199,7 @@ const FFMPEG_HELP = [
     + 'The ffprobe subcommand gives the full lists with no job (-encoders, -filters, -h filter=scale).',
   'Text (drawtext, subtitles, ass): this ffmpeg has no font of the system. It reads a font only from the folder fonts of the run folder, which holds a copy of each font that the `fonts` parameter names. '
     + `The fonts that Dez ships: ${SHIPPED_FONTS_TEXT}. `
-    + `A font of the user is a font file of ${WORK_VIRTUAL_ROOT} (a .ttf or .otf file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): give its path in \`fonts\`, `
+    + `A font of the user is a font file of ${WORK_VIRTUAL_ROOT} (a ${FONT_FILE_ENDINGS_TEXT} file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): give its path in \`fonts\`, `
     + 'and its copy keeps the name of its file, as fontfile=fonts/data-1.ttf. '
     + 'A style names the family of a font, which is in its file: js_eval gives it with '
     + '`const { parse } = await import("opentype.js"); return parse(await Deno.readFile(dez.workFolder + "/data-1.ttf")).getEnglishName("fontFamily")`. '
