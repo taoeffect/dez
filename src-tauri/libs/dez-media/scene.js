@@ -16,12 +16,9 @@ import { FrameWriter } from './frames.js'
 
 /** @typedef {import('./canvas.js').ShippedFont} ShippedFont */
 
-/**
- * A face of Wanim's font chain: a font file, with its family and its
- * weight (those of the file by default). A face with `fallback: false`
- * draws only text that names its family (the `font` option of a `Text`).
- * @typedef {{ path: string, family?: string, weight?: number, fallback?: boolean }} FontFace
- */
+const FONTS_HINT = 'renderScene takes `fonts` as a list of font files, which Wanim tries before the shipped fonts: each the path of a file, as `${dez.workFolder}/data-1.ttf`, or a face, as { path: `${dez.workFolder}/data-1.ttf`, family: "My Font", weight: 700, fallback: false }. The family and the weight are those of the file by default; with `fallback: false` the face draws only text that names its family.'
+
+/** @typedef {import('wanim').FontFaceSpec} FontFace */
 
 /**
  * The options of `renderScene`.
@@ -78,11 +75,14 @@ export async function renderScene(SceneClass, dez, options = {}) {
     const flags = Object.entries(QUALITY_FLAGS).map(([flag, [, width, height, fps]]) => `"${flag}" (${width} × ${height} at ${fps} fps)`)
     throw new RangeError(`renderScene takes \`quality\` as ${flags.join(', ')}: ${JSON.stringify(quality)} is not one.`)
   }
-  if (!Array.isArray(fonts) || !fonts.every(isFontEntry)) {
-    throw new TypeError('renderScene takes `fonts` as a list of font files, which Wanim tries before the shipped fonts: each the path of a file, as `${dez.workFolder}/data-1.ttf`, or a face, as { path: `${dez.workFolder}/data-1.ttf`, family: "My Font", weight: 700, fallback: false }. The family and the weight are those of the file by default; with `fallback: false` the face draws only text that names its family.')
+  if (!Array.isArray(fonts)) throw new TypeError(FONTS_HINT)
+  // `configure_fonts` checks each entry (`checkFontEntries` of Wanim's face
+  // patch), and keeps the old chain when one is wrong.
+  try {
+    configure_fonts([...fonts, ...shippedFaces(dez.fonts)])
+  } catch (error) {
+    throw new TypeError(FONTS_HINT, { cause: error })
   }
-
-  configure_fonts([...fonts, ...shippedFaces(dez.fonts)])
   await preload_submodules(['mathjax'])
   const canvas = new Canvas(16, 16, { gpu: false })
   /** @type {SceneFrames | undefined} */
@@ -107,17 +107,6 @@ export async function renderScene(SceneClass, dez, options = {}) {
     throw new Error('The scene gave no frame: Wanim skipped each of its animations (`skip_animations`). Let the scene play at least one animation or wait.')
   }
   return { frames: sceneFrames.writer.end(), fps: sceneFrames.fps, width: canvas.width, height: canvas.height }
-}
-
-/** @param {unknown} entry */
-function isFontEntry(entry) {
-  if (typeof entry === 'string') return true
-  if (typeof entry !== 'object' || entry === null) return false
-  const { path, family, weight, fallback } = /** @type {Partial<Record<keyof FontFace, unknown>>} */ (entry)
-  return typeof path === 'string' &&
-    (family === undefined || typeof family === 'string') &&
-    (weight === undefined || Number.isFinite(weight)) &&
-    (fallback === undefined || typeof fallback === 'boolean')
 }
 
 // The faces of Wanim's font chain: each font of `dez.fonts`, in their order,

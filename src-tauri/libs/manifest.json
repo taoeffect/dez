@@ -3091,8 +3091,8 @@
       "sha256": "2c3d24d964cbcb4f88d76aebba35ebcc61666a5ec43805d41856f0bd3654e0d7"
     },
     "wanim/dist/mobject/text/pango/index.d.ts": {
-      "size": 831,
-      "sha256": "2df9453b85c52fae23a6cc1431ea7eb59a414702e03239b5c1c7d7a1ee9ff427"
+      "size": 850,
+      "sha256": "1e0b74c4f42e664d84f4414bc12b3744d480504cd5a411269bfdb8864effaf87"
     },
     "wanim/dist/mobject/text/pango/index.js": {
       "size": 654,

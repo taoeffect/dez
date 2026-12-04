@@ -270,6 +270,12 @@ export declare function layoutSvgText(text: string, options?: {
 /** Convenience synchronous markup-to-SVG renderer`
     ]
   ],
+  'dist/mobject/text/pango/index.d.ts': [
+    [
+      'type PangoRendererOptions, type RenderOptions, } from "./svg-renderer.js";',
+      'type PangoRendererOptions, type RenderOptions, type FontFaceSpec, } from "./svg-renderer.js";'
+    ]
+  ],
   'dist/mobject/text/text_mobject.js': [
     [
       'import { renderMarkupToSVGString } from "./pango/svg-renderer.js";',
