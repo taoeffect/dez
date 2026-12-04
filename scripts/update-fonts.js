@@ -31,7 +31,7 @@ src-tauri/fonts/.`;
 // The family repositories of Noto keep no font files in Git, and give each
 // release as one zip of every build form (117 MB for Noto Sans). The files
 // of this commit are the same bytes as the files of the release zips that
-// FONT_SOURCES names, and `fontProblem` checks that each font has the
+// FONT_SOURCES names, and `fontFacts` checks that each font has the
 // version of its release.
 const NOTO_FONTS_COMMIT = 'ebbf5a34c2aaac39770e02d24afcfe9a8ad55e3e';
 
@@ -191,7 +191,7 @@ export const FONT_SOURCES = [
     ['JetBrainsMono-Regular.ttf', 'JetBrainsMono-Bold.ttf']
   ),
   // Anton and Bebas Neue have no release tags: their labels name the
-  // version of the font (name ID 5), which `fontProblem` checks.
+  // version of the font (name ID 5), which `fontFacts` checks.
   releaseFonts(
     {
       repository: 'googlefonts/AntonFont',
@@ -277,30 +277,30 @@ export function fontWeight(bytes) {
   return bytes.readUInt16BE(table.offset + 4);
 }
 
-// Why a downloaded file is not a font that Dez may ship as a font of
-// `release`, or undefined when it is one.
-export function fontProblem(bytes, release) {
-  if (bytes.length < 12) return 'is not a font';
+// The facts of a downloaded font that Dez may ship as a font of `release`
+// (its family, style, and weight), or `{ problem }` when it is no such font.
+export function fontFacts(bytes, release) {
+  if (bytes.length < 12) return { problem: 'is not a font' };
   const signature = bytes.toString('hex', 0, 4);
-  if (signature === '74746366') return 'is a font collection (ttcf); Dez ships one font per file';
-  if (!FONT_SIGNATURES.includes(signature)) return 'is not a TrueType or OpenType font';
-  if (fontTables(bytes).has('fvar')) return 'is a variable font (fvar); Dez ships static fonts';
-  let version;
+  if (signature === '74746366') return { problem: 'is a font collection (ttcf); Dez ships one font per file' };
+  if (!FONT_SIGNATURES.includes(signature)) return { problem: 'is not a TrueType or OpenType font' };
+  if (fontTables(bytes).has('fvar')) return { problem: 'is a variable font (fvar); Dez ships static fonts' };
+  let names, weight;
   try {
-    ({ version } = fontNames(bytes));
-    fontWeight(bytes);
+    names = fontNames(bytes);
+    weight = fontWeight(bytes);
   } catch (error) {
-    return error.message;
+    return { problem: error.message };
   }
   // The release tags end with the version (NotoSans-v2.015, Sans2.004,
   // v2.304), and the fonts name it as "Version 2.015" (with more text after
   // a `;` in some).
   const releaseVersion = /(\d+\.\d+)$/.exec(release)?.[1];
-  const fontVersion = /^Version (\d+\.\d+)\b/.exec(version)?.[1];
+  const fontVersion = /^Version (\d+\.\d+)\b/.exec(names.version)?.[1];
   if (!releaseVersion || fontVersion !== releaseVersion) {
-    return `has the version "${version}", not the version of the release ${release}`;
+    return { problem: `has the version "${names.version}", not the version of the release ${release}` };
   }
-  return undefined;
+  return { family: names.family, style: names.style, weight };
 }
 
 // The text of src-tauri/fonts/manifest.json: what build.rs checks the fonts
@@ -374,12 +374,11 @@ async function main(args) {
       for (const { file, url } of source.fonts) {
         console.log(`Downloading ${file}`);
         const bytes = await download(url);
-        const fontProblemText = fontProblem(bytes, source.release);
-        if (fontProblemText) throw new Error(`${url} ${fontProblemText}.`);
-        const { family, style } = fontNames(bytes);
+        const { problem, family, style, weight } = fontFacts(bytes, source.release);
+        if (problem) throw new Error(`${url} ${problem}.`);
         writeFileSync(join(downloadDir, file), bytes);
         const sha256 = createHash('sha256').update(bytes).digest('hex');
-        fonts.push({ source, file, url, family, style, weight: fontWeight(bytes), size: bytes.length, sha256 });
+        fonts.push({ source, file, url, family, style, weight, size: bytes.length, sha256 });
       }
     }
 

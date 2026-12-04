@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FONT_SOURCES, fontNames, fontProblem, fontWeight, manifestText } from './update-fonts.js';
+import { FONT_SOURCES, fontFacts, fontNames, fontWeight, manifestText } from './update-fonts.js';
 
 // A name record of a font: platform, encoding, language, name ID, text.
 const english = (id, text) => [3, 1, 0x409, id, text];
@@ -50,37 +50,40 @@ function font({
   return Buffer.concat([header, ...contents.map(([, content]) => content)]);
 }
 
-describe('fontProblem', () => {
+describe('fontFacts', () => {
+  const problem = (bytes, release = 'NotoSans-v2.015') => fontFacts(bytes, release).problem;
+
   it.each([
     ['Version 2.015', 'NotoSans-v2.015'],
     ['Version 2.004;hotconv 1.0.118;makeotfexe 2.5.65603', 'Sans2.004'],
     ['Version 2.304; ttfautohint (v1.8.4.7-5d5b)', 'v2.304']
-  ])('takes a static font whose version "%s" is the version of %s', (version, release) => {
-    const names = [english(1, 'A'), english(2, 'Regular'), english(5, version)];
-    expect(fontProblem(font({ names }), release)).toBeUndefined();
-    expect(fontProblem(font({ names, signature: '4f54544f' }), release)).toBeUndefined();
+  ])('gives the facts of a static font whose version "%s" is the version of %s', (version, release) => {
+    const names = [english(1, 'Noto Sans Light'), english(2, 'Regular'), english(5, version)];
+    const facts = { family: 'Noto Sans Light', style: 'Regular', weight: 300 };
+    expect(fontFacts(font({ names, weight: 300 }), release)).toEqual(facts);
+    expect(fontFacts(font({ names, weight: 300, signature: '4f54544f' }), release)).toEqual(facts);
   });
 
   it('refuses a collection, a variable font, and a file that is no font', () => {
-    expect(fontProblem(font({ signature: '74746366' }), 'NotoSans-v2.015')).toMatch(/collection/);
-    expect(fontProblem(font({ tables: ['fvar'] }), 'NotoSans-v2.015')).toMatch(/variable font/);
+    expect(problem(font({ signature: '74746366' }))).toMatch(/collection/);
+    expect(problem(font({ tables: ['fvar'] }))).toMatch(/variable font/);
     const pointer = Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:aa\nsize 431364\n');
-    expect(fontProblem(pointer, 'NotoSans-v2.015')).toMatch(/not a TrueType or OpenType font/);
-    expect(fontProblem(Buffer.from('<html>'), 'NotoSans-v2.015')).toMatch(/not a font/);
+    expect(problem(pointer)).toMatch(/not a TrueType or OpenType font/);
+    expect(problem(Buffer.from('<html>'))).toMatch(/not a font/);
   });
 
   // The manifest gives the weight of each font to the runs that draw text.
   it('refuses a font with no OS/2 table', () => {
-    expect(fontProblem(font({ weight: null }), 'NotoSans-v2.015')).toMatch(/no OS\/2 table/);
+    expect(problem(font({ weight: null }))).toMatch(/no OS\/2 table/);
   });
 
   it('refuses a font of another release, or with no version name', () => {
     const names = version => [english(1, 'A'), english(2, 'Regular'), english(5, version)];
-    expect(fontProblem(font({ names: names('Version 2.014') }), 'NotoSans-v2.015')).toMatch(
+    expect(problem(font({ names: names('Version 2.014') }))).toMatch(
       /"Version 2.014", not the version of the release NotoSans-v2.015/
     );
-    expect(fontProblem(font({ names: names('Version 2.0150') }), 'NotoSans-v2.015')).toMatch(/not the version/);
-    expect(fontProblem(font({ names: [english(1, 'A'), english(2, 'Regular')] }), 'NotoSans-v2.015')).toMatch(
+    expect(problem(font({ names: names('Version 2.0150') }))).toMatch(/not the version/);
+    expect(problem(font({ names: [english(1, 'A'), english(2, 'Regular')] }))).toMatch(
       /no English Windows family, style, or version/
     );
   });
