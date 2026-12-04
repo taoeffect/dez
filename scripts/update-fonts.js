@@ -69,9 +69,9 @@ function licenseUrl(source) {
 // in src-tauri/fonts/), and the font files.
 //
 // `display: true` marks a poster font. A run gets it in `dez.fonts`, and
-// the video tool takes it, but the fallback list of `useShippedFonts`
-// (dez-media/canvas) leaves it out: a text draws with it only when it names
-// it first.
+// the video tool takes it, but `useShippedFonts` (dez-media/canvas) and
+// `renderScene` (dez-media/scene) leave it out of their fallback fonts: a
+// text draws with it only when it names it first.
 //
 // The order of the list is the order of the manifest, of `dez.fonts`, and
 // of each fallback list: a run takes a character from the first family that

@@ -152,10 +152,10 @@ interface Dez {
   appFolder: string
   /** The work folder of the conversation (/work/ in the apps tool). */
   workFolder: string
-  /** The fonts that Dez ships. The run sees no other font: a canvas of
-   *  skia-canvas draws text only after useShippedFonts(dez.fonts) of
-   *  'dez-media/canvas'. */
-  fonts: readonly { file: string, family: string, weight: number, scripts: string, path: string }[]
+  /** The fonts that Dez ships; display marks a poster font. The run sees
+   *  no font of the computer: a canvas of skia-canvas draws text only after
+   *  useShippedFonts(dez.fonts) of 'dez-media/canvas'. */
+  fonts: readonly { file: string, family: string, weight: number, display?: true, scripts: string, path: string }[]
 }
 
 export default async function main(parameters: Record<string, unknown>, dez: Dez): Promise<string> {

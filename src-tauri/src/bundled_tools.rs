@@ -1423,10 +1423,10 @@ mod tests {
         assert_eq!((run.confinement.also_owned, run.confinement.also_readable), (vec![conversation.clone()], vec![libs.clone(), fonts.clone(), built_in.clone()]));
 
         // The native library, for an app and for the code of a model:
-        // exactly its file, and the variables that the script of
-        // skia-canvas reads. Its folder is in the libraries, and so is the
-        // fontconfig file that the environment names, so it adds no place
-        // to the OS rule.
+        // exactly its file, and the variables that the scripts of
+        // skia-canvas and numpy-ts read. Its folder is in the libraries, and
+        // so is the fontconfig file that the environment names, so it adds
+        // no place to the OS rule.
         let ffi = format!("--allow-ffi={}", canvas.join(CANVAS_NATIVE_LIBRARY).display());
         let env = "--allow-env=https_proxy,HTTPS_PROXY,http_proxy,HTTP_PROXY,LC_ALL,LC_MESSAGES,LANG,LANGUAGE,SKIA_CANVAS_STRICT,LOG_HEAP";
         let font_config = |run: &ProgramRun| run.env.iter().find(|(name, _)| name == "FONTCONFIG_FILE").map(|(_, value)| PathBuf::from(value));

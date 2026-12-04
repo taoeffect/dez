@@ -12,7 +12,7 @@ import { ToolError, type ToolArguments } from './types'
 // (src-tauri/fonts/, a resource of the bundle), and the font files of
 // `/work` (a font of the user is a data file, model/chat/dataFiles.ts). A
 // call names the fonts that it needs in its `fonts` parameter, and its run
-// gets a copy of each one in the subfolder `fonts` of its work folder
+// gets a copy of each one in the subfolder `fonts` of its run folder
 // (controller/videoTool.ts).
 //
 // The checks of a call (`fontProblem`) refuse a font option that names

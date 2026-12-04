@@ -63,8 +63,8 @@ const DOCS_LIFETIME_TEXT = countOf(DOCS_LIFETIME_MS / HOUR_MS, 'hour')
 const CHAT_IMAGE_SIDE_TEXT = countText(CHAT_IMAGE_SIDE)
 
 // The data files of the Assets page: the endings that a paste or a drop
-// copies (".csv, .tsv, .json, or .txt"), the largest size, and the name of
-// the first copy in a work folder.
+// copies (".csv, .tsv, .json, .txt, .ttf, or .otf"), the largest size, and
+// the name of the first copy in a work folder.
 const DATA_FILE_DOT_ENDINGS = DATA_FILE_EXTENSIONS.map((extension) => `.${extension}`)
 const DATA_FILE_ENDINGS = `${DATA_FILE_DOT_ENDINGS.slice(0, -1).join(', ')}, or ${DATA_FILE_DOT_ENDINGS.at(-1)}`
 const MAX_DATA_FILE_SIZE = byteSizeText(MAX_DATA_FILE_BYTES)
@@ -905,8 +905,7 @@ function onOverlayClick(event: MouseEvent) {
               import skia-canvas, and a script app only when its <code>{{ MANIFEST_FILE }}</code> asks
               for it. Wanim draws on a canvas of skia-canvas. The canvas draws text with the fonts that
               come with Dez and the font files of the work folder: the run sees no other font of your
-              computer. No code loads a library from the
-              internet. The
+              computer. No code loads a library from the internet. The
               <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>
               page names the projects of the libraries.
             </p>
@@ -1191,10 +1190,11 @@ function onOverlayClick(event: MouseEvent) {
                  next to its fonts. -->
             <h3>Fonts</h3>
             <p>
-              Dez comes with fonts for the text that the Dez tool <code>video</code> and the script
-              apps draw on images and clips, as these programs can use no font that your system has
-              installed. The fonts have their own licenses, and Dez ships the license of each
-              project with its fonts. They come from these projects:
+              Dez comes with fonts for the text that the Dez tool <code>video</code> and the code
+              that a model runs (<code>js_eval</code> and script apps) draw on images and clips, as
+              these programs can use no font that your system has installed. The fonts have their
+              own licenses, and Dez ships the license of each project with its fonts. They come
+              from these projects:
             </p>
             <ul>
               <li v-for="source in FONT_SOURCES" :key="source.repository">

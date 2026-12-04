@@ -63,8 +63,10 @@ a script app of many scenes.
 ## Known limits of Wanim 0.1.3
 
 - No italic face: `<i>` and `slant=ITALIC` draw upright text.
-- `MarkupText` draws each run at the size of the whole text: a `size` or `font_size` of a `<span>` does nothing.
-  Use `<big>` and `<small>`, or one `MarkupText` for each size.
+- `MarkupText` draws each run at the size of the whole text: a `size`, `font_size`, or `rise` of a `<span>` does
+  nothing. Use `<big>`, `<small>`, `<sub>`, and `<sup>`, or one `MarkupText` for each size.
 - A character above U+FFFF (`𝟙`, most emoji) in a `Text` draws as two empty boxes: put it in a `MathTex`.
+- In a `MathTex`, a character that MathJax has no path for takes the width that MathJax guesses for it, so a wide
+  one (`✔`) can touch the character after it.
 
 Read `/libs/dez-media/SKILL.md` for the rules of a frame sequence, and `/libs/skia-canvas/SKILL.md` for the canvas.
