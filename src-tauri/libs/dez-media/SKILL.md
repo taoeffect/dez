@@ -116,7 +116,8 @@ into the frame sequence `<name>.frames`, which Dez encodes into one clip after t
 `{ frames, fps, width, height }`.
 
 - `SceneClass`: the class of the scene (it extends `Scene` of `wanim`), not an object of it.
-- `name`: the name of the clip; the name of the class by default.
+- `name`: the name of the clip, with only ASCII letters, digits, `-`, `_`, and `.`; by default the name of the class,
+  with `_` in place of each run of other characters.
 - `quality`: `"-ql"` (854 × 480 at 15 fps), `"-qm"` (1280 × 720 at 30 fps, the default), `"-qh"` (1920 × 1080 at
   60 fps), or `"-q4k"` (3840 × 2160 at 60 fps).
 - `alpha: true`: a clear background, for an overlay with `video ffmpeg` (MOV with the PNG codec). Else the clip is

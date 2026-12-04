@@ -26,7 +26,8 @@ import { FrameWriter } from './frames.js'
 /**
  * The options of `renderScene`.
  * - `name`: the name of the clip (`<name>.frames` in the output folder);
- *   the name of the class of the scene by default.
+ *   the name of the class of the scene by default, with `_` in place of
+ *   each run of characters that a name of a clip cannot have.
  * - `quality`: the size and the frame rate of the clip, as the flags of
  *   Manim: `'-ql'` (854 × 480 at 15 fps), `'-qm'` (1280 × 720 at 30 fps,
  *   the default), `'-qh'` (1920 × 1080 at 60 fps), or `'-q4k'`
@@ -70,7 +71,9 @@ export async function renderScene(SceneClass, dez, options = {}) {
   if (typeof dez?.outputFolder !== 'string' || !Array.isArray(dez.fonts)) {
     throw new TypeError('renderScene takes the `dez` object of the run second: it writes the frames into `dez.outputFolder`, and draws text with `dez.fonts`.')
   }
-  const { name = SceneClass.name || 'scene', quality = '-qm', alpha = false, fonts = [] } = options ?? {}
+  // A class name can hold `$` and letters that are not ASCII, which
+  // `FrameWriter` refuses in the name of a clip.
+  const { name = SceneClass.name.replace(/[^A-Za-z0-9._-]+/g, '_') || 'scene', quality = '-qm', alpha = false, fonts = [] } = options ?? {}
   if (typeof quality !== 'string' || !Object.hasOwn(QUALITY_FLAGS, quality)) {
     const flags = Object.entries(QUALITY_FLAGS).map(([flag, [, width, height, fps]]) => `"${flag}" (${width} × ${height} at ${fps} fps)`)
     throw new RangeError(`renderScene takes \`quality\` as ${flags.join(', ')}: ${JSON.stringify(quality)} is not one.`)
