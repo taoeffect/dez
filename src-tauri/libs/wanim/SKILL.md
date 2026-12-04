@@ -48,10 +48,10 @@ a script app of many scenes.
 - Make each object in `construct`: a `Text` that the code makes before `renderScene` runs has no font, and fails.
 - The background is black: set another with `this.camera.background_color = "#ffffff"` in `construct`.
 - Text draws with the fonts that Dez ships (`dez.fonts`, Noto Sans first). A `Text` takes the family that it names
-  first (`font="Noto Sans Light"`, `<span font_family="JetBrains Mono">`), then each family in the order of
-  `dez.fonts`, and in a family the face of the nearest weight (`weight=BOLD`, `<b>`): the first face that has a
-  character draws it. The poster fonts (Anton, Bebas Neue) draw only text that names them, as
-  `font="Bebas Neue"`. `<tt>` draws with JetBrains Mono.
+  first (`new W.Text("Hi", { font: "Noto Sans Light" })`, `<span font_family="JetBrains Mono">`), then each family
+  in the order of `dez.fonts`, and in a family the face of the nearest weight (`{ weight: W.BOLD }`, `<b>`): the
+  first face that has a character draws it. The poster fonts (Anton, Bebas Neue) draw only text that names them, as
+  `{ font: "Bebas Neue" }`. `<tt>` draws with JetBrains Mono.
 - `<sub>`, `<sup>`, `<big>`, and `<small>` of a `MarkupText` draw at the size and on the line that Manim gives.
 - MathJax draws a `MathTex` or a `Tex` as paths. A character that MathJax has no path for (`\text{café}`, `✔`,
   `\mathbb{1}`) draws with the fonts of a `Text`. `MathTex` sets its formula in display style, as `align*` of LaTeX
@@ -62,7 +62,7 @@ a script app of many scenes.
 
 ## Known limits of Wanim 0.1.3
 
-- No italic face: `<i>` and `slant=ITALIC` draw upright text.
+- No italic face: `<i>` and `{ slant: W.ITALIC }` draw upright text.
 - `MarkupText` draws each run at the size of the whole text: a `size`, `font_size`, or `rise` of a `<span>` does
   nothing. Use `<big>`, `<small>`, `<sub>`, and `<sup>`, or one `MarkupText` for each size.
 - A character above U+FFFF (`𝟙`, most emoji) in a `Text` draws as two empty boxes: put it in a `MathTex`.

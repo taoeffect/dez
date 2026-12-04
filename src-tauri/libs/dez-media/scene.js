@@ -19,7 +19,7 @@ import { FrameWriter } from './frames.js'
 /**
  * A face of Wanim's font chain: a font file, with its family and its
  * weight (those of the file by default). A face with `fallback: false`
- * draws only text that names its family (`font=`).
+ * draws only text that names its family (the `font` option of a `Text`).
  * @typedef {{ path: string, family?: string, weight?: number, fallback?: boolean }} FontFace
  */
 
@@ -51,11 +51,12 @@ import { FrameWriter } from './frames.js'
  * and a `wait` gives the frames of its time too.
  *
  * Text draws with the faces of `options.fonts`, then with the shipped fonts
- * (`dez.fonts`). A run of text takes the family that it names (`font=`, or
- * `<span font_family="…">`) first, then each family of the chain in its
- * order, and in a family the face with the nearest weight (`weight=`,
- * `<b>`): the first face that has a character draws it. The poster fonts
- * (Anton, Bebas Neue) draw only text that names them.
+ * (`dez.fonts`). A run of text takes the family that it names (the `font`
+ * option of a `Text`, or `<span font_family="…">`) first, then each family
+ * of the chain in its order, and in a family the face with the nearest
+ * weight (`{ weight: W.BOLD }`, `<b>`): the first face that has a character
+ * draws it. The poster fonts (Anton, Bebas Neue) draw only text that names
+ * them.
  *
  * @param {new (...args: any[]) => Scene} SceneClass
  * @param {{ outputFolder: string, fonts: readonly ShippedFont[] }} dez the `dez` object of the run

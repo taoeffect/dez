@@ -7,7 +7,8 @@
 //
 // The fixes (to send upstream):
 // - Font faces (dez-faces.js): `configure_fonts` takes faces with a family
-//   and a weight; `<b>`, `weight=`, and `font=` choose the face of a run.
+//   and a weight; `<b>` and the `weight` and `font` options of a `Text`
+//   choose the face of a run.
 // - `<sub>`, `<sup>`, `<big>`, and `<small>` draw at their size, and a sub
 //   goes below the baseline and a sup above it (the sign was the other one).
 // - `MathTex` sets its formula in display style (`align*`), as LaTeX does.

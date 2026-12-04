@@ -3079,8 +3079,8 @@
       "sha256": "be44bf36a3c64f7fc7753087523352800cd129492a476a3f68d85f9b1c834095"
     },
     "wanim/dist/mobject/text/pango/dez-faces.js": {
-      "size": 9355,
-      "sha256": "48052481ee3b639fc3b03e508fdf8745b8d376cd365257a76cf9ff839b91f0e4"
+      "size": 9436,
+      "sha256": "624f05eefa6d89680a17a16f37823970d56394c2a9269a918a70c8d6d053d84c"
     },
     "wanim/dist/mobject/text/pango/font-loader.d.ts": {
       "size": 6946,

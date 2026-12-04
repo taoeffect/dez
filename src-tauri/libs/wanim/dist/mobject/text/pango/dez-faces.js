@@ -2,17 +2,19 @@
 // vendoring (scripts/wanim-patches.js writes it as
 // dist/mobject/text/pango/dez-faces.js; font-loader.js and svg-renderer.js
 // import it). Wanim 0.1.3 draws each character with the first font of its
-// chain that has it, at one size: so `<b>`, `weight=BOLD`, and `font=` draw
-// no other face, and `<sub>`, `<sup>`, `<big>`, and `<small>` no other size.
+// chain that has it, at one size: so `<b>` and the `weight` and `font`
+// options of a `Text` draw no other face, and `<sub>`, `<sup>`, `<big>`, and
+// `<small>` no other size.
 //
 // Here a font of the chain is a face: a family, a weight, and whether it
 // draws the characters that the families before it lack (`fallback`). The
 // faces of one run of text are tried in this order: the families that the
-// run names (`font_family`, `font=`, `face=`), then each family that is a
-// fallback, in the order of the chain. In a family, the face with the
-// nearest weight goes first. A run draws at its size, and a sub or a sup run
-// at the size and the shift that the font before it gives in its OS/2 table,
-// as Pango does.
+// run names (`font_family` or `face` of a span; the `font` option of a
+// `Text` gives a `font_family`), then each family that is a fallback, in
+// the order of the chain. In a family, the face with the nearest weight
+// goes first. A run draws at its size, and a sub or a sup run at the size
+// and the shift that the font before it gives in its OS/2 table, as Pango
+// does.
 
 // The size and the shift of a sub or a sup run, in em of the text before
 // it, for a font with no OS/2 values: the size of Pango (1/1.2), and the
