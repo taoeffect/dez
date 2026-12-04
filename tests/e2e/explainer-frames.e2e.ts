@@ -162,7 +162,10 @@ describe('explainer frames', () => {
       expect(pixels.length).toBe(scene.reference.length * FRAME_BYTES)
       const misses: string[] = []
       for (const [index, { frame, limit }] of scene.reference.entries()) {
-        const reference = programRun(setup.app, 'dez-ffmpeg', ['-v', 'error', '-i', referencePath(scene.name, frame), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])
+        const referenceFile = referencePath(scene.name, frame)
+        const reference = programRun(setup.app, 'dez-ffmpeg', ['-v', 'error', '-i', referenceFile, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])
+        // A short reference makes the difference NaN, which is over no limit.
+        expect(reference.length, `${referenceFile} is not a 320 × 180 frame`).toBe(FRAME_BYTES)
         const difference = meanDifference(pixels.subarray(index * FRAME_BYTES, (index + 1) * FRAME_BYTES), reference)
         if (difference > limit) misses.push(`${scene.name} frame ${frame}: mean difference ${difference.toFixed(2)}, over ${limit} (${await writePair(clip, scene.name, frame)})`)
       }
