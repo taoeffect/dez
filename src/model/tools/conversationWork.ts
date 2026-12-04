@@ -22,6 +22,11 @@ export const CONVERSATION_WORK_ROOT = 'work'
  *  path. */
 export const WORK_VIRTUAL_ROOT = '/work'
 
+/** Whether `text` is the work folder or a path in it. */
+export function isWorkVirtualPath(text: string): boolean {
+  return text === WORK_VIRTUAL_ROOT || text.startsWith(`${WORK_VIRTUAL_ROOT}/`)
+}
+
 /** How a model reads a file that a tool wrote into the work folder, for
  *  the texts of the tools that write one. This module imports nothing, so
  *  the alias subcommands of the `audio` and the `video` tools take it too

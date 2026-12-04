@@ -13,7 +13,7 @@ import { conversationAssets, type ConversationAssets } from '../streams/mediaReq
 import { titleOverlayArguments, VIDEO_ALIASES } from './appAliases'
 import { HIDDEN_NAMES, type AppsPath } from './appsTool'
 import { assetIdWords } from './arguments'
-import { WORK_VIRTUAL_ROOT } from './conversationWork'
+import { isWorkVirtualPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { ASSET_NAMES, INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter } from './jobs'
 import { clipInput, tellUserConsole, workPath, type ClipInput, type KeptFile, type ProgramEnd, type ShippedProgram } from './programRuns'
 import { subcommandToolDefinition, type SubcommandTool } from './subcommands'
@@ -823,7 +823,7 @@ function saveToArgument(args: ToolArguments, conversationId: string): AppsPath |
   const text = typeof args.save_to === 'string' ? args.save_to.trim() : ''
   if (text === '') return null
   const form = `Give a folder of the work folder of this conversation, as in "${WORK_VIRTUAL_ROOT}" or "${WORK_VIRTUAL_ROOT}/frames", or leave out \`save_to\` for clips and images in your reply. ${NOT_DONE.ffmpeg}`
-  if (text !== WORK_VIRTUAL_ROOT && !text.startsWith(`${WORK_VIRTUAL_ROOT}/`)) {
+  if (!isWorkVirtualPath(text)) {
     throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(text, 300))}, which is no folder of ${WORK_VIRTUAL_ROOT}/. ${form}`)
   }
   const path = workPath(text, 'save_to', conversationId, NOT_DONE.ffmpeg)

@@ -2,7 +2,7 @@ import fontsManifest from '../../../src-tauri/fonts/manifest.json'
 import { dataFileExtension, FONT_FILE_ENDINGS_TEXT, isFontFileExtension } from '../chat/dataFiles'
 import type { AppsPath } from './appsTool'
 import { argumentWords, unknownValuesText } from './arguments'
-import { WORK_VIRTUAL_ROOT } from './conversationWork'
+import { isWorkVirtualPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { tellUserConsole, workPath } from './programRuns'
 import { ToolError, type ToolArguments } from './types'
 
@@ -80,10 +80,6 @@ export type RunFont =
 const FONTS_VALUES_TEXT = `the file names, with no folder, of the fonts that Dez ships (${SHIPPED_NAMES}), `
   + `or the paths of font files of ${WORK_VIRTUAL_ROOT}, as ${WORK_VIRTUAL_ROOT}/data-1.ttf`
 
-function isWorkWord(word: string): boolean {
-  return word === WORK_VIRTUAL_ROOT || word.startsWith(`${WORK_VIRTUAL_ROOT}/`)
-}
-
 // The font file of `/work` that the word `word` of `fonts` names. Its copy
 // keeps its name, so the name must be no name of a font that Dez ships:
 // two copies cannot have one name, and a filter that names the copy must
@@ -115,11 +111,11 @@ function workFont(word: string, conversationId: string, notDone: string): RunFon
  *  of macOS are); `notDone` tells what Dez did not do. */
 export function fontsArgument(args: ToolArguments, conversationId: string, notDone: string): RunFont[] {
   const words = argumentWords(args, 'fonts')
-  const unknown = [...new Set(words.filter((word) => !isWorkWord(word) && !SHIPPED_FONTS.some(({ file }) => file === word)))]
+  const unknown = [...new Set(words.filter((word) => !isWorkVirtualPath(word) && !SHIPPED_FONTS.some(({ file }) => file === word)))]
   if (unknown.length > 0) throw new ToolError(`${unknownValuesText('fonts', unknown, FONTS_VALUES_TEXT)} ${notDone}`)
   const fonts: RunFont[] = []
   for (const word of words) {
-    const font: RunFont = isWorkWord(word) ? workFont(word, conversationId, notDone) : { kind: 'shipped', file: word }
+    const font: RunFont = isWorkVirtualPath(word) ? workFont(word, conversationId, notDone) : { kind: 'shipped', file: word }
     const same = fonts.find(({ file }) => file.toLowerCase() === font.file.toLowerCase())
     if (same === undefined) {
       fonts.push(font)
