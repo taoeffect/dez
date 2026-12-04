@@ -3019,12 +3019,12 @@
       "sha256": "ae7dcbfcb4a3acb45ea8438691f70f69008d4f94a926642dfd3179440d997597"
     },
     "wanim/dist/mobject/svg/svg_mobject.d.ts": {
-      "size": 9113,
-      "sha256": "af05f47729bbfb767d9b72f5730945182a56a430b17234dc52affe74cef97b43"
+      "size": 9358,
+      "sha256": "5490586fce7611a4491fe476d222875df1838e20700ea42502c788a9d1d9eafa"
     },
     "wanim/dist/mobject/svg/svg_mobject.js": {
-      "size": 54943,
-      "sha256": "103cdfa02d9ab5fd2d9f5dc1c956e5498cab4df3084f234ae9e40147ad228ee6"
+      "size": 57074,
+      "sha256": "5cdbb8e5483f3a63f8a21045b9f7b728b030a9a56eb512f2b5663f1b87f9f4b4"
     },
     "wanim/dist/mobject/table.d.ts": {
       "size": 4936,
@@ -3066,13 +3066,17 @@
       "size": 5153,
       "sha256": "be44bf36a3c64f7fc7753087523352800cd129492a476a3f68d85f9b1c834095"
     },
+    "wanim/dist/mobject/text/pango/dez-faces.js": {
+      "size": 9355,
+      "sha256": "48052481ee3b639fc3b03e508fdf8745b8d376cd365257a76cf9ff839b91f0e4"
+    },
     "wanim/dist/mobject/text/pango/font-loader.d.ts": {
       "size": 6946,
       "sha256": "abda24216116e7c7f000d80d964d7c0dfc20be8e58b08a2d1c267cebf0c37c78"
     },
     "wanim/dist/mobject/text/pango/font-loader.js": {
-      "size": 19265,
-      "sha256": "b20d1f73adf37a1a84d359eedd59cf52465f005bf16aaf41de4df25346b9c289"
+      "size": 19788,
+      "sha256": "2c3d24d964cbcb4f88d76aebba35ebcc61666a5ec43805d41856f0bd3654e0d7"
     },
     "wanim/dist/mobject/text/pango/index.d.ts": {
       "size": 831,
@@ -3083,36 +3087,36 @@
       "sha256": "02ac6a3aed9b8e5a25d81c5a48e1affdbabf5ee0ee8de1862d39d35b39d3c38c"
     },
     "wanim/dist/mobject/text/pango/markup-parser.d.ts": {
-      "size": 1232,
-      "sha256": "38eb8b8e2ef4c0a5115410d4836d0e8eedc225df7efa8327394cf87e6b8f5e2e"
+      "size": 1287,
+      "sha256": "1f24f261eeca2c2fbd72e12110e6cbd981e48a18a526039ba165465395ab2d2f"
     },
     "wanim/dist/mobject/text/pango/markup-parser.js": {
-      "size": 14871,
-      "sha256": "a45a6b40333a9821a60f91f3742a9b7a1b8e4381c08028843530b61deb1127bc"
+      "size": 15395,
+      "sha256": "d364988350bae010922d315f746bf7c377192a71f76d281f57fbb51390205699"
     },
     "wanim/dist/mobject/text/pango/svg-renderer.d.ts": {
-      "size": 3781,
-      "sha256": "41686a75e3a89a073cd6b1878c24ee8856991f79cbd1f86ee717776f97518940"
+      "size": 4825,
+      "sha256": "6be8dda4cd6fdda625c694496359c743dd5ba0a7b13452ff0bc90584aacf086e"
     },
     "wanim/dist/mobject/text/pango/svg-renderer.js": {
-      "size": 8615,
-      "sha256": "6778fc2a99975d34ea7760f40237559fdedbf7c2396280447d198ec27481bf01"
+      "size": 10774,
+      "sha256": "8b2feae20ce9bffc3e8d35028b19858732e82c002b55639f3dcf356ab655c86a"
     },
     "wanim/dist/mobject/text/tex_mobject.d.ts": {
       "size": 5886,
       "sha256": "8a40c7e66367643d6037263b216f41e84911ded387bbff4f5abe763948ce0d2f"
     },
     "wanim/dist/mobject/text/tex_mobject.js": {
-      "size": 34027,
-      "sha256": "c8618992192a67b4fdc285c26720b5bd5ba354f9be413ad7a2e37108a9a1e719"
+      "size": 34650,
+      "sha256": "53768fca7922da62f30cad861d4475fbb71b600e2e17e879413d9532f14185a4"
     },
     "wanim/dist/mobject/text/text_mobject.d.ts": {
       "size": 5786,
       "sha256": "6becd11bc314ff6b9de891daa7572f97a32d15c18fae427062f1b1e6d1f6d90f"
     },
     "wanim/dist/mobject/text/text_mobject.js": {
-      "size": 29693,
-      "sha256": "78105a2b912f8ccc126e7959e6928a03ebef142845d31ebeabc74402f2d30ec8"
+      "size": 29800,
+      "sha256": "8d1f2e1d41d77fd9ca34789f47cfbe375598b3cf006e8c3835131bba498e06af"
     },
     "wanim/dist/mobject/three_d/polyhedra.d.ts": {
       "size": 1976,

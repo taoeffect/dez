@@ -47,20 +47,24 @@ a script app of many scenes.
 
 - Make each object in `construct`: a `Text` that the code makes before `renderScene` runs has no font, and fails.
 - The background is black: set another with `this.camera.background_color = "#ffffff"` in `construct`.
-- Wanim takes each character of a `Text` from the first font of its chain that has it: the regular face of each
-  family of text that Dez ships, in the order of `dez.fonts` (Noto Sans first).
-- MathJax draws a `MathTex` or a `Tex` as paths, with no font of the chain.
+- Text draws with the fonts that Dez ships (`dez.fonts`, Noto Sans first). A `Text` takes the family that it names
+  first (`font="Noto Sans Light"`, `<span font_family="JetBrains Mono">`), then each family in the order of
+  `dez.fonts`, and in a family the face of the nearest weight (`weight=BOLD`, `<b>`): the first face that has a
+  character draws it. The poster fonts (Anton, Bebas Neue) draw only text that names them, as
+  `font="Bebas Neue"`. `<tt>` draws with JetBrains Mono.
+- `<sub>`, `<sup>`, `<big>`, and `<small>` of a `MarkupText` draw at the size and on the line that Manim gives.
+- MathJax draws a `MathTex` or a `Tex` as paths. A character that MathJax has no path for (`\text{café}`, `✔`,
+  `\mathbb{1}`) draws with the fonts of a `Text`. `MathTex` sets its formula in display style, as `align*` of LaTeX
+  does: the limits of `\sum` go below and above it.
 - In `js_eval`, the code is the body of a function: put the scene class in it, and load the modules with
   `const W = await import("wanim")` and `const { renderScene } = await import("dez-media/scene")`.
 - `render_scene_to_canvas` of Wanim draws on a canvas, but it writes no file: use `renderScene` for a clip.
 
 ## Known limits of Wanim 0.1.3
 
-- `MarkupText`: `<sub>` text draws above the line and `<sup>` text below it, both at the full size. `<b>`, `<i>`,
-  and a font name do not change the face: every glyph is of the one chain. Use `MathTex` for exponents and indices.
-- `MathTex` sets its formula inline, as `$…$` in a line of text: the limits of `\sum` go beside it, and `\frac` is
-  small. Begin the formula with `\displaystyle` for the display form.
-- In a `MathTex`, the text of `\text{…}` loses each character that is not ASCII (`\text{café}` draws "caf"), and a
-  symbol that MathJax has no path for (as `✔`) draws nothing.
+- No italic face: `<i>` and `slant=ITALIC` draw upright text.
+- `MarkupText` draws each run at the size of the whole text: a `size` or `font_size` of a `<span>` does nothing.
+  Use `<big>` and `<small>`, or one `MarkupText` for each size.
+- A character above U+FFFF (`𝟙`, most emoji) in a `Text` draws as two empty boxes: put it in a `MathTex`.
 
 Read `/libs/dez-media/SKILL.md` for the rules of a frame sequence, and `/libs/skia-canvas/SKILL.md` for the canvas.

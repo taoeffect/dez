@@ -15,6 +15,16 @@ import { setTexFactory } from "../types/vectorized_mobject.js";
 import { texToSvgCached } from "./mathjax.js";
 export const MATHTEX_SUBSTRING = "substring";
 export const TEX_MOB_SCALE_FACTOR = 0.008;
+// Dez patch: the environments that LaTeX sets in display style, as the
+// align* of MathTex. MathJax sets the formula of another one (center of Tex,
+// none of BulletedList) inline.
+const DISPLAY_ENVIRONMENTS = new Set([
+    "align", "align*", "equation", "equation*", "gather", "gather*", "multline", "multline*",
+    "displaymath", "eqnarray", "eqnarray*", "flalign", "flalign*",
+]);
+function isDisplayEnvironment(environment) {
+    return typeof environment === "string" && DISPLAY_ENVIRONMENTS.has(environment);
+}
 function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -45,7 +55,7 @@ export class SingleStringMathTex extends SVGMobject {
         this.tex_environment = tex_environment;
         this.tex_template = tex_template ?? null;
         this.tex_string = texString;
-        const svg_string = texToSvgCached(this._get_modified_expression(texString));
+        const svg_string = texToSvgCached(this._get_modified_expression(texString), { display: isDisplayEnvironment(tex_environment) });
         this._svg_string = svg_string;
         // Use the SVG-mobject cache (as Python's SVGMobject.__init__ does): the
         // first construction of a given expression parses the MathJax SVG, later
@@ -300,7 +310,7 @@ export class MathTex extends SingleStringMathTex {
         // their containing parts (see `set_color_by_tex_to_color_map`).
         if (substrings.length > 0 && prepared.length > 0) {
             try {
-                const probeSvg = texToSvgCached(joined.joined_string.trim());
+                const probeSvg = texToSvgCached(joined.joined_string.trim(), { display: isDisplayEnvironment(tex_environment) });
                 const hasMerror = probeSvg.includes("merror") ||
                     probeSvg.includes("Missing superscript") ||
                     probeSvg.includes("MissingSubSup");

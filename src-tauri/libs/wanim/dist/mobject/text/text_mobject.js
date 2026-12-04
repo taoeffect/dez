@@ -9,7 +9,7 @@ import { VGroup } from "../types/vectorized_mobject.js";
 import { SVGMobject, close_path_contours } from "../svg/svg_mobject.js";
 import { Dot } from "../geometry/arc.js";
 import { pointRows } from "../../utils/arrays.js";
-import { renderMarkupToSVGString } from "./pango/svg-renderer.js";
+import { getConfiguredFontFamilies, renderMarkupToSVGString } from "./pango/svg-renderer.js";
 export const TEXT_MOB_SCALE_FACTOR = 0.05;
 export const DEFAULT_LINE_SPACING_SCALE = 0.3;
 export const TEXT2SVG_ADJUSTMENT_FACTOR = 4.8;
@@ -127,8 +127,8 @@ export class Text extends SVGMobject {
     chars;
     initial_height = 0;
     static font_list() {
-        // Font discovery is not available in the PangoJS port; return empty.
-        return [];
+        // Dez patch: the families of the font chain.
+        return getConfiguredFontFamilies();
     }
     constructor(text, options = {}) {
         const { fill_opacity = 1.0, stroke_width = 0, color = null, font_size = DEFAULT_FONT_SIZE, line_spacing = -1, font = "", slant = NORMAL, weight = NORMAL, t2c: t2cOption = null, t2f: t2fOption = null, t2g: t2gOption = null, t2s: t2sOption = null, t2w: t2wOption = null, gradient = null, tab_width = 4, warn_missing_font = true, disable_ligatures = false, height = null, width = null, should_center = true, use_svg_cache = false, ...kwargs } = options;
@@ -444,7 +444,8 @@ export class MarkupText extends SVGMobject {
     chars;
     initial_height = 0;
     static font_list() {
-        return [];
+        // Dez patch: the families of the font chain.
+        return getConfiguredFontFamilies();
     }
     constructor(text, options = {}) {
         const { fill_opacity = 1, stroke_width = 0, color = null, font_size = DEFAULT_FONT_SIZE, line_spacing = -1, font = "", slant = NORMAL, weight = NORMAL, justify = false, gradient = null, tab_width = 4, height = null, width = null, should_center = true, disable_ligatures = false, warn_missing_font = true, ...kwargs } = options;

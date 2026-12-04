@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as opentypeNs from "opentype.js";
+import { RunFaces, fontFaces } from "./dez-faces.js";
 const opentype = (opentypeNs.default ??
     opentypeNs);
 const FONT_CACHE = new Map();
@@ -235,7 +236,11 @@ export async function preloadFonts(fontPaths = resolveDefaultFontPaths()) {
 }
 /** Parse a font from an ArrayBuffer (mirrors `opentype.parse`). */
 export function parseFontFromBuffer(buffer) {
-    return opentype.parse(buffer);
+    // Dez patch: parse each glyph when a text first draws it. A CJK font has
+    // some 65,000 glyphs: a parse of all of them takes some 250 MB of the
+    // heap, and a run has 512 MB, so the three CJK faces of the chain would
+    // stop each run that draws text.
+    return opentype.parse(buffer, { lowMemory: true });
 }
 /** Parse a font from a Uint8Array. */
 export function loadFontFromBuffer(buffer) {
@@ -390,6 +395,8 @@ export function getTextPaths(fonts, text, x, y, fontSize, options = {}) {
     if (!runs || runs.length === 0) {
         runs = [{ text, start: 0, end: text.length, styles: {} }];
     }
+    // Dez patch: the face, the size, and the shift of each run (dez-faces.js).
+    const runFaces = new RunFaces(options.faces ?? fontFaces(fontList), runs, fontSize);
     for (let charIndex = 0; charIndex < text.length; charIndex += 1) {
         const char = text[charIndex];
         if (char === "\n") {
@@ -402,10 +409,10 @@ export function getTextPaths(fonts, text, x, y, fontSize, options = {}) {
         if (char === "\r")
             continue;
         const runIndex = findRunForCharIndex(runs, charIndex);
-        const { font, fontIndex, glyphIndex } = selectFont(fontList, char);
-        const scale = fontSize / (font.unitsPerEm || 1000);
+        const { font, fontIndex, glyphIndex, size, rise } = runFaces.place(runIndex, char);
+        const scale = size / (font.unitsPerEm || 1000);
         const glyph = font.glyphs.get(glyphIndex);
-        const glyphY = y + lineIndex * lineSpacing;
+        const glyphY = y + lineIndex * lineSpacing - rise;
         if (glyph) {
             // NOTE: the outline is emitted at the origin (and cached); the caller
             // places it with `x`/`y` (the SVG renderer emits the translate).
@@ -414,7 +421,7 @@ export function getTextPaths(fonts, text, x, y, fontSize, options = {}) {
                 charIndex,
                 glyphIndex,
                 fontIndex,
-                path: glyphPathData(font, glyphIndex, fontSize),
+                path: glyphPathData(font, glyphIndex, size),
                 x: currentX,
                 y: glyphY,
                 advanceWidth: (glyph.advanceWidth ?? 0) * scale,
@@ -432,7 +439,7 @@ export function getTextPaths(fonts, text, x, y, fontSize, options = {}) {
                     charIndex,
                     glyphIndex: 0,
                     fontIndex,
-                    path: glyphPathData(font, 0, fontSize),
+                    path: glyphPathData(font, 0, size),
                     x: currentX,
                     y: glyphY,
                     advanceWidth: (notdefGlyph.advanceWidth ?? 0) * scale,

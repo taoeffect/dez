@@ -7,7 +7,7 @@ export interface PangoRendererOptions {
     /** Path to a local `.ttf`/`.otf` file (Node replacement for `fontUrl`). */
     fontPath?: string;
     /** Fallback chain of `.ttf`/`.otf` files; takes precedence over `fontPath`. */
-    fontPaths?: string[];
+    fontPaths?: (string | FontFaceSpec)[];
     color?: string;
     fontFamily?: string;
 }
@@ -23,7 +23,7 @@ export declare class PangoRenderer {
     fontSize: number;
     fontUrl: string;
     fontPath: string | null;
-    fontPaths: string[] | null;
+    fontPaths: (string | FontFaceSpec)[] | null;
     defaultColor: string;
     defaultFontFamily: string;
     constructor(options?: PangoRendererOptions);
@@ -34,9 +34,9 @@ export declare class PangoRenderer {
     /** Synchronous single-font load. */
     loadFontSync(fontPath?: string): Font;
     /** Synchronous fallback-chain load (defaults to the shipped fonts). */
-    loadFontsSync(fontPaths?: string[]): Font[];
+    loadFontsSync(fontPaths?: (string | FontFaceSpec)[]): Font[];
     /** Async fallback-chain load (defaults to the shipped fonts). */
-    loadFonts(fontPaths?: string[]): Promise<Font[]>;
+    loadFonts(fontPaths?: (string | FontFaceSpec)[]): Promise<Font[]>;
     /** Set the font from an already-parsed opentype Font. */
     setFont(font: Font): void;
     /** Parse a font from an ArrayBuffer and use it. */
@@ -45,19 +45,33 @@ export declare class PangoRenderer {
     renderToSVGString(markup: string, options?: RenderOptions): string;
 }
 /**
+ * Dez patch: a face of the font chain. The family and the weight default to
+ * the name ID 1 and the OS/2 weight of the file. A face whose fallback is
+ * false draws only text that names its family.
+ */
+export interface FontFaceSpec {
+    path: string;
+    family?: string;
+    weight?: number;
+    fallback?: boolean;
+}
+/**
  * Set the font chain used by every subsequently created `Text` / `MarkupText`
  * / `Paragraph` (and the number mobjects built from them).
  *
  * This is the embedder-facing configuration: call it once at startup, before
  * the first text mobject is created.  Paths are URLs in the browser (must be
- * CORS-enabled, e.g. jsDelivr) and file paths in Node; the first font that has
- * a glyph for a character wins, so pass e.g. `[latinFont, cjkFont]`.
+ * CORS-enabled, e.g. jsDelivr) and file paths in Node.  Dez patch: an entry is
+ * a path or a face (FontFaceSpec).  A run of text tries the families that it
+ * names (font_family) first, then each fallback family in the order of the
+ * chain, and in a family the face with the nearest weight: the first face that
+ * has a glyph for a character wins.
  *
  * `configure_fonts(null)` restores the environment default
  * (`resolveDefaultFontPaths()`).  Already-created text mobjects keep the
  * outlines they were built with.
  */
-export declare function configure_fonts(fontPaths: readonly string[] | null): void;
+export declare function configure_fonts(fontPaths: readonly (string | FontFaceSpec)[] | null): void;
 /** The active font chain: `configure_fonts` override or the environment default. */
 export declare function getDefaultFontPaths(): string[];
 /**
@@ -69,9 +83,20 @@ export declare function getDefaultFontPaths(): string[];
  * mobject finds the parsed fonts in the loader's cache and does no I/O.  See
  * `preloadFonts` in font-loader.ts for the error semantics.
  */
-export declare function preload_fonts(fontPaths?: readonly string[]): Promise<Font[]>;
+export declare function preload_fonts(fontPaths?: readonly (string | FontFaceSpec)[]): Promise<Font[]>;
 /** Shared renderer using the configured/default font chain. */
 export declare function getDefaultPangoRenderer(): PangoRenderer;
+/** Dez patch: the families of the font chain, for Text.font_list(). */
+export declare function getConfiguredFontFamilies(): string[];
+/** Dez patch: the glyphs of the text of an SVG <text> node, with the font chain. */
+export declare function layoutSvgText(text: string, options?: {
+    fontSize?: number;
+    fontFamily?: string;
+    fontWeight?: string | number;
+}): {
+    paths: string[];
+    width: number;
+};
 /** Convenience synchronous markup-to-SVG renderer (Node replacement for
  * `js.pangoRenderMarkupSync` in the reference implementation). */
 export declare function renderMarkupToSVGString(markup: string, options?: RenderOptions): string;

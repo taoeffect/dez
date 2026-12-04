@@ -44,6 +44,7 @@ import {
   repositoryLicenses
 } from './license-texts.js';
 import { DENO_VERSION_CALL } from './update-deno.js';
+import { wanimPatches } from './wanim-patches.js';
 
 // Vendors the libraries that Dez ships for the code of its runs (`js_eval`,
 // the script apps, the UI apps) into src-tauri/libs/: the npm packages of
@@ -231,6 +232,8 @@ export const LIBRARIES = [
     // with node:fs.
     files: ['src/_config/default.cfg'],
     unshippedDependencies: ['mathjax-full'],
+    // Dez's fixes of Wanim's text and math (scripts/wanim-patches.js).
+    generated: read => wanimPatches(read),
     denoOnly: true,
     types: true,
     bundledLicenses: [

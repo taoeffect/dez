@@ -44,7 +44,8 @@
     "src-tauri/libs/dez-media/**/*.js",
     "src-tauri/builtin-apps/**/*.ts",
     "tests/dez-media/**/*.ts",
-    "tests/builtin-apps/**/*.ts"
+    "tests/builtin-apps/**/*.ts",
+    "tests/wanim/**/*.ts"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

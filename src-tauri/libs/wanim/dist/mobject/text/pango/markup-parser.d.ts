@@ -17,7 +17,8 @@ export interface MarkupAttribute {
     strikethrough?: boolean;
     strikethrough_color?: string;
     rise?: number;
-    baseline_shift?: number;
+    baseline_shift?: number | "superscript" | "subscript";
+    font_scale?: string;
     letter_spacing?: number;
     lang?: string;
     scale?: number;

@@ -47,15 +47,25 @@ export default defineConfig(async () => ({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
 
-  // The unit tests run the built-in apps (src-tauri/builtin-apps/), which
-  // import dez-media by the names that the import map of a Deno run gives
-  // (src-tauri/libs/import_map.json). Each `find` is an exact regex: a string
-  // `find` also takes each `name/…` import and keeps its rest, so
-  // `dez-media/canvas` would become `…/mod.js/canvas`.
+  // The unit tests run the built-in apps (src-tauri/builtin-apps/) and Wanim,
+  // which import the libraries by the names that the import map of a Deno
+  // run gives (src-tauri/libs/import_map.json). Each `find` is an exact
+  // regex: a string `find` also takes each `name/…` import and keeps its
+  // rest, so `dez-media/canvas` would become `…/mod.js/canvas`.
   test: {
     alias: [
       { find: /^dez-media$/, replacement: fileURLToPath(new URL("./src-tauri/libs/dez-media/mod.js", import.meta.url)) },
       { find: /^dez-media\/(canvas|frames|scene)$/, replacement: fileURLToPath(new URL("./src-tauri/libs/dez-media/$1.js", import.meta.url)) },
+      { find: /^(wanim|@wanimjs\/wanim)$/, replacement: fileURLToPath(new URL("./src-tauri/libs/wanim/dist/index.js", import.meta.url)) },
+      { find: /^numpy-ts$/, replacement: fileURLToPath(new URL("./src-tauri/libs/numpy-ts/dist/esm/index.js", import.meta.url)) },
+      { find: /^opentype\.js$/, replacement: fileURLToPath(new URL("./src-tauri/libs/opentype.js/dist/opentype.mjs", import.meta.url)) },
+      // Dez ships no dist/mobject/text/mathjax_runtime.js of Wanim: the
+      // import map gives the module of Wanim's browser build in its place,
+      // and only Wanim's mathjax.js imports a module of this name.
+      {
+        find: /^\.\/mathjax_runtime\.js$/,
+        replacement: fileURLToPath(new URL("./src-tauri/libs/wanim/browser/chunks/mathjax_runtime-GZBE47EN.js", import.meta.url)),
+      },
     ],
   },
 

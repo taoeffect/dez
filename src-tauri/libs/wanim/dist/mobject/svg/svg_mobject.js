@@ -9,6 +9,7 @@ import { VMobject, VGroup } from "../types/vectorized_mobject.js";
 import { Circle } from "../geometry/arc.js";
 import { Line } from "../geometry/line.js";
 import { Polygon, Rectangle, RoundedRectangle } from "../geometry/polygram.js";
+import { layoutSvgText } from "../text/pango/svg-renderer.js";
 export const SVG_HASH_TO_MOB_MAP = new Map();
 /** Parsed SVG-path geometry cache, keyed by config flags + the raw `d`
  * string (see `path_to_mobject`).  Bounded: glyph geometry repeats heavily
@@ -355,8 +356,13 @@ export class SVGMobject extends VMobject {
             }
             return;
         }
-        const mob = this._mob_from_svg_node(tag, attrs, totalTransform);
-        if (mob !== null) {
+        // Dez patch: a <text> node gives a mobject for each of its glyphs.
+        const mobs = tag === "text"
+            ? this._mobs_from_svg_text(node, attrs, totalTransform)
+            : [this._mob_from_svg_node(tag, attrs, totalTransform)];
+        for (const mob of mobs) {
+            if (mob === null)
+                continue;
             allMobjects.push(mob);
             // NOTE: mirrors Python `SVGMobject.get_mobjects_from`: every leaf is added
             // to *all* enclosing id'd vgroups (not just the innermost one), plus the
@@ -367,6 +373,23 @@ export class SVGMobject extends VMobject {
             for (const vg of this._vgroup_stack)
                 vg.add(mob);
         }
+    }
+    // Dez patch: the glyphs of a <text> node, with the font chain at the
+    // font-size of the node, placed by its x, y, and text-anchor, each a path
+    // with the fill and the stroke of the node.
+    _mobs_from_svg_text(node, attrs, transform) {
+        const text = svg_text_content(node.text ?? "");
+        if (text === "")
+            return [];
+        const layout = layoutSvgText(text, {
+            fontSize: parse_svg_float(attrs["font-size"], 16),
+            fontFamily: attrs["font-family"],
+            fontWeight: attrs["font-weight"],
+        });
+        const anchor = attrs["text-anchor"];
+        const shift = anchor === "middle" ? layout.width / 2 : anchor === "end" ? layout.width : 0;
+        const place = multiply_affine(transform, { a: 1, b: 0, c: 0, d: 1, e: parse_svg_float(attrs["x"], 0) - shift, f: parse_svg_float(attrs["y"], 0) });
+        return layout.paths.map((d) => this._mob_from_svg_node("path", { ...attrs, d }, place));
     }
     _mob_from_svg_node(tag, attrs, transform) {
         const shape = {
@@ -1039,6 +1062,23 @@ function strip_svg_namespace(tag) {
     const colon = tag.indexOf(":");
     return (colon === -1 ? tag : tag.slice(colon + 1)).toLowerCase();
 }
+// Dez patch: the characters between the tags of a <text> node, and of its
+// <tspan> nodes, go into the text field of the <text> node; the others are
+// dropped.
+function add_svg_text(stack, raw) {
+    for (let k = stack.length - 1; k > 0; k -= 1) {
+        if (stack[k].tag === "text") {
+            stack[k].text = (stack[k].text ?? "") + decode_svg_entities(raw);
+            return;
+        }
+    }
+}
+// Dez patch: the spaces of a <text> node, as SVG keeps them by default (no
+// xml:space): no line breaks, a tab is a space, no space at the ends, and no
+// two spaces in a row.
+function svg_text_content(text) {
+    return text.replace(/[\r\n]/g, "").replace(/\t/g, " ").trim().replace(/ {2,}/g, " ");
+}
 /** Parse an SVG/XML string into a lightweight element tree. */
 export function parse_svg_xml(xml) {
     const root = { tag: "#document", attrib: {}, children: [] };
@@ -1049,6 +1089,9 @@ export function parse_svg_xml(xml) {
         const lt = xml.indexOf("<", i);
         if (lt === -1)
             break;
+        // Dez patch: the characters of a <text> node (_mobs_from_svg_text).
+        if (lt > i)
+            add_svg_text(stack, xml.slice(i, lt));
         if (xml.startsWith("<!--", lt)) {
             const end = xml.indexOf("-->", lt);
             i = end === -1 ? n : end + 3;

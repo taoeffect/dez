@@ -6,7 +6,8 @@
 // `SVGMobject` (see ../../svg/svg_mobject.ts) which converts it to VMobject
 // points.
 import { parseMarkup, buildStyledRuns } from "./markup-parser.js";
-import { getFontMetrics, getTextPaths, loadFontSync, loadFontsSync, preloadFonts, resolveDefaultFontPath, resolveDefaultFontPaths, parseFontFromBuffer, } from "./font-loader.js";
+import { getFontMetrics, getTextPaths, loadFontSync, loadFontsSync, preloadFonts, resolveDefaultFontPath, resolveDefaultFontPaths, parseFontFromBuffer, getGlyphPath, } from "./font-loader.js";
+import { RunFaces, checkFontEntries, faceFamilies, fontFacePath, rendererFaces } from "./dez-faces.js";
 import { generateDecorations } from "./decorator.js";
 const DEFAULT_FONT_SIZE = 48;
 const svgNS = "http://www.w3.org/2000/svg";
@@ -49,7 +50,7 @@ export class PangoRenderer {
     }
     /** Synchronous fallback-chain load (defaults to the shipped fonts). */
     loadFontsSync(fontPaths = this.fontPaths ?? resolveDefaultFontPaths()) {
-        this.fonts = loadFontsSync(fontPaths);
+        this.fonts = loadFontsSync(fontPaths.map(fontFacePath));
         this.fontPaths = fontPaths;
         this.metrics = getFontMetrics(this.fonts[0]);
         return this.fonts;
@@ -90,7 +91,7 @@ export class PangoRenderer {
             if (!styles.font_size)
                 styles.font_size = fontSize;
         }
-        const glyphPositions = getTextPaths(fonts, text, 0, 0, fontSize, { runs, lineSpacing });
+        const glyphPositions = getTextPaths(fonts, text, 0, 0, fontSize, { runs, lineSpacing, faces: rendererFaces(this) });
         const padding = fontSize * 0.2;
         let maxWidth = 0;
         for (const glyph of glyphPositions) {
@@ -118,10 +119,9 @@ export class PangoRenderer {
             const style = (run ? run.styles : {});
             const currentColor = style.foreground || color;
             const pathX = glyph.x + padding;
-            let yOffset = baselineY + padding + glyph.y;
-            if (style.baseline_shift) {
-                yOffset += style.baseline_shift * fontSize;
-            }
+            // Dez patch: getTextPaths places the glyph of a shifted run (sub,
+            // sup) itself, and up is the other sign in SVG.
+            const yOffset = baselineY + padding + glyph.y;
             // `glyph.path` is the outline at the origin; the translate below places
             // it (regenerating the path here defeated the glyph-path cache).
             svgContent += `  <path d="${glyph.path}" fill="${currentColor}" transform="translate(${pathX.toFixed(2)}, ${yOffset.toFixed(2)})" />\n`;
@@ -138,21 +138,26 @@ let configuredFontPaths = null;
  *
  * This is the embedder-facing configuration: call it once at startup, before
  * the first text mobject is created.  Paths are URLs in the browser (must be
- * CORS-enabled, e.g. jsDelivr) and file paths in Node; the first font that has
- * a glyph for a character wins, so pass e.g. `[latinFont, cjkFont]`.
+ * CORS-enabled, e.g. jsDelivr) and file paths in Node.  Dez patch: an entry is
+ * a path or a face (FontFaceSpec).  A run of text tries the families that it
+ * names (font_family) first, then each fallback family in the order of the
+ * chain, and in a family the face with the nearest weight: the first face that
+ * has a glyph for a character wins.
  *
  * `configure_fonts(null)` restores the environment default
  * (`resolveDefaultFontPaths()`).  Already-created text mobjects keep the
  * outlines they were built with.
  */
 export function configure_fonts(fontPaths) {
+    if (fontPaths !== null)
+        checkFontEntries(fontPaths);
     configuredFontPaths = fontPaths !== null && fontPaths.length > 0 ? [...fontPaths] : null;
     // Drop the shared renderer so the next text mobject loads the new chain.
     defaultRenderer = null;
 }
 /** The active font chain: `configure_fonts` override or the environment default. */
 export function getDefaultFontPaths() {
-    return configuredFontPaths ?? resolveDefaultFontPaths();
+    return configuredFontPaths?.map(fontFacePath) ?? resolveDefaultFontPaths();
 }
 /**
  * Download and parse the active font chain ahead of the first `Text`.
@@ -164,15 +169,50 @@ export function getDefaultFontPaths() {
  * `preloadFonts` in font-loader.ts for the error semantics.
  */
 export async function preload_fonts(fontPaths) {
-    return preloadFonts(fontPaths === undefined ? getDefaultFontPaths() : [...fontPaths]);
+    return preloadFonts(fontPaths === undefined ? getDefaultFontPaths() : fontPaths.map(fontFacePath));
 }
 /** Shared renderer using the configured/default font chain. */
 export function getDefaultPangoRenderer() {
     if (defaultRenderer === null) {
         defaultRenderer = new PangoRenderer();
-        defaultRenderer.loadFontsSync(getDefaultFontPaths());
+        defaultRenderer.loadFontsSync(configuredFontPaths ?? resolveDefaultFontPaths());
     }
     return defaultRenderer;
+}
+/**
+ * Dez patch: the families of the font chain, for Text.font_list() (the
+ * warning about a font name that no face has), with the names of Pango
+ * "Sans" (the chain) and "Monospace" (when a face is fixed-pitch).
+ */
+export function getConfiguredFontFamilies() {
+    const faces = rendererFaces(getDefaultPangoRenderer());
+    return [...faceFamilies(faces), "Sans", ...(faces.some((face) => face.monospace) ? ["Monospace"] : [])];
+}
+/**
+ * Dez patch: the glyphs of the text of an SVG <text> node, with the font
+ * chain. MathJax writes such a node for each character that its TeX fonts
+ * lack (an accented letter of \text{...}, a check mark, \mathbb{1}). Gives
+ * the outline of each glyph at its place, from x = 0 on the baseline y = 0
+ * (SVG coordinates), and the width of the text.
+ */
+export function layoutSvgText(text, options = {}) {
+    const fontSize = options.fontSize ?? DEFAULT_FONT_SIZE;
+    const runs = [{ text, start: 0, end: text.length, styles: { font_family: options.fontFamily, font_weight: options.fontWeight } }];
+    const faces = new RunFaces(rendererFaces(getDefaultPangoRenderer()), runs, fontSize);
+    const paths = [];
+    let width = 0;
+    // By code point: a character outside the BMP (U+1D7D9 of \mathbb{1}) is
+    // two UTF-16 units.
+    for (const char of text) {
+        const { font, glyphIndex, size, rise } = faces.place(0, char);
+        const glyph = getGlyphPath(font, glyphIndex, width, -rise, size);
+        if (glyph === null)
+            continue;
+        if (glyph.path !== "")
+            paths.push(glyph.path);
+        width += glyph.advanceWidth;
+    }
+    return { paths, width };
 }
 /** Convenience synchronous markup-to-SVG renderer (Node replacement for
  * `js.pangoRenderMarkupSync` in the reference implementation). */

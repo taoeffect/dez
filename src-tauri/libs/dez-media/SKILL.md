@@ -122,9 +122,11 @@ into the frame sequence `<name>.frames`, which Dez encodes into one clip after t
 - `alpha: true`: a clear background, for an overlay with `video ffmpeg` (MOV with the PNG codec). Else the clip is
   H.264 in MP4, with the background of the scene: black, or `this.camera.background_color = "#0e1117"` in
   `construct`.
-- `fonts`: the paths of font files that Wanim tries before the shipped fonts.
+- `fonts`: font files that Wanim tries before the shipped fonts: each the path of a file, or a face
+  `{ path, family, weight, fallback }`. The family and the weight are those of the file by default; a face with
+  `fallback: false` draws only text that names its family, as `font="My Font"`.
 
-It sets the fonts of Wanim (the regular face of each family of text of `dez.fonts`) and loads MathJax before the
+It sets the fonts of Wanim (each font of `dez.fonts`, with its family and its weight) and loads MathJax before the
 scene, so make each `Text` and each `MathTex` in `construct`: a `Text` that the code makes before `renderScene` runs
 fails. Each frame of the scene is one frame of the clip: a play of t seconds gives t × fps frames (rounded up), and a
 `wait` gives the frames of its time too (rounded down). At `-ql`, a play of 1 s and `this.wait(0.5)` give

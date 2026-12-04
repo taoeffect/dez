@@ -40,15 +40,18 @@ const CSS_COLOR_NAMES = {
 };
 // Supported tags and their default attributes.
 const TAG_DEFAULTS = {
-    b: { weight: "bold" },
+    // Dez patch: the weight key of a span (weight=), which the faces read.
+    b: { font_weight: 700 },
     i: { style: "italic" },
     u: { underline: "single" },
     s: { strikethrough: "true" },
     tt: { font_family: "monospace" },
     big: { scale: 1.2 },
     small: { scale: 0.83 },
-    sub: { baseline_shift: -0.5, scale: 0.7 },
-    sup: { baseline_shift: 0.5, scale: 0.7 },
+    // Dez patch: Pango's <sub> and <sup>: the size and the shift of a script,
+    // which the font of the text before it gives (dez-faces.js).
+    sub: { baseline_shift: "subscript", font_scale: "subscript" },
+    sup: { baseline_shift: "superscript", font_scale: "superscript" },
 };
 export const UNDERLINE_MAP = {
     none: "none",
@@ -262,6 +265,10 @@ function parseSpanAttributes(content) {
             case "language":
                 attrs.lang = value;
                 break;
+            // Dez patch: Pango's font_scale (superscript, subscript).
+            case "font_scale":
+                attrs.font_scale = value;
+                break;
             case "scale":
                 attrs.scale = parseFloat(value);
                 break;
@@ -324,10 +331,10 @@ function parseSize(value) {
 }
 function parseBaselineShift(value) {
     const v = value.trim();
-    if (v === "superscript")
-        return 0.5;
-    if (v === "subscript")
-        return -0.5;
+    // Dez patch: the names stay, for the shift that the font of the text
+    // before the run gives (dez-faces.js).
+    if (v === "superscript" || v === "subscript")
+        return v;
     if (v === "baseline")
         return 0;
     return parseSize(v) || 0;

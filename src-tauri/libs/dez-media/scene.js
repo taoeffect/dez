@@ -17,6 +17,13 @@ import { FrameWriter } from './frames.js'
 /** @typedef {import('./canvas.js').ShippedFont} ShippedFont */
 
 /**
+ * A face of Wanim's font chain: a font file, with its family and its
+ * weight (those of the file by default). A face with `fallback: false`
+ * draws only text that names its family (`font=`).
+ * @typedef {{ path: string, family?: string, weight?: number, fallback?: boolean }} FontFace
+ */
+
+/**
  * The options of `renderScene`.
  * - `name`: the name of the clip (`<name>.frames` in the output folder);
  *   the name of the class of the scene by default.
@@ -26,9 +33,10 @@ import { FrameWriter } from './frames.js'
  *   (3840 × 2160 at 60 fps).
  * - `alpha`: a clear background. The clip keeps the alpha of each pixel
  *   (MOV with the PNG codec), for an overlay with `video ffmpeg`.
- * - `fonts`: the paths of font files that Wanim tries before the shipped
- *   fonts, as a font file of the work folder.
- * @typedef {{ name?: string, quality?: string, alpha?: boolean, fonts?: readonly string[] }} SceneOptions
+ * - `fonts`: font files that Wanim tries before the shipped fonts, as a
+ *   font file of the work folder: each the path of a file, or a face
+ *   `{ path, family, weight, fallback }`.
+ * @typedef {{ name?: string, quality?: string, alpha?: boolean, fonts?: readonly (string | FontFace)[] }} SceneOptions
  */
 
 /**
@@ -42,9 +50,12 @@ import { FrameWriter } from './frames.js'
  * for each frame of the scene: a `play` of 1 s at 30 fps gives 30 frames,
  * and a `wait` gives the frames of its time too.
  *
- * Text draws with the shipped fonts: the regular face of each family of
- * text of `dez.fonts`, in their order, after `options.fonts`. Wanim takes
- * each character from the first font of that chain that has it.
+ * Text draws with the faces of `options.fonts`, then with the shipped fonts
+ * (`dez.fonts`). A run of text takes the family that it names (`font=`, or
+ * `<span font_family="…">`) first, then each family of the chain in its
+ * order, and in a family the face with the nearest weight (`weight=`,
+ * `<b>`): the first face that has a character draws it. The poster fonts
+ * (Anton, Bebas Neue) draw only text that names them.
  *
  * @param {new (...args: any[]) => Scene} SceneClass
  * @param {{ outputFolder: string, fonts: readonly ShippedFont[] }} dez the `dez` object of the run
@@ -63,11 +74,11 @@ export async function renderScene(SceneClass, dez, options = {}) {
     const flags = Object.entries(QUALITY_FLAGS).map(([flag, [, width, height, fps]]) => `"${flag}" (${width} × ${height} at ${fps} fps)`)
     throw new RangeError(`renderScene takes \`quality\` as ${flags.join(', ')}: ${JSON.stringify(quality)} is not one.`)
   }
-  if (!Array.isArray(fonts) || !fonts.every((path) => typeof path === 'string')) {
-    throw new TypeError('renderScene takes `fonts` as a list of the paths of font files, as [`${dez.workFolder}/data-1.ttf`], which Wanim tries before the shipped fonts.')
+  if (!Array.isArray(fonts) || !fonts.every(isFontEntry)) {
+    throw new TypeError('renderScene takes `fonts` as a list of font files, which Wanim tries before the shipped fonts: each the path of a file, as `${dez.workFolder}/data-1.ttf`, or a face, as { path: `${dez.workFolder}/data-1.ttf`, family: "My Font", weight: 700, fallback: false }. The family and the weight are those of the file by default; with `fallback: false` the face draws only text that names its family.')
   }
 
-  configure_fonts([...fonts, ...textFontPaths(dez.fonts)])
+  configure_fonts([...fonts, ...shippedFaces(dez.fonts)])
   await preload_submodules(['mathjax'])
   const canvas = new Canvas(16, 16, { gpu: false })
   /** @type {SceneFrames | undefined} */
@@ -94,13 +105,23 @@ export async function renderScene(SceneClass, dez, options = {}) {
   return { frames: sceneFrames.writer.end(), fps: sceneFrames.fps, width: canvas.width, height: canvas.height }
 }
 
-// The paths of Wanim's font chain: the regular face of each family of text
-// of `dez.fonts`, in their order. Wanim takes each character from the first
-// font of the chain that has it, so a bold or a poster face in the chain
-// would draw all of the text of its scripts.
+/** @param {unknown} entry */
+function isFontEntry(entry) {
+  if (typeof entry === 'string') return true
+  if (typeof entry !== 'object' || entry === null) return false
+  const { path, family, weight, fallback } = /** @type {Partial<Record<keyof FontFace, unknown>>} */ (entry)
+  return typeof path === 'string' &&
+    (family === undefined || typeof family === 'string') &&
+    (weight === undefined || Number.isFinite(weight)) &&
+    (fallback === undefined || typeof fallback === 'boolean')
+}
+
+// The faces of Wanim's font chain: each font of `dez.fonts`, in their order,
+// with the family and the weight of the manifest. A poster font is no
+// fallback: it draws only text that names its family.
 /** @param {readonly ShippedFont[]} fonts */
-function textFontPaths(fonts) {
-  return fonts.filter(({ weight, display }) => weight === 400 && !display).map(({ path }) => path)
+function shippedFaces(fonts) {
+  return fonts.map(({ path, family, weight, display }) => ({ path, family, weight, fallback: !display }))
 }
 
 // Takes each frame of a scene into a `FrameWriter`. Wanim draws a frame on

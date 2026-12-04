@@ -122,6 +122,8 @@ export declare class SVGMobject extends VMobject {
     /** Parse an SVG string into submobjects (Node equivalent of svgelements). */
     _generate_from_svg_string(svgString: string): this;
     _walk_svg_node(node: SvgXmlNode, inheritedAttrs: Record<string, string>, parentTransform: AffineMatrix, allMobjects: VMobject[], idDepth: number, isRootSvg?: boolean): void;
+    /** Dez patch: the glyphs of a <text> node. */
+    _mobs_from_svg_text(node: SvgXmlNode, attrs: Record<string, string>, transform: AffineMatrix): (VMobject | null)[];
     _mob_from_svg_node(tag: string, attrs: Record<string, string>, transform: AffineMatrix): VMobject | null;
     get_mobjects_from(svg: SVGElementData): [VMobject[], Map<string, VGroup>];
     get_mob_from_shape_element(shape: SVGElementData): VMobject | null;
@@ -176,6 +178,8 @@ export interface SvgXmlNode {
     tag: string;
     attrib: Record<string, string>;
     children: SvgXmlNode[];
+    /** Dez patch: the characters of a <text> node. */
+    text?: string;
 }
 /** 2D affine transform in SVG's a/b/c/d/e/f representation. */
 export interface AffineMatrix {
