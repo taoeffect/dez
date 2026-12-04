@@ -166,14 +166,13 @@ async function workInputCopies(inputs: readonly Pick<WorkInput, 'name' | 'file'>
   }
 }
 
-// The copies of the fonts of a call (videoFonts.ts), in the folder of the
-// same name in the run folder: a font file of `/work` from the work folder
-// of the conversation, and a font that Dez ships from the fonts folder of
-// its resource folder. Throws a `ToolError` for a shipped font that Dez
-// cannot find (an install that lacks it), the text of a run that did not
-// start when Dez cannot find its app folder, and the stop of `signal`.
-async function fontInputs(fonts: readonly RunFont[], signal: AbortSignal): Promise<BundledToolInput[]> {
-  const copies = await workInputCopies(fonts.flatMap((font) => (font.kind === 'work' ? [{ name: `${FONT_FOLDER}/${font.file}`, file: font.path.file }] : [])), 'ffmpeg')
+// The copies of the fonts that Dez ships of a call (videoFonts.ts), from
+// the fonts folder of its resource folder into the folder of the same name
+// in the run folder. `runFfmpegJob` copies the fonts of `/work` with the
+// other files of `/work`. Throws a `ToolError` for a font that Dez cannot
+// find (an install that lacks it), and the stop of `signal`.
+async function shippedFontInputs(fonts: readonly RunFont[], signal: AbortSignal): Promise<BundledToolInput[]> {
+  const copies: BundledToolInput[] = []
   for (const { file } of fonts.filter((font) => font.kind === 'shipped')) {
     signal.throwIfAborted()
     const name = `${FONT_FOLDER}/${file}`
@@ -302,10 +301,11 @@ function runProbe(
 export function runFfmpegJob(call: FfmpegCall, signal: AbortSignal, report: (state: string) => void): Promise<JobOutcome> {
   return inWorkFolder(async (folder) => {
     report(PROGRAM_READS_INPUTS)
+    const workFonts = call.fonts.flatMap((font) => (font.kind === 'work' ? [{ name: `${FONT_FOLDER}/${font.file}`, file: font.path.file }] : []))
     const inputs = [
       ...await prepareInputs(call.inputs, folder, signal),
-      ...await workInputCopies(call.workInputs, 'ffmpeg'),
-      ...await fontInputs(call.fonts, signal),
+      ...await workInputCopies([...call.workInputs, ...workFonts], 'ffmpeg'),
+      ...await shippedFontInputs(call.fonts, signal),
     ]
     await writeTextFiles(call.textFiles, folder, signal)
     const log = new ProgramLog()
