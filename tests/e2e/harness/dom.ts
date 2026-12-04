@@ -436,6 +436,13 @@ export async function promptButtons (browser: E2EBrowser): Promise<string[] | nu
   })
 }
 
+/** A new path in `tests/e2e/artifacts/`, which CI uploads, for a file of a
+ *  failed test: `<name>-<time>.png`. */
+export async function artifactPath (name: string): Promise<string> {
+  await fs.promises.mkdir(artifactsDir, { recursive: true })
+  return path.join(artifactsDir, `${name}-${Date.now()}.png`)
+}
+
 /**
  * Save a WebDriver screenshot to `tests/e2e/artifacts/` on test failure.
  * Call from an `afterEach` hook with the Vitest task context so the
@@ -454,9 +461,8 @@ export async function screenshotOnFailure (
   // task.result.state, which the runner sets to 'fail' before afterEach
   // hooks run (a passing test is still 'run' at that point).
   if (ctx.task.result?.state !== 'fail' || !browser) return
-  await fs.promises.mkdir(artifactsDir, { recursive: true })
   const safeName = (ctx.task.name ?? 'unknown').replace(/[^a-zA-Z0-9_-]+/g, '_')
-  const filePath = path.join(artifactsDir, `${safeName}-${Date.now()}.png`)
+  const filePath = await artifactPath(safeName)
   try {
     const png = await browser.takeScreenshot()
     await fs.promises.writeFile(filePath, png, 'base64')

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { APP_RUN_DEFAULT_SECONDS } from '../../src/model/tools/appsTool'
 import { appsCall, seedApp } from './harness/apps'
-import { consoleErrors, resetConsoleErrors, screenshotOnFailure } from './harness/dom'
+import { artifactPath, consoleErrors, resetConsoleErrors, screenshotOnFailure } from './harness/dom'
 import { appFilePath, filesIn, storedFileName } from './harness/fixtures'
 import { runToolJob } from './harness/jobs'
 import { expectRunsEnded } from './harness/jsEval'
@@ -47,7 +47,6 @@ const CALLER: MockProvider = { id: 'caller', name: 'Caller Mock', modelId: 'call
 const CHAT_PATH = mockChatPath(CALLER)
 
 const FIXTURE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/explainer')
-const ARTIFACTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'artifacts')
 const APP = { name: 'explainer', description: 'Renders scenes of the reference.', kind: 'script' } as const
 const APP_FILES = ['main.ts', 'explainer.js', 'v1.js']
 
@@ -109,8 +108,7 @@ describe('explainer frames', () => {
 
   // The frame pair of a frame over its limit, side by side, for a look.
   async function writePair (clip: string, scene: string, frame: number): Promise<string> {
-    await fs.promises.mkdir(ARTIFACTS_DIR, { recursive: true })
-    const file = path.join(ARTIFACTS_DIR, `explainer-${scene}-${frame}-${Date.now()}.png`)
+    const file = await artifactPath(`explainer-${scene}-${frame}`)
     programRun(setup.app, 'dez-ffmpeg', ['-v', 'error', '-i', clip, '-i', referencePath(scene, frame),
       '-filter_complex', `[0:v]select=eq(n\\,${frame}),${FRAME_FILTERS}[dez];[dez][1:v]hstack`, '-frames:v', '1', file])
     return file
