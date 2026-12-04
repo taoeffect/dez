@@ -15,7 +15,6 @@ const PS = [5, 11, 17, 23, 29, 35, 41, 47, 53]
 const OK_MARK = '✔'
 const NO_MARK = '✘'
 const CELL_STROKE = '#2b3142'
-const DARK_CELL = '#12161f'
 
 function range (start, end) {
   return Array.from({ length: end - start }, (_, index) => start + index)
@@ -58,7 +57,8 @@ function diagonal (d) {
   return range(0, 9).filter((i) => i + d >= 0 && i + d < 9).map((i) => [i, i + d])
 }
 
-// The table is no mobject of its own: `group` holds its parts.
+// The table is no mobject of its own: `group` holds its parts. A VGroup
+// subclass with Map fields breaks the deep copies of Wanim's FadeIn.
 class MulTable {
   constructor () {
     this.rects = new Map()
