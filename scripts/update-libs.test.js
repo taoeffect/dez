@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   badPaths,
+  bundledLicensesProblem,
   fftModule,
   importClosures,
   importMap,
@@ -23,6 +24,13 @@ describe('importMap', () => {
     const map = importMap([...LIBRARIES, ...OWN_LIBRARIES]);
     expect(shipped).toStrictEqual(map);
     expect(Object.keys(shipped.imports)).toStrictEqual(Object.keys(map.imports));
+  });
+
+  // A run imports `./a/x.js` by its URL; the map gives the URL of the other
+  // file only for a key that resolves to the same URL, relative to the map.
+  it('maps each remapped file of a library to its other file, by paths relative to the map', () => {
+    const library = { folder: 'a', imports: { a: 'index.js' }, remaps: { 'dist/x.js': 'chunks/x-1.js' } };
+    expect(importMap([library])).toStrictEqual({ imports: { a: './a/index.js', './a/dist/x.js': './a/chunks/x-1.js' } });
   });
 });
 
@@ -268,5 +276,35 @@ describe('badPaths', () => {
   it('gives the paths that the rule of the app files refuses', () => {
     const paths = ['three/build/three.module.js', '@kurkle/color/LICENSE.md', 'a/b c.js', 'a/../b.js', 'a/./b.js', 'chart.js/dist/chunks/helpers.dataset.js'];
     expect(badPaths(paths)).toEqual(['@kurkle/color/LICENSE.md', 'a/b c.js', 'a/../b.js', 'a/./b.js']);
+  });
+});
+
+describe('bundledLicensesProblem', () => {
+  const library = {
+    package: 'bundler',
+    version: '1.0.0',
+    bundledLicenses: [
+      { package: 'math', version: '3.2.2' },
+      { package: '@scope/chem', version: '4.2.1' }
+    ]
+  };
+  const bundle = [
+    '__commonJS({ "node_modules/.pnpm/math@3.2.2/node_modules/math/js/a.js"(exports) {} });',
+    '__commonJS({ "node_modules/.pnpm/@scope+chem@4.2.1_peer@2.0.0/node_modules/@scope/chem/dist/b.js"() {} });',
+    'throw new Error("delete node_modules/bundler/lib/x.node, then delete node_modules and install again");'
+  ];
+
+  it('takes a library whose list names each bundled package at its version, and no other one', () => {
+    expect(bundledLicensesProblem(library, bundle)).toBeUndefined();
+    expect(bundledLicensesProblem({ package: 'plain', version: '1.0.0' }, ['import "./a.js"'])).toBeUndefined();
+  });
+
+  it('names a bundled package that the list does not name, or names at another version', () => {
+    const more = [...bundle, '"node_modules/other/index.js"', '"node_modules/.pnpm/math@3.2.3/node_modules/math/js/c.js"'];
+    expect(bundledLicensesProblem(library, more)).toMatch(/bundles the code of math 3\.2\.3, other, which its bundledLicenses do not list/);
+  });
+
+  it('names a listed package whose code no file bundles', () => {
+    expect(bundledLicensesProblem(library, bundle.slice(1))).toMatch(/list math 3\.2\.2, whose code no shipped file/);
   });
 });

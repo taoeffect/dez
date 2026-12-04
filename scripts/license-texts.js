@@ -154,8 +154,9 @@ const RULE = '='.repeat(80);
 
 // The text of the license texts file. `sources` are the sources in the
 // order of the file, each `{ title, files }` with the files of
-// `crateLicenses`. `crates` are the crates of the program, each with the
-// license that it states.
+// `crateLicenses`. `crates` are the crates of a program, each with the
+// license that it states; with none (code of npm packages), the file ends
+// after the texts.
 //
 // A text that more than one file has (the Apache License of some hundred
 // crates) is in the file once, at the place of its first file, and its head
@@ -170,8 +171,10 @@ export function licenseTextsFile(intro, sources, crates) {
     }
   }
   const texts = Array.from(heads, ([text, lines]) => `${RULE}\n${lines.join('\n')}\n${RULE}\n\n${text}\n`);
+  const file = `${intro}\n\n${texts.join('\n')}`;
+  if (!crates) return file;
   const crateList = crates.map(({ name, version, license }) => `${name} ${version}: ${license}`).join('\n');
-  return `${intro}\n\n${texts.join('\n')}\n${RULE}\nThe Rust crates of the program, each with the license that it states\n${RULE}\n\n${crateList}\n`;
+  return `${file}\n${RULE}\nThe Rust crates of the program, each with the license that it states\n${RULE}\n\n${crateList}\n`;
 }
 
 // Runs `work` for each item, at most `limit` at a time, and gives the

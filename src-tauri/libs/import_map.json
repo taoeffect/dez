@@ -8,6 +8,11 @@
     "@kurkle/color": "./kurkle-color/dist/color.esm.js",
     "fft.js": "./fft.js/lib/fft.esm.js",
     "skia-canvas": "./skia-canvas/lib/mod.mjs",
+    "wanim": "./wanim/dist/index.js",
+    "@wanimjs/wanim": "./wanim/dist/index.js",
+    "./wanim/dist/mobject/text/mathjax_runtime.js": "./wanim/browser/chunks/mathjax_runtime-GZBE47EN.js",
+    "numpy-ts": "./numpy-ts/dist/esm/index.js",
+    "opentype.js": "./opentype.js/dist/opentype.mjs",
     "dez-media": "./dez-media/mod.js",
     "dez-media/canvas": "./dez-media/canvas.js",
     "dez-media/frames": "./dez-media/frames.js"

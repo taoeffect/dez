@@ -76,12 +76,16 @@ const DENO_ONLY_IMPORTS: readonly string[] = ['dez-media/canvas', 'dez-media/fra
 // The import map of the page of a UI app: the names of the import map of
 // the runs of Deno (src-tauri/libs/import_map.json, whose entries are
 // `./<folder>/<path>` of the libs folder), at the route of the libraries.
-// A library with a native file (skia-canvas) runs only in Deno, so the
-// page gets no name of it, and no name of a module of Dez that imports it
-// (`DENO_ONLY_IMPORTS`). The entries are relative to the page, so they
-// hold for each name of the app, also after `apps mv`.
+// A library with a native file (skia-canvas), or one that imports modules
+// of Node (`denoOnly` in its manifest facts: Wanim), runs only in Deno, so
+// the page gets no name of it, no remap of its files, and no name of a
+// module of Dez that imports one (`DENO_ONLY_IMPORTS`). The entries are
+// relative to the page, so they hold for each name of the app, also after
+// `apps mv`.
 function pageImportMap(): { imports: Record<string, string> } {
-  const denoOnly = Object.entries(shippedLibraries).filter(([, library]) => 'native' in library).map(([folder]) => `./${folder}/`)
+  const denoOnly = Object.entries(shippedLibraries)
+    .filter(([, library]) => 'native' in library || 'denoOnly' in library)
+    .map(([folder]) => `./${folder}/`)
   const imports = Object.entries(shippedImportMap.imports)
     .filter(([name, target]) => !DENO_ONLY_IMPORTS.includes(name) && !denoOnly.some((folder) => target.startsWith(folder)))
     .map(([name, target]) => [name, `./${UI_LIBS_ROUTE}/${target.slice('./'.length)}`])
@@ -92,8 +96,10 @@ const PAGE_IMPORT_MAP = pageImportMap()
 
 /** The names of the import map of the runs of Deno that the import map of
  *  a page leaves out (`pageImportMap`), in the order of import_map.json:
- *  only a run of Deno loads them. */
-export const DENO_ONLY_NAMES: readonly string[] = Object.keys(shippedImportMap.imports).filter((name) => !Object.hasOwn(PAGE_IMPORT_MAP.imports, name))
+ *  only a run of Deno loads them. A key that is a path (`./<folder>/…`, the
+ *  remap of a file of a library) is no name that code imports. */
+export const DENO_ONLY_NAMES: readonly string[] = Object.keys(shippedImportMap.imports)
+  .filter((name) => !name.startsWith('./') && !Object.hasOwn(PAGE_IMPORT_MAP.imports, name))
 
 /** The import map of the page of a new UI app, inline in its `<head>`: a
  *  module of the page imports the shipped libraries by their names, as in

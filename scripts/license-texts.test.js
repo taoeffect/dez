@@ -204,4 +204,9 @@ describe('licenseTextsFile', () => {
     expect(parts).toHaveLength(7);
     expect(parts[6]).toBe('\na 1.0.0: MIT OR Apache-2.0\nb 2.0.0: Apache-2.0\nc 3.0.0: Zlib\n');
   });
+
+  it('ends after the last text when it has no crate list', () => {
+    const file = licenseTextsFile('The intro.', sources.slice(0, 1));
+    expect(file).toBe(`The intro.\n\n${rule}Deno 2.9.8: LICENSE.md\n${rule}\nThe MIT text\n`);
+  });
 });

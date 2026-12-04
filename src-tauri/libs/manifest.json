@@ -85,6 +85,48 @@
           }
         }
       }
+    },
+    "wanim": {
+      "package": "@wanimjs/wanim",
+      "version": "0.1.3",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "repository": "https://github.com/Acfboy/Wanim",
+      "tarball": "https://registry.npmjs.org/@wanimjs/wanim/-/wanim-0.1.3.tgz",
+      "integrity": "sha512-n1XAq73ZDN2oOT38NSeapW99a9KWrREknXcr8u/0ymeCn3iTlmgtNHICKLmoGjkIr39UnJFqhj1XzEXERy0afg==",
+      "bundled": [
+        {
+          "package": "mathjax-full",
+          "version": "3.2.2",
+          "license": "Apache-2.0",
+          "repository": "https://github.com/mathjax/MathJax-src"
+        },
+        {
+          "package": "mhchemparser",
+          "version": "4.2.1",
+          "license": "Apache-2.0",
+          "repository": "https://github.com/mhchem/mhchemParser"
+        }
+      ],
+      "denoOnly": true
+    },
+    "numpy-ts": {
+      "package": "numpy-ts",
+      "version": "1.8.0",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "repository": "https://github.com/dupontcyborg/numpy-ts",
+      "tarball": "https://registry.npmjs.org/numpy-ts/-/numpy-ts-1.8.0.tgz",
+      "integrity": "sha512-ZhVAy86NHvUoxYS2Kbl2tOODXTXLafyuZG5TpvgGiv8H67ObS8v78RlQHqG5DBpv3tEWUhcd8kTgqBLnFXKjig=="
+    },
+    "opentype.js": {
+      "package": "opentype.js",
+      "version": "2.0.0",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "repository": "https://github.com/opentypejs/opentype.js",
+      "tarball": "https://registry.npmjs.org/opentype.js/-/opentype.js-2.0.0.tgz",
+      "integrity": "sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A=="
     }
   },
   "files": {
@@ -121,8 +163,8 @@
       "sha256": "88af4eef561ce669da60a8557421ff45b7f3f94378b3b188ee59073d5a51f94d"
     },
     "import_map.json": {
-      "size": 546,
-      "sha256": "a0122581f9324a14b257e1f3a6a13c309f327e086fc50da54695339d4b3aee47"
+      "size": 839,
+      "sha256": "ce5fa028bafb3ee258a3c5d019ab18f21e197f3792d8b63d27e04a272e8eb1a2"
     },
     "kurkle-color/LICENSE.md": {
       "size": 1085,
@@ -131,6 +173,1378 @@
     "kurkle-color/dist/color.esm.js": {
       "size": 12609,
       "sha256": "8c4c39a7d4d43a5db590cfdb45678d1de0f0dfe4c5c4393fa9f5bbd571be4d02"
+    },
+    "numpy-ts/LICENSE": {
+      "size": 1071,
+      "sha256": "6955c2e14256ebc773d63b92b263d9966428c213931d89d26892ba832d340211"
+    },
+    "numpy-ts/dist/esm/common/broadcasting.js": {
+      "size": 1818,
+      "sha256": "44b68b92b2c2905017b50bf37b47be9b1b4ccd3c2453884f679394ac8b28b073"
+    },
+    "numpy-ts/dist/esm/common/complex.js": {
+      "size": 1311,
+      "sha256": "2baf4f8d44661e9f1aa803b3f0f21de60e9723cfe97b8ddb1242ed0642cbd3d0"
+    },
+    "numpy-ts/dist/esm/common/dtype.js": {
+      "size": 6550,
+      "sha256": "4c807c77fcf7c51994e069341cf729e47fc6757098fc12fcd76ca83dadb430f9"
+    },
+    "numpy-ts/dist/esm/common/float16-conv.js": {
+      "size": 841,
+      "sha256": "3a6d557496e23570a9a6bf089b55765c424cfc81289a8794aa843224c8140cbf"
+    },
+    "numpy-ts/dist/esm/common/internal/compute.js": {
+      "size": 10839,
+      "sha256": "e290c88956b184136d4ea0a502fe01a03d4c68d099df3de5cc2a4141b0365ae4"
+    },
+    "numpy-ts/dist/esm/common/internal/dtype-loops.js": {
+      "size": 4564,
+      "sha256": "f28a823dc30dd21487a9d9a6d0716ce290ee625e5efe94fb5dd71a25e1ba63c3"
+    },
+    "numpy-ts/dist/esm/common/internal/indexing.js": {
+      "size": 1292,
+      "sha256": "a64ca0863909c4f5ddc3c076c9e7d9eac25716ab204cec5995b61f423369f5ac"
+    },
+    "numpy-ts/dist/esm/common/internal/strided-copy.js": {
+      "size": 5842,
+      "sha256": "e48e32a03f26c424129429fa24951d325701dc6471792b43683e3cf9ae137f00"
+    },
+    "numpy-ts/dist/esm/common/ndarray-core.js": {
+      "size": 7336,
+      "sha256": "a2782530e89c2815f30f7e184caea8861c0f852ed4cdc8f2bf856325b36dd801"
+    },
+    "numpy-ts/dist/esm/common/numeric-buffer.js": {
+      "size": 942,
+      "sha256": "88310e2b99bbbd8b12fddac637fa2b54a1579ac9f18aab56277f9f734ca6e8b3"
+    },
+    "numpy-ts/dist/esm/common/ops/advanced.js": {
+      "size": 24008,
+      "sha256": "53bbede901fcd05ecd055368283808f55b50246f247c538e70e49926146068ed"
+    },
+    "numpy-ts/dist/esm/common/ops/arithmetic.js": {
+      "size": 37156,
+      "sha256": "22b58aad41f633ee1fceaa3a432ab87532dcce4cb515ea4c188cf40ea497b54f"
+    },
+    "numpy-ts/dist/esm/common/ops/bitwise.js": {
+      "size": 11960,
+      "sha256": "529c61868c388a7bde317c4b75d6403aa59ec938946ff57253048de79f9d4f9a"
+    },
+    "numpy-ts/dist/esm/common/ops/comparison.js": {
+      "size": 7123,
+      "sha256": "91dc0b0a46dfd29477edde49bad4948f75a744f9439850fa17c6158ff712701e"
+    },
+    "numpy-ts/dist/esm/common/ops/complex.js": {
+      "size": 2621,
+      "sha256": "315c7762215bbf70783aaa8487405cee9f96e0cbf87f2e5ce9a161911f52ef61"
+    },
+    "numpy-ts/dist/esm/common/ops/exponential.js": {
+      "size": 10317,
+      "sha256": "9ec81db0ae2571183c58eca01c97ff97b1d9ea84e41116bcb3819d8d176eb863"
+    },
+    "numpy-ts/dist/esm/common/ops/fft.js": {
+      "size": 13590,
+      "sha256": "82c387131852f1444cefee23a25b23e534b10dc51a668e87fb79ec35f4969f3d"
+    },
+    "numpy-ts/dist/esm/common/ops/formatting.js": {
+      "size": 10354,
+      "sha256": "a40193e172a7e3fd57b7273845849cce173f33cba4f470b17a6971fa79e67abf"
+    },
+    "numpy-ts/dist/esm/common/ops/gradient.js": {
+      "size": 10627,
+      "sha256": "6ab69c594f82580f9046abab42a00038561a4c9ec92ceeda3dbfda78eff7ee57"
+    },
+    "numpy-ts/dist/esm/common/ops/hyperbolic.js": {
+      "size": 2494,
+      "sha256": "c420af3dfad02a1c58ecd420b419bc6324b6dc5115f556a2ff2713f2dcd0758d"
+    },
+    "numpy-ts/dist/esm/common/ops/linalg.js": {
+      "size": 85766,
+      "sha256": "cf1db9e0579e1311d689b57eb675ddef83506ed768228fd759069f37b37c8272"
+    },
+    "numpy-ts/dist/esm/common/ops/logic.js": {
+      "size": 17786,
+      "sha256": "bc15acb40a806836a864d1372d9734593f28bfbd64aa14fe607471bfa7761790"
+    },
+    "numpy-ts/dist/esm/common/ops/random.js": {
+      "size": 27624,
+      "sha256": "de9a9295fd082e12e340f94db55b320ffc5e03aa9bd53b1254ed53bd96b94c4b"
+    },
+    "numpy-ts/dist/esm/common/ops/reduction.js": {
+      "size": 59048,
+      "sha256": "d5abf5cd81f32b4f896212278bf253bae16b472db3cf2bf3134da25a85b657b3"
+    },
+    "numpy-ts/dist/esm/common/ops/rounding.js": {
+      "size": 4067,
+      "sha256": "a25a97769c8fe3aa32618d0729f30486c99b27916c3930612a212d6c006f737a"
+    },
+    "numpy-ts/dist/esm/common/ops/sets.js": {
+      "size": 11390,
+      "sha256": "40f8ec7e49df1e12746f15b5a669425e07a75320fa9202a3bb1f60b39b9bcaa3"
+    },
+    "numpy-ts/dist/esm/common/ops/shape.js": {
+      "size": 18237,
+      "sha256": "fbf669149a3460a33b85bfe90c493df3978198d257fed5d8df9b7dd39ac8a9a1"
+    },
+    "numpy-ts/dist/esm/common/ops/sorting.js": {
+      "size": 18382,
+      "sha256": "fa049c7fcede0bcc81ee264de8a5f290cd534f114e7fabc95a44228ceafea02b"
+    },
+    "numpy-ts/dist/esm/common/ops/statistics.js": {
+      "size": 19282,
+      "sha256": "31bd043df8738bed8de93ae9879e5bfc831a6de03494ccf532e533eb179f0182"
+    },
+    "numpy-ts/dist/esm/common/ops/trig.js": {
+      "size": 7217,
+      "sha256": "9f419726d7004ca2371bd4a1d9a5cf9ef584048338df106447f7e5c6d1fc41a3"
+    },
+    "numpy-ts/dist/esm/common/slicing.js": {
+      "size": 1570,
+      "sha256": "fc0e04cd113213e3e1cfb2cc4017d6e6084675677303aaa2f96053b7d4a75a09"
+    },
+    "numpy-ts/dist/esm/common/storage.js": {
+      "size": 6352,
+      "sha256": "3eee1e0e2f84d32bb1de04ea3006d25f94d5645532ea08af28e9e3287403f705"
+    },
+    "numpy-ts/dist/esm/common/wasm/abs.js": {
+      "size": 1170,
+      "sha256": "bb4fbd36e5efaaa181074a6fc4e45c70e568cadfec4eb2f8b7ca886a81007b5a"
+    },
+    "numpy-ts/dist/esm/common/wasm/add.js": {
+      "size": 1941,
+      "sha256": "48f8e2a96e85702469894939a5d5038aa6d5b9f4fc5b23395c5889738bb08395"
+    },
+    "numpy-ts/dist/esm/common/wasm/all_equal.js": {
+      "size": 1001,
+      "sha256": "45f191d4627b07f0e5ad1fe6c8e9713673ef7ed3e027bf8b223b48e5e732bfb3"
+    },
+    "numpy-ts/dist/esm/common/wasm/all_finite.js": {
+      "size": 573,
+      "sha256": "2544f5140755443b9d7e598c1d67f9f2d5af5b49fad8fe01b47ed71777ac2a7a"
+    },
+    "numpy-ts/dist/esm/common/wasm/arccos.js": {
+      "size": 1964,
+      "sha256": "a8ff7b8625e7bc4a492ae8101e311b147dbace2f0ff081a1774dbc19d0d2bdd6"
+    },
+    "numpy-ts/dist/esm/common/wasm/arccosh.js": {
+      "size": 2257,
+      "sha256": "11afbe7ae682c6e23f9a77abdd11f03953756844a7bd5e16191f5ca9023cad6c"
+    },
+    "numpy-ts/dist/esm/common/wasm/arcsin.js": {
+      "size": 1968,
+      "sha256": "9193ea84f44c99155d286118553c082db8757b4de0750829c769ec6fbdde72df"
+    },
+    "numpy-ts/dist/esm/common/wasm/arcsinh.js": {
+      "size": 2257,
+      "sha256": "d29c5ba2c6af8acbe6cbe454b93e414c3a7fe8d932920f07ba648c6b3dbda37b"
+    },
+    "numpy-ts/dist/esm/common/wasm/arctan.js": {
+      "size": 2243,
+      "sha256": "c3394bcc3551160f3dba33079def62ede8ce428dbf69aaaaa5ad24bbcad01094"
+    },
+    "numpy-ts/dist/esm/common/wasm/arctan2.js": {
+      "size": 2508,
+      "sha256": "ffe1594d1d4a2601d432133bbd0ad58193ec3ba49a08a8e67f6395d19586dc1e"
+    },
+    "numpy-ts/dist/esm/common/wasm/arctanh.js": {
+      "size": 2257,
+      "sha256": "fee8548ba9e154f2050db2709335dcb071ebce215b3af587bf33fd46815c773a"
+    },
+    "numpy-ts/dist/esm/common/wasm/argpartition.js": {
+      "size": 2863,
+      "sha256": "b0c663c9f9342f8b95763570b1016f4b65763ea12360698cdaced2f3866ce7a9"
+    },
+    "numpy-ts/dist/esm/common/wasm/argsort.js": {
+      "size": 2657,
+      "sha256": "8ca1db518bad5c3bfa27f8c0f83eafd47d0b8f3de0b6d8438fb1e359bab888db"
+    },
+    "numpy-ts/dist/esm/common/wasm/argwhere.js": {
+      "size": 1147,
+      "sha256": "542a1447f05cb9e701fbf266684c4d6c904361fa582a634c1b3747e8db0651c6"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/abs.wasm.js": {
+      "size": 5422,
+      "sha256": "f7c973499bdc7732e316f65c0c6b8259a24ad06181b7572d77758078c454f7fb"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/add.wasm.js": {
+      "size": 10450,
+      "sha256": "bcd88255f53b4147e658c8ca32178583b8c60b5fdb67bcad5b32ca31fc7cda93"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/all_equal.wasm.js": {
+      "size": 3826,
+      "sha256": "25fd9738dd0e4e42d6907aaa0bc3725bc3e3f47b7c2fc97e4c1953c9836e0efc"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/all_finite.wasm.js": {
+      "size": 1643,
+      "sha256": "7dbd80b082aed26cbbe0806e10aa9f5c07478dc63f548ee1a1ea59ec76839868"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/alloc.wasm.js": {
+      "size": 2197,
+      "sha256": "a0ce5da58b14e57bd7336c341e4b8c922290ccc69b0065364a5a61d7115b371d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arccos.wasm.js": {
+      "size": 3182,
+      "sha256": "5e6ff5abd0680b78ebbaf1c10d43681825fcd15a142d1cd5801ce384ae869f6f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arccosh-relaxed.wasm.js": {
+      "size": 20426,
+      "sha256": "7ef9264f6a2e028cf24743c9a0e4949ec504c907ba3571aef1d1a53e430da9f5"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arccosh.wasm.js": {
+      "size": 21386,
+      "sha256": "824f71dc723781f01d78f2de7a465fb5b460949ec4f6536234b74d03aaddb32a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arcsin.wasm.js": {
+      "size": 2950,
+      "sha256": "c0f8e8977414e75299d4b40fb1e99ac1151185d45502c9ccdd5f97c88f420c4a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arcsinh-relaxed.wasm.js": {
+      "size": 19994,
+      "sha256": "528dcaf8b413efe841941c06c6cfd3186457c8efe504a315686ca498a133a8d3"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arcsinh.wasm.js": {
+      "size": 20030,
+      "sha256": "f4c8a103b60fbd0e8d08b8c5f18d89dd1693be29e5d5611074667a1cfa8128b4"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arctan-relaxed.wasm.js": {
+      "size": 16678,
+      "sha256": "f66fb67b627d168d80d602db2460247a6943d167d44ab21bdda307fb80d10ca7"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arctan.wasm.js": {
+      "size": 17210,
+      "sha256": "3221a77fd11b041e74683337ddf7227854aabcd1037bed4a7ab25a0b58c802c0"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arctan2-relaxed.wasm.js": {
+      "size": 19574,
+      "sha256": "3682e3ae1b98d09ea8c82fd917dcc9fcf35dcb0c236033a51d9943de25c5a912"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arctan2.wasm.js": {
+      "size": 20294,
+      "sha256": "ae11fb0ee41434cf92fe0583260c5125af11d4ef755340c93cec3e88c00d6727"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arctanh-relaxed.wasm.js": {
+      "size": 21930,
+      "sha256": "c485f619e65f12d2f2505316a4c89b56cf9dfe5aebaf73cca4cde29e29baaba7"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/arctanh.wasm.js": {
+      "size": 22890,
+      "sha256": "f750af0f5b80b233e0e465633865b94f788c345e87585ff732f810225ecee64b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/argpartition.wasm.js": {
+      "size": 39474,
+      "sha256": "9b45602d5b7b87d401fffde5897a4436b6742b5c218d88a762f14010ab143525"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/argsort.wasm.js": {
+      "size": 46750,
+      "sha256": "bd04c0ce4067e3acf3825884017c156ad5b799cd9433afc2775ca8bbc5d39018"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/argwhere.wasm.js": {
+      "size": 2762,
+      "sha256": "46011cb3881aa436c50d00b078a994dfd8cceb43047dca43ac6750a8a98fb128"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/bitwise_and.wasm.js": {
+      "size": 2908,
+      "sha256": "598b1d2e9152af0a940ed8f655d3dae5ad9e3ddabf0f2740885c99f91d55e136"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/bitwise_count.wasm.js": {
+      "size": 4602,
+      "sha256": "a4d68beba52715a8994f0aee530cfff4cb4d610256c2d6d2d5507628c248adfb"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/bitwise_not.wasm.js": {
+      "size": 3360,
+      "sha256": "4579f6145e2a45aec0b035e6f1900f3b6c8d2ac3dd8e77d3dd9ec465944f8931"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/bitwise_or.wasm.js": {
+      "size": 2896,
+      "sha256": "f0dcee571eb348d90c003b8c7dd3845125e472381d8947dc8389327d0b05e688"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/bitwise_xor.wasm.js": {
+      "size": 2908,
+      "sha256": "3283d7c0b1cfee922f639b2bed298ba6bbd9e1adabe3ae3e45ad77a5679a4f68"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cholesky.wasm.js": {
+      "size": 6908,
+      "sha256": "ca88bea78de14c08f49eb2506ce9457a3feacf44120dc87a14e8c07c45de9696"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/clip.wasm.js": {
+      "size": 7162,
+      "sha256": "f5abf20c6f1a7a9766f68e8221f96796fa69eb18dd1b39f4dcbfd3e535ebb155"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/compare.wasm.js": {
+      "size": 35956,
+      "sha256": "71c8911cb77f8f9d1cb3fa92803935d216d721dc7131cbb5ae8336e414cfb91d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/conj.wasm.js": {
+      "size": 1264,
+      "sha256": "bacabbe5fafcca511362f8f8225e1805d88a365cab388fb8eb08eab69cf9e770"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/convolve.wasm.js": {
+      "size": 3558,
+      "sha256": "7bc74ba8944704a90ae623e61b2b34d52a1803553feafbc72a4d1f4dbdae0317"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/copysign.wasm.js": {
+      "size": 10768,
+      "sha256": "b5b32ae2400476eb95625be79ee4e16cc372e64506c58cfd65963405a0472292"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/correlate-relaxed.wasm.js": {
+      "size": 4070,
+      "sha256": "f644a4b0af2cae4a74299d0bedc6bc04e631d181f7ddfcddb5f12ec0888387bd"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/correlate.wasm.js": {
+      "size": 4094,
+      "sha256": "b53c3e981dc9b440b83d750d4afb19a0565624fab6afa593b5fda9dfb58019d3"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cos-relaxed.wasm.js": {
+      "size": 40084,
+      "sha256": "c69ffcb16f50551271c93894eef40820b5f96ceae36d0bd398e8b9a45f67de79"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cos.wasm.js": {
+      "size": 42112,
+      "sha256": "4b5e765bb425a7d4f415ee41d4ff33fbfee79944367fd6e46aa3d51f967f89f0"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cosh-relaxed.wasm.js": {
+      "size": 24018,
+      "sha256": "c5a9379e500004ea6c0bf197dfed3cc78913b41b5c173b98d4f328e01ad8edf2"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cosh.wasm.js": {
+      "size": 26578,
+      "sha256": "ac89b55c25a05fa773557107dcb8b488baa508e07430372918718be7602459a8"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cross.wasm.js": {
+      "size": 3574,
+      "sha256": "8b56397f4e641528095cda3c5b6d9999f4dc0a09168c01f568473ad2b626e530"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/cumulative.wasm.js": {
+      "size": 8614,
+      "sha256": "3ca0696b109a0ecdf8e0717a9977b7506988a34a2bfe58cd0aa5d2da1562caf9"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/deg2rad.wasm.js": {
+      "size": 3806,
+      "sha256": "0eacea2b3ddaeaffee1f14c13b41833bfd1a3d620c3af0826547263f5fc94e39"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/diff.wasm.js": {
+      "size": 9046,
+      "sha256": "f47408476df7df16ef9ec74b3ed89fbd0816e36c7bc9a4b4bff3848925efd53d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/divide.wasm.js": {
+      "size": 10100,
+      "sha256": "7c2d59b4aadab97ebb8e0ae82d7c6fd8650f1e01476812e30399625b1b441a82"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/divmod.wasm.js": {
+      "size": 12458,
+      "sha256": "cfe1ed4968dc287d4b726fa5df0b3bcce35514ff6693803f6cee07c906e0f32f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/dot_float-relaxed.wasm.js": {
+      "size": 3432,
+      "sha256": "46b8f5d69e684c0302bcbc4ca81b9ab5605d4b39e15d051d6e5596acacc5e6d9"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/dot_float.wasm.js": {
+      "size": 3456,
+      "sha256": "b1a4a765921cf1a9ce846f38bfc0788554b541fe22e1b2892d2a9126d29b2d38"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/dot_int.wasm.js": {
+      "size": 3444,
+      "sha256": "075e5217ee9226eb8019a8160b7d1bdcdba613de220be76ef92588a9622f6077"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/exp-relaxed.wasm.js": {
+      "size": 18848,
+      "sha256": "d7072554a9139c49ebaa89a2d2696e36183f9c3f6e350bd9d8ac3a6296bfe66c"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/exp.wasm.js": {
+      "size": 19872,
+      "sha256": "c23feeb88963d71bd93c0dac6ea3a57887a048787c5fe44c06dbf0177e651b3b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/exp2-relaxed.wasm.js": {
+      "size": 18348,
+      "sha256": "24a9b0287e407b302ae8cb94ef4e5053bbf1580789007fda2c829f2b3f970549"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/exp2.wasm.js": {
+      "size": 19252,
+      "sha256": "d6cbb72f61fde90ea71fe6a242e68e6d30b8d74471ea7b96d17d96b596564bc1"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/expm1-relaxed.wasm.js": {
+      "size": 17914,
+      "sha256": "c9c23a47412b9c0c9eac00191cf06feffe46ec35a4a0e43e78ac175453068b1e"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/expm1.wasm.js": {
+      "size": 19194,
+      "sha256": "975fe7a432adbe6e67a5f82f447314b032f5199ae593cdeab28f5d912c1be87d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/fft.wasm.js": {
+      "size": 59912,
+      "sha256": "667cc755c7aef4d9acfdb542ee52ead003f71102d80782c9c7ce51f3f4ce9b53"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/frexp.wasm.js": {
+      "size": 1350,
+      "sha256": "408fee830ca92293b9ae8d27a852b4db3e04ed7cc04d42e83001f3910ed6c18f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/gather.wasm.js": {
+      "size": 8996,
+      "sha256": "f35298f905a1f0055fc3ce07785825f1897bd6dabd767198cf1bcf85674c55a0"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/gcd.wasm.js": {
+      "size": 6958,
+      "sha256": "9aea0650a4fa0a1eb081accd6dab5d06110dda3ee7bf914c260ac7a2ac5841c7"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/gradient.wasm.js": {
+      "size": 5654,
+      "sha256": "e1b927018e168dd2521cad7a870967d276af943cbbf9f31bea7d5b33450f62c8"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/heaviside.wasm.js": {
+      "size": 4246,
+      "sha256": "25b376111196f4b4f6d17e9d3f011f263a39b252cc895939f2e38aa6f3a98e75"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/hypot.wasm.js": {
+      "size": 4718,
+      "sha256": "18965250bcc4bfbdef72754d98c7c49dbd3bacb26eb7ae5a173689b1fbf377cf"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/indices.wasm.js": {
+      "size": 2694,
+      "sha256": "b3b886d8aa354ffa272fa7e8ee34d97704e5d1f9786adc2e3dbe9c581d68b8a6"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/inner_float.wasm.js": {
+      "size": 11652,
+      "sha256": "f47ace146d85a3cffd6fbfaad484b6c6299cbfb458440cabb46ce4e22c4f322c"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/inner_int.wasm.js": {
+      "size": 11424,
+      "sha256": "a5bf1f3f6ed1c3a0ef76003f6d1a5d74efd90b1584be52d3edaf83638d101d8f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/isfinite.wasm.js": {
+      "size": 2138,
+      "sha256": "7ebcb9843b51f20440b01b38a93676219417664e9513f38b060e0f5756d9a0d7"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/isinf.wasm.js": {
+      "size": 2388,
+      "sha256": "41c1ffae9b1b61c04c1bdfd3da64a37a8004d12ac106772b35cf1341559c877f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/isnan.wasm.js": {
+      "size": 2472,
+      "sha256": "f6217ddc36f77aa112d5709c9c4a2c2e2a7ba68e5a47f2ec83c48b7717a1cefd"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/kron.wasm.js": {
+      "size": 9222,
+      "sha256": "37f3e6e427fe0009c59a5312bb940f6d2fccb3b5bf881f2eb537bf953a6f56ad"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/lcm.wasm.js": {
+      "size": 6738,
+      "sha256": "9c07f0591648dd1f01fe9efde903b49bb09e2be79b5fdee87ab9d1c97fd449a5"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/ldexp.wasm.js": {
+      "size": 7114,
+      "sha256": "561a8a7d3e0148c021b4de407917b2499a0085a0c964f80395e1ec0ca1c36a00"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/left_shift.wasm.js": {
+      "size": 4638,
+      "sha256": "03da7308f2f2796bc339f2786298e0248c85f05977baaa40f6383e5790904432"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/lexsort.wasm.js": {
+      "size": 18138,
+      "sha256": "2b55ed155f8ba0cc68e9259fb68b39f3d9cef7f19ff5a1e2b443906e80e61367"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/log-relaxed.wasm.js": {
+      "size": 78144,
+      "sha256": "037e89d7b5e856c4be4f612d7821a8aa95817c55fe86c6c2ef0cf2b3460f33ab"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/log.wasm.js": {
+      "size": 81912,
+      "sha256": "654837b3a2754f330a9a2376a8ce8640624686c697cd336b7a4910f52fbe2ddb"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/log1p-relaxed.wasm.js": {
+      "size": 20978,
+      "sha256": "519d3168cb0784ca6fb5958c607f849ab6e45e4d89668a237f0ee9b31c27b794"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/log1p.wasm.js": {
+      "size": 21938,
+      "sha256": "fb3a7710433193666d8e1b13a7ca8edc71383ee27c28ae35beac1aef6ac88a0a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logaddexp-relaxed.wasm.js": {
+      "size": 90150,
+      "sha256": "d9ba7d276d00665f2b56883f453c930398d6566cfb7b6c41f61e199cd9d7e52c"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logaddexp.wasm.js": {
+      "size": 96550,
+      "sha256": "f7acf1ca7de1d113155a91e9473c58ecd2a893ab8bc2238ce0f0feaf1a7891ae"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logaddexp2-relaxed.wasm.js": {
+      "size": 14818,
+      "sha256": "25e3dccca63bc419dc997ed2fc53f84de936f3e3bfacc05333526869a76298b3"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logaddexp2.wasm.js": {
+      "size": 15798,
+      "sha256": "2bffcb6a49fdff48027c6f6821c004b73c2c8ade93558faffe26de63eecf1e2b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logical_and.wasm.js": {
+      "size": 10568,
+      "sha256": "a935c2d08c556333a04ef59528630212599294d1a259aed997ff3aea313c50fc"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logical_not.wasm.js": {
+      "size": 5082,
+      "sha256": "f3ea1c9b09e77d6bc6f1ff4fca6a8ae5fdec51139984d4000b653fcaa87e6c53"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logical_or.wasm.js": {
+      "size": 10384,
+      "sha256": "c7fb31ad83266b430529d5cc91d16fdc4e387c1ff374a6fb101a2a39ebadab0a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/logical_xor.wasm.js": {
+      "size": 9788,
+      "sha256": "b982b6fab596af0b2ee97deb1e639c07c5261eb799c7aafc4388b269aa25cfe9"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/lu.wasm.js": {
+      "size": 21448,
+      "sha256": "d3dbfcb42455fdfcfaff6f08c4dee46a2642c1ebe171e293f566b8f7272d338b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/matmul_float-relaxed.wasm.js": {
+      "size": 14660,
+      "sha256": "b58b57289f126b791994c444f546c913014baf55852642bbe5ed23a4a288ac5c"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/matmul_float.wasm.js": {
+      "size": 14908,
+      "sha256": "90adc7e69f1aaf13b4456b1aa9a859136b0d9ba3abde563ed7391a09574e0888"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/matmul_int.wasm.js": {
+      "size": 11648,
+      "sha256": "520b1854d5f5b439f109bb143ac5c52ca6dddd28e9b9ddd64e720d4e6dd3dce9"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/matvec_float.wasm.js": {
+      "size": 3608,
+      "sha256": "e97b89d3e84c4824c4209329eb3c46f310f79dbd850719a910984e3bf4b2d2e1"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/matvec_int.wasm.js": {
+      "size": 5004,
+      "sha256": "146d42e2a3ca225dd34523f19a13dc3a5fb9847fd4642e7bd595e0d8cb9f7027"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/max.wasm.js": {
+      "size": 14806,
+      "sha256": "1db1b816c4ec16f422ca64441397c08f1e81e6c576f14712d487a9f95eb03882"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/min.wasm.js": {
+      "size": 14806,
+      "sha256": "b1376797463e360e7f2f1c6322dcc189ab0e4ab88fd07dd81e1f17c79235e8da"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/modf.wasm.js": {
+      "size": 1826,
+      "sha256": "76f2e57125ff294e28e93163e775adf434b17fece29c54c8c3670311a13e454b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/modulo.wasm.js": {
+      "size": 26548,
+      "sha256": "633c11b6d04a5d10db02a04218a0858947abeccad12814721450dcd743853ba3"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/mul.wasm.js": {
+      "size": 10834,
+      "sha256": "ee3094dea3fd88bbaf01ae244a41085767326799af2693e2c3e70b4f6f813686"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/nanquantile.wasm.js": {
+      "size": 8048,
+      "sha256": "4a0f17f819b9037cdf8a69c2cb550de42b38fde6cbda9401c0c8dcb9c58a437b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/neg.wasm.js": {
+      "size": 6920,
+      "sha256": "e6cde736c8b20f5a25662d29a5533bcf96d1e90ffa242e29a66e85d814b93dbc"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/outer.wasm.js": {
+      "size": 7618,
+      "sha256": "41b5056f67097d75302490200ad387e73257535035c6d37ca68c3e8aef8b7537"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/packbits.wasm.js": {
+      "size": 1630,
+      "sha256": "d140c5c770febd9f7d9803e1d19589cb17fc620f3ef199d901d0214060bb73fa"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/pad.wasm.js": {
+      "size": 14992,
+      "sha256": "525edfad754566dba4fc0d417e1b777835540a8086dcf34b37804d62a29e2725"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/partition.wasm.js": {
+      "size": 18422,
+      "sha256": "bf67250d788a54b630f5410d909659192e91a29127519761b88c6d8bc8a9c80b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/power.wasm.js": {
+      "size": 17902,
+      "sha256": "04818341c057352c0a86bb9d8d6bf1f006f239d2b7b31491bc43d40331c70264"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/qr.wasm.js": {
+      "size": 11380,
+      "sha256": "b76b76a9ba42349cb9ac3d005b64f80e575b55579ea51d2753465a6c202a0596"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reciprocal.wasm.js": {
+      "size": 4514,
+      "sha256": "71a769182c765b63ee2840729e84d9fbf245ccb731fb0b0191ed5a15b0a16b08"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_all.wasm.js": {
+      "size": 2818,
+      "sha256": "8711805c6c13ac6d24b799fa5c3218e6e01dd005860e0dab12b075eb27667556"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_any.wasm.js": {
+      "size": 2678,
+      "sha256": "78c4eb6a498b8edd9c74926e3a5e8011ca4d279e52412cf3a7116d1c3c7dfb70"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_argmax.wasm.js": {
+      "size": 20600,
+      "sha256": "3dd38856c6e9f140e114cc62f1fc46fc563c43cee3e9d81c0ab6f90ae7e7ff77"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_argmin.wasm.js": {
+      "size": 20600,
+      "sha256": "798d546c38797b65f87529c73307a774d6c679a58cf9b2796391f8e35b88eae4"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_count_nz.wasm.js": {
+      "size": 3998,
+      "sha256": "8203a7bd38dd38602621d4d01095632eb10cf1fc317d4c793e823b9e8d456008"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_max.wasm.js": {
+      "size": 29736,
+      "sha256": "9a1c0ec01773dcb7470ee3f59bac2260f530fd521432287497b5934de33e0bf8"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_mean.wasm.js": {
+      "size": 29608,
+      "sha256": "81e855f83dbab5776e267c6a2e91a0932df27b868ef30003cd67a0fc872f6323"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_min.wasm.js": {
+      "size": 29736,
+      "sha256": "f7fbb1e9cf4eeb7b1ccad1d51f671ddbee8a8de4b552578d6c7e2c5fbb859f1a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_nanmax.wasm.js": {
+      "size": 2152,
+      "sha256": "18728bc76421568d7bb1f4fb7fd430cc367f52543c537849469510c09d244da7"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_nanmin.wasm.js": {
+      "size": 2152,
+      "sha256": "9cc39ca89c6c4f673c5ed3541ed38962f9efa4a42b34965a2eadddefa444e51d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_nansum.wasm.js": {
+      "size": 1344,
+      "sha256": "e1755a3b22c7a3d4244b8e9cef3dddb45f845b55451f4926e253f02228838425"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_prod.wasm.js": {
+      "size": 18217,
+      "sha256": "b2d4c6dbf80bd5ad0c8d02d2f220a08491459288b3ce471892a6a36d3f495299"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_std.wasm.js": {
+      "size": 7988,
+      "sha256": "6ed57ef015b3628450507ad4dcb1114ec0ce88c18806c171368ae0879d91e8f6"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_sum.wasm.js": {
+      "size": 27046,
+      "sha256": "e6de66cb3113b8f0050586d209a50eeafac73f6b7a218daf75df87f7753e85de"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/reduce_var.wasm.js": {
+      "size": 7976,
+      "sha256": "0bcf3cd9f0aee80d0ad2ac5a8202fa8f2890b1b629ba70826b1cbdb47a2fadea"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/repeat.wasm.js": {
+      "size": 4736,
+      "sha256": "f7c662643689789b1e2e4b6efb137c198f66e68ec5291a271d1e40442771dcb8"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/right_shift.wasm.js": {
+      "size": 8866,
+      "sha256": "5803be9d44e09a4fd3a4cb51436e6a0f8b8ce213d01e6aa22b794d2450a0216d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/rng.wasm.js": {
+      "size": 104078,
+      "sha256": "c1c3060b9edae31f93b3d24ac8a7544690b7e2d4b97dab4f52df4b330afb8a9f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/roll.wasm.js": {
+      "size": 1556,
+      "sha256": "8119de80198cd98c979a1cb38bec065be3c57cc1d07f4f6e116715a1a746ff23"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/rounding.wasm.js": {
+      "size": 7618,
+      "sha256": "5ef2210b60a38ec6d2f83ce873466b09f14398eead34788e6d94675e40822dd4"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/searchsorted.wasm.js": {
+      "size": 12678,
+      "sha256": "211edc18c47c67562e991fdfde110676bb9fd55f779f3e137d7abe734eed3bd9"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sign.wasm.js": {
+      "size": 8258,
+      "sha256": "358e0e93c05e9d15d63252c76bd0a8726d357b5cdd72a52d807ff9e81f4a44a6"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/signbit.wasm.js": {
+      "size": 4634,
+      "sha256": "d31a529b38b855ed03e8d416534f1c868dc12a1b91a963d06bdb75a25a1fe86c"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sin-relaxed.wasm.js": {
+      "size": 39752,
+      "sha256": "bac39539b92652c3ff770f35edc7e82dadd6701c7762a177881f61aa24bf45bb"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sin.wasm.js": {
+      "size": 41780,
+      "sha256": "ee4dc9b110f28ef7a01cc66e4a1e814addd7a0d709151c94c8152375fc85baaa"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sinc.wasm.js": {
+      "size": 20458,
+      "sha256": "fe19bac38c6c27620a7e11e11d182df78edd215e3dac05614a573fd03e914f2a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sinh-relaxed.wasm.js": {
+      "size": 24018,
+      "sha256": "ff2e662c6e0a553a61df45b72a886e8f101b83b76bf9972533fa184fa7cb062b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sinh.wasm.js": {
+      "size": 26578,
+      "sha256": "5b712d8cfce11f27bba686c9094b9561e5b934a34c7e96abc06af4f3cd7a288b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sort.wasm.js": {
+      "size": 41916,
+      "sha256": "7e80ac8f41702b4e5d6cc50e307b317807682f905f11afe713a8c2571ca36140"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sqrt.wasm.js": {
+      "size": 4028,
+      "sha256": "5c8e25676540b5d5e3b48838b0a59dab04cca6623cbaef95d0e678bf090f3697"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/square.wasm.js": {
+      "size": 5562,
+      "sha256": "05f57e9f0ac1b26e94c14715539e4d30df3a5bd32a69e9672ca360570576b9b1"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/sub.wasm.js": {
+      "size": 10450,
+      "sha256": "a330de5d1a5fbffb14b8298e62beb5b0deef94279a512862c665dc92c2242ea4"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/svd.wasm.js": {
+      "size": 40730,
+      "sha256": "6ea26f373dd4836f72be735314b3b2c971e22060b2bfd69eac673f05a2f7b8f5"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/tan-relaxed.wasm.js": {
+      "size": 19186,
+      "sha256": "12b44f7d515662413b339d59384edbb31b2379d3aee926ebb3b88a876cf53fba"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/tan.wasm.js": {
+      "size": 20494,
+      "sha256": "c72baa90943e66d0275f2828f0e2a6e98ff42426d553f66edca9a6356c929043"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/tanh.wasm.js": {
+      "size": 27474,
+      "sha256": "be57196da17dee7e8d51c47f00606b830f847e052b790e3fe7efb3c8f23c8218"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/tile.wasm.js": {
+      "size": 15444,
+      "sha256": "b3e98d3d97df98799bf1bcdbdf9cf80bec5312fb80117dc12578b35dce3f3ee2"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/unravel_index.wasm.js": {
+      "size": 1448,
+      "sha256": "3e5ed707334cb6a912df3b8845b21f7bf6f82de626d92041755e83de223a9717"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/vdot.wasm.js": {
+      "size": 1020,
+      "sha256": "0ade8fe59f07f6b77fc4c51a7f7226f800bc6935682356d02405ce22aa54282d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/vecdot_float.wasm.js": {
+      "size": 3388,
+      "sha256": "5d6792fb496458f772be61172fffc51ef9c05809c500bdcff2abb867124a0b1a"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/vecdot_int.wasm.js": {
+      "size": 4512,
+      "sha256": "4295e43f810f69910c5ca943e8b8a8f791c7394824b77515c335720de6ef0a7d"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/vecmat_float.wasm.js": {
+      "size": 3280,
+      "sha256": "d03da81f49f40d703b4e73ffbf89aeff04fd69fd65b57f6a9817847bde016933"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/vecmat_int.wasm.js": {
+      "size": 4476,
+      "sha256": "8f7724d85b4730a9c266184599105973800eea19d9608ce0a28f31981de79dff"
+    },
+    "numpy-ts/dist/esm/common/wasm/bins/vector_norm.wasm.js": {
+      "size": 2100,
+      "sha256": "3312cab438ae381a1508d51b406e53bce9d9259414a2c1c5e10c8082ce0cc9d8"
+    },
+    "numpy-ts/dist/esm/common/wasm/bitwise_and.js": {
+      "size": 1060,
+      "sha256": "b7cd9647b4d7b2ad4dcfc1c4b7a3ff77f7506e55107d5d9464b9cbfb4e4e508f"
+    },
+    "numpy-ts/dist/esm/common/wasm/bitwise_count.js": {
+      "size": 1028,
+      "sha256": "f290c41831a372654688729542ddf9a955fd715624f43d340715dc400083d55b"
+    },
+    "numpy-ts/dist/esm/common/wasm/bitwise_not.js": {
+      "size": 916,
+      "sha256": "2d07786fbf0dfc27b488b72820edade5d12bbc404c967b1ccfb2a49b28017668"
+    },
+    "numpy-ts/dist/esm/common/wasm/bitwise_or.js": {
+      "size": 1054,
+      "sha256": "44527fd39cb1948fc049f7731534b6ee56c26e3ba32c6b07bcabfbee7164e636"
+    },
+    "numpy-ts/dist/esm/common/wasm/bitwise_xor.js": {
+      "size": 1060,
+      "sha256": "bd48b01eef6d22156129c6db58682942fc094aba93d3999b40f2606575643e89"
+    },
+    "numpy-ts/dist/esm/common/wasm/cholesky.js": {
+      "size": 2287,
+      "sha256": "e186252006f3d019255f70ea96cb00434c5a57540638a3656d7c65f98d76f0c0"
+    },
+    "numpy-ts/dist/esm/common/wasm/clip.js": {
+      "size": 1303,
+      "sha256": "7767a9bfbdac59987d91fea186a04dafd7e3f3a8f3c7022d6b55b3da93a503e4"
+    },
+    "numpy-ts/dist/esm/common/wasm/compare.js": {
+      "size": 2366,
+      "sha256": "9965d285e5d773da0e0fa1110ab4b70d6eea71148e27048e9aa9f2bd434e0107"
+    },
+    "numpy-ts/dist/esm/common/wasm/complex-io.js": {
+      "size": 656,
+      "sha256": "edaf0c72170f9886237c9dcc3a347785bd6bba01536f2bc6d58bdacafd2ba11e"
+    },
+    "numpy-ts/dist/esm/common/wasm/config.js": {
+      "size": 228,
+      "sha256": "51a3e65a651d0d9672b3aa7f0dd29009cc49d9b673da208a1a7bc6dcd40eb672"
+    },
+    "numpy-ts/dist/esm/common/wasm/conj.js": {
+      "size": 699,
+      "sha256": "8c4df88ef91546d8e01b60b8427fee642d2fe2c3467207eff03019feb46d8148"
+    },
+    "numpy-ts/dist/esm/common/wasm/convolve.js": {
+      "size": 1214,
+      "sha256": "86b2c022a6a91e99e520cfc669814640d55ca12866ec9671baeacb51f0f06c71"
+    },
+    "numpy-ts/dist/esm/common/wasm/copysign.js": {
+      "size": 2893,
+      "sha256": "709660c35b0a821c216bbdaf9462a28fb4075a5fca23dc3613e245eb34ae320c"
+    },
+    "numpy-ts/dist/esm/common/wasm/correlate.js": {
+      "size": 1467,
+      "sha256": "dd4554ebbc14c1f356b0c5fc172d6597aab278e3a5859a4978917e563314ec7a"
+    },
+    "numpy-ts/dist/esm/common/wasm/cos.js": {
+      "size": 2262,
+      "sha256": "b291ee81e4fbe8392296f676588f1d3fa011b0c2d860d4a23cd30ce034f6c6e9"
+    },
+    "numpy-ts/dist/esm/common/wasm/cosh.js": {
+      "size": 2215,
+      "sha256": "1f241f405299fa31d7caed930cc1bcc6bba7a490f43fcd4c2008e90d3ac16328"
+    },
+    "numpy-ts/dist/esm/common/wasm/cross.js": {
+      "size": 1477,
+      "sha256": "c9ec2970f8f63a965170d8df75079a625561b5d93117e2c384ae32d5f19f73a4"
+    },
+    "numpy-ts/dist/esm/common/wasm/cumulative.js": {
+      "size": 1502,
+      "sha256": "d494e728f55d21f5a199697e383a6196ed36cd361676036ed1ad9fc27c600426"
+    },
+    "numpy-ts/dist/esm/common/wasm/deg2rad.js": {
+      "size": 818,
+      "sha256": "af60490feb5c291504e92293b59f4caac8f42b2b2709f4a238aaeb2d2f18dee4"
+    },
+    "numpy-ts/dist/esm/common/wasm/detect.js": {
+      "size": 402,
+      "sha256": "f7b7fb5046512278210ba1ff7a6ec99a4de2221140592ce90149c632e45c3591"
+    },
+    "numpy-ts/dist/esm/common/wasm/diff.js": {
+      "size": 1774,
+      "sha256": "e92c8fe844f81658abe8f8add53d8af684a77fb14e56f552d1eb6fdd79921539"
+    },
+    "numpy-ts/dist/esm/common/wasm/divide.js": {
+      "size": 2644,
+      "sha256": "cb803991fd7e04768373360f1c63d756a5e5db04bad2f0d6e3103b651f2aec80"
+    },
+    "numpy-ts/dist/esm/common/wasm/divmod.js": {
+      "size": 2824,
+      "sha256": "89ee172ded4094808592e271580fb7242bf6dbdaaf872d888ec8b188924458e1"
+    },
+    "numpy-ts/dist/esm/common/wasm/dot.js": {
+      "size": 1551,
+      "sha256": "7b1c4377c3d7d360fc2887ed5bb8205eab702dec9b69f3add53a7aadc7b2944d"
+    },
+    "numpy-ts/dist/esm/common/wasm/exp.js": {
+      "size": 2262,
+      "sha256": "255d933c69e35e97adee0c1636bcceb76951d25a0205b551b23c3d6c06ffb646"
+    },
+    "numpy-ts/dist/esm/common/wasm/exp2.js": {
+      "size": 2277,
+      "sha256": "05b9d99987d9cc32b31873bcf96c2c31b36081d51db5082fa7056305087f8923"
+    },
+    "numpy-ts/dist/esm/common/wasm/expm1.js": {
+      "size": 2229,
+      "sha256": "2b5597915db99ba7957ce858e96c4278a6f957df2b54fe2d560d8f6c68386a6d"
+    },
+    "numpy-ts/dist/esm/common/wasm/fft.js": {
+      "size": 5444,
+      "sha256": "6cddef6291fc8321d40c8f6dd796a8bc449ba7f4c324df63e30ec94bdf9b3a9f"
+    },
+    "numpy-ts/dist/esm/common/wasm/frexp.js": {
+      "size": 1633,
+      "sha256": "f336461ffe102a3ae686eae2bc10e538d1f3ca965a031b3a7980ba1a3dd7318d"
+    },
+    "numpy-ts/dist/esm/common/wasm/gather.js": {
+      "size": 3644,
+      "sha256": "b87426bc39c1c213cdef2fb621b99f099c19d76db66799217d30f579438ddbb1"
+    },
+    "numpy-ts/dist/esm/common/wasm/gcd.js": {
+      "size": 1620,
+      "sha256": "bc3b1f7616829ce5ba19b948fe68ef92f7b9d490015c7e75a22ca196ed1bbcf2"
+    },
+    "numpy-ts/dist/esm/common/wasm/gradient.js": {
+      "size": 1843,
+      "sha256": "2312159bde74dc75e232a55fad2ad2adaecb15d6948090a839548d46ca4dbce8"
+    },
+    "numpy-ts/dist/esm/common/wasm/heaviside.js": {
+      "size": 1700,
+      "sha256": "53c4004022fd574eabd869565e44628b0e2a9729b0bb74380f03fb88f0080140"
+    },
+    "numpy-ts/dist/esm/common/wasm/hypot.js": {
+      "size": 3388,
+      "sha256": "0d3c129a8d4a6dfb8451f84d2d9135942e4214664c196dc606e1e51a733988f1"
+    },
+    "numpy-ts/dist/esm/common/wasm/indices.js": {
+      "size": 836,
+      "sha256": "9d4af367a354c0406b2afac26caeb149d5b8111ffd5672c9f873821f77b8a220"
+    },
+    "numpy-ts/dist/esm/common/wasm/inner.js": {
+      "size": 2129,
+      "sha256": "a18b5973603b608438985ed7e715939607a622fd902c5d44d29bcff757a0f9da"
+    },
+    "numpy-ts/dist/esm/common/wasm/isfinite.js": {
+      "size": 716,
+      "sha256": "c17a670ccdb8a9a52cc8bd69b7e41f1262ae562e70c6f0a9a106d98c8ce73163"
+    },
+    "numpy-ts/dist/esm/common/wasm/isinf.js": {
+      "size": 701,
+      "sha256": "13131591fe7db3636e1c07e262da3c477d9f626bc9f43544ee42be90ece4e91a"
+    },
+    "numpy-ts/dist/esm/common/wasm/isnan.js": {
+      "size": 701,
+      "sha256": "0618d1e1b787583a5003626bbebbf0ec43abf1fff5e51d7c474e521f46e074be"
+    },
+    "numpy-ts/dist/esm/common/wasm/kron.js": {
+      "size": 1586,
+      "sha256": "6ec4e0a819db2ed1bdc423a8624924aac6ab8a9fe8194a37c97da6bd3858f28c"
+    },
+    "numpy-ts/dist/esm/common/wasm/lcm.js": {
+      "size": 1620,
+      "sha256": "9bfec0b30a471ca1f0f9dda98cfb9d82f3eff8be9369a26a31ba6bf52ae99bb1"
+    },
+    "numpy-ts/dist/esm/common/wasm/ldexp.js": {
+      "size": 999,
+      "sha256": "255c031e798541b9c6512b9ba06da9edd3bd80ae71fa9f045c9c245554acada8"
+    },
+    "numpy-ts/dist/esm/common/wasm/left_shift.js": {
+      "size": 1636,
+      "sha256": "3f9f0b9b36d155109d264e7bb7d229614283a5e22cce4a2b738af9cb55810a0c"
+    },
+    "numpy-ts/dist/esm/common/wasm/lexsort.js": {
+      "size": 1651,
+      "sha256": "b7534e164f0835e6fd35389c00960b52b04b9fd1752048bc45e5be8fe7877bc2"
+    },
+    "numpy-ts/dist/esm/common/wasm/log.js": {
+      "size": 2251,
+      "sha256": "3bab2e6c6ba6e9263be17c87bea2b4f2bae18de5ff488a5f798ea25965db51f5"
+    },
+    "numpy-ts/dist/esm/common/wasm/log1p.js": {
+      "size": 2229,
+      "sha256": "b2d116d16f7f52654ac2b4c327f314974b0596fa584f6ac8e636ccf1e445efc1"
+    },
+    "numpy-ts/dist/esm/common/wasm/logaddexp.js": {
+      "size": 4217,
+      "sha256": "8ba61a619f4c25199c3ae635b2d9fd15d644ae33f9de5ea0038c3e0fb3de2c70"
+    },
+    "numpy-ts/dist/esm/common/wasm/logaddexp2.js": {
+      "size": 2003,
+      "sha256": "c11869f06190dfe25f8fd0cd1cb3b2f9711b9702ce04719714107c2e1d7318da"
+    },
+    "numpy-ts/dist/esm/common/wasm/logical_and.js": {
+      "size": 2028,
+      "sha256": "6f6b8c41f629f330e8d03c59aa94fc81cdc77d50a14747d5862c59db15a67798"
+    },
+    "numpy-ts/dist/esm/common/wasm/logical_not.js": {
+      "size": 1197,
+      "sha256": "1a0bad6328ded91bce7309f8aaf953aad1201ffe0a3ae1e00e0f9d8145750ec7"
+    },
+    "numpy-ts/dist/esm/common/wasm/logical_or.js": {
+      "size": 2011,
+      "sha256": "43c2320ce392bfafef1ba94d14a00216d67941a4909c321ead706d7109eeb0c0"
+    },
+    "numpy-ts/dist/esm/common/wasm/logical_xor.js": {
+      "size": 2028,
+      "sha256": "3817560f0f54c1e02cd73c473fdcd48341ab049af605c038e5c85d43d2229f78"
+    },
+    "numpy-ts/dist/esm/common/wasm/lu.js": {
+      "size": 3567,
+      "sha256": "4814fe77d496ab125df69f17df5decf256260ce08049bb5e2de7b63160612428"
+    },
+    "numpy-ts/dist/esm/common/wasm/matmul.js": {
+      "size": 3991,
+      "sha256": "c4e8e82cc9375ffd8b961e690fa018fddffb503fe5fd9f6af812d4c1ddcb15a2"
+    },
+    "numpy-ts/dist/esm/common/wasm/matvec.js": {
+      "size": 1709,
+      "sha256": "f6abb014f13c0a8463ac3c367e40cddb4b10f6a3aab7045c29dbf31f5530d1fa"
+    },
+    "numpy-ts/dist/esm/common/wasm/max.js": {
+      "size": 2261,
+      "sha256": "bc1bdff42de6ebf843afe9f359bcca027163f3ed76f36c08081a58a2b80bd7c5"
+    },
+    "numpy-ts/dist/esm/common/wasm/min.js": {
+      "size": 2261,
+      "sha256": "5d700f1663e1a3a905345ae78e3d401e6f2725e05872576c3d87469cef627b3c"
+    },
+    "numpy-ts/dist/esm/common/wasm/modf.js": {
+      "size": 1109,
+      "sha256": "4023d9c30ca5f9b9dea6f98b15d3ee9ae899c9ffcb80b78e748dde4fc2d8164d"
+    },
+    "numpy-ts/dist/esm/common/wasm/modulo.js": {
+      "size": 3563,
+      "sha256": "b0cc2c11f08ef94ad4545cd9ba79bc86e05fc1120ee82f03ffd9c8d42397b486"
+    },
+    "numpy-ts/dist/esm/common/wasm/mul.js": {
+      "size": 1941,
+      "sha256": "91f93ae9c73f1f0fc374e44f254b2f924a21a7f834d6d3d3700b70956d9f123f"
+    },
+    "numpy-ts/dist/esm/common/wasm/nanquantile.js": {
+      "size": 1155,
+      "sha256": "fdbbed2c677b4afc61e52572f06f6a4aa513d02de8748887a4fb14bdeddabc6f"
+    },
+    "numpy-ts/dist/esm/common/wasm/neg.js": {
+      "size": 1184,
+      "sha256": "495807fdfcfee8698540980f86328aed722776f69934e501ac85062f170fc8d5"
+    },
+    "numpy-ts/dist/esm/common/wasm/outer.js": {
+      "size": 1510,
+      "sha256": "9a392eae431a3e48b1535353e1b0e0247fa6a461c72a879b98c3a335ceb84e31"
+    },
+    "numpy-ts/dist/esm/common/wasm/packbits.js": {
+      "size": 936,
+      "sha256": "dcc521968938f2bd004bdacd9b8cf9d9dc9c97499895a87ce5fad4d0978c82ac"
+    },
+    "numpy-ts/dist/esm/common/wasm/pad.js": {
+      "size": 1298,
+      "sha256": "96ad6857bbf6e863fdac45ea0ba3185f96a21319862ef3e5c8999a41a958cdad"
+    },
+    "numpy-ts/dist/esm/common/wasm/partition.js": {
+      "size": 3473,
+      "sha256": "c55d86acf96c6e9e50604234a5b2fbbec8da499a800ac1d6da434aa703e711e3"
+    },
+    "numpy-ts/dist/esm/common/wasm/power.js": {
+      "size": 2559,
+      "sha256": "4b312e37fe82221b9083e61e186f162112dc3b583f23d4989c63858a11d968df"
+    },
+    "numpy-ts/dist/esm/common/wasm/qr.js": {
+      "size": 2437,
+      "sha256": "9eff0b2d3a5fae94ea2a6b7d793f9ec8881e9326f2ec11824bc063ae74cda3a0"
+    },
+    "numpy-ts/dist/esm/common/wasm/reciprocal.js": {
+      "size": 1325,
+      "sha256": "02b9d83de3679289fa04db0f8f08d649dacb5f162ed7746a65cd8090d4d1205f"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_all.js": {
+      "size": 996,
+      "sha256": "0678f571b2331f88bed47a7a30719d802b70df7deead6e8d699dd9f7abff6444"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_any.js": {
+      "size": 996,
+      "sha256": "ff9971e1d929ab4e4e3ec85de671dff2874acb9b5e613b5e20f719791dcc6c8c"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_argmax.js": {
+      "size": 2868,
+      "sha256": "ee0fd708592b66a4b146c66b681ca1957a03a5d56b2a68325a49b73a123a379f"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_argmin.js": {
+      "size": 2868,
+      "sha256": "4db65da28189162e853b6c8f9ef4327652a2ae0c5e22c7cc0ea5cc5aecdfa953"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_count_nz.js": {
+      "size": 1043,
+      "sha256": "7ef5f39c5c673b06c8fb8c835a40852d229ad5dcd9a6af59d124b4a820cf6982"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_max.js": {
+      "size": 2392,
+      "sha256": "cb55a6717d0b8e160d4052b38da13733eb2d9af5091190cb468bd85797f75950"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_mean.js": {
+      "size": 2007,
+      "sha256": "453491ac427b2c677c68a5fe301499aa1ef30fe0c68a5baa84d9d80cca11dd3b"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_min.js": {
+      "size": 2392,
+      "sha256": "34fc4423b58d9e028fe3cc59ada8ac33d3bdd73437129a8382c320917b985ee5"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_nanmax.js": {
+      "size": 725,
+      "sha256": "4f3ad8bebe57eccc54e4158ef71acc2c07d109c1c2591925d258fd4d8fd64329"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_nanmin.js": {
+      "size": 725,
+      "sha256": "69730856c653ab8c547fb390b467f967c1c6008a167b3b7d4404a7d2860d22c4"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_nansum.js": {
+      "size": 591,
+      "sha256": "ddee0a8b889642a966a757659ca2ba2fd7fa8cc6e5930bb0409d2f4c2157ea97"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_prod.js": {
+      "size": 3343,
+      "sha256": "28f07589c482fbc55fca295a18e68f43f5159d92a584f853e8c79f28b4230a58"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_quantile.js": {
+      "size": 3188,
+      "sha256": "bfd9977e37e8674f0f4895376470b40db544e9dae143699cf072a71b1c36b5a2"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_std.js": {
+      "size": 955,
+      "sha256": "e4fb3cca0d0a5861bbc88c13c3a0eda47de011841c59160f497127445b585003"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_sum.js": {
+      "size": 3600,
+      "sha256": "e817796f29b153cafe0290f818eb9f065cfde812f073e15d9b8666a09c37d665"
+    },
+    "numpy-ts/dist/esm/common/wasm/reduce_var.js": {
+      "size": 955,
+      "sha256": "e0ae7d1b4cdc83e46249ff4142672a63e538da0af18061a269a27ad090b2d0d9"
+    },
+    "numpy-ts/dist/esm/common/wasm/repeat.js": {
+      "size": 1232,
+      "sha256": "cbcee6b5c45fdfd7cfefa45d610f15811f84e84f69641ee85fbb7c7ad3dff546"
+    },
+    "numpy-ts/dist/esm/common/wasm/right_shift.js": {
+      "size": 1841,
+      "sha256": "05dcf6faf261319e3d4b823b705e90ba723298811b8fa53f7e3eac7b98760217"
+    },
+    "numpy-ts/dist/esm/common/wasm/rng.js": {
+      "size": 6139,
+      "sha256": "0c237203b7fa646b2d2969a93606ba9d8526131d5a33d7040752becba546682b"
+    },
+    "numpy-ts/dist/esm/common/wasm/roll.js": {
+      "size": 1242,
+      "sha256": "d6da7fb41c9b2969bf60c4eb3e9b0fcb821e387dfcdd9c7b6ad87d7dd55db44d"
+    },
+    "numpy-ts/dist/esm/common/wasm/rounding.js": {
+      "size": 1233,
+      "sha256": "d44b19f689b7822dc0620d9091c75f7c1211af6e19156095a0fa0a319b4329fa"
+    },
+    "numpy-ts/dist/esm/common/wasm/runtime.js": {
+      "size": 3704,
+      "sha256": "581128e673dc2e73a34280d7e33753c2ac257cbcf6967b286324d857e26c6e21"
+    },
+    "numpy-ts/dist/esm/common/wasm/searchsorted.js": {
+      "size": 1829,
+      "sha256": "d42e3a6e6729074058bfc2f30c1cb62171e19a9ad50aadb9ef38acd0e1b9b506"
+    },
+    "numpy-ts/dist/esm/common/wasm/sign.js": {
+      "size": 1102,
+      "sha256": "3dc2d29ad63c23986d1325f9e336e9d030209c36fb804b7b4fe7c1d8940a1ef9"
+    },
+    "numpy-ts/dist/esm/common/wasm/signbit.js": {
+      "size": 1019,
+      "sha256": "8059b3bcb0390f942539bd8785813c58c8a4174e1f4487b78c40d0a086f7f881"
+    },
+    "numpy-ts/dist/esm/common/wasm/sin.js": {
+      "size": 2262,
+      "sha256": "df501cace81f0d3021bb9dd24a83ef11a2b1f8a59de523fb0844f52a817f3df1"
+    },
+    "numpy-ts/dist/esm/common/wasm/sinc.js": {
+      "size": 1462,
+      "sha256": "c003617387e53949382b8d5b46265a9e45332c1a48b50663fb4103361b2cafef"
+    },
+    "numpy-ts/dist/esm/common/wasm/sinh.js": {
+      "size": 2215,
+      "sha256": "bceaade87ed20a5c16094dcaafc6b2fdebd36f2ae7c8e4085ba6b694cc3cbc33"
+    },
+    "numpy-ts/dist/esm/common/wasm/sort.js": {
+      "size": 3029,
+      "sha256": "b5f74dbba66585a811c4dc5ffdfb75b9fc5fa36714ee0850551a82e80711777e"
+    },
+    "numpy-ts/dist/esm/common/wasm/sqrt.js": {
+      "size": 1688,
+      "sha256": "20a9c20091c370974110cdb95f4a6d58da8ba582db0fcd3113bea736af06967d"
+    },
+    "numpy-ts/dist/esm/common/wasm/square.js": {
+      "size": 1150,
+      "sha256": "739524385b3e818526dbb894d56e00a080ab3e7dcd122d05e2e8626836f6d833"
+    },
+    "numpy-ts/dist/esm/common/wasm/sub.js": {
+      "size": 1941,
+      "sha256": "9ee4b3a2aafaef8382dbc2c02b990e1c45af02ae11b7fcde5b089b2a4e9ea8d1"
+    },
+    "numpy-ts/dist/esm/common/wasm/svd.js": {
+      "size": 3709,
+      "sha256": "5c655f902b87e313813f23f21ad2cc6ebba8c41446ec3914d3fa0644d6023b7d"
+    },
+    "numpy-ts/dist/esm/common/wasm/tan.js": {
+      "size": 2201,
+      "sha256": "c98f04411fafe4b11d40f54f54b220ef36315d07794e34fc95a7a60383ce547e"
+    },
+    "numpy-ts/dist/esm/common/wasm/tanh.js": {
+      "size": 2030,
+      "sha256": "d6b8693d0d9b3adf75cf28ec2e031e7222886416006f718ee60f45706f6e1734"
+    },
+    "numpy-ts/dist/esm/common/wasm/tile.js": {
+      "size": 1271,
+      "sha256": "dab71978d77301f18bc9b2c080a3b630e7a9721d4ae49c6647cdc7b15e2e0ac6"
+    },
+    "numpy-ts/dist/esm/common/wasm/unravel_index.js": {
+      "size": 1640,
+      "sha256": "0a6918edecbf932a40e7e0e120aeb0800fe6dd7df364e8a2c7fcfeaae84b9233"
+    },
+    "numpy-ts/dist/esm/common/wasm/vdot.js": {
+      "size": 912,
+      "sha256": "fedfcfb17c30e11db90fcf82c345acfcdcf5c33422d0d2ff0e7e03108ae26f89"
+    },
+    "numpy-ts/dist/esm/common/wasm/vecdot.js": {
+      "size": 1729,
+      "sha256": "2b0eca9b776bbe20336c58ffaa1e4a799b4481256d0d69bcc195ae5c5ed3115e"
+    },
+    "numpy-ts/dist/esm/common/wasm/vecmat.js": {
+      "size": 1709,
+      "sha256": "1ce658515424652bd41516abb7afcd42b6855b2c13348a52ede2584f7ba75477"
+    },
+    "numpy-ts/dist/esm/common/wasm/vector_norm.js": {
+      "size": 961,
+      "sha256": "affd3f59b81991532775a0aae18785df58d2c370566e9daaaf5643b0e01ec6ad"
+    },
+    "numpy-ts/dist/esm/core/advanced.js": {
+      "size": 5238,
+      "sha256": "d16addca977ef95d4d386279c95ef1840919d15fbdbcfbc1ae682eab286767ce"
+    },
+    "numpy-ts/dist/esm/core/arithmetic.js": {
+      "size": 3496,
+      "sha256": "0d3a3d4174fbfc7fe508f4fbf5177596587bb163a8131bfca891d9b3aa39eacd"
+    },
+    "numpy-ts/dist/esm/core/bitwise.js": {
+      "size": 1205,
+      "sha256": "7c5ac29447ca21e08349e6b5f392403d8b29587a53d46b587d1178f5041afcb3"
+    },
+    "numpy-ts/dist/esm/core/complex.js": {
+      "size": 495,
+      "sha256": "b4be00291553a45355006178df2a3c3ba525365486155588c0a63d5c62dfabbe"
+    },
+    "numpy-ts/dist/esm/core/creation.js": {
+      "size": 13138,
+      "sha256": "8019a2ad4b378b81c566b10e796fa5cb779514dcbcd46f556d122a6fad875c20"
+    },
+    "numpy-ts/dist/esm/core/formatting.js": {
+      "size": 773,
+      "sha256": "c3e6dac1f0ccabe90bf5130a25b90a21a86ced83ab245fcaa88d7aef0d775c78"
+    },
+    "numpy-ts/dist/esm/core/gradient.js": {
+      "size": 969,
+      "sha256": "cfd8ea33a91cde1d8f0e9ec600c96bacf513cb669f2747953c1fe8cd7c0aed21"
+    },
+    "numpy-ts/dist/esm/core/index.js": {
+      "size": 16442,
+      "sha256": "ed579ed6874f7f12f5454e228645097618dd010f68e862e6e35a4ed4aa7a3e8c"
+    },
+    "numpy-ts/dist/esm/core/linalg.js": {
+      "size": 3559,
+      "sha256": "b60196740777cf9fd621d96e7986c4f926641af5a5638c9bff176fc5d55bf82c"
+    },
+    "numpy-ts/dist/esm/core/logic.js": {
+      "size": 2501,
+      "sha256": "46f663af5c04ecfb8adee36237575d5fe5deb9dba9df33bb1aff65f73a516d5b"
+    },
+    "numpy-ts/dist/esm/core/polynomial.js": {
+      "size": 11019,
+      "sha256": "01613e570efe5bda3769eab883f70647a8f7e2161c94faaaaced4b75580c4c8a"
+    },
+    "numpy-ts/dist/esm/core/reduction.js": {
+      "size": 8886,
+      "sha256": "2c398767f3bc06399ff23e2a7f6f2d89404b994c26598839f543760fe8a59c0e"
+    },
+    "numpy-ts/dist/esm/core/rounding.js": {
+      "size": 488,
+      "sha256": "1b945656574fe1f3f1190911c5221fa675ba9c1745a16f127e912e104fed6436"
+    },
+    "numpy-ts/dist/esm/core/sets.js": {
+      "size": 1324,
+      "sha256": "ffe3671fdc7136cec2d6f72d935574e0f855eea410e90c8ec19f2ede3b08ad41"
+    },
+    "numpy-ts/dist/esm/core/shape-extra.js": {
+      "size": 5385,
+      "sha256": "6c4c3219c78f968f4ee773861712ad1d038d55f64c214941b59df68286b4403a"
+    },
+    "numpy-ts/dist/esm/core/shape.js": {
+      "size": 2655,
+      "sha256": "16097dbcbb0004201a9d7aaa39dfe8fe7eb2dbcd4bb80735dfdcb45b973aebb3"
+    },
+    "numpy-ts/dist/esm/core/sorting.js": {
+      "size": 1756,
+      "sha256": "42e73ca9a3971783d8bb1e5700693a345ced4aa72bc44fcd890f74c5c3d830c0"
+    },
+    "numpy-ts/dist/esm/core/statistics.js": {
+      "size": 1552,
+      "sha256": "1f04e4e5ca7bd15cd11913989b568deb46eb1c85c211fe759744ff26e38efd96"
+    },
+    "numpy-ts/dist/esm/core/trig.js": {
+      "size": 1273,
+      "sha256": "764896cde920a06ed59879ff0d101489cc7433dd241fe3cff7493fbcbc1a220c"
+    },
+    "numpy-ts/dist/esm/core/typechecking.js": {
+      "size": 3843,
+      "sha256": "ac7da36ec4f7a80eb0352002150168b253f78c5419b384e06db602c5b9f543ac"
+    },
+    "numpy-ts/dist/esm/core/types.js": {
+      "size": 1134,
+      "sha256": "7f3027a0ef032647d658580ec51ba2e69f38849cb597b1f878e67a065632682e"
+    },
+    "numpy-ts/dist/esm/core/utility.js": {
+      "size": 3393,
+      "sha256": "78e5539bd96d73964187eee6b0df9c29b150f9056253e65572b444d952cbb2d2"
+    },
+    "numpy-ts/dist/esm/full/index.js": {
+      "size": 23697,
+      "sha256": "674b0b0b0102fd979c9134bf709cba52cebac5c32ec2aedf7bf9e0af8c3e587f"
+    },
+    "numpy-ts/dist/esm/full/ndarray.js": {
+      "size": 12298,
+      "sha256": "a272382969c01aaf59ff8c2529f847fbafbdcee1c6092a1ec4caa5b53e162036"
+    },
+    "numpy-ts/dist/esm/index.js": {
+      "size": 17789,
+      "sha256": "9f7a522e846bbda26aa86c3aed9f7c0fa75fde7d8686e5645e32c190de7b7424"
+    },
+    "numpy-ts/dist/esm/io/file-ops.js": {
+      "size": 3284,
+      "sha256": "bd8befe2624f2196b95912f5919cb086ca7eb3569b35ba778900aaa16c4b9782"
+    },
+    "numpy-ts/dist/esm/io/filesystem.js": {
+      "size": 824,
+      "sha256": "d9cded538d87ff885ecde95c325bdbfb04d6648cb79c2d486f71aac5d91b9ace"
+    },
+    "numpy-ts/dist/esm/io/npy/format.js": {
+      "size": 1809,
+      "sha256": "4c57896c3598e3f0f21f5da55f4d42f35930ec2d652224db05e5642133183a0f"
+    },
+    "numpy-ts/dist/esm/io/npy/parser.js": {
+      "size": 3344,
+      "sha256": "a062568c7504827ffca0184e821dd0147d675f5dc448c581edda81f49ad01856"
+    },
+    "numpy-ts/dist/esm/io/npy/serializer.js": {
+      "size": 1782,
+      "sha256": "3bb71307b542bb07acf8d1d7cd5c4a1bfaedc7ea63a57e9c1e6ffa36cc3f7db0"
+    },
+    "numpy-ts/dist/esm/io/npz/parser.js": {
+      "size": 774,
+      "sha256": "b7e7b4dfb215c668b76544babf0293f82c58f7b7675cc10e2ae8a61742664271"
+    },
+    "numpy-ts/dist/esm/io/npz/serializer.js": {
+      "size": 645,
+      "sha256": "ada3586c69a3938c1d76794ed3d7b8641f1a8278a179ba974c147cb616418afe"
+    },
+    "numpy-ts/dist/esm/io/txt/index.js": {
+      "size": 189,
+      "sha256": "3e6f1e189ae089c8214b7bbdc88fa4237f261be0010695f1c8b040806e1d0e14"
+    },
+    "numpy-ts/dist/esm/io/txt/parser.js": {
+      "size": 1489,
+      "sha256": "0472bc96e06999dde9f13707380bf8e4ef6662554ba0a1f1036a1575e5ebb91c"
+    },
+    "numpy-ts/dist/esm/io/txt/serializer.js": {
+      "size": 1394,
+      "sha256": "c97c18c1c6e80c477aa78fbfefce722ccdd5ae9b9d45cb94f2dfbabff895bb15"
+    },
+    "numpy-ts/dist/esm/io/zip/reader.js": {
+      "size": 2925,
+      "sha256": "84071a5e26dfe7a47be2a1fde9524e1abe4725e51ee90d1b33e49344fef107ef"
+    },
+    "numpy-ts/dist/esm/io/zip/types.js": {
+      "size": 844,
+      "sha256": "68a1fb00e6af88b78301828699ee5de3f811049e9c19f625a3febec3080378e2"
+    },
+    "numpy-ts/dist/esm/io/zip/writer.js": {
+      "size": 3214,
+      "sha256": "71a8535a3062f84acdc0778b993783e8e4f6287f8c3a8be6c713da5c87b2e821"
+    },
+    "opentype.js/LICENSE": {
+      "size": 1085,
+      "sha256": "a5b87c9bc191e7f9c06b07bd7cbbed3ed846dfdb50e859484b2c245aa1ab2e61"
+    },
+    "opentype.js/dist/opentype.mjs": {
+      "size": 494695,
+      "sha256": "e139522ac432bb38fb4878d772012f0ad351993c36d7815d65a9890fb3fe68fb"
     },
     "skia-canvas/LICENSE": {
       "size": 1076,
@@ -1163,6 +2577,986 @@
     "three/examples/jsm/utils/unwrapUVs.js": {
       "size": 27770,
       "sha256": "af31b76b576e1ac99160625de7ff13f61130ae55c55df391e83e4a56df05576a"
+    },
+    "wanim/BUNDLED-LICENSES.txt": {
+      "size": 23802,
+      "sha256": "aa72de39508dccdb9b831414b7a9c91dc4c1c38c807b5d3da3f605384d3e89b7"
+    },
+    "wanim/LICENSE": {
+      "size": 1075,
+      "sha256": "63ebf414eef1fd6f6fc02ef68ddc5ce2e412f99f08b77ac64124521ea0a21bb5"
+    },
+    "wanim/browser/chunks/chunk-QMJXXRKN.js": {
+      "size": 1158,
+      "sha256": "8af0a2a8d6d01caddbe5d336910914d95b1ee4d50b6cc600c4ee01e7a9f1f666"
+    },
+    "wanim/browser/chunks/mathjax_runtime-GZBE47EN.js": {
+      "size": 2106041,
+      "sha256": "9b9d4d4584147714b20d3f5dc66282cb15f99866791d691de13f7ffddd935202"
+    },
+    "wanim/dist/_config/logger_utils.d.ts": {
+      "size": 1233,
+      "sha256": "b330293f01d619a0d6408880cf1ca5206603a366bde28108bf20fffbc78c3c3a"
+    },
+    "wanim/dist/_config/logger_utils.js": {
+      "size": 7989,
+      "sha256": "c52d85bd8783319b28250c18c88ff5b866cc8468e8884daaf5e6517e885305a0"
+    },
+    "wanim/dist/_config/utils.d.ts": {
+      "size": 10479,
+      "sha256": "eeb8c473082746404ceb15baa83763336eb446b95a860d93ed36547d2545f5c9"
+    },
+    "wanim/dist/_config/utils.js": {
+      "size": 58909,
+      "sha256": "2a97a5f0ac112db8821c056e67f2919167919296deecf9af191d8eb33d280d0b"
+    },
+    "wanim/dist/animation/animation.d.ts": {
+      "size": 5018,
+      "sha256": "d06c2bb652aff1a9e6f128b748c4d9fdd0d1013719d66f76681e2e4c2c45bb4d"
+    },
+    "wanim/dist/animation/animation.js": {
+      "size": 14460,
+      "sha256": "3a03aa356e895e5ee6fbd5b672b85e66051de6ed995584c7a4a93e2b973d9126"
+    },
+    "wanim/dist/animation/changing.d.ts": {
+      "size": 1841,
+      "sha256": "fe3d7d753c5f280f4ef42fae3e2086fe3ab81f45e3cb03cc10d9b3c8df97ff88"
+    },
+    "wanim/dist/animation/changing.js": {
+      "size": 4273,
+      "sha256": "4f9d45431aea493c4f2be69ea1c007a57c8dd95332cf4c1c77e56d63b39b7725"
+    },
+    "wanim/dist/animation/composition.d.ts": {
+      "size": 2055,
+      "sha256": "bf807339fa693026e388c265d82cd7235b554f4a0597e725521f0dec954b63ab"
+    },
+    "wanim/dist/animation/composition.js": {
+      "size": 12592,
+      "sha256": "b005af55dcb4bbbe8c0cbda5b894f5036927f263a95100342ed97e5799146ef1"
+    },
+    "wanim/dist/animation/creation.d.ts": {
+      "size": 5258,
+      "sha256": "f3970d91c1886ef317ecd0324e8358a09031e5985c96bbd75779a9d854ff660e"
+    },
+    "wanim/dist/animation/creation.js": {
+      "size": 19762,
+      "sha256": "8fc09146307ce48156f4ce1fdf7f33d103efe3fe8c8dace23a73ad933db4b030"
+    },
+    "wanim/dist/animation/fading.d.ts": {
+      "size": 993,
+      "sha256": "70a579439dd6907d48df1d16e824a244268d20da913d206421b520a96c65dc52"
+    },
+    "wanim/dist/animation/fading.js": {
+      "size": 3239,
+      "sha256": "aa5e74b97e2ce2d20780d9c99db910d506fae6642669533233e3aa4514ea27ea"
+    },
+    "wanim/dist/animation/growing.d.ts": {
+      "size": 2150,
+      "sha256": "f90273cfc6ba98ea32d7537e2243077a2f743c04245c169bf8faa3884923f769"
+    },
+    "wanim/dist/animation/growing.js": {
+      "size": 5861,
+      "sha256": "cb957dac6b7e2b968b97ea4eb104773ba7cbb8af0d164a5234d0ed4b66deb55f"
+    },
+    "wanim/dist/animation/indication.d.ts": {
+      "size": 5421,
+      "sha256": "ed4a29643d6ebd194d61220d1eb6e59ff6806d3bdf12725e622bcc8b9e20aff2"
+    },
+    "wanim/dist/animation/indication.js": {
+      "size": 16692,
+      "sha256": "5dfa596faab9692d5b0a6a01e9280987e1c9ce130c3c2a4bfdd2fdb54f5094a0"
+    },
+    "wanim/dist/animation/movement.d.ts": {
+      "size": 2156,
+      "sha256": "78b744c5dd75edee9f2c3f155fe3622979e9df09e4805159f00a7901c28071b9"
+    },
+    "wanim/dist/animation/movement.js": {
+      "size": 5094,
+      "sha256": "e81596db9aa1b175d444c97a4502db64b714e51210efb5254fed5687e0c5ed46"
+    },
+    "wanim/dist/animation/numbers.d.ts": {
+      "size": 981,
+      "sha256": "97bbaaa063c7b41803ae335376d7f06c41cea83c4148239cdb9082f4dc79b7a9"
+    },
+    "wanim/dist/animation/numbers.js": {
+      "size": 1665,
+      "sha256": "b2a8e281c32a49679efc837a988bbb9da7fd2bf9c055722f69af16647e02100f"
+    },
+    "wanim/dist/animation/rotation.d.ts": {
+      "size": 1677,
+      "sha256": "9c81babe80cd6d08c4367e2158de2a40ffcf7e38f7d2b8a241e95dd4b9b236cb"
+    },
+    "wanim/dist/animation/rotation.js": {
+      "size": 3248,
+      "sha256": "828be1b71fe30e96eefee4019bb9a31b02a67ffa3614f44f87d3719bb7a0cc92"
+    },
+    "wanim/dist/animation/specialized.d.ts": {
+      "size": 851,
+      "sha256": "857a431f4bd06de122e124562addef274c5df1c7b7fc8149941c9266ce70df0a"
+    },
+    "wanim/dist/animation/specialized.js": {
+      "size": 2928,
+      "sha256": "1916616ea19eb888858502c18c6eaa16d3300f07aff0cc94e756af79b3a28cad"
+    },
+    "wanim/dist/animation/speedmodifier.d.ts": {
+      "size": 1577,
+      "sha256": "05d91a632328ceea6dd5ec59f196e26456e0b545eafd9d808fdfb36dd38ba769"
+    },
+    "wanim/dist/animation/speedmodifier.js": {
+      "size": 7703,
+      "sha256": "eb7b1a42292c57b8292c2b08a7377b31465578d5b334183f363adf9e62265d77"
+    },
+    "wanim/dist/animation/transform.d.ts": {
+      "size": 7052,
+      "sha256": "e6200a0356a6b6c7b6b3969c7321c03e8fd8d5262253f208b021ada596972f5f"
+    },
+    "wanim/dist/animation/transform.js": {
+      "size": 30537,
+      "sha256": "b8ab5e1128943c364c7a7b8b5236e83fa6be825e8264966e677a10b5c7bfa2e3"
+    },
+    "wanim/dist/animation/transform_matching_parts.d.ts": {
+      "size": 1693,
+      "sha256": "1c58b51931626e2c2ee00510ccee82b11f67d94fc6890c286d6ddf9a2ed3ea7b"
+    },
+    "wanim/dist/animation/transform_matching_parts.js": {
+      "size": 10060,
+      "sha256": "d98de7f8262c9102288da1b0820bf424ed26cb72b8ff2cd7a6305265790ac484"
+    },
+    "wanim/dist/animation/updaters/mobject_update_utils.d.ts": {
+      "size": 1580,
+      "sha256": "4aca453c7efb2b620884bfd11963aecfe5afceadbd6b88d466923d7ef23e8cb1"
+    },
+    "wanim/dist/animation/updaters/mobject_update_utils.js": {
+      "size": 3919,
+      "sha256": "30a7e29e71ed7af003974c4e2eb4ed0bced2c6f9acd93475da142a8b0b233378"
+    },
+    "wanim/dist/animation/updaters/update.d.ts": {
+      "size": 910,
+      "sha256": "047abeffac2da1967e987e22a8022be611da139c7dbf2ec12b5539d5d307695e"
+    },
+    "wanim/dist/animation/updaters/update.js": {
+      "size": 1477,
+      "sha256": "6b701be65ff74be5d0fd0d6a3822761430035f9ca8656e2480d8eaf6f520c858"
+    },
+    "wanim/dist/browser.d.ts": {
+      "size": 7238,
+      "sha256": "c72cf9b30ceacc5fec809618af47994dce51e093b554eb25c077e4b2d0bd4728"
+    },
+    "wanim/dist/browser.js": {
+      "size": 13534,
+      "sha256": "10b2e4aa799831c73d35da5a675baf2268d831a7b34c7c86381c5901c4caa3e5"
+    },
+    "wanim/dist/camera/camera.d.ts": {
+      "size": 6425,
+      "sha256": "14653d23aa7944b24fdbf8f6130ee9cf45bd5237c5ab9e53839ddf5c085ab92a"
+    },
+    "wanim/dist/camera/camera.js": {
+      "size": 23886,
+      "sha256": "1ac800fd44f1b1d89462aee250330b4ce4a1fa885cc8c5d7bf80fa87e8aceba4"
+    },
+    "wanim/dist/camera/mapping_camera.d.ts": {
+      "size": 478,
+      "sha256": "6a968f1a6abd2cba2782da15322ca87797f08339ad306499d311586e43172b84"
+    },
+    "wanim/dist/camera/mapping_camera.js": {
+      "size": 2414,
+      "sha256": "f2e673459a17e6545da3c9ae8e07cc083816c1fc5271d91c2d8d460fe156dd2a"
+    },
+    "wanim/dist/camera/moving_camera.d.ts": {
+      "size": 1647,
+      "sha256": "2171bd9e2f6698e331a09233a9ce0d474b8f697e8c8166b8fed64ef165e9c46f"
+    },
+    "wanim/dist/camera/moving_camera.js": {
+      "size": 7757,
+      "sha256": "e31badaef5623e5af67f4f8eaf1338279e4f4bff98991d8fe46c0d4e50ed49d3"
+    },
+    "wanim/dist/camera/multi_camera.d.ts": {
+      "size": 1087,
+      "sha256": "00f31d8a69adff7b0d8b317a7d83b7e0d0b2518fc2d776eb7b10cb68dd80cda6"
+    },
+    "wanim/dist/camera/multi_camera.js": {
+      "size": 3430,
+      "sha256": "5b57b8849d53f90d2cf18c72ffa1fcd1b6dd30b6ea1468cbbd3bcdf102e3b081"
+    },
+    "wanim/dist/camera/three_d_camera.d.ts": {
+      "size": 11115,
+      "sha256": "e15c985eb691580faa0a55fdc696ac12c810efe6dcfa31c52777bef21905c095"
+    },
+    "wanim/dist/camera/three_d_camera.js": {
+      "size": 45636,
+      "sha256": "fac9feee365d4b1c016b025baddd31971103cbe5f4ef168e389be8ae06cface6"
+    },
+    "wanim/dist/constants.d.ts": {
+      "size": 3281,
+      "sha256": "1653471eb15888f10dd457ccb4c402b3cf735b842d90d99e01d6ccb5f373ee1f"
+    },
+    "wanim/dist/constants.js": {
+      "size": 4051,
+      "sha256": "2e95134b8da5a7472ef3941e42320f52abc152a67d85bec7051fcd29e84bab70"
+    },
+    "wanim/dist/data_structures.d.ts": {
+      "size": 380,
+      "sha256": "6403f106ac319684514feb69528e2bf884c2ae5421622f1cbe5203845581ca8d"
+    },
+    "wanim/dist/data_structures.js": {
+      "size": 388,
+      "sha256": "e66d4a57dc6193404f734396cba1a3f8499397200cff9efdfd7c751234764031"
+    },
+    "wanim/dist/embed.d.ts": {
+      "size": 3623,
+      "sha256": "ecbaca189f592b01b0553cca77fa27f8220a82980d16cd95b198988e156df3b2"
+    },
+    "wanim/dist/embed.js": {
+      "size": 8972,
+      "sha256": "8e28359dbe087e034010fce70549f27903f4078ffdbfc1dea25e9b3ff0f37cfc"
+    },
+    "wanim/dist/index.d.ts": {
+      "size": 5214,
+      "sha256": "e73104827cfbd96f7e9e4bcc99b6ea5cb384b90b56013decbca27b4e5a77a479"
+    },
+    "wanim/dist/index.js": {
+      "size": 5890,
+      "sha256": "e742f6f40e1ff578193fd5b5a290d7985095c456caf2a736c6a56e62217dfbb0"
+    },
+    "wanim/dist/interactive/config.d.ts": {
+      "size": 2073,
+      "sha256": "38eed48411c64a5f7b96fa79f4eac4ded18c669c6566ceda17c7d6c2226d8da0"
+    },
+    "wanim/dist/interactive/config.js": {
+      "size": 2600,
+      "sha256": "d5321736ca0f11b2517aea126e386564c9c630f0c085792b6a5a90d0ef182e37"
+    },
+    "wanim/dist/interactive/controls.d.ts": {
+      "size": 28253,
+      "sha256": "7b6c52b07ddd41619dd089f164d2122021baef68e130bce20bd0e81a3b49de34"
+    },
+    "wanim/dist/interactive/controls.js": {
+      "size": 59117,
+      "sha256": "a51823c81cad4f9265e318017f3f9eb035a986f8a392d4c9409e3270bb579c21"
+    },
+    "wanim/dist/interactive/dom_host.d.ts": {
+      "size": 4815,
+      "sha256": "329d98964a2416c9f1f2e928ed835fdfc3aa60454f433d94c486eeff3d010061"
+    },
+    "wanim/dist/interactive/dom_host.js": {
+      "size": 30509,
+      "sha256": "afbe22d604f963fb3db29eecac10652a93751d6cfa86e144e0ae8b5bb5dc1a5f"
+    },
+    "wanim/dist/interactive/host.d.ts": {
+      "size": 6739,
+      "sha256": "2763e93b1fbcf52e928dd66077728378fd769d14cd6a01fecff84367d3352622"
+    },
+    "wanim/dist/interactive/host.js": {
+      "size": 583,
+      "sha256": "717534fa1a2640769ea043f958a24ace97314acf37574200509682be9c71d491"
+    },
+    "wanim/dist/interactive/presentation.d.ts": {
+      "size": 11377,
+      "sha256": "9149fd26a67e34a8e64e95f9e3ee9a8e8b5567e66c600dc52b8833ad8f0a9a38"
+    },
+    "wanim/dist/interactive/presentation.js": {
+      "size": 26869,
+      "sha256": "e921753694f1a90cd1664f9ad827fbba854e67e1f3aaf80ce87f536bd9a5f81d"
+    },
+    "wanim/dist/interactive/two_view.d.ts": {
+      "size": 6982,
+      "sha256": "cbbee223cfaa25e5a8122ae39ada1459b01e0142f4caf6bd3fe859620b69b4d5"
+    },
+    "wanim/dist/interactive/two_view.js": {
+      "size": 39199,
+      "sha256": "c10e0dd5010496336113c7da60f6491a250caa93b847151a8259102013380c80"
+    },
+    "wanim/dist/loader.d.ts": {
+      "size": 1200,
+      "sha256": "233cfff13671e943770d899099e02a375946b6336776c38abdb111400cfed9f3"
+    },
+    "wanim/dist/loader.js": {
+      "size": 3230,
+      "sha256": "3120961ff9e5da38749c9643072f41fd8aa92436c7e99c48d6611fcf9c4385c1"
+    },
+    "wanim/dist/mobject/frame.d.ts": {
+      "size": 635,
+      "sha256": "ca07ac5a489070f75c0916649f585ac5d70b3aad8e66d87bec4c5b75655a48fa"
+    },
+    "wanim/dist/mobject/frame.js": {
+      "size": 1308,
+      "sha256": "11929e64ca6fc4331e4a2c6c76a745ef2ab4d9056c267d5b00b719fdb4ddf8fc"
+    },
+    "wanim/dist/mobject/geometry/arc.d.ts": {
+      "size": 9747,
+      "sha256": "d7b718b0cc7bcd832bfe354cc00484a34c72810abf9d215a461ac2f451c3c6ea"
+    },
+    "wanim/dist/mobject/geometry/arc.js": {
+      "size": 41934,
+      "sha256": "6acd54702c2f3d4c813b3d539b48c77ef76b6aed80813410db34792f605298d2"
+    },
+    "wanim/dist/mobject/geometry/boolean_ops.d.ts": {
+      "size": 2220,
+      "sha256": "432421a7da650c8c94879f52ff60945c24b1a3bfc338a247f4cf86f51ec5544b"
+    },
+    "wanim/dist/mobject/geometry/boolean_ops.js": {
+      "size": 29409,
+      "sha256": "49be11ce937bec15cb14930c2fa2da10f4e3d329983611d10c880252cb9d7f6f"
+    },
+    "wanim/dist/mobject/geometry/labeled.d.ts": {
+      "size": 3435,
+      "sha256": "67c1e58eeca430c23c829328c4c33e17d202c9854aa6ca6da0112fd207151088"
+    },
+    "wanim/dist/mobject/geometry/labeled.js": {
+      "size": 12125,
+      "sha256": "6ba5cbc31a6d18e3bfd2ff7354702652e5cdc3f5663df726d51ea8b18c5e9448"
+    },
+    "wanim/dist/mobject/geometry/line.d.ts": {
+      "size": 6364,
+      "sha256": "0b531c550e4d41a7600afb27e0856e0bad0c4e08cad0344a42a8ceda723e7c25"
+    },
+    "wanim/dist/mobject/geometry/line.js": {
+      "size": 37011,
+      "sha256": "439922fe64cfb2965b33e087389817a9c05cfcb47d8961b1c0108ab96e1dcab7"
+    },
+    "wanim/dist/mobject/geometry/polygram.d.ts": {
+      "size": 4591,
+      "sha256": "6f14079a5ce3d8690b4ed2baaa4a573f080c3e44e3b4cba586a875ae31d7af92"
+    },
+    "wanim/dist/mobject/geometry/polygram.js": {
+      "size": 23776,
+      "sha256": "b33d97722261b3aca9fa8d68e39c2a61f1c07a4204d20249649e1b2e0af98ecd"
+    },
+    "wanim/dist/mobject/geometry/shape_matchers.d.ts": {
+      "size": 1704,
+      "sha256": "89e84d2d083b7f89eed86095f06e88723f8aff9469364e906fd617b1d17503e7"
+    },
+    "wanim/dist/mobject/geometry/shape_matchers.js": {
+      "size": 5501,
+      "sha256": "cb0be9f62781ff35a0fd7e9a329347bec57fc2f126c63db802495007f67c5b07"
+    },
+    "wanim/dist/mobject/geometry/tips.d.ts": {
+      "size": 3982,
+      "sha256": "c2fecb84506e242bf6eaa19f44aad35fdcfddebead183df1317360d48551ec2a"
+    },
+    "wanim/dist/mobject/geometry/tips.js": {
+      "size": 11759,
+      "sha256": "d07aeda8f76d57836079f53dd1abbb82f20de8de07b346436645260ea2ec9245"
+    },
+    "wanim/dist/mobject/graph.d.ts": {
+      "size": 10320,
+      "sha256": "d4fe6873ca27356c89ba641d7d73b16011dce36929db480ddeb758f0da10313d"
+    },
+    "wanim/dist/mobject/graph.js": {
+      "size": 62054,
+      "sha256": "bd8553347ec153fc45b38080eca3032a54dcb6f389e3ffff29e56735d512a3c4"
+    },
+    "wanim/dist/mobject/graphing/coordinate_systems.d.ts": {
+      "size": 19788,
+      "sha256": "ef442eada2b6a47ba7b9074bd930c779f1527ce89dfb33ffaf3515b75d34432e"
+    },
+    "wanim/dist/mobject/graphing/coordinate_systems.js": {
+      "size": 105857,
+      "sha256": "e91a43932a4133e886755c597fa0ba81e738dd2d5f56ab2bf14da24c7d044255"
+    },
+    "wanim/dist/mobject/graphing/functions.d.ts": {
+      "size": 4024,
+      "sha256": "b5410768a5fee1fde15e53188c71b3b5a3e167b175ae4840c9f3d7f21b9b3ba2"
+    },
+    "wanim/dist/mobject/graphing/functions.js": {
+      "size": 26642,
+      "sha256": "bc567ba53d983e54bae075f0e5daae1299a9a6378fe85b9b99a70208d127f8ab"
+    },
+    "wanim/dist/mobject/graphing/number_line.d.ts": {
+      "size": 7434,
+      "sha256": "95b628dac1dcb1de95c73089a7126173317e74279f5d7fa692b66ba109c4d4d3"
+    },
+    "wanim/dist/mobject/graphing/number_line.js": {
+      "size": 43486,
+      "sha256": "e4c6efc86d1c33ef614585cbd2067bbd85e4842ddab4d64e2ce8ea40fc2dbd39"
+    },
+    "wanim/dist/mobject/graphing/probability.d.ts": {
+      "size": 4091,
+      "sha256": "982de6b0ebbf6adcaedeb79fbd208eb2dc52e0b97e89153c8d435b755a35449e"
+    },
+    "wanim/dist/mobject/graphing/probability.js": {
+      "size": 17671,
+      "sha256": "0adef6c0c199a9b3837ba91487c86f1af8e10744211b21a18b333ee89cfffb73"
+    },
+    "wanim/dist/mobject/graphing/scale.d.ts": {
+      "size": 1213,
+      "sha256": "b2c2cdb8abfb19f0a27485337bb1bf23975b0a06762cb9751df86b22061d5776"
+    },
+    "wanim/dist/mobject/graphing/scale.js": {
+      "size": 3794,
+      "sha256": "e661fc281e34d0f93d5ff2378ef0e4c5cd7f41c929bdfcc997b6d1aa8e2c82d7"
+    },
+    "wanim/dist/mobject/logo.d.ts": {
+      "size": 1290,
+      "sha256": "e66ae38736be647e35b1d68510f86d5ce47d56cbe4120c9e1a9d93b19499224e"
+    },
+    "wanim/dist/mobject/logo.js": {
+      "size": 12992,
+      "sha256": "6dc8b7db0739ee8c65b1fe55cc25355104e51cb063267d5de7baeb05b33ccef8"
+    },
+    "wanim/dist/mobject/matrix.d.ts": {
+      "size": 3271,
+      "sha256": "c22ce8421a906f057963a7740f1a9ce41f9b04fc5862f96243ab30719bf8f74e"
+    },
+    "wanim/dist/mobject/matrix.js": {
+      "size": 13626,
+      "sha256": "95fd386d455170fce98274d9f11821bd809ba3893504d96d2b2ed39d3bf4ce67"
+    },
+    "wanim/dist/mobject/mobject.d.ts": {
+      "size": 33127,
+      "sha256": "4da0f40afc72edf4ee6bb97664b4632f2d0288dcb65cfdf1a1b6d026e587ccfd"
+    },
+    "wanim/dist/mobject/mobject.js": {
+      "size": 160803,
+      "sha256": "f9d082ae20fddd28a86172fd90bb4df55833727fa75771cd63ddc5a9a855282b"
+    },
+    "wanim/dist/mobject/svg/brace.d.ts": {
+      "size": 3450,
+      "sha256": "62e861216f2441403ad1537fe4c97dac86881b59c55ffadad975f622f5549260"
+    },
+    "wanim/dist/mobject/svg/brace.js": {
+      "size": 15717,
+      "sha256": "ae7dcbfcb4a3acb45ea8438691f70f69008d4f94a926642dfd3179440d997597"
+    },
+    "wanim/dist/mobject/svg/svg_mobject.d.ts": {
+      "size": 9113,
+      "sha256": "af05f47729bbfb767d9b72f5730945182a56a430b17234dc52affe74cef97b43"
+    },
+    "wanim/dist/mobject/svg/svg_mobject.js": {
+      "size": 54943,
+      "sha256": "103cdfa02d9ab5fd2d9f5dc1c956e5498cab4df3084f234ae9e40147ad228ee6"
+    },
+    "wanim/dist/mobject/table.d.ts": {
+      "size": 4936,
+      "sha256": "433aee913688ba459beee0babcd7e98b2d0a2da306706f6b3fe7fd1d50a855b0"
+    },
+    "wanim/dist/mobject/table.js": {
+      "size": 22889,
+      "sha256": "72ccca9f7049b6692c3649c2112a933b40911602f09590267bdae113247f0803"
+    },
+    "wanim/dist/mobject/text/index.d.ts": {
+      "size": 690,
+      "sha256": "16da75d50a46024750038aa63f9e8196aa87260f61311eb42c60314033678d1d"
+    },
+    "wanim/dist/mobject/text/index.js": {
+      "size": 684,
+      "sha256": "1d0718c8054dbb25a52cbd3298e70951b26fa6c4b9c4baec2002ac14e93df4d3"
+    },
+    "wanim/dist/mobject/text/mathjax.d.ts": {
+      "size": 1014,
+      "sha256": "c9028f16984d214e0cac0ea39da4c9f7e7df826cf4de57cbfda6b87afdb8beca"
+    },
+    "wanim/dist/mobject/text/mathjax.js": {
+      "size": 2425,
+      "sha256": "621ae34cc259b04d7a45dd77e74031de006328b43cb4f5e2a0d377abc1fd1b17"
+    },
+    "wanim/dist/mobject/text/numbers.d.ts": {
+      "size": 4058,
+      "sha256": "7ffcbb7e9b96a5380746d6851b73a1442702c838c3daca1560a499e5e93d3bad"
+    },
+    "wanim/dist/mobject/text/numbers.js": {
+      "size": 33548,
+      "sha256": "8292c365e2d120a6a146aa689522b7de1a25827cee4a8f5570081e17f948b85a"
+    },
+    "wanim/dist/mobject/text/pango/decorator.d.ts": {
+      "size": 502,
+      "sha256": "169441e47e11e801dec149d037ada498dcc1697b9909b374a9e4213ee2342611"
+    },
+    "wanim/dist/mobject/text/pango/decorator.js": {
+      "size": 5153,
+      "sha256": "be44bf36a3c64f7fc7753087523352800cd129492a476a3f68d85f9b1c834095"
+    },
+    "wanim/dist/mobject/text/pango/font-loader.d.ts": {
+      "size": 6946,
+      "sha256": "abda24216116e7c7f000d80d964d7c0dfc20be8e58b08a2d1c267cebf0c37c78"
+    },
+    "wanim/dist/mobject/text/pango/font-loader.js": {
+      "size": 19265,
+      "sha256": "b20d1f73adf37a1a84d359eedd59cf52465f005bf16aaf41de4df25346b9c289"
+    },
+    "wanim/dist/mobject/text/pango/index.d.ts": {
+      "size": 831,
+      "sha256": "2df9453b85c52fae23a6cc1431ea7eb59a414702e03239b5c1c7d7a1ee9ff427"
+    },
+    "wanim/dist/mobject/text/pango/index.js": {
+      "size": 654,
+      "sha256": "02ac6a3aed9b8e5a25d81c5a48e1affdbabf5ee0ee8de1862d39d35b39d3c38c"
+    },
+    "wanim/dist/mobject/text/pango/markup-parser.d.ts": {
+      "size": 1232,
+      "sha256": "38eb8b8e2ef4c0a5115410d4836d0e8eedc225df7efa8327394cf87e6b8f5e2e"
+    },
+    "wanim/dist/mobject/text/pango/markup-parser.js": {
+      "size": 14871,
+      "sha256": "a45a6b40333a9821a60f91f3742a9b7a1b8e4381c08028843530b61deb1127bc"
+    },
+    "wanim/dist/mobject/text/pango/svg-renderer.d.ts": {
+      "size": 3781,
+      "sha256": "41686a75e3a89a073cd6b1878c24ee8856991f79cbd1f86ee717776f97518940"
+    },
+    "wanim/dist/mobject/text/pango/svg-renderer.js": {
+      "size": 8615,
+      "sha256": "6778fc2a99975d34ea7760f40237559fdedbf7c2396280447d198ec27481bf01"
+    },
+    "wanim/dist/mobject/text/tex_mobject.d.ts": {
+      "size": 5886,
+      "sha256": "8a40c7e66367643d6037263b216f41e84911ded387bbff4f5abe763948ce0d2f"
+    },
+    "wanim/dist/mobject/text/tex_mobject.js": {
+      "size": 34027,
+      "sha256": "c8618992192a67b4fdc285c26720b5bd5ba354f9be413ad7a2e37108a9a1e719"
+    },
+    "wanim/dist/mobject/text/text_mobject.d.ts": {
+      "size": 5786,
+      "sha256": "6becd11bc314ff6b9de891daa7572f97a32d15c18fae427062f1b1e6d1f6d90f"
+    },
+    "wanim/dist/mobject/text/text_mobject.js": {
+      "size": 29693,
+      "sha256": "78105a2b912f8ccc126e7959e6928a03ebef142845d31ebeabc74402f2d30ec8"
+    },
+    "wanim/dist/mobject/three_d/polyhedra.d.ts": {
+      "size": 1976,
+      "sha256": "87c86bf1a277a3337dca4bbefb5f60502ee2c04d08116d651276555524049226"
+    },
+    "wanim/dist/mobject/three_d/polyhedra.js": {
+      "size": 9112,
+      "sha256": "8cccc5bafaa5a676a1343fb9442588ab1b0329bdd1e791ef032b803905576665"
+    },
+    "wanim/dist/mobject/three_d/three_d_utils.d.ts": {
+      "size": 1815,
+      "sha256": "3aa589586ffe679a0c7107d270b1e0de96c1af41b60e6b9f74053725f6b3f92f"
+    },
+    "wanim/dist/mobject/three_d/three_d_utils.js": {
+      "size": 4070,
+      "sha256": "0f10e768ebea004724334bd303220334d95f973c601e23c1be7493260bc6514b"
+    },
+    "wanim/dist/mobject/three_d/three_dimensions.d.ts": {
+      "size": 9715,
+      "sha256": "c8d76df5a1a47809adf2b02fe25f01dc8523adeaaf107f11ed69ffca3a4fe53a"
+    },
+    "wanim/dist/mobject/three_d/three_dimensions.js": {
+      "size": 36025,
+      "sha256": "e7cad2e8fd031ec0f1b5881c079b4eabd9ba66e944d5a81f765766cad775c8fd"
+    },
+    "wanim/dist/mobject/types/image_mobject.d.ts": {
+      "size": 3006,
+      "sha256": "e3ac18dca9875b23627c3fd754d43fb4d46204a44766b32dc788150a3d38e66d"
+    },
+    "wanim/dist/mobject/types/image_mobject.js": {
+      "size": 13088,
+      "sha256": "fdad9a57792ff669ce60d07be06d0581fa4e5b1cf8527a7fd9dac3e8247bbb8d"
+    },
+    "wanim/dist/mobject/types/point_cloud_mobject.d.ts": {
+      "size": 3880,
+      "sha256": "10a1826a8d2592579f63e63bc17932baf44291107ad28cd71aa9cc36331bd848"
+    },
+    "wanim/dist/mobject/types/point_cloud_mobject.js": {
+      "size": 18247,
+      "sha256": "47f503420406bade4be9418b233f64ad19b5f449fad1dbdb5bbf6f4dd8466256"
+    },
+    "wanim/dist/mobject/types/vectorized_mobject.d.ts": {
+      "size": 19803,
+      "sha256": "bafa84c289c9532dd3831313d76f8bf337fe1fcbb282774be348ac3010d98730"
+    },
+    "wanim/dist/mobject/types/vectorized_mobject.js": {
+      "size": 132158,
+      "sha256": "68173a3155606aa2222bef40f1dbefd91f8a34f51ab4142b75eaa86d24573dc7"
+    },
+    "wanim/dist/mobject/utils.d.ts": {
+      "size": 359,
+      "sha256": "0c2683cb0e5d3d35f8f8ed7f1bf63ffb4a2f6465c0626c232aaf5993d85f1e78"
+    },
+    "wanim/dist/mobject/utils.js": {
+      "size": 1623,
+      "sha256": "af972736cfeb2e7d1b6a4f06023772f55643ba025cf55fbfaa51f9ed2eded1fc"
+    },
+    "wanim/dist/mobject/value_tracker.d.ts": {
+      "size": 1515,
+      "sha256": "312dc7ff59433143a595c73cbe305c5dd40c094751fb08490d826ff86ef660a2"
+    },
+    "wanim/dist/mobject/value_tracker.js": {
+      "size": 5940,
+      "sha256": "741f1a97aa2d853445b305b6eb2df24715be00fb6f23e900d392e1ee07198b14"
+    },
+    "wanim/dist/mobject/vector_field.d.ts": {
+      "size": 4793,
+      "sha256": "fb0670ee19e6328825fe3cbb400adb512b6ef9b16997659ca1afe2c08a7082fb"
+    },
+    "wanim/dist/mobject/vector_field.js": {
+      "size": 24360,
+      "sha256": "45cc5a3ac1de613c6d1895822d8f6fc39090ec7545b166ff7017f6cf8b165422"
+    },
+    "wanim/dist/renderer/backend.d.ts": {
+      "size": 1611,
+      "sha256": "e00929d0c1e6e574c7a6147d0b86eaed25c2c5b861612f70c4a4d8346598d661"
+    },
+    "wanim/dist/renderer/backend.js": {
+      "size": 460,
+      "sha256": "7b7e01c45f9f7f4752fb07e5238ec715d4d837d1daff1d2776b77a8d42bb799f"
+    },
+    "wanim/dist/renderer/canvas.d.ts": {
+      "size": 10925,
+      "sha256": "4a983ed95289fbae951c465abea63f809e9cefa05066282956da23d98a98573d"
+    },
+    "wanim/dist/renderer/canvas.js": {
+      "size": 40675,
+      "sha256": "b18d5534b175f3a81f6b21103febf9d36b88cc388d767ed9d0504e34c2abbeb3"
+    },
+    "wanim/dist/renderer/canvas_renderer.d.ts": {
+      "size": 6629,
+      "sha256": "413fceae65f625351b6ed5a6262832b56ec08e5462368528dd2f6977ba58a55c"
+    },
+    "wanim/dist/renderer/canvas_renderer.js": {
+      "size": 15947,
+      "sha256": "bcf7c72d24f0e209c795e53dbdd17bcc131d3e27c10a1fc7178b20d905d7da0c"
+    },
+    "wanim/dist/renderer/index.d.ts": {
+      "size": 168,
+      "sha256": "a60334bc1e1950fde532a012f4baf31150b33d0cd1fe56bfdfc38a2606274004"
+    },
+    "wanim/dist/renderer/index.js": {
+      "size": 168,
+      "sha256": "a60334bc1e1950fde532a012f4baf31150b33d0cd1fe56bfdfc38a2606274004"
+    },
+    "wanim/dist/renderer/json_renderer.d.ts": {
+      "size": 4488,
+      "sha256": "fbc79b2da78d3d3c64f3159fd0144f95172f2d254b61381adb9d7b5d3f215b92"
+    },
+    "wanim/dist/renderer/json_renderer.js": {
+      "size": 20809,
+      "sha256": "bab4da769cf127f9bcc1f22ad7e488f8b68f3fc67a6f3d978483936b3331ce98"
+    },
+    "wanim/dist/renderer/scene_runner.d.ts": {
+      "size": 1747,
+      "sha256": "711a91f0edda9e26207c41f8ef925aa5458250046548de4a75a3a3456068be84"
+    },
+    "wanim/dist/renderer/scene_runner.js": {
+      "size": 5628,
+      "sha256": "ebc8e8ea8b4d39e4d7dfa7b4406a3b55b22243f5db7ae526d8f39196a65bfba7"
+    },
+    "wanim/dist/renderer/webgl_3d.d.ts": {
+      "size": 5985,
+      "sha256": "906b0d4d8628f2abe98b90462ac7d00e9dd42310e0ecb619da6a057f0253c319"
+    },
+    "wanim/dist/renderer/webgl_3d.js": {
+      "size": 69409,
+      "sha256": "1c682d788ad026428262cadb5fb6f2d6804db9ca6093ca1b130e58880418c98b"
+    },
+    "wanim/dist/scene/interactive_linear_transformation_scene.d.ts": {
+      "size": 11449,
+      "sha256": "3f0405f962f3d1ace203f69f88e4259822da031b46f70df4b2c2cbfcfe3b45ee"
+    },
+    "wanim/dist/scene/interactive_linear_transformation_scene.js": {
+      "size": 30773,
+      "sha256": "ad9c08854cc1f66b081b2a83e0491c5e3828805bd6dfe0e92d72af545255405f"
+    },
+    "wanim/dist/scene/interactive_scene.d.ts": {
+      "size": 16535,
+      "sha256": "f5cb5cd3f83886aa563cf80c9e3e8efeb89a9bf255ed3a8546aca8a90da8fcef"
+    },
+    "wanim/dist/scene/interactive_scene.js": {
+      "size": 29612,
+      "sha256": "8659bd56ac316dffdec442c61410d9f881e0caa9488a949775df1b4ba9e63b4d"
+    },
+    "wanim/dist/scene/interactive_three_d_scene.d.ts": {
+      "size": 3139,
+      "sha256": "690e5c516b0d6084a649dc3b6b13f466ee3c2468ef21eaf4c3b71c350d87fd7f"
+    },
+    "wanim/dist/scene/interactive_three_d_scene.js": {
+      "size": 9226,
+      "sha256": "8409bf1c72e5c8a38b2f32f85a15b0e167d7182284e13de5fc7047c6e80c1207"
+    },
+    "wanim/dist/scene/moving_camera_scene.d.ts": {
+      "size": 616,
+      "sha256": "ae027f27745fc93edcc2cd465d430076898ad669eacf48ffe1b78d6b0a6d0f58"
+    },
+    "wanim/dist/scene/moving_camera_scene.js": {
+      "size": 1196,
+      "sha256": "d7de3ba39a10632962878ac33b969e0757ee623ff14c16e509bc67219fedd6e1"
+    },
+    "wanim/dist/scene/scene.d.ts": {
+      "size": 13229,
+      "sha256": "c42b9e3d2adfba3e898f41d0aa23d3cb71553e1818301f3664fe23fb12341af5"
+    },
+    "wanim/dist/scene/scene.js": {
+      "size": 68066,
+      "sha256": "a3f0eeb124bdfd152502539d761fd122af925b66bcb513fac4a70d46a0bf335c"
+    },
+    "wanim/dist/scene/section.d.ts": {
+      "size": 602,
+      "sha256": "caae1a20d0319ba6ca9f9d58173d552e6ec58bcba2915af72f9b7a76021ab486"
+    },
+    "wanim/dist/scene/section.js": {
+      "size": 1413,
+      "sha256": "b4fc5e5f19163c9ae6d8867f0e9e12e056aec373fcb5052df42d0f2e3b41d9f2"
+    },
+    "wanim/dist/scene/three_d_scene.d.ts": {
+      "size": 3055,
+      "sha256": "13f4072ef65c82d5e9d071a7427fe1f30c53e15dfa0931bb559a46345bdb867d"
+    },
+    "wanim/dist/scene/three_d_scene.js": {
+      "size": 18457,
+      "sha256": "ca711af5f8dbe0706f0df9a6cbb13053c306e1fb5c2890e672030ac22580e8b1"
+    },
+    "wanim/dist/scene/vector_space_scene.d.ts": {
+      "size": 7306,
+      "sha256": "89e867774127b207f9af2160f85a2f9f43b8ac7d29baaeee7458b01bdefe03d8"
+    },
+    "wanim/dist/scene/vector_space_scene.js": {
+      "size": 39564,
+      "sha256": "8aa736df3e6d33c00f523a3e5e92aa6c0bd9b574a76f2e57927045e11efd42e9"
+    },
+    "wanim/dist/scene/zoomed_scene.d.ts": {
+      "size": 1984,
+      "sha256": "abf00a2b28a79084f9e84f324524d7487ace9a8bdc143708f33bc07198590c97"
+    },
+    "wanim/dist/scene/zoomed_scene.js": {
+      "size": 7799,
+      "sha256": "fed662adb8ebcfde55e7c16e402d9412b0a33be0a0459939ef79121efcddbac7"
+    },
+    "wanim/dist/utils/arrays.d.ts": {
+      "size": 4363,
+      "sha256": "f61c9d3ffee6140695702c3eb2be60a2f8e3a6074f6bb5a2768ac9a7aa045376"
+    },
+    "wanim/dist/utils/arrays.js": {
+      "size": 16217,
+      "sha256": "ceaf3c5697516c868bb6416a0751dfa3619e1c51d51a857003db6140a0d1496e"
+    },
+    "wanim/dist/utils/bezier.d.ts": {
+      "size": 3747,
+      "sha256": "840f1e9d4a5691c84774e50e8145c351116e30d0797f96ff42201dd8cf69f20c"
+    },
+    "wanim/dist/utils/bezier.js": {
+      "size": 35517,
+      "sha256": "81ae98a480aa004bfcee30ab173d0debb2652a113ec2862bd304f68eab702c39"
+    },
+    "wanim/dist/utils/caching.d.ts": {
+      "size": 952,
+      "sha256": "4f9d458ccdb6336f8cf6635e683a5994d98476d3b4a7e72eb17d7742285e2856"
+    },
+    "wanim/dist/utils/caching.js": {
+      "size": 2390,
+      "sha256": "0494314dceff436d53fff92d95c4481d9b23b867b1fb4b3f82b6a77690c4de4f"
+    },
+    "wanim/dist/utils/color/core.d.ts": {
+      "size": 10867,
+      "sha256": "42b01ff82881a5261e71404b409ffb792a8fa6b8113d798f95df032cd1d17a47"
+    },
+    "wanim/dist/utils/color/core.js": {
+      "size": 48312,
+      "sha256": "98464bd3234968ce6e443156b4eb7cd9318b7e8448697b9150dec1fafb194ab1"
+    },
+    "wanim/dist/utils/color/index.d.ts": {
+      "size": 1172,
+      "sha256": "3c78af1b83d22cad335371465b3a8ead518b2af3b27b04a7b575758c74eef3ac"
+    },
+    "wanim/dist/utils/color/index.js": {
+      "size": 1107,
+      "sha256": "00dbd238fc1125b029387f3ddfde6dcbf993e7b808b0a334929db9e66b00007e"
+    },
+    "wanim/dist/utils/commands.d.ts": {
+      "size": 417,
+      "sha256": "6349f7500c7297c187fe15bbabe086f47d9b68cd24280375173e57986b745577"
+    },
+    "wanim/dist/utils/commands.js": {
+      "size": 299,
+      "sha256": "dafc53eaf4e8fbefca291bad65d43639a69bd9abb7d7c50aca668ddd2a3dbe6a"
+    },
+    "wanim/dist/utils/config_ops.d.ts": {
+      "size": 1048,
+      "sha256": "3abaef28cc6e1a227f7137bb3bc68e6c61a872a05bbe77cf2f239864b1d2dc66"
+    },
+    "wanim/dist/utils/config_ops.js": {
+      "size": 1494,
+      "sha256": "b9b595f1ef2caf43f8375371c802efe2860665c7198f1e906712edb2a622b03b"
+    },
+    "wanim/dist/utils/debug.d.ts": {
+      "size": 458,
+      "sha256": "cf2e78f5eef3c620834e1ac5d3e7590a7e0272e25a5cd93f1d182683bccd2065"
+    },
+    "wanim/dist/utils/debug.js": {
+      "size": 1476,
+      "sha256": "2c94a0ee0b5c1244017df6d014d0f2ce7f18b2e5c76fa4ddcfbda3af9863fb88"
+    },
+    "wanim/dist/utils/deprecation.d.ts": {
+      "size": 1481,
+      "sha256": "f873f9de7e4d68c134344a4ef9c8b56029b8b0754448af3b4c0f6a82857ebbf5"
+    },
+    "wanim/dist/utils/deprecation.js": {
+      "size": 7893,
+      "sha256": "5b8e2f654959451cc90852ab1845dc2b0c1b222a245d8e278b3ec634f0b943d5"
+    },
+    "wanim/dist/utils/exceptions.d.ts": {
+      "size": 320,
+      "sha256": "38ca04c7c5275b7529eca542832aa72b76f3313b048641c73f8d8e8d2898f20a"
+    },
+    "wanim/dist/utils/exceptions.js": {
+      "size": 713,
+      "sha256": "58109c4325aec508a4c124124bce5f98bb361562855873ad8ac09b3d74b5d8d2"
+    },
+    "wanim/dist/utils/family.d.ts": {
+      "size": 341,
+      "sha256": "9da03aec6ece1abb3339cd4e8b3249dc449c646e75aee8a93637ad847862b72c"
+    },
+    "wanim/dist/utils/family.js": {
+      "size": 2012,
+      "sha256": "0fdd1082fa1675f38dcd9de923c4779a368a5555751ece1654d285c16c9ab551"
+    },
+    "wanim/dist/utils/file_ops.d.ts": {
+      "size": 990,
+      "sha256": "e9ce7400cf8d4af9cf06887ef7b7a39c82c11890e64d703bb0468c344aea5738"
+    },
+    "wanim/dist/utils/file_ops.js": {
+      "size": 4106,
+      "sha256": "351f85eb2ed79c3befe55b6af518cef9703b28d71b81c76285b8c927a84a52c9"
+    },
+    "wanim/dist/utils/hash.d.ts": {
+      "size": 2657,
+      "sha256": "70f6617e1db3574977d324314f57bf94fde40b2062a5aea76fe30cf7f2b7d450"
+    },
+    "wanim/dist/utils/hash.js": {
+      "size": 20227,
+      "sha256": "412c2dfcb1c5cbcecbfce95530a2b95f4f7e31f76283f228e4a64be8cfb63d2d"
+    },
+    "wanim/dist/utils/images.d.ts": {
+      "size": 378,
+      "sha256": "b584b0c6ac8c43c9683f991a652615c6127164376426eb8c4cc50fed495d5030"
+    },
+    "wanim/dist/utils/images.js": {
+      "size": 2556,
+      "sha256": "adeaa1863f8c45f4e9b19399b8a594d87d9c90622ccd0f85c778b97ca4183d06"
+    },
+    "wanim/dist/utils/iterables.d.ts": {
+      "size": 1560,
+      "sha256": "096c4fc00805e3a65fffcb50277974877b70d615ef5f86ba93cf22d900275952"
+    },
+    "wanim/dist/utils/iterables.js": {
+      "size": 11304,
+      "sha256": "e739c5c6ea8b4c622071aa8c3c286da4876cf037ef5b0960bba835fa86b550de"
+    },
+    "wanim/dist/utils/module_ops.d.ts": {
+      "size": 1414,
+      "sha256": "b1a28ea5b71ae03b548c2c6a5b803639d529be885aed3cda8d7d0a1df01921f3"
+    },
+    "wanim/dist/utils/module_ops.js": {
+      "size": 7183,
+      "sha256": "c6c8916bf9c9360027ddeeeb6799a22a864c38256a76b170829e90367f5f0b18"
+    },
+    "wanim/dist/utils/numpy_config.d.ts": {
+      "size": 365,
+      "sha256": "d7825972a4286858c6c2e353b26669ff62c132dc28a233cb943a650972329298"
+    },
+    "wanim/dist/utils/numpy_config.js": {
+      "size": 2369,
+      "sha256": "e5e27c48df82332b35c98494fab22d15eb3efd4108b0638aa16c83feb0c492e6"
+    },
+    "wanim/dist/utils/parameter_parsing.d.ts": {
+      "size": 94,
+      "sha256": "b530725fa659a0fbda8ca02bba4cc837402026c06de0f604f93d4dea6e170433"
+    },
+    "wanim/dist/utils/parameter_parsing.js": {
+      "size": 528,
+      "sha256": "c20cac4c7850b6318b7eb791662b697f0ef14e31f29c15bb988bbd1e7c5c48cb"
+    },
+    "wanim/dist/utils/paths.d.ts": {
+      "size": 1011,
+      "sha256": "b7e3e9029eeeb5598be07309096b15d5c55b88da7e556cf4559a71d439f3fa89"
+    },
+    "wanim/dist/utils/paths.js": {
+      "size": 8585,
+      "sha256": "d34cedb7350a8353c1201c4c31aa40637b21b0af98204a5afff3b83a75807314"
+    },
+    "wanim/dist/utils/polylabel.d.ts": {
+      "size": 1184,
+      "sha256": "735fc10b17f120baad9cb8efe94bcae20f9e4825bcf8ddbf6d0a4b40207e87f1"
+    },
+    "wanim/dist/utils/polylabel.js": {
+      "size": 10154,
+      "sha256": "562bbc116f4936d85ad773b7fc9b5006a2ae08c19fd87eec924946fb1fcf7876"
+    },
+    "wanim/dist/utils/qhull.d.ts": {
+      "size": 1637,
+      "sha256": "d48eca5f7a3ed0f11a83636b1714d7c52b9c659bf1aceee60c92bf69f1c7f0d4"
+    },
+    "wanim/dist/utils/qhull.js": {
+      "size": 10359,
+      "sha256": "fe83a1da7316fa3524b33445088d90aa92799f73c5a7a45cd64457d02d28006c"
+    },
+    "wanim/dist/utils/rate_functions.d.ts": {
+      "size": 2772,
+      "sha256": "171dac5fbeb74c5225d70277f34434ef3663749f8b135d4330890a5c519c7781"
+    },
+    "wanim/dist/utils/rate_functions.js": {
+      "size": 9050,
+      "sha256": "841369d4e9553dbacf18b388417384ff6c882de3b712de386ab03c9ca80f1b46"
+    },
+    "wanim/dist/utils/render_epoch.d.ts": {
+      "size": 240,
+      "sha256": "8fa91a1bf3ef0324247434d0ef3007f82111859336b8ee7cf07cb37dd67927ec"
+    },
+    "wanim/dist/utils/render_epoch.js": {
+      "size": 1400,
+      "sha256": "160e3963f56a25c27dff25cb74e33ecf7f0fc9efc54cace050e9e69ddf85484c"
+    },
+    "wanim/dist/utils/scheduler.d.ts": {
+      "size": 2813,
+      "sha256": "be6c7ee9e2404613710306cf84242cc150bee29827fea46a9c4afac55e7630e9"
+    },
+    "wanim/dist/utils/scheduler.js": {
+      "size": 3354,
+      "sha256": "4033c22ca790d44fd47c14cf4b57524a9cce5175e853b3ade5a37ffb741f7d8c"
+    },
+    "wanim/dist/utils/simple_functions.d.ts": {
+      "size": 342,
+      "sha256": "a76f34cb9fc526e6b5f7c0d2f866bb5a6b30691c8552b442eb293881aad9ab6d"
+    },
+    "wanim/dist/utils/simple_functions.js": {
+      "size": 3184,
+      "sha256": "112f5f405307a577e3e9380b3a186247fe82160b2a7a6f51081850e0d1d3e7a6"
+    },
+    "wanim/dist/utils/sounds.d.ts": {
+      "size": 83,
+      "sha256": "b84033276fc4413167e594a945f6c47f9a01413a7a03f839d2ffaf493c3621b2"
+    },
+    "wanim/dist/utils/sounds.js": {
+      "size": 339,
+      "sha256": "81e8952963810a6abb18a26ea2997a97040c30317c990be613eb182a47dc83dc"
+    },
+    "wanim/dist/utils/space_ops.d.ts": {
+      "size": 6019,
+      "sha256": "b83641fe267bf699007ee7b1c6a17025d3afb6cd7ae99f423bdc85caad603e4a"
+    },
+    "wanim/dist/utils/space_ops.js": {
+      "size": 31290,
+      "sha256": "4ddabdf1332d4c395421a92164c8277667d753af07483a3fe34888b152559b4f"
+    },
+    "wanim/dist/utils/tex.d.ts": {
+      "size": 1600,
+      "sha256": "e37ca1adbe4ac4f99b905f5f2ef5f7319012d206d814cce934f3f8c3bdd209e3"
+    },
+    "wanim/dist/utils/tex.js": {
+      "size": 4299,
+      "sha256": "10e72ac4890ccb5cc5e643fecaa2b5c4fcfd1d94022bd02d3d73a4b7088950ec"
+    },
+    "wanim/dist/utils/tex_file_writing.d.ts": {
+      "size": 1313,
+      "sha256": "d865c61fe9b8532fed83dba6d589c22f55692de40fbde9be6ed0d5447446f5de"
+    },
+    "wanim/dist/utils/tex_file_writing.js": {
+      "size": 6376,
+      "sha256": "3ab10a97b3b019eb81b3b2ccdcf7d44dd2d2d77ea18c36e64e2456741602b452"
+    },
+    "wanim/dist/utils/typst_file_writing.d.ts": {
+      "size": 423,
+      "sha256": "261c34e32437f22f124dc95da72ad616c00db358ea52aa0a291a10342e90ad3f"
+    },
+    "wanim/dist/utils/typst_file_writing.js": {
+      "size": 550,
+      "sha256": "14530172a17e3b6908f3809e9f465592b2499da9cde34cc156f3cbf8d55fd220"
+    },
+    "wanim/src/_config/default.cfg": {
+      "size": 5866,
+      "sha256": "389eff44e1824dac5a5ace206475ba962b9c97425bb1a56c20da969605617da6"
     }
   }
 }

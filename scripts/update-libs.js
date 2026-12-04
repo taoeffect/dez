@@ -32,10 +32,13 @@ import {
   tgzMember
 } from './bundled-programs.js';
 import {
+  archiveFiles,
   downloadedCrateLicenses,
   githubFile,
   githubRepositorySources,
   githubTagCommit,
+  isLicenseFile,
+  licenseTexts,
   licenseTextsFile,
   lockedCrates,
   repositoryLicenses
@@ -70,6 +73,9 @@ import { DENO_VERSION_CALL } from './update-deno.js';
 //    of three.js that Dez does not ship (WebGPU, TSL) is left out.
 // 3. It downloads the native package of skia-canvas of each build target,
 //    checks it against the sha512 of the lock, and takes the native file out.
+//    It downloads the npm package of each package whose code a library
+//    bundles in its own files (`bundledLicenses`), checks it against the
+//    sha512 of the list, and takes its license texts.
 // 4. It runs the libraries of this computer in the bundled Deno, with the
 //    flags of a run of Dez: each import loads, and skia-canvas draws.
 //
@@ -91,8 +97,9 @@ The libraries and their versions are the list LIBRARIES of the script:
 change the list for another version. The script runs the dez-deno program
 of this computer (node scripts/fetch-programs.js gets it). It downloads the
 npm packages, the native packages of skia-canvas for every build target,
-and the sources of the license texts of the native file: the Rust crates
-that it is built with, and the license files of Skia and its libraries.`;
+the sources of the license texts of the native file (the Rust crates that
+it is built with, and the license files of Skia and its libraries), and the
+npm packages whose code a library bundles, for their license texts.`;
 
 // The folders of three.js (below examples/jsm/) whose addons Dez ships.
 // The other folders hold parts for WebGPU, WebXR, or a browser page only,
@@ -129,10 +136,28 @@ const THREE_ADDON_FOLDERS = [
 //   the text of the files of the package (`read(path)`).
 // - `unshippedDependencies`: npm dependencies of the package that Dez does
 //   not ship, as the code of the package loads them only for a part that
-//   Dez does not offer (skia-canvas: the images of a URL, sharp).
+//   Dez does not offer (skia-canvas: the images of a URL, sharp), or as a
+//   file of the package bundles their code (`bundledLicenses`).
 // - `native`: the native file of the library (`file`, in its folder), and
 //   the npm package that has it for each build target, as `member`. Its
 //   license texts come from `repository` at the tag `v<version>`.
+// - `remaps`: files of the folder that a run loads in the place of others,
+//   as `{ <path>: <path> }` in the folder. The import map maps the first
+//   file (`./<folder>/<path>`, relative to the map) to the second, so each
+//   module that imports the first loads the second. A remap is no root of
+//   the module graph: the modules that import it reach it.
+// - `denoOnly`: true for a library that only Deno loads, as it imports
+//   modules of Node (`node:fs`). The import map of the page of a UI app
+//   leaves out its folder (`pageImportMap`, src/model/tools/appTemplates.ts).
+// - `types`: true to ship the TypeScript types (`.d.ts`) of each shipped
+//   `.js` file of the folder: tsconfig.json reads them for Dez's own code
+//   that imports the library, and a model reads them for exact signatures.
+// - `bundledLicenses`: the npm packages whose code a shipped file of the
+//   package holds (a bundle), each with `package`, `version`, `repository`,
+//   and the sha512 `integrity` of its package file in the npm registry. The
+//   script writes their license texts into BUNDLED_LICENSES of the folder,
+//   and checks that the shipped files bundle no other package
+//   (`bundledLicensesProblem`).
 export const LIBRARIES = [
   {
     folder: 'three',
@@ -187,6 +212,57 @@ export const LIBRARIES = [
         'aarch64-apple-darwin': '@skia-canvas/darwin-arm64'
       }
     }
+  },
+  // Wanim's docs and its types import it as @wanimjs/wanim; `wanim` is the
+  // name of its folder, which the tool texts and its SKILL.md use.
+  {
+    folder: 'wanim',
+    package: '@wanimjs/wanim',
+    version: '0.1.3',
+    repository: 'https://github.com/Acfboy/Wanim',
+    licenseFile: 'LICENSE',
+    imports: { wanim: 'dist/index.js', '@wanimjs/wanim': 'dist/index.js' },
+    // Wanim loads MathJax with an import of this module, which imports the
+    // CommonJS files of the mathjax-full package (41 MB). The prebuilt
+    // chunk of the same module in Wanim's browser build bundles the parts
+    // of mathjax-full that it uses as one ES module (2 MB).
+    remaps: { 'dist/mobject/text/mathjax_runtime.js': 'browser/chunks/mathjax_runtime-GZBE47EN.js' },
+    // The defaults of Wanim's config, which `make_config_parser` reads
+    // with node:fs.
+    files: ['src/_config/default.cfg'],
+    unshippedDependencies: ['mathjax-full'],
+    denoOnly: true,
+    types: true,
+    bundledLicenses: [
+      {
+        package: 'mathjax-full',
+        version: '3.2.2',
+        repository: 'https://github.com/mathjax/MathJax-src',
+        integrity: 'sha512-+LfG9Fik+OuI8SLwsiR02IVdjcnRCy5MufYLi0C3TdMT56L/pjB0alMVGgoWJF8pN9Rc7FESycZB9BMNWIid5w=='
+      },
+      {
+        package: 'mhchemparser',
+        version: '4.2.1',
+        repository: 'https://github.com/mhchem/mhchemParser',
+        integrity: 'sha512-kYmyrCirqJf3zZ9t/0wGgRZ4/ZJw//VwaRVGA75C4nhE60vtnIzhl9J9ndkX/h6hxSN7pjg/cE0VxbnNM+bnDQ=='
+      }
+    ]
+  },
+  {
+    folder: 'numpy-ts',
+    package: 'numpy-ts',
+    version: '1.8.0',
+    repository: 'https://github.com/dupontcyborg/numpy-ts',
+    licenseFile: 'LICENSE',
+    imports: { 'numpy-ts': 'dist/esm/index.js' }
+  },
+  {
+    folder: 'opentype.js',
+    package: 'opentype.js',
+    version: '2.0.0',
+    repository: 'https://github.com/opentypejs/opentype.js',
+    licenseFile: 'LICENSE',
+    imports: { 'opentype.js': 'dist/opentype.mjs' }
   }
 ];
 
@@ -205,6 +281,9 @@ const IMPORT_MAP = 'import_map.json';
 const MANIFEST = 'manifest.json';
 // The license texts of a native file, in the folder of its library.
 const NATIVE_LICENSES = 'NATIVE-LICENSES.txt';
+// The license texts of the packages that a library bundles
+// (`bundledLicenses`), in the folder of the library.
+const BUNDLED_LICENSES = 'BUNDLED-LICENSES.txt';
 // Dez's own text of a library in its folder, which the script carries
 // over and does not pin.
 const SKILL_FILE = 'SKILL.md';
@@ -223,8 +302,10 @@ const RUST_SKIA_REPO = 'rust-skia/rust-skia';
 const SKIA_SUBMODULE = 'skia-bindings/skia';
 
 // The environment variables that skia-canvas reads (the place of its
-// fonts, a proxy for the images of a URL, the strict mode of its checks).
-// A run of Dez with skia-canvas allows exactly these.
+// fonts, a proxy for the images of a URL, the strict mode of its checks),
+// and numpy-ts, a part of Wanim, which draws only with skia-canvas (a log
+// switch, read when its WebAssembly memory is full). A run of Dez with
+// skia-canvas allows exactly these.
 const SKIA_CANVAS_ENV = [
   'SKIA_CANVAS_STRICT',
   'LC_ALL',
@@ -234,7 +315,8 @@ const SKIA_CANVAS_ENV = [
   'https_proxy',
   'HTTPS_PROXY',
   'http_proxy',
-  'HTTP_PROXY'
+  'HTTP_PROXY',
+  'LOG_HEAP'
 ];
 
 // The arguments: none, or a call for the usage text. Throws for anything
@@ -248,12 +330,16 @@ export function parseArgs(args) {
 // The import map of the libraries, as a run reads it: each entry is a path
 // relative to the map, so the map works in any place of the libs folder
 // (the app bundle has another place on each computer, and an AppImage on
-// each start).
+// each start). The key of a remap (`library.remaps`) is a path too: a URL
+// key maps the module of that URL.
 export function importMap(libraries) {
   const imports = {};
   for (const library of libraries) {
     for (const [name, path] of Object.entries(library.imports)) {
       imports[name] = `./${library.folder}/${path}`;
+    }
+    for (const [from, to] of Object.entries(library.remaps ?? {})) {
+      imports[`./${library.folder}/${from}`] = `./${library.folder}/${to}`;
     }
   }
   return { imports };
@@ -501,6 +587,46 @@ export function badPaths(paths) {
   return paths.filter(path => path.split('/').some(segment => !/^[A-Za-z0-9._-]+$/.test(segment) || segment === '.' || segment === '..'));
 }
 
+// A module path that a bundler keeps in a file of the code that it bundles
+// (esbuild names each CommonJS module that it wraps by its path):
+// `node_modules/<package>/…`, or with pnpm
+// `node_modules/.pnpm/<package>@<version>/node_modules/<package>/…`, whose
+// folder in `.pnpm` also tells the version (`@scope+name@1.0.0_peer`).
+const BUNDLED_MODULE_PATH = /node_modules\/(?:\.pnpm\/(@?[^@/\s"'`]+)@([^_(/\s"'`]+)[^/\s"'`]*\/node_modules\/)?((?:@[^/\s"'`]+\/)?[^./\s"'`][^/\s"'`]*)\//g;
+
+// The problem of the `bundledLicenses` of a library, or undefined when they
+// list each package whose code the shipped JavaScript files of the library
+// bundle (their texts, `texts`), and no other one. A file that names
+// another package in a module path (`BUNDLED_MODULE_PATH`) holds its code.
+// The list is written by hand, so a new version of a library could bundle a
+// package whose license text Dez would not ship. A text of a message that
+// names such a path counts too: then a person reads the file and decides.
+export function bundledLicensesProblem(library, texts) {
+  const found = new Map();
+  for (const text of texts) {
+    for (const [, store, storeVersion, name] of text.matchAll(BUNDLED_MODULE_PATH)) {
+      if (name === library.package) continue;
+      // A pnpm folder names its package with `+` for the `/` of a scope.
+      const version = store?.replace('+', '/') === name ? storeVersion : undefined;
+      found.set(version ? `${name} ${version}` : name, { name, version });
+    }
+  }
+  const listed = library.bundledLicenses ?? [];
+  const isListed = ({ name, version }, entry) => entry.package === name && (version === undefined || entry.version === version);
+  const unlisted = [...found].filter(([, bundled]) => !listed.some(entry => isListed(bundled, entry))).map(([shown]) => shown);
+  if (unlisted.length > 0) {
+    return (
+      `A file of ${library.package} ${library.version} bundles the code of ${unlisted.sort().join(', ')}, which its bundledLicenses do not list. ` +
+      'Add each package with the sha512 of its npm package file, so that Dez ships its license texts.'
+    );
+  }
+  const unused = listed.filter(entry => ![...found.values()].some(bundled => isListed(bundled, entry))).map(entry => `${entry.package} ${entry.version}`);
+  if (unused.length > 0) {
+    return `The bundledLicenses of ${library.package} ${library.version} list ${unused.join(', ')}, whose code no shipped file of the library bundles.`;
+  }
+  return undefined;
+}
+
 // The text of src-tauri/libs/manifest.json. `libraries` holds, by folder,
 // the facts of each library (the Help page names them) and the pins of its
 // native file; `files` the size and the SHA-256 of each file in Git that
@@ -547,6 +673,52 @@ The rule takes more than the native file holds: a crate that only another
 platform uses, a tool of the build, or a library that the build of Skia does
 not take. So a text in this file does not tell that the native file holds
 the code of that text.`;
+}
+
+// The first lines of BUNDLED_LICENSES of a library, before the license
+// texts (`licenseTextsFile`). `facts` are those of the manifest
+// (`bundledLicenses`).
+function bundledLicensesIntro(library, facts) {
+  const packages = facts.map(({ package: name, version, license, repository }) => `- ${name} ${version} (license: ${license}): ${repository}`);
+  return `The license texts of the npm packages whose code ${library.package} ${library.version}
+bundles in its own files, which Dez ships with the library:
+
+${packages.join('\n')}
+
+Written by scripts/update-libs.js. Do not edit it by hand.
+
+The texts are the license files (LICENSE, NOTICE, and the like) of the
+package file of each package in the npm registry, which a sha512 of the
+script pins. Each license text is in this file once. The lines between the
+two rule lines before a text name each file that has this text: the package,
+then the path of the file in its package file.`;
+}
+
+// The license texts of the packages that a library bundles
+// (`library.bundledLicenses`): the text of BUNDLED_LICENSES, and the facts
+// of each package for the manifest (the Help page names them). Throws for a
+// package file that is not the one of the list, or that has no license
+// file or no license in its package.json.
+async function bundledLicenses(library, log) {
+  const sources = [];
+  const facts = [];
+  for (const { package: name, version, repository, integrity } of library.bundledLicenses) {
+    const url = npmTarballUrl(name, version);
+    log(`Downloading ${name} ${version}`);
+    const tgz = await downloadBytes(url);
+    if (sha512Integrity(tgz) !== integrity) {
+      throw new Error(`${url} is not the file that the bundledLicenses of ${library.package} name (its sha512 is another one).`);
+    }
+    const files = archiveFiles(tgz, 'package/');
+    const license = JSON.parse(files.find(file => file.path === 'package.json')?.bytes.toString('utf8') ?? '{}').license;
+    const texts = licenseTexts(files, file => isLicenseFile(file.path));
+    if (typeof license !== 'string' || texts.length === 0) {
+      throw new Error(`${name} ${version} states no license, or has no license file, and Dez ships its code in ${library.package}.`);
+    }
+    sources.push({ title: `${name} ${version}`, files: texts });
+    facts.push({ package: name, version, license, repository });
+  }
+  return { facts, text: licenseTextsFile(bundledLicensesIntro(library, facts), sources) };
 }
 
 // The text of NATIVE-LICENSES.txt of a library with a native file (the
@@ -746,7 +918,8 @@ function stagePackages(full, libraries, packageDir) {
 
 // The paths in `<full>/` of the files to ship: the files that the roots
 // load (`closures`), and of each library its license file, its `files`,
-// and its generated files (`generatedPaths`, by folder).
+// its generated files (`generatedPaths`, by folder), and with `types` the
+// `.d.ts` file next to each of its shipped `.js` files.
 function shippedPaths(full, libraries, closures, generatedPaths) {
   const paths = new Set();
   for (const { files } of closures.values()) {
@@ -769,6 +942,12 @@ function shippedPaths(full, libraries, closures, generatedPaths) {
     for (const path of own) {
       if (!existsSync(join(folder, path))) throw new Error(`${library.package} ${library.version} has no file ${path}.`);
       paths.add(`${library.folder}/${path}`);
+    }
+  }
+  for (const library of libraries.filter(library => library.types)) {
+    const scripts = [...paths].filter(path => path.startsWith(`${library.folder}/`) && path.endsWith('.js'));
+    for (const types of scripts.map(path => `${path.slice(0, -'.js'.length)}.d.ts`)) {
+      if (existsSync(join(full, types))) paths.add(types);
     }
   }
   return [...paths].sort();
@@ -885,6 +1064,12 @@ async function main(args) {
         facts.native = { file: library.native.file, targets };
         writeFileSync(join(libs, library.folder, NATIVE_LICENSES), await nativeLicensesText(library, console.log));
       }
+      if (library.bundledLicenses) {
+        const bundled = await bundledLicenses(library, console.log);
+        facts.bundled = bundled.facts;
+        writeFileSync(join(libs, library.folder, BUNDLED_LICENSES), bundled.text);
+      }
+      if (library.denoOnly) facts.denoOnly = true;
       libraryFacts[library.folder] = facts;
     }
 
@@ -895,6 +1080,11 @@ async function main(args) {
     const bad = badPaths(shipped);
     if (bad.length > 0) {
       throw new Error(`The apps tool cannot open these files, as a part of a name has another character than A-Z, a-z, 0-9, ., _, or -:\n  ${bad.join('\n  ')}`);
+    }
+    for (const library of LIBRARIES) {
+      const scripts = shipped.filter(path => path.startsWith(`${library.folder}/`) && /\.m?js$/.test(path));
+      const problem = bundledLicensesProblem(library, scripts.map(path => readFileSync(join(libs, path), 'utf8')));
+      if (problem) throw new Error(problem);
     }
 
     // The final folder has all that its imports load, and runs.

@@ -50,7 +50,9 @@ import { codePanel, hiddenPart, hidingPart, intermediateParts, panelField, panel
 //   linked file, and Dez keeps each image and clip that the code leaves in
 //   the output folder, under the name of the tool; the code draws text with
 //   skia-canvas and the fonts that Dez ships (`dez.fonts`), and Dez encodes
-//   a frame sequence that it wrote with dez-media/frames into one clip;
+//   a frame sequence that it wrote with dez-media/frames into one clip; the
+//   code renders a Wanim scene with a text and a TeX formula on such a
+//   canvas, into such a sequence;
 // - the code of each call gets the work folder of its conversation as
 //   `dez.workFolder`, which the model reads as `/work`: a file that one call
 //   wrote there is there for the next call, and a delete of the
@@ -383,6 +385,75 @@ describe('js_eval tool', () => {
     const clip = path.join(videoDir, await newFileIn(browser, videoDir, videosBefore))
     expect(mediaFacts(setup.app, clip)).toStrictEqual({ streams: [`video png ${FRAMES.width}x${FRAMES.height}`], seconds: FRAMES.count / FRAMES.fps })
     expect(pixelColors(setup.app, clip)).toStrictEqual([GLOW_COLOR.join(',')])
+    await waitForValue(browser, 'player of the clip', async () => (await shownPlayers(browser)).at(-1)?.id, 'a')
+    await expectRunsEnded(setup)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('renders a Wanim scene with a text and a TeX formula on a canvas of skia-canvas, into a frame sequence of dez-media/frames that Dez encodes into one clip', async () => {
+    const videosBefore = await filesIn(videoDir)
+    await submit(browser, 'Animate a formula.')
+    const first = await chatRequest()
+    const { result: rendered, next } = await runToolJob(chatRequest, first, 'js_eval', 'call_scene', evalCall('call_scene', [
+      // More than the 1 second that the call waits for the run.
+      'await new Promise((resolve) => setTimeout(resolve, 1500))',
+      'const W = await import("wanim")',
+      'const { Canvas } = await import("skia-canvas")',
+      'const { FrameWriter } = await import("dez-media/frames")',
+      'W.configure_fonts(dez.fonts.filter((font) => font.weight === 400 && !font.display).map((font) => font.path))',
+      'await W.preload_submodules(["mathjax"])',
+      'class Euler extends W.Scene {',
+      '  construct() {',
+      '    this.add(new W.Text("Euler").to_edge(W.UP))',
+      '    this.play(new W.Write(new W.MathTex("e^{i\\\\pi} + 1 = 0")))',
+      '    this.wait(0.5)',
+      '  }',
+      '}',
+      'const canvas = new Canvas(16, 16, { gpu: false })',
+      'const frames = new FrameWriter(dez.outputFolder, "euler", { fps: 15, width: 854, height: 480, alpha: true })',
+      'await W.render_scene_to_canvas(Euler, canvas, {',
+      '  quality: "-ql",',
+      '  realtime: false,',
+      '  useWebGL: false,',
+      // Wanim writes no file: each frame of the scene goes through
+      // `add_frame` of its renderer, and a wait gives one call for all of
+      // its frames.
+      '  onSceneReady(scene) {',
+      '    const renderer = scene.renderer',
+      '    const addFrame = renderer.add_frame.bind(renderer)',
+      '    renderer.add_frame = (frame, count = 1) => {',
+      '      const skipped = renderer.skip_animations',
+      '      addFrame(frame, count)',
+      '      if (!skipped) for (let i = 0; i < count; i += 1) frames.add(canvas)',
+      '    }',
+      '  },',
+      '})',
+      // The light pixels of a band of rows of the last frame: the text at
+      // the top, the formula in the middle (the background is black).
+      'const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)',
+      'const ink = (top, bottom) => {',
+      '  let count = 0',
+      '  for (let index = top * canvas.width * 4; index < bottom * canvas.width * 4; index += 4) if (data[index] > 128) count += 1',
+      '  return count',
+      '}',
+      'return { size: [canvas.width, canvas.height], frames: frames.end(), text: ink(0, 120), formula: ink(180, 300) }',
+    ].join('\n')))
+    expect({ status: rendered.status, number: rendered.call.number }).toStrictEqual({ status: 'finished', number: 1 })
+
+    // `-ql` is 854 by 480 pixels at 15 frames a second: 15 frames of the
+    // play of 1 second, and 7 of the wait of half a second.
+    const result = withoutRunTime(rendered.text)
+    const { size, frames, text, formula } = JSON.parse(result.split('\n\n')[0]) as { size: number[], frames: number, text: number, formula: number }
+    expect({ size, frames }).toStrictEqual({ size: [854, 480], frames: 22 })
+    expect(text).toBeGreaterThan(300)
+    expect(formula).toBeGreaterThan(100)
+    expect(result).toContain('Dez keeps 1 file of the output folder: euler.frames/ (video clip: 22 frames, PNG in MOV with alpha).')
+    expect(result.endsWith('\nMade the video clip @a.')).toBe(true)
+    await sendChatReply(next.reply, CALLER.modelName)
+
+    await endedReply(browser)
+    const clip = path.join(videoDir, await newFileIn(browser, videoDir, videosBefore))
+    expect(mediaFacts(setup.app, clip)).toStrictEqual({ streams: ['video png 854x480'], seconds: 1.5 })
     await waitForValue(browser, 'player of the clip', async () => (await shownPlayers(browser)).at(-1)?.id, 'a')
     await expectRunsEnded(setup)
     expect(await consoleErrors(browser)).toStrictEqual([])

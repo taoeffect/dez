@@ -48,5 +48,6 @@ direction. For a clip, draw each frame on a canvas and give it to `FrameWriter` 
 ## Not shipped
 
 - The addons that import `three/webgpu` or `three/tsl`, the MaterialX loader, and `TTFLoader` (it loads
-  opentype.js from a CDN). update-libs left out 20 such modules.
+  opentype.js from a CDN). update-libs left out 20 such modules. Dez ships `opentype.js` itself, as a part of Wanim:
+  `import { parse } from "opentype.js"` reads the bytes of a font file.
 - The DRACO and KTX2/Basis decoders: `DRACOLoader` and `KTX2Loader` cannot decode.

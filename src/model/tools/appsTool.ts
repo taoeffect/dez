@@ -75,7 +75,8 @@ export const LIBRARY_SKILL_FILE = 'SKILL.md'
 
 /** The libraries of `/libs/` that the code of a run imports by name, each
  *  with what it is for: the name is also the name of its folder, which has
- *  a `LIBRARY_SKILL_FILE`. @kurkle/color is a part of chart.js. */
+ *  a `LIBRARY_SKILL_FILE`. @kurkle/color is a part of chart.js, and
+ *  numpy-ts and opentype.js are parts of Wanim. */
 export const SHIPPED_LIBRARIES: readonly { name: string, use: string }[] = [
   { name: 'three', use: '3D math, scenes, and 3D files' },
   { name: 'chart.js', use: 'charts' },
@@ -84,6 +85,7 @@ export const SHIPPED_LIBRARIES: readonly { name: string, use: string }[] = [
   // skia-canvas only for images told a user that Dez cannot draw on a video,
   // so the use names the clips and what they are for.
   { name: NATIVE_CANVAS_LIBRARY, use: 'a 2D canvas that draws images, and frames that Dez encodes into a clip, such as a title, subtitles, or notes over a video; not in a page' },
+  { name: 'wanim', use: 'Manim-style animations (shapes, text, TeX formulas, graphs) drawn on a skia-canvas canvas, for the frames of a clip; not in a page' },
   { name: 'dez-media', use: 'the media measurements of Dez, NumPy-style signal functions, data tables, and frame sequences' },
 ]
 

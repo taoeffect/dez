@@ -225,13 +225,25 @@ describe('Help panel', () => {
       await clickInView(`.help-page--thanks li:nth-child(${i}) .help-link--library`)
     }
     await waitForValue(browser, 'opened URLs', () => openedUrls(browser), [...programSources, ...librarySources])
+    // The project of each package whose code a library bundles, in the list
+    // of its library.
+    const bundled = Object.values(shippedLibraries).map((library) => 'bundled' in library ? library.bundled : [])
+    const bundledSources = bundled.flatMap((packages) => packages.map(({ repository }) => repository))
+    expect(bundledSources.length).toBeGreaterThan(0)
+    for (const [index, packages] of bundled.entries()) {
+      for (let i = 1; i <= packages.length; i++) {
+        await clickInView(`.help-page--thanks li:nth-child(${index + 1}) li:nth-child(${i}) .help-link--bundled`)
+      }
+    }
+    const opened = [...programSources, ...librarySources, ...bundledSources]
+    await waitForValue(browser, 'opened URLs', () => openedUrls(browser), opened)
     // The source of the fonts that the app holds: one link for each
     // repository, in the order of the manifest.
     const fontSources = [...new Set(Object.values(bundledFonts.fonts).map(({ repository }) => repository))]
     for (let i = 1; i <= fontSources.length; i++) {
       await clickInView(`.help-page--thanks li:nth-child(${i}) .help-link--font`)
     }
-    await waitForValue(browser, 'opened URLs', () => openedUrls(browser), [...programSources, ...librarySources, ...fontSources])
+    await waitForValue(browser, 'opened URLs', () => openedUrls(browser), [...opened, ...fontSources])
     expect(await helpOpen()).toBe(true)
   })
 

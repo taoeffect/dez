@@ -109,9 +109,16 @@ for (const { repository, family, license } of Object.values(bundledFonts.fonts))
 }
 
 // The libraries that Dez ships, for the Thank You page: each package with
-// its version, license, and project. Only the `libraries` part of the
-// manifest is imported, so its long list of files stays out of the bundle.
-const LIBRARY_SOURCES = Object.values(shippedLibraries)
+// its version, license, and project, and the packages whose code its files
+// bundle (`bundled`). Only the `libraries` part of the manifest is
+// imported, so its long list of files stays out of the bundle.
+const LIBRARY_SOURCES = Object.values(shippedLibraries).map((library) => ({
+  package: library.package,
+  version: library.version,
+  license: library.license,
+  repository: library.repository,
+  bundled: 'bundled' in library ? library.bundled : [],
+}))
 
 // The built-in apps (src-tauri/builtin-apps/), as the Apps page lists
 // them: the name, the call that runs it, and what it does. The list is
@@ -777,9 +784,9 @@ function onOverlayClick(event: MouseEvent) {
             <ul>
               <li>Its own files. It can read them, and it cannot change them.</li>
               <li>
-                The libraries that come with Dez (see Libraries below), but not skia-canvas and the
-                parts of dez-media that need it or write files. It can read them, and it cannot
-                change them.
+                The libraries that come with Dez (see Libraries below), but not skia-canvas, Wanim,
+                and the parts of dez-media that need skia-canvas or write files. It can read them,
+                and it cannot change them.
               </li>
               <li>
                 The images and the clips of the conversation that shows it, also a file that a
@@ -885,11 +892,12 @@ function onOverlayClick(event: MouseEvent) {
             </ul>
             <p>
               The code of <code>js_eval</code> and of a script app, and the page of a UI app, import
-              them by their names. A page cannot import skia-canvas, or the parts of dez-media that
-              draw with it or write files. The code of <code>js_eval</code> can always import
-              skia-canvas, and a script app only when its <code>{{ MANIFEST_FILE }}</code> asks for
-              it. It draws text with the fonts that come with Dez: the run sees no font of your
-              computer. No code loads a library from the internet. The
+              them by their names. A page cannot import skia-canvas, Wanim, or the parts of dez-media
+              that draw with skia-canvas or write files. The code of <code>js_eval</code> can always
+              import skia-canvas, and a script app only when its <code>{{ MANIFEST_FILE }}</code> asks
+              for it. Wanim draws on a canvas of skia-canvas. The canvas draws text with the fonts that
+              come with Dez: the run sees no font of your computer. No code loads a library from the
+              internet. The
               <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>
               page names the projects of the libraries.
             </p>
@@ -1128,9 +1136,11 @@ function onOverlayClick(event: MouseEvent) {
                  this build holds (src-tauri/libs/manifest.json), which
                  scripts/update-libs.js writes. The bundle holds the whole
                  folder: the license file of each library is in its folder,
-                 and the license texts of the native file of skia-canvas are
-                 skia-canvas/NATIVE-LICENSES.txt. dez-media is code of Dez,
-                 so the manifest does not list it. -->
+                 the license texts of the native file of skia-canvas are
+                 skia-canvas/NATIVE-LICENSES.txt, and those of the packages
+                 whose code a library bundles (Wanim: MathJax) are
+                 BUNDLED-LICENSES.txt in its folder. dez-media is code of
+                 Dez, so the manifest does not list it. -->
             <h3>Libraries</h3>
             <p>
               Dez comes with these libraries for the code that a model runs and for the pages of
@@ -1145,6 +1155,18 @@ function onOverlayClick(event: MouseEvent) {
                 <button type="button" class="help-link help-link--library" @click="sbp('dez.controller/openUrl', library.repository)">
                   {{ library.repository }}
                 </button>
+                <template v-if="library.bundled.length > 0">
+                  Its files also hold the code of these projects, whose license texts Dez ships with
+                  it:
+                  <ul>
+                    <li v-for="bundled in library.bundled" :key="bundled.package">
+                      {{ bundled.package }} {{ bundled.version }} (license: {{ bundled.license }}):
+                      <button type="button" class="help-link help-link--bundled" @click="sbp('dez.controller/openUrl', bundled.repository)">
+                        {{ bundled.repository }}
+                      </button>
+                    </li>
+                  </ul>
+                </template>
               </li>
             </ul>
             <p>

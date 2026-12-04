@@ -96,9 +96,11 @@ const CANVAS_SCRIPT_FOLDER: &str = "skia-canvas/lib";
 const CANVAS_NATIVE_LIBRARY: &str = "skia.node";
 
 // The variables of the environment that the script of skia-canvas reads
-// when it loads. A run has none of them, but a read that Deno does not
-// allow is an error, and the script would not load.
-const CANVAS_VARIABLES: &[&str] = &["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE", "SKIA_CANVAS_STRICT"];
+// when it loads, and `LOG_HEAP`, which numpy-ts (a part of Wanim, which
+// draws only with skia-canvas) reads when its WebAssembly memory is full.
+// A run has none of them, but a read that Deno does not allow is an error,
+// and the script would not load.
+const CANVAS_VARIABLES: &[&str] = &["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE", "SKIA_CANVAS_STRICT", "LOG_HEAP"];
 
 // The fontconfig file of a run that loads skia-canvas, in `LIBS_FOLDER`,
 // which the variable `FONTCONFIG_FILE` names. It names no font folder and
@@ -1426,7 +1428,7 @@ mod tests {
         // fontconfig file that the environment names, so it adds no place
         // to the OS rule.
         let ffi = format!("--allow-ffi={}", canvas.join(CANVAS_NATIVE_LIBRARY).display());
-        let env = "--allow-env=https_proxy,HTTPS_PROXY,http_proxy,HTTP_PROXY,LC_ALL,LC_MESSAGES,LANG,LANGUAGE,SKIA_CANVAS_STRICT";
+        let env = "--allow-env=https_proxy,HTTPS_PROXY,http_proxy,HTTP_PROXY,LC_ALL,LC_MESSAGES,LANG,LANGUAGE,SKIA_CANVAS_STRICT,LOG_HEAP";
         let font_config = |run: &ProgramRun| run.env.iter().find(|(name, _)| name == "FONTCONFIG_FILE").map(|(_, value)| PathBuf::from(value));
         for run in [ToolRun { built_in_app: Some(FAKE_BUILT_IN_APP.to_string()), ..deno() }, deno()] {
             let (plain, native) = (run_of(run.clone()), run_of(ToolRun { native_canvas: true, ..run }));
