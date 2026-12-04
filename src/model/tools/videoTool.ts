@@ -661,6 +661,14 @@ function workInputOf(virtual: string, conversationId: string, program: VideoProg
   return { virtual: path.virtual, name: path.virtual.slice(1), file: path.file }
 }
 
+// What is at the path `virtual` of `/work`, which is no regular file; `noun`
+// names what the call needs there.
+function notFileText(virtual: string, kind: 'missing' | 'folder' | 'other', noun: string): string {
+  return kind === 'missing' ? `There is no file ${virtual}`
+    : kind === 'folder' ? `${virtual} is a folder, not ${noun}`
+      : `${virtual} is a special file, and Dez copies only a regular file`
+}
+
 /** The error result of a call whose input `input` of `/work` is no file
  *  that the program can read: `kind` tells what is at its path (`other` is
  *  a special file; a link, which Dez follows none of in the work folder,
@@ -668,9 +676,7 @@ function workInputOf(virtual: string, conversationId: string, program: VideoProg
  *  arguments is always an input, so the text of a missing file also tells
  *  a model that took it for an output how to save one. */
 export function workInputNotFileText(input: WorkInput, kind: 'missing' | 'folder' | 'other', program: VideoProgram): string {
-  const what = kind === 'missing' ? `There is no file ${input.virtual}`
-    : kind === 'folder' ? `${input.virtual} is a folder, not a file`
-      : `${input.virtual} is a special file, and Dez copies only a regular file`
+  const what = notFileText(input.virtual, kind, 'a file')
   const output = kind === 'missing' && program === 'ffmpeg'
     ? ` A path of ${WORK_VIRTUAL_ROOT}/ in \`arguments\` names an input: to write new files into ${WORK_VIRTUAL_ROOT}/, give each output a name with no folder, and the folder in \`save_to\`.`
     : ''
@@ -681,10 +687,7 @@ export function workInputNotFileText(input: WorkInput, kind: 'missing' | 'folder
  *  (`fonts`) is no file that Dez can copy: `kind` tells what is at its
  *  path, as for `workInputNotFileText`. */
 export function workFontNotFileText(virtual: string, kind: 'missing' | 'folder' | 'other'): string {
-  const what = kind === 'missing' ? `There is no file ${virtual}`
-    : kind === 'folder' ? `${virtual} is a folder, not a font file`
-      : `${virtual} is a special file, and Dez copies only a regular file`
-  return `\`fonts\` names ${virtual}. ${what}. Check the path with \`apps ls\` or \`apps find\`, and call again. ${NOT_DONE.ffmpeg}`
+  return `\`fonts\` names ${virtual}. ${notFileText(virtual, kind, 'a font file')}. Check the path with \`apps ls\` or \`apps find\`, and call again. ${NOT_DONE.ffmpeg}`
 }
 
 /** The error result of a call whose path `virtual` of `/work` Dez could
