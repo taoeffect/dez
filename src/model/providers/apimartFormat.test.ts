@@ -149,13 +149,13 @@ describe('apimart doc rows', () => {
       { name: 'aspect_ratio', options: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'auto'], custom: true },
       { name: 'generate_audio', default: true },
       { name: 'seed', options: [], custom: true },
-      { name: 'omni_reference_task_type', options: ['auto', 'reference'], custom: true },
+      { name: 'images_as', options: ['frames', 'references'], default: 'frames' },
     ])
   })
 
   it('gives each row of a doc field the text of the docs as its help', () => {
     const helps = new Map(MAGI_2_DOCS.fields.map((field) => [field.name, field.help]))
-    const rows = docRows(videoEntry('magi-2', GENERAL_SCHEMA), MAGI_2_DOCS)
+    const rows = docRows(videoEntry('magi-2', GENERAL_SCHEMA), MAGI_2_DOCS).filter((row) => row.name !== 'images_as')
 
     expect(rows.every((row) => row.help !== undefined && row.help === helps.get(row.name))).toBe(true)
   })
@@ -308,13 +308,21 @@ describe('apimart video images', () => {
     })
   })
 
-  it('sends uploaded references as image_urls, with the values of the panel', () => {
+  // magi-2 takes images with no mode field as frames (the docs).
+  it('sends uploaded references as image_urls, with the values of the panel and the fields that references need', () => {
     expect(request('seedance-2-5-flash', { size: '16:9', images_as: 'references' }, URLS, true)).toStrictEqual({
       size: '16:9',
       image_urls: URLS,
       model: 'seedance-2-5-flash',
       prompt: 'A fox',
     })
+    expect([
+      request('magi-2', { aspect_ratio: '16:9', images_as: 'references' }, URLS, true),
+      request('magi-2', { images_as: 'frames' }, URLS.slice(0, 2)),
+    ]).toStrictEqual([
+      { aspect_ratio: '16:9', omni_reference_task_type: 'reference', image_urls: URLS, model: 'magi-2', prompt: 'A fox' },
+      { image_with_roles: [{ url: URLS[0], role: 'first_frame' }, { url: URLS[1], role: 'last_frame' }], model: 'magi-2', prompt: 'A fox' },
+    ])
   })
 
   it('sends no image field and no images_as field in a request with no image', () => {

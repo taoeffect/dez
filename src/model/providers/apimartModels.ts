@@ -27,6 +27,9 @@ export interface ApimartVideoImages {
   // The body fields that a request with frames needs, in place of the
   // values of the panel.
   frameFields?: Readonly<Record<string, string>>
+  // The body fields that a request with references needs, in place of the
+  // values of the panel.
+  referenceFields?: Readonly<Record<string, string>>
 }
 
 // The parameter that tells how the images of a request go: as the frames
@@ -73,6 +76,19 @@ export const APIMART_VIDEO_IMAGES: Readonly<Record<string, ApimartVideoImages>> 
     references: { promptName: '@图片{n}' },
     size: { minShortSide: 300, maxLongSide: 6000, minAspectRatio: 0.4, maxAspectRatio: 2.5 },
     frameFields: { size: 'adaptive' },
+  },
+  // Two frames, or at most 10 references. A request with only images is
+  // one of frames unless it names reference mode, so a request with
+  // references sends `omni_reference_task_type: reference`. Each mode has
+  // the same price, and references add none. The docs tell no size rule of
+  // an image, so only the 40 million pixels of the upload count.
+  // https://docs.apimart.ai/en/api-reference/videos/magi-2/generation
+  // (checked 2026-12-03)
+  'magi-2': {
+    maxReferences: 10,
+    references: {},
+    size: { maxPixels: 40_000_000 },
+    referenceFields: { omni_reference_task_type: 'reference' },
   },
 }
 

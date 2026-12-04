@@ -30,11 +30,13 @@ import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 
 // The fields of the schema of the model list or of the docs that get no
 // row: those that Dez fills (`model`, `prompt`; the image fields of a
-// model of `APIMART_VIDEO_IMAGES`), those that Dez never sends (`webhook`:
-// Dez asks for the state; `metadata`, `messages`, `url`, `from_task`; the
-// image fields of another model, the mask of an edit, the clip fields, and
-// `return_last_frame` of Seedance 2.5 Flash, as Dez does not take the
-// image of the last frame), and `multi_shot` and
+// model of `APIMART_VIDEO_IMAGES`, and `omni_reference_task_type`, the
+// mode of its images, which its "Images as" row sets), those that Dez
+// never sends (`webhook`: Dez asks for the state; `metadata`, `messages`,
+// `url`, `from_task`; the image fields and the input mode of another
+// model, the mask of an edit, the clip fields, and `return_last_frame` of
+// Seedance 2.5 Flash, as Dez does not take the image of the last frame),
+// and `multi_shot` and
 // `sequential_image_generation`, which need a list or an object
 // (`multi_prompt`, `sequential_image_generation_options`) that the panel
 // cannot hold. The fields whose price the quote does not count get no row
@@ -55,6 +57,7 @@ const UNSHOWN_FIELDS: ReadonlySet<string> = new Set([
   'webhook_secret',
   'url',
   'from_task',
+  'omni_reference_task_type',
   'first_frame_image',
   'last_frame_image',
   'image_urls',
@@ -422,11 +425,11 @@ const FRAME_ROLES = ['first_frame', 'last_frame'] as const
 
 // The image fields of a video request, with the web addresses of its
 // uploaded images (`MediaInput.imageUrls`): the references, or the first
-// and the last frame. The fields that a request with frames needs
-// (`frameFields`) take the place of the values of the panel.
+// and the last frame. The fields that the mode needs (`referenceFields`,
+// `frameFields`) take the place of the values of the panel.
 function videoImageFields(images: ApimartVideoImages | undefined, { imageUrls = [], imagesAsReferences }: ClipInput): Record<string, unknown> {
   if (imageUrls.length === 0) return {}
-  if (imagesAsReferences) return { image_urls: [...imageUrls] }
+  if (imagesAsReferences) return { ...images?.referenceFields, image_urls: [...imageUrls] }
   return {
     ...images?.frameFields,
     image_with_roles: imageUrls.slice(0, FRAME_ROLES.length).map((url, index) => ({ url, role: FRAME_ROLES[index] })),
