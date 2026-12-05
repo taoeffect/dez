@@ -21,7 +21,7 @@ const { beatGrid } = await import("dez-media")              // js_eval: no stati
 
 ## The built-in apps
 
-`dez-beats`, `dez-onsets`, `dez-align`, `dez-cuts`, `dez-sync`, `dez-title`, and `dez-chart` use this library. The
+`dez-beats`, `dez-onsets`, `dez-align`, `dez-cuts`, `dez-sync`, `dez-title`, `dez-chart`, and `dez-captions` use this library. The
 `audio` and `video` tools run the first six (`audio beats`, `video cuts`, …). Their code is in
 `/apps/dez-<name>/main.ts`. You can read and run a built-in app, but not change it: to start an app of your own,
 make it with `apps init` and write a copy of the code into it.

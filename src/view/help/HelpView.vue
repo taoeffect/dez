@@ -134,6 +134,7 @@ const BUILT_IN_APPS = [
   { name: 'dez-sync', does: 'whether the cuts of an edit are on the beats of its music.' },
   { name: 'dez-title', does: 'an animated title, as a clip with a transparent background.' },
   { name: 'dez-chart', does: 'a chart (line, bar, scatter, pie, doughnut, or radar) of a data table of the work folder, as a PNG image.' },
+  { name: 'dez-captions', does: 'animated captions of the speech of a video, burned into a copy of the video. It sends the sound of the video, in short parts, to a speech-to-text model of a provider that you set up, and that provider charges you for each part.' },
 ].map((app) => ({ ...app, call: ALIAS_CALLS.get(app.name) ?? 'apps invoke' }))
 
 const { shortcuts } = useModelState()

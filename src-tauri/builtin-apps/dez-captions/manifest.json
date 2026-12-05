@@ -1,0 +1,6 @@
+{
+  "name": "dez-captions",
+  "description": "Burns animated karaoke captions into a video; a speech-to-text model (paid) writes the words. Needs router: the user's choice, else your provider, else venice, apimart, openrouter, trustedrouter.",
+  "kind": "script",
+  "decode": { "audio": { "rate": 16000 } }
+}
