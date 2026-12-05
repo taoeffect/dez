@@ -6,6 +6,8 @@
 // Call: apps invoke dez-captions, with the video clip as its one input ("@a"). The run is one
 // job, and the end of the run ends the jobs that it started: a clip of more than about a minute
 // needs a larger timeout_seconds of the apps invoke call (default 300 s, at most 3600 s).
+// A run that ends early keeps the transcripts of the chunks that it finished: a new run on the
+// clip, with the same router, stt_model, and max_chunk, pays only for the rest.
 //
 // Input: one video clip with speech (Dez decodes its sound at 16 kHz, see manifest.json).
 //
@@ -549,8 +551,9 @@ export default async function main(p: Record<string, any>, dez: any) {
     // cut points: middle of the pause between chunks
     const cuts = chunks.map((c, i) => [i === 0 ? 0 : (chunks[i - 1].end + c.start) / 2, i === chunks.length - 1 ? dur : (c.end + chunks[i + 1].start) / 2])
     words = []
-    // cache of the chunk transcripts: a new run on the same clip and chunks pays only for the
-    // chunks that failed before (null in the cache), which it transcribes again
+    // cache of the chunk transcripts, written after each batch: a new run on the same clip and
+    // chunks pays only for the chunks that failed or that an earlier run did not reach (null in
+    // the cache), which it transcribes
     const cachePath = `${dir}/${input.id}-chunks.json`
     const cacheKey = `${o.sttModel}|${cuts.map((c) => c.map((x) => x.toFixed(2)).join('-')).join(',')}`
     type Entry = { text: string, words?: { word: string, start: number, end: number }[] }
@@ -569,16 +572,17 @@ export default async function main(p: Record<string, any>, dez: any) {
     let cache: any = null
     try { cache = JSON.parse(await readFile(cachePath, 'utf8')) } catch { /* none */ }
     if (cache?.key === cacheKey) chunks.forEach((_, i) => { const e = cache.texts[i]; transcripts[i] = typeof e === 'string' ? { text: e } : e ?? null })
-    // the chunks that this run transcribes: every chunk, or those that failed in an earlier run
+    // the chunks that this run transcribes: every chunk, or those that an earlier run did not
+    // transcribe (they failed, or the run ended before them)
     const need = chunks.map((_, i) => i).filter((i) => !transcripts[i])
-    if (need.length < chunks.length) log.push(need.length ? `Used the cached transcripts of ${chunks.length - need.length} chunks; this run transcribes the ${need.length} that failed before.` : 'Used the cached transcripts of the chunks.')
+    if (need.length < chunks.length) log.push(need.length ? `Used the cached transcripts of ${chunks.length - need.length} chunks; this run transcribes the other ${need.length} (they failed in an earlier run, or it ended before them).` : 'Used the cached transcripts of the chunks.')
     // the calls after the transcription: with auto_keywords the keyword job and its wait; the
     // burn and its wait
     const endCalls = (o.autoKeywords ? 2 : 0) + (p.words_only ? 0 : 2)
     if (need.length) {
-      // The run writes the chunk cache only after the whole transcription, so a run that reaches
-      // the cap of tool calls loses its paid work, and a new run pays again and stops at the same
-      // place. Refuse such a sound before the first paid call.
+      // A sound with more chunks than one run can transcribe would stop at the cap of tool calls,
+      // with the bridge's refusal and no video. Refuse it before the first paid call, with a
+      // text that tells the fix.
       let most = 0
       while (callsMade + transcriptionCalls(most + 1, o.parallel) + endCalls + SPARE_CALLS <= MAX_TOOL_CALLS) most++
       if (need.length > most) {
@@ -624,9 +628,9 @@ export default async function main(p: Record<string, any>, dez: any) {
       for (const [round, model] of attempts.entries()) {
         if (!todo.length) break
         if (round > 0) {
-          // A call past the cap ends the run before it writes the chunk cache, so a retry round
-          // (with the check of a fallback) that does not fit in the calls left is skipped: its
-          // chunks stay failed, and a new run transcribes only those.
+          // A call past the cap ends the run with no video, before the cache write of this batch,
+          // so a retry round (with the check of a fallback) that does not fit in the calls left
+          // is skipped: its chunks stay failed, and a new run transcribes only those.
           const cost = (model === o.sttModel || usable.has(model) ? 0 : 1) + todo.length + Math.ceil(todo.length / o.parallel)
           if (callsMade + cost + laterCalls > MAX_TOOL_CALLS) { log.push(`No retry for ${todo.length} failed chunks: the run is near the most tool calls of one run (${MAX_TOOL_CALLS}).`); break }
           if (model !== o.sttModel && !(await fallbackUsable(model))) continue
@@ -651,9 +655,11 @@ export default async function main(p: Record<string, any>, dez: any) {
       // more chunks; a run with cached chunks makes its video with the gaps
       if (todo.length === idx.length && b === 0 && need.length === chunks.length) throw new Error(`${APP}: transcription failed on ${router} with ${[...tried].join(', ')}: ${lastError}. Try again later, or another router.`)
       for (const i of idx) transcripts[i] = texts[i] ?? null
+      // after each batch, so that a run that ends early (its time limit, a failed cut, a call
+      // past the cap) keeps the chunks that it paid for
+      await writeFile(cachePath, JSON.stringify({ key: cacheKey, texts: transcripts }))
     }
     chunks.forEach((_, i) => words.push(...chunkWords(i, transcripts[i] ?? { text: '' })))
-    if (need.length) await writeFile(cachePath, JSON.stringify({ key: cacheKey, texts: transcripts }))
     if (usedFallback.size) log.push(`Some chunks failed with ${o.sttModel} and used the fallback ${[...usedFallback].join(', ')}.`)
     log.push(`Transcribed ${words.length} words with ${o.sttModel} (router ${router}); word times from the model in ${timedChunks} of ${chunks.length} chunks, aligned by the app in the others.`)
     const gaps = transcripts.filter((t) => !t).length
