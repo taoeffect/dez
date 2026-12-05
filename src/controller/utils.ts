@@ -5,9 +5,21 @@ import { errorText, rawErrorText } from '../utils/errorText'
 import { pathWithTilde } from '../utils/homePath'
 import type { AppFileRoot } from './nativeTypes'
 
-// The read of the user's home folder, kept: the folder does not change
-// while the app runs. A failed read is not kept.
-let homeDirRead: Promise<string> | null = null
+// The user's home folder, read once at the app start (`readHomeFolder`):
+// the folder does not change while the app runs. Null before the read, and
+// when it failed.
+let homeFolder: string | null = null
+
+/** Reads the user's home folder for `dez.controller/displayPath`. The app
+ *  start calls it before it restores the tabs, so that a player shows the
+ *  path of its file in the `~` form from its first render. */
+export async function readHomeFolder(): Promise<void> {
+  try {
+    homeFolder = await sbp('dez.native/homeDir') as string
+  } catch (error) {
+    console.error('Failed to read the home folder:', error)
+  }
+}
 
 export default sbp('sbp/selectors/register', {
   'dez.controller/openUrl' (url: string): void {
@@ -49,7 +61,7 @@ export default sbp('sbp/selectors/register', {
       }
       console.error(`Failed to open the folder of the app ${JSON.stringify(app)}:`, error)
       // The path tells the user where to find the folder by hand.
-      const place = folder === null ? '' : ` It is at ${await sbp('dez.controller/displayPath', folder) as string}.`
+      const place = folder === null ? '' : ` It is at ${sbp('dez.controller/displayPath', folder) as string}.`
       sbp('dez.ui/toast', 'app-global', {
         title: `Could not open the folder of the app ${app}`,
         message: errorText(`The system did not open the folder of the app in a file manager. Open it by hand.${place}`, rawErrorText(error)),
@@ -70,7 +82,7 @@ export default sbp('sbp/selectors/register', {
       await revealItemInDir(path)
     } catch (error) {
       console.error('Failed to show the file in the file manager:', error)
-      const shownPath = await sbp('dez.controller/displayPath', path) as string
+      const shownPath = sbp('dez.controller/displayPath', path) as string
       // The path tells the user where to find the file by hand.
       sbp('dez.ui/toast', 'app-global', {
         title: 'Could not show the file',
@@ -81,17 +93,13 @@ export default sbp('sbp/selectors/register', {
   },
 
   // The absolute path `path` as the UI shows it: `~` in place of the user's
-  // home folder (`pathWithTilde`). When the home folder cannot be read, the
-  // path comes back as it is.
-  async 'dez.controller/displayPath' (path: string): Promise<string> {
-    try {
-      homeDirRead ??= sbp('dez.native/homeDir') as Promise<string>
-      return pathWithTilde(path, await homeDirRead)
-    } catch (error) {
-      homeDirRead = null
-      console.error('Failed to read the home folder:', error)
-      return path
-    }
+  // home folder (`pathWithTilde`). Synchronous, so that a text that holds a
+  // path is whole from its first render (the `aria-label` of the clock of a
+  // clip, which a screen reader tells at the first focus). Before the read
+  // of the home folder (`readHomeFolder`), or when it failed, the path
+  // comes back as it is.
+  'dez.controller/displayPath' (path: string): string {
+    return homeFolder === null ? path : pathWithTilde(path, homeFolder)
   },
 
   // The folder of the file root `root` as the UI shows it (`displayPath`),
@@ -100,7 +108,7 @@ export default sbp('sbp/selectors/register', {
   // the place without a path then.
   async 'dez.controller/displayAppDir' (root: AppFileRoot = 'app'): Promise<string | null> {
     try {
-      return await sbp('dez.controller/displayPath', await sbp('dez.native/getAppDir', root)) as string
+      return sbp('dez.controller/displayPath', await sbp('dez.native/getAppDir', root)) as string
     } catch (error) {
       console.error(`Failed to read the folder of the file root "${root}":`, error)
       return null

@@ -140,6 +140,11 @@ describe('media player', () => {
     return browser.execute(() => document.querySelector('.cm-content .media-player__save')?.getAttribute('aria-label') ?? null)
   }
 
+  // The name of the first clock, which tells all that its tooltip tells.
+  async function clockLabel (): Promise<string | null> {
+    return browser.execute(() => document.querySelector('.cm-content .media-player__clock')?.getAttribute('aria-label') ?? null)
+  }
+
   // Moves the pointer away to `away`, then onto the first Save control: the
   // trash of a saved clip shows only when the pointer comes to the check
   // anew.
@@ -556,6 +561,11 @@ describe('media player', () => {
     const gone: ShownPlayer = { kind: 'audio', id: 'b', available: false, source: null, seconds: null, picture: null, clock: null, save: null }
     await waitForValue(browser, 'players', () => shownPlayers(browser), [temp, gone])
     expect(await problemCards(browser)).toStrictEqual([GONE_CARD])
+    // The name of the clock holds the path of the temp copy from the start,
+    // before the pointer or the focus came to the clock: a screen reader
+    // tells that name when the clock gets the focus, and need not tell a
+    // later change of it.
+    expect(await clockLabel()).toBe(`Not saved. This clip is available until ${await pageTime(expires)}. Save it to keep it. Temporary file: ~/.cache/dez/media/kept-copy.wav`)
 
     // The clock of a temp copy also tells where the file is. The home
     // folder of the app is the temp folder of this run, and `~` stands for

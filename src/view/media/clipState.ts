@@ -117,15 +117,15 @@ export interface ProblemCard {
   /** What the user can do; null when nothing can be done. */
   hint: string | null
   /** The line that names the clip's saved or linked file; null for a clip
-   *  with neither, and until the path is read. */
+   *  with neither. */
   file: string | null
 }
 
 /** The card of a clip with `problem`. `type` is the media type of the
  *  clip's tag (null: not known). `file` tells that the clip's source is its
  *  saved file or a linked file (null: neither), and `path` is the path of
- *  that file as the user reads it (`~` for the home folder), or null while
- *  it is not read. */
+ *  that file as the user reads it (`~` for the home folder; null with no
+ *  such file). */
 export function problemCard(
   problem: ClipProblem,
   clip: { type: string | null, file: 'saved' | 'linked' | null, path: string | null },

@@ -4,6 +4,7 @@ import type { AppStatePayload } from '../model/persistence/types'
 import type { ProviderConfig } from '../model/providers'
 import type { ModelSnapshot } from '../model/snapshot'
 import { stopUpdateCheckerService } from './updates'
+import { readHomeFolder } from './utils'
 
 let initialized = false
 let initPromise: Promise<void> | null = null
@@ -74,6 +75,10 @@ export default sbp('sbp/selectors/register', {
       }
       await sbp('dez.model/prompts/init')
       await sbp('dez.model/modelCache/init')
+
+      // Before the tabs: the players of a restored conversation show the
+      // path of their file (`dez.controller/displayPath`) at once.
+      await readHomeFolder()
 
       if (Array.isArray(state.tabs)) {
         await sbp('dez.model/appState/restore', state)

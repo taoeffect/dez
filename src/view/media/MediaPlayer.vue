@@ -468,43 +468,23 @@ function togglePlay(): void {
 // focus comes to the clock, which is when its tooltip shows.
 const now = ref(Date.now())
 
-/** The pointer or the focus came to the clock of this player. */
-const clockVisited = ref(false)
-
 function onClockVisit(): void {
   now.value = Date.now()
-  clockVisited.value = true
 }
 
 // Where the clip's file (the temp copy, the saved file, or the linked file)
-// is, as the user reads it (`~` for the home folder): the clock's tooltip
-// and the card of a clip that cannot play show it, so that the user can
-// find the file. Null for a clip with no file, and until the path is read.
-// The path is for the eye only: it goes into no doc text, so no request
-// holds it.
-const filePath = ref<string | null>(null)
-
-/** The source whose path the player can show now; null when it shows no
- *  path. Most players never show one, so the path is read only then:
- *  - a temp copy: in the tooltip of the clock, from the first time that
- *    the pointer or the focus comes to the clock;
- *  - a saved or linked file: on the card of a clip that this computer
- *    cannot play (`problemCard`). */
-const pathSource = computed(() => {
+// is, as the user reads it (`~` for the home folder): the clock of a temp
+// copy (its tooltip and its `aria-label`) and the card of a clip that
+// cannot play show it, so that the user can find the file. Null for a clip
+// with no file. A computed runs only when it is read, so a player that
+// shows no path makes none. The path is for the eye only: it goes into no
+// doc text, so no request holds it.
+const filePath = computed(() => {
   const kind = sourceKind.value
-  if (kind === 'temp') return clockVisited.value ? props.src : null
-  if (kind === 'saved' || kind === 'linked') return unavailable.value === 'cannot-play' ? props.src : null
-  return null
+  return props.src !== null && (kind === 'temp' || kind === 'saved' || kind === 'linked')
+    ? sbp('dez.controller/displayPath', props.src) as string
+    : null
 })
-
-watch(pathSource, async (src) => {
-  filePath.value = null
-  if (src === null) return
-  const path = await sbp('dez.controller/displayPath', src) as string
-  // The clip got another source, or shows no path any more, while the path
-  // was read.
-  if (pathSource.value === src) filePath.value = path
-}, { immediate: true })
 
 // The text of the card that shows in place of a clip that does not play.
 const card = computed(() => {

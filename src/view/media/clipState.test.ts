@@ -156,17 +156,12 @@ describe('problemCard', () => {
     expect(problemCard('cannot-play', { type: ' ', file: null, path: null }).text).toBe(text)
   })
 
-  it('names the saved file of a clip that cannot play, once its path is read', () => {
+  it('names the saved file of a clip that cannot play', () => {
     const path = '~/.config/dez/assets/generated/video/9f3c.webm'
     expect(problemCard('cannot-play', { type: 'video/webm', file: 'saved', path })).toStrictEqual({
       text: CANNOT_PLAY,
       hint: OPEN_HINT,
       file: 'Saved file: ~/.config/dez/assets/generated/video/9f3c.webm',
-    })
-    expect(problemCard('cannot-play', { type: 'video/webm', file: 'saved', path: null })).toStrictEqual({
-      text: CANNOT_PLAY,
-      hint: OPEN_HINT,
-      file: null,
     })
   })
 
