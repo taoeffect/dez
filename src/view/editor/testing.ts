@@ -1,6 +1,6 @@
 // Unit tests only: the helpers that several editor tests share.
 import { history, isolateHistory, redo, undo } from '@codemirror/commands'
-import { EditorSelection, EditorState, type Text, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, type WidgetType } from '@codemirror/view'
 import { expect, vi } from 'vitest'
 import { appTagText } from '../../model/chat/appTags'
@@ -212,7 +212,7 @@ export function createState(texts: string[], roles: Role[], ranges: Array<number
 
 /** What a state of `threadState` starts with. */
 interface ThreadContent {
-  doc: string | Text
+  doc: string
   selection: EditorSelection | undefined
   sections: SectionModel[]
   streaming: string | null
@@ -250,10 +250,12 @@ function threadState({ doc, selection, sections, streaming, names, pills }: Thre
 /** A state of `createState` that no change made, with what `state` has
  *  now: its doc, its selection, its section models, its streaming
  *  section, the names of its models, and its prompt pills. Each field of
- *  the new state reads the whole doc. */
+ *  the new state reads the whole doc: the doc goes in as a string, so the
+ *  new state has a `Text` object of its own, which no cache by doc
+ *  (a `WeakMap<Text, …>`, such as the tables of `tables.ts`) holds. */
 export function stateAnew(state: EditorState): EditorState {
   return threadState({
-    doc: state.doc,
+    doc: state.doc.toString(),
     selection: state.selection,
     sections: state.field(sectionsField),
     streaming: state.field(streamingSectionField),
