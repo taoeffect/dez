@@ -478,6 +478,9 @@ export default async function main(p: Record<string, any>, dez: any) {
   const sbp = dez.sbp
   dez = { ...dez, sbp: (selector: string, args?: unknown) => { callsMade++; return sbp(selector, args) } }
   for (const k of Object.keys(p)) if (!KNOWN.includes(k)) throw new RangeError(`${APP}: unknown parameter "${k}". Known: ${KNOWN.join(', ')}`)
+  if (p.keywords != null && !(Array.isArray(p.keywords) && p.keywords.every((k: unknown) => typeof k === 'string'))) {
+    throw new RangeError(`${APP}: keywords is a list of words, as in {"keywords": ["social"]}, not ${JSON.stringify(p.keywords)}.`)
+  }
   const input = dez.inputs[0]
   if (!input || input.kind !== 'video') throw new RangeError(`${APP} needs one video clip in inputs, as "@a".`)
 
