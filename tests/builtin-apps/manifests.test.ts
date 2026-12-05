@@ -39,7 +39,8 @@ describe('the built-in apps that Dez ships', () => {
   it('are the only apps that the texts for a model name', () => {
     const helps = [APPS_TOOL, AUDIO_TOOL, IMAGE_TOOL, VIDEO_TOOL].flatMap((tool) => tool.subcommands.map(({ name }) => {
       const call = parseSubcommandCall(tool, { command: 'help', parameters: JSON.stringify({ command: name }) })
-      return call.kind === 'text' ? call.text : ''
+      if (call.kind !== 'text') throw new Error(`${tool.name} ${name}: the help call gave no text`)
+      return call.text
     }))
     const texts = [BUILT_IN_SYSTEM_PROMPT, ...TOOL_DEFINITIONS.flatMap(({ description, parameters }) => [description, ...parameters.map((parameter) => parameter.description)]), ...helps]
     const named = new Set(texts.flatMap((text) => text.match(/\bdez-[a-z]+(?:-[a-z]+)*/g) ?? []))
