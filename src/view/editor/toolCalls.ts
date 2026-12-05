@@ -449,14 +449,14 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
     if (chips.length === 0) return
     const parts = sectionCallParts(chipSection)
     chips.forEach((block, index) => {
-      const state = toolCallState(block, section.id === streamingSectionId)
+      const callState = toolCallState(block, section.id === streamingSectionId)
       calls.push({
         ...block,
         from: from + block.from,
         to: from + block.to,
         source: parts[index].source,
-        state,
-        intermediate: intermediateCall(block, state, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, results[sectionIndex][index], names),
+        state: callState,
+        intermediate: intermediateCall(block, callState, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, results[sectionIndex][index], names),
         summary: parts[index].summary,
       })
     })
