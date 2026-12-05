@@ -55,7 +55,8 @@
 // accurate). For the other models the run aligns the words to the sound itself (steps 3 above).
 //
 // Optional parameters
-//   words_file     /work path of a words JSON ([{w,s,e,key?}]) to reuse; skips transcription
+//   words_file     /work path of a words JSON ([{w,s,e,key?}]) to reuse; skips transcription and
+//                  auto_keywords (its "key" marks are the keywords), so the run calls no model
 //   stt_model      speech-to-text model: a full id ("venice/openai/whisper-large-v3") or an id
 //                  within the router ("openai/whisper-large-v3"); default: the table above
 //   font           shipped font file (default Montserrat-Black.otf, the font of the reference
@@ -67,7 +68,7 @@
 //   highlight      "#2BFF2B"   spoken word
 //   keyword_color  "#FFE81A"   spoken word when it is a keyword
 //   keywords       ["social", ...] words (case-insensitive) that use keyword_color
-//   auto_keywords  false; true = a cheap LLM picks ~1 emphasis word per sentence
+//   auto_keywords  false; true = a cheap LLM picks ~1 emphasis word per sentence (not with words_file)
 //   keyword_model  text model for auto_keywords, full id or id within the router; default above
 //   max_words      4     words per page
 //   line_chars     14    max characters per line (2 lines per page)
@@ -494,16 +495,18 @@ export default async function main(p: Record<string, any>, dez: any) {
     if (!have.length) throw new RangeError(NO_ROUTER)
     throw new RangeError(`${APP}: the parameter "router" is required. Use the router the user named; else the provider that you run on, if it is one of ${ROUTER_ORDER.join(', ')}; else the first available in that order. Available to this user: ${have.join(', ')}. Example: {"router": "${have[0]}"}`)
   }
-  const needModels = !p.words_file || p.auto_keywords
-  if (needModels && !(await routerAvailable(dez, router))) {
+  // A run on a words file calls no model: the file gives the words and their keyword marks
+  // ("key"), so it skips auto_keywords and needs no router that is set up
+  const pickKeywords = Boolean(p.auto_keywords) && !p.words_file
+  if (!p.words_file && !(await routerAvailable(dez, router))) {
     const have = await availableRouters(dez)
     if (!have.length) throw new RangeError(NO_ROUTER)
     throw new RangeError(`${APP}: router "${router}" is not set up for this user (no models). Available routers: ${have.join(', ')}. Run again with one of them, e.g. {"router": "${have[0]}"}.`)
   }
   const sttModel = resolveModel(router, p.stt_model, DEFAULTS[router]?.stt, 'speech-to-text model')
-  const keywordModel = p.auto_keywords ? resolveModel(router, p.keyword_model, DEFAULTS[router]?.keywords, 'keyword model') : ''
+  const keywordModel = pickKeywords ? resolveModel(router, p.keyword_model, DEFAULTS[router]?.keywords, 'keyword model') : ''
   if (!p.words_file) await checkModel(dez, sttModel, 'speech-to-text model', router)
-  if (p.auto_keywords) await checkModel(dez, keywordModel, 'keyword model', router)
+  if (pickKeywords) await checkModel(dez, keywordModel, 'keyword model', router)
 
   const o = {
     sttModel,
@@ -511,7 +514,7 @@ export default async function main(p: Record<string, any>, dez: any) {
     uppercase: p.uppercase ?? true,
     color: p.color ?? '#FFFFFF', highlight: p.highlight ?? '#2BFF2B', keywordColor: p.keyword_color ?? '#FFE81A',
     keywords: (p.keywords ?? []).map((k: string) => k.toLowerCase()),
-    autoKeywords: p.auto_keywords ?? false,
+    autoKeywords: pickKeywords,
     keywordModel,
     maxWords: p.max_words ?? 4, lineChars: p.line_chars ?? 14,
     fontSize: p.font_size ?? 0.0578, position: p.position ?? 0.82,
@@ -537,6 +540,7 @@ export default async function main(p: Record<string, any>, dez: any) {
     const path = workFile(dez.workFolder, String(p.words_file)).path
     words = JSON.parse(await readFile(path, 'utf8'))
     log.push(`Read ${words.length} words from ${p.words_file}.`)
+    if (p.auto_keywords) log.push('auto_keywords: skipped, as words_file gives the words and their keyword marks ("key").')
   } else {
     if (!input.audio) throw new RangeError(`${APP}: @${input.id} has no sound (or the run did not decode it).`)
     const rate = input.audio.rate
