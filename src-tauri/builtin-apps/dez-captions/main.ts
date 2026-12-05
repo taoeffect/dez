@@ -47,6 +47,7 @@
 // A chunk that fails twice with the default model goes to the router's fallback models
 // (venice: openai/whisper-large-v3; trustedrouter: mistralai/voxtral-mini-2602, openai/whisper-1;
 // apimart: gpt-4o-transcribe; openrouter: openai/whisper-large-v3). A given stt_model has no fallback.
+// A fallback that the user cannot use (gone at the provider, not in the user's list) is skipped.
 // "word times": the model returns the time of each word, which the run uses as they are (most
 // accurate). For the other models the run aligns the words to the sound itself (steps 3 above).
 //
@@ -404,7 +405,8 @@ function fontPath(dez: any, spec: unknown): string {
 const BATCH = 20
 // The most Dez tool calls of one run of an app (APP_RUN_MAX_TOOL_CALLS, src/model/tools/appsTool.ts).
 const MAX_TOOL_CALLS = 200
-// The calls that the guard of main keeps for the retries of failed chunks and the waits for open jobs.
+// The calls that the guard of main keeps for the retries of failed chunks, the checks of the
+// fallback models, and the waits for open jobs.
 const SPARE_CALLS = 20
 
 /** The tool calls of the transcription of `count` chunks, as main makes them: for each BATCH of
@@ -571,6 +573,17 @@ export default async function main(p: Record<string, any>, dez: any) {
     }
     const pool: Record<string, { status: string, body: string }> = {}
     const attempts = [o.sttModel, o.sttModel, ...(p.stt_model ? [] : (FALLBACKS[router] ?? []))]
+    // A fallback that the user cannot use (gone at the provider, not in the user's list) is
+    // skipped: model_invoke refuses it before any job, and that error would end the run and lose
+    // the paid chunks. One free model_info call for each fallback, only when a round needs it.
+    const usable = new Map<string, boolean>()
+    const fallbackUsable = async (model: string) => {
+      if (!usable.has(model)) {
+        usable.set(model, await dez.sbp('dez.tools/model_info', { model, only: 'cost' }).then(() => true, () => false))
+        if (!usable.get(model)) log.push(`The fallback ${model} is not available to this user: skipped it.`)
+      }
+      return usable.get(model)
+    }
     const usedFallback = new Set<string>()
     let lastError = ''
     for (let b = cache?.key === cacheKey ? chunks.length : 0; b < chunks.length; b += BATCH) {
@@ -591,6 +604,7 @@ export default async function main(p: Record<string, any>, dez: any) {
       let todo = [...idx]
       for (const [round, model] of attempts.entries()) {
         if (!todo.length) break
+        if (model !== o.sttModel && !(await fallbackUsable(model))) continue
         if (round > 0) await new Promise((r) => setTimeout(r, 3000 * round)) // back off before a retry
         const failed: number[] = []
         // at most `parallel` requests at a time: some routers throttle bursts (HTTP 503/429)
@@ -606,7 +620,7 @@ export default async function main(p: Record<string, any>, dez: any) {
         todo = failed
       }
       for (const i of todo) log.push(`Chunk ${i} (${cuts[i][0].toFixed(1)}-${cuts[i][1].toFixed(1)} s): every model failed (${lastError}); no words there.`)
-      if (todo.length === idx.length && b === 0) throw new Error(`${APP}: transcription failed on ${router} with ${attempts.filter((m, k) => attempts.indexOf(m) === k).join(', ')}: ${lastError}. Try again later, or another router.`)
+      if (todo.length === idx.length && b === 0) throw new Error(`${APP}: transcription failed on ${router} with ${attempts.filter((m, k) => attempts.indexOf(m) === k && usable.get(m) !== false).join(', ')}: ${lastError}. Try again later, or another router.`)
       for (const i of idx) { transcripts[i] = texts[i] ?? { text: '' }; words.push(...chunkWords(i, transcripts[i])) }
     }
     if (transcripts.length) await writeFile(cachePath, JSON.stringify({ key: cacheKey, texts: transcripts }))
