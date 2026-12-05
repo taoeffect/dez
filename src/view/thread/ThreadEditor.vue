@@ -32,11 +32,11 @@ import {
   pillsField,
   promptAtomicRanges,
   promptPillMouseHandler,
+  promptPillRanges,
   promptPills,
   roleSeparatorAtomicRanges,
   roleSeparatorMouseHandler,
   roleSeparators,
-  scanPills,
   sectionsField,
   serializeSelectionForClipboard,
   TEXT_GUTTER,
@@ -266,7 +266,7 @@ function moveCursorAcrossPromptLeft(v: EditorView): boolean {
   const { state } = v
   const range = state.selection.main
   if (!range.empty) return false
-  const pill = scanPills(state.doc.toString()).find((p) => p.to === range.head)
+  const pill = promptPillRanges(state).find((p) => p.to === range.head)
   if (!pill) return false
   if (state.field(pillsField).get(pill.id)?.expanded) return false
   v.dispatch({
@@ -281,7 +281,7 @@ function moveCursorAcrossPromptRight(v: EditorView): boolean {
   const { state } = v
   const range = state.selection.main
   if (!range.empty) return false
-  const pill = scanPills(state.doc.toString()).find((p) => p.from === range.head)
+  const pill = promptPillRanges(state).find((p) => p.from === range.head)
   if (!pill) return false
   if (state.field(pillsField).get(pill.id)?.expanded) return false
   v.dispatch({
@@ -577,7 +577,7 @@ function updatePromptAutocomplete(v: EditorView) {
   // Pills do not nest (`scanPills` rejects a pill inside a pill body), so
   // accepting a prompt inside a pill would break that pill. Typing
   // `/prompt ` in an expanded pill body offers nothing.
-  if (scanPills(v.state.doc.toString()).some((pill) => pill.from < range.head && from < pill.to)) {
+  if (promptPillRanges(v.state).some((pill) => pill.from < range.head && from < pill.to)) {
     closeAutocomplete()
     return
   }

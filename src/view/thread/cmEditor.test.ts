@@ -1,6 +1,6 @@
-import { defaultKeymap, deleteCharForward, history, redo, undo, undoDepth } from '@codemirror/commands'
+import { defaultKeymap, deleteCharForward, history, isolateHistory, redo, undo, undoDepth } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
-import { EditorSelection, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorSelection, EditorState, Transaction, type Text, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
 import { describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,9 @@ import {
   physicalLineBoundarySelection,
   pillsField,
   plainTextPasteTransaction,
+  promptAtomicRanges,
+  promptPillRanges,
+  promptPills,
   reconcileSectionModelsToDoc,
   roleSeparatorAtomicRanges,
   roleSeparators,
@@ -38,17 +41,20 @@ import {
   setSectionThinkingEffect,
   splitSectionEffect,
   strictMultiCursorBackspace,
+  togglePillExpandedEffect,
   toggleSectionRoleEffect,
   unwrapBrokenPills,
+  updatePillMetaEffect,
   type PillMetadata,
   type SectionModel,
 } from './cmEditor'
-import { modelDisplayNamesField, streamingSectionField } from './modelChip'
+import { modelDisplayNamesField, setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from './modelChip'
 import { thinkingExpandedField } from './thinkingPill'
 import { compactionTagText } from '../../model/chat/compaction'
 import { SENTINEL_CHAR, sectionVisibleText } from '../../model/chat/content'
 import type { ContentNode, ModelRef, Role, Section, SectionThinking } from '../../model/chat/types'
 import { toolBlockText } from '../../model/chat/toolBlocks'
+import type { ModelDisplayNames } from '../../model/providers/types'
 import { serializeConversationAsMarkdown } from '../../model/persistence/conversationFormat'
 import TOOL_CHIP_REPLIES from './toolChipReplies.fixture.md?raw'
 
@@ -85,6 +91,15 @@ function dispatchCommand(state: EditorState, command: (view: EditorView) => bool
   } as EditorView
   expect(command(view)).toBe(true)
   return nextState
+}
+
+/** Each range of the atomic sets of `state`. */
+function atomicRanges(state: EditorState): [number, number][] {
+  const found: [number, number][] = []
+  for (const source of state.facet(EditorView.atomicRanges)) {
+    for (const cursor = source({ state } as EditorView).iter(); cursor.value; cursor.next()) found.push([cursor.from, cursor.to])
+  }
+  return found
 }
 
 describe('CodeMirror section role reconciliation', () => {
@@ -289,10 +304,7 @@ describe('a first section that is a compaction section', () => {
   it('draws the pill of the compaction section in place of its tag line, as one atomic range', () => {
     const state = compactedState()
     const separators = [DOC.indexOf(SECTION_SEP), DOC.lastIndexOf(SECTION_SEP)]
-    const atomic: [number, number][] = []
-    for (const source of state.facet(EditorView.atomicRanges)) {
-      for (const cursor = source({ state } as EditorView).iter(); cursor.value; cursor.next()) atomic.push([cursor.from, cursor.to])
-    }
+    const atomic = atomicRanges(state)
 
     expect(pills(state)).toStrictEqual([
       [0, TAG.length, 0, 'agent'],
@@ -1446,6 +1458,265 @@ describe('broken prompt pills', () => {
 
     expect(sections.map((section) => section.content)).toEqual([[textNode('x a\nb')]])
     expect(copied).toBe('<dez:pill type="user"/>\nx a\nb')
+  })
+})
+
+// The role pills and the prompt pills of a state move with a change, and
+// are found again in the doc only when a change can make one come or go.
+// So after each change, a state must show what a new state of the same doc
+// shows.
+describe('the pills of a state after a change', () => {
+  const MODEL: ModelRef = { providerId: 'zai', modelId: 'glm-5.2' }
+  const OTHER_MODEL: ModelRef = { providerId: 'openrouter', modelId: 'anthropic/claude-sonnet-4.5' }
+  const THINKING: SectionThinking = { text: 'plan the answer', replay: { kind: 'field', field: 'reasoning_content' } }
+  const TAG = compactionTagText({ count: 2, lastId: 'c', pictures: [] })
+  const SEPARATOR = `\n${SECTION_SEP}\n`
+  const DOC = [`Ask ${encodePrompt('p1', 'Summarize\nthis')} now`, 'An answer\nof two lines', 'More', 'The last answer'].join(SEPARATOR)
+  const MODELS: SectionModel[] = [
+    { id: 'u1', role: 'user' },
+    { id: 'a1', role: 'agent', model: MODEL, durationMs: 1500 },
+    { id: 'u2', role: 'user' },
+    { id: 'a2', role: 'agent', model: OTHER_MODEL },
+  ]
+  const SUMMARY: PillMetadata = { promptId: 'saved', name: 'Summary', expanded: false }
+
+  interface Seed {
+    doc?: string | Text
+    models?: SectionModel[]
+    meta?: Map<string, PillMetadata>
+    names?: ModelDisplayNames
+    streaming?: string | null
+  }
+
+  function pillState({ doc = DOC, models = MODELS, meta = new Map([['p1', SUMMARY]]), names, streaming = null }: Seed = {}): EditorState {
+    return EditorState.create({
+      doc,
+      extensions: [
+        sectionsField.init(() => models),
+        pillsField.init(() => meta),
+        names ? modelDisplayNamesField.init(() => names) : modelDisplayNamesField,
+        streamingSectionField.init(() => streaming),
+        thinkingExpandedField,
+        roleSeparators,
+        roleSeparatorAtomicRanges,
+        promptPills,
+        promptAtomicRanges,
+        unwrapBrokenPills,
+        history(),
+      ],
+    })
+  }
+
+  /** A new state of the doc, the section models, the pill metadata, the
+   *  model names, and the streaming section of `state`. */
+  function rebuilt(state: EditorState): EditorState {
+    return pillState({
+      doc: state.doc,
+      models: state.field(sectionsField),
+      meta: state.field(pillsField),
+      names: state.field(modelDisplayNamesField),
+      streaming: state.field(streamingSectionField),
+    })
+  }
+
+  /** What `state` draws in place of text (the place of each range, with
+   *  its widget or its class), its atomic ranges, and its prompt pills. */
+  function shown(state: EditorState): { drawn: unknown[], atomic: [number, number][], prompts: readonly unknown[] } {
+    const drawn: unknown[] = []
+    for (const source of state.facet(EditorView.decorations)) {
+      if (typeof source === 'function') continue
+      for (const cursor = source.iter(); cursor.value; cursor.next()) drawn.push([cursor.from, cursor.to, cursor.value.spec.widget ?? cursor.value.spec.class])
+    }
+    return { drawn, atomic: atomicRanges(state), prompts: promptPillRanges(state) }
+  }
+
+  /** The sets of `state`, in the order of the extensions of `pillState`. */
+  function sets(state: EditorState): Record<'roles' | 'prompts' | 'roleAtoms' | 'promptAtoms', unknown> {
+    const drawn = state.facet(EditorView.decorations).filter((source) => typeof source !== 'function')
+    const atomic = state.facet(EditorView.atomicRanges).map((source) => source({ state } as EditorView))
+    expect([drawn.length, atomic.length]).toStrictEqual([2, 2])
+    return { roles: drawn[0], prompts: drawn[1], roleAtoms: atomic[0], promptAtoms: atomic[1] }
+  }
+
+  function find(state: EditorState, text: string): number {
+    const index = state.doc.toString().indexOf(text)
+    expect(index, `"${text}" in the doc`).toBeGreaterThanOrEqual(0)
+    return index
+  }
+
+  function pillOf(state: EditorState, id: string) {
+    return scanPills(state.doc.toString()).find((pill) => pill.id === id)!
+  }
+
+  type Edit = [name: string, apply: (state: EditorState) => EditorState]
+
+  function change(name: string, spec: (state: EditorState) => TransactionSpec): Edit {
+    return [name, (state) => state.update(spec(state)).state]
+  }
+
+  /** Applies `edits` one after the other; after each, the state shows
+   *  what a new state of its doc shows, and knows the pills of its doc. */
+  function applyEdits(start: EditorState, edits: Edit[]): EditorState {
+    let state = start
+    for (const [name, apply] of edits) {
+      state = apply(state)
+      expect(shown(state), name).toStrictEqual(shown(rebuilt(state)))
+      expect(promptPillRanges(state), name).toStrictEqual(scanPills(state.doc.toString()))
+    }
+    return state
+  }
+
+  it('shows what a new state of the same doc shows after each change of the text', () => {
+    const start = pillState()
+    // Three role pills and one prompt pill.
+    expect(shown(start).drawn).toHaveLength(4)
+    expect(shown(start).atomic).toHaveLength(4)
+
+    const end = applyEdits(start, [
+      change('a token at the doc end', (state) => ({ changes: { from: state.doc.length, insert: ' and a token' } })),
+      change('a key between two role pills', (state) => ({ changes: { from: find(state, 'of two'), insert: 'x' } })),
+      change('a key right after a role pill line', (state) => ({ changes: { from: find(state, 'More'), insert: 'x' } })),
+      change('a key right before a role pill line', (state) => ({ changes: { from: find(state, 'More') + 4, insert: 'x' } })),
+      change('a key at the doc start', () => ({ changes: { from: 0, insert: 'x' } })),
+      change('a key right before a prompt pill', (state) => ({ changes: { from: pillOf(state, 'p1').from, insert: 'x' } })),
+      change('a key right after a prompt pill', (state) => ({ changes: { from: pillOf(state, 'p1').to, insert: 'x' } })),
+      change('two changes in one transaction', (state) => ({
+        changes: [{ from: find(state, 'Ask'), insert: 'We ' }, { from: find(state, 'last'), to: find(state, 'last') + 4, insert: 'final' }],
+      })),
+      change('a split', (state) => ({
+        changes: { from: find(state, 'of two'), insert: SEPARATOR },
+        effects: splitSectionEffect.of({ afterIndex: 1, newId: 'u3' }),
+      })),
+      change('a merge', (state) => ({
+        changes: { from: find(state, 'of two') - SEPARATOR.length, to: find(state, 'of two') },
+        effects: mergeSectionEffect.of({ removeIndex: 2 }),
+        annotations: isolateHistory.of('full'),
+      })),
+      ['an undo of the merge', (state) => dispatchCommand(state, undo)],
+      ['a redo of the merge', (state) => dispatchCommand(state, redo)],
+      change('a paste with two separators', (state) => ({ changes: { from: find(state, 'now'), insert: `one${SEPARATOR}two${SEPARATOR}three ` } })),
+      change('a delete over a role pill line', (state) => ({ changes: { from: find(state, 'lines'), to: find(state, 'More') } })),
+      change('text on a role pill line', (state) => ({ changes: { from: find(state, SECTION_SEP), insert: 'x' } })),
+      change('the role pill line with its separator alone again', (state) => ({ changes: { from: find(state, SECTION_SEP) - 1, to: find(state, SECTION_SEP) } })),
+      change('lines pasted before the separator of a role pill line', (state) => ({ changes: { from: find(state, SECTION_SEP), insert: 'a\nb' } })),
+      change('that separator alone on its line again', (state) => ({ changes: { from: find(state, SECTION_SEP) - 1, to: find(state, SECTION_SEP) } })),
+      change('spaces on a role pill line', (state) => ({ changes: { from: find(state, SECTION_SEP) + 1, insert: '  ' } })),
+      change('a role pill line joined to the line before it', (state) => ({ changes: { from: find(state, SECTION_SEP) - 1, to: find(state, SECTION_SEP) } })),
+      change('that line break again', (state) => ({ changes: { from: find(state, SECTION_SEP), insert: '\n' } })),
+    ])
+
+    // Four role pills and one prompt pill.
+    expect(shown(end).atomic).toHaveLength(5)
+  })
+
+  it('shows what a new state shows after each change of a prompt pill', () => {
+    const expanded = (state: EditorState, id: string, from: string, to: string): TransactionSpec => {
+      const pill = pillOf(state, id)
+      return {
+        changes: { from: pill.bodyFrom, to: pill.bodyTo, insert: state.sliceDoc(pill.bodyFrom, pill.bodyTo).replaceAll(from, to) },
+        effects: togglePillExpandedEffect.of({ id }),
+      }
+    }
+
+    const end = applyEdits(pillState(), [
+      change('a new prompt pill', (state) => ({
+        changes: { from: find(state, 'More'), insert: encodePrompt('p2', 'Other body') },
+        effects: setPillsEffect.of(new Map([...state.field(pillsField), ['p2', { promptId: null, name: 'Other', expanded: false }]])),
+      })),
+      change('an expanded pill', (state) => expanded(state, 'p1', PILL_NL, '\n')),
+      change('a key at the start of an expanded body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyFrom, insert: 'x' } })),
+      change('a key at the end of an expanded body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyTo, insert: 'x' } })),
+      change('a line break in an expanded body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyFrom + 3, insert: '\n' } })),
+      change('a token at the doc end, after the pills', (state) => ({ changes: { from: state.doc.length, insert: ' token' } })),
+      change('an emptied expanded body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyFrom, to: pillOf(state, 'p1').bodyTo } })),
+      change('a key in an empty expanded body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyFrom, insert: 'Short\nbody' } })),
+      change('a collapsed pill again', (state) => expanded(state, 'p1', '\n', PILL_NL)),
+      change('a new name of a pill', () => ({ effects: updatePillMetaEffect.of({ id: 'p1', patch: { name: 'Renamed' } }) })),
+      change('a close marker in a pill body', (state) => ({ changes: { from: pillOf(state, 'p2').bodyFrom + 5, insert: PILL_CLOSE } })),
+      change('a separator in a pill body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyFrom + 5, insert: SEPARATOR } })),
+      change('a deleted prompt pill', (state) => ({ changes: { from: pillOf(state, 'p2').from, to: pillOf(state, 'p2').to } })),
+    ])
+
+    expect(promptPillRanges(end)).toStrictEqual([])
+  })
+
+  it('shows what a new state shows after each change of what a role pill shows', () => {
+    applyEdits(pillState(), [
+      change('a role toggle', () => ({ effects: toggleSectionRoleEffect.of({ id: 'u2' }) })),
+      change('new model names', () => ({
+        effects: setModelDisplayNamesEffect.of({ providers: new Map([['zai', 'Z.AI']]), models: new Map([['zai/glm-5.2', 'GLM']]), readableNames: new Map() }),
+      })),
+      change('a streaming section', () => ({ effects: setStreamingSectionEffect.of('a2') })),
+      change('a token of the streaming section', (state) => ({ changes: { from: state.doc.length, insert: ' token' } })),
+      change('the end of the stream', () => ({ effects: setStreamingSectionEffect.of(null) })),
+      change('a reply time', (state) => ({
+        effects: setSectionsEffect.of(state.field(sectionsField).map((model) => (model.id === 'a2' ? { ...model, durationMs: 900 } : model))),
+      })),
+      change('another model', (state) => ({
+        effects: setSectionsEffect.of(state.field(sectionsField).map((model) => (model.id === 'a2' ? { ...model, model: MODEL } : model))),
+      })),
+    ])
+  })
+
+  it('follows the tag line of a compaction section', () => {
+    const models: SectionModel[] = [{ id: 'c', role: 'agent', model: MODEL, durationMs: 4213 }, { id: 'u', role: 'user' }, { id: 'a', role: 'agent' }]
+    const start = pillState({ doc: [`${TAG}\nNotes`, 'ask', 'answer'].join(SEPARATOR), models, meta: new Map() })
+    const longTag = compactionTagText({ count: 12, lastId: 'c', pictures: [] })
+    expect(atomicRanges(start)[0]).toStrictEqual([0, TAG.length])
+
+    const noted = applyEdits(start, [change('a key in the notes', (state) => ({ changes: { from: find(state, 'Notes'), insert: 'x' } }))])
+    const long = applyEdits(noted, [change('a longer tag line', () => ({ changes: { from: 0, to: TAG.length, insert: longTag }, annotations: isolateHistory.of('full') }))])
+    const broken = applyEdits(long, [change('text at the end of the tag line', () => ({ changes: { from: longTag.length, insert: 'x' }, annotations: isolateHistory.of('full') }))])
+    const undone = applyEdits(broken, [['an undo', (state) => dispatchCommand(state, undo)]])
+    const typed = applyEdits(pillState({ doc: 'Notes', models: [{ id: 'u', role: 'user' }], meta: new Map() }), [
+      change('a tag line before the text', () => ({ changes: { from: 0, insert: `${TAG}\n` } })),
+    ])
+
+    expect(atomicRanges(long)[0]).toStrictEqual([0, longTag.length])
+    expect(atomicRanges(broken)).toHaveLength(2)
+    expect(atomicRanges(undone)[0]).toStrictEqual([0, longTag.length])
+    expect(atomicRanges(typed)).toStrictEqual([[0, TAG.length]])
+  })
+
+  it('finds the pill that a change with no marker makes of a stray open marker', () => {
+    // A header with no id starts no pill.
+    const start = pillState({ doc: `x ${PILL_OPEN}${PILL_BODY}body${PILL_CLOSE} y`, models: [{ id: 'u', role: 'user' }], meta: new Map() })
+    expect(promptPillRanges(start)).toStrictEqual([])
+
+    const end = applyEdits(start, [
+      change('a key in a section', (state) => ({ changes: { from: state.doc.length, insert: 'z' } })),
+      change('an id in the header', () => ({ changes: { from: 3, insert: 'p9' } })),
+    ])
+
+    expect(promptPillRanges(end).map((pill) => pill.id)).toStrictEqual(['p9'])
+  })
+
+  it('loses the pill whose header a change with no marker breaks', () => {
+    const end = applyEdits(pillState(), [
+      change('a line break in the id', (state) => ({ changes: { from: pillOf(state, 'p1').from + 2, insert: '\n' } })),
+    ])
+
+    expect(promptPillRanges(end)).toStrictEqual([])
+  })
+
+  it('keeps its sets for a thinking token', () => {
+    const state = pillState()
+    const next = state.update({ effects: setSectionThinkingEffect.of({ sectionId: 'a2', thinking: THINKING }) }).state
+
+    expect(next.field(sectionsField)[3].thinking).toStrictEqual(THINKING)
+    expect(sets(next).roles).toBe(sets(state).roles)
+    expect(sets(next).roleAtoms).toBe(sets(state).roleAtoms)
+    expect(sets(next).prompts).toBe(sets(state).prompts)
+    expect(sets(next).promptAtoms).toBe(sets(state).promptAtoms)
+  })
+
+  it('keeps the sets of the prompt pills for a change after the last of them', () => {
+    const state = pillState()
+    const next = state.update({ changes: { from: state.doc.length, insert: ' token' } }).state
+
+    expect(promptPillRanges(next)).toBe(promptPillRanges(state))
+    expect(sets(next).prompts).toBe(sets(state).prompts)
+    expect(sets(next).promptAtoms).toBe(sets(state).promptAtoms)
   })
 })
 

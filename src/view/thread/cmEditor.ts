@@ -3,14 +3,14 @@ import { invertedEffects } from '@codemirror/commands'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type KeyBinding, type ViewUpdate } from '@codemirror/view'
-import { ChangeSet, EditorSelection, EditorState, MapMode, StateEffect, StateField, findClusterBreak, type Extension, type Text, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { ChangeSet, EditorSelection, EditorState, MapMode, StateEffect, StateField, findClusterBreak, type Extension, type Range, type Text, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { tags as t } from '@lezer/highlight'
 import type { MarkdownConfig } from '@lezer/markdown'
 import type { ContentNode, ModelRef, Role, Section, SectionThinking } from '../../model/chat/types'
-import { contentCompactionBlock, firstLine, firstSectionRole } from '../../model/chat/compaction'
+import { contentCompactionBlock, firstSectionRole } from '../../model/chat/compaction'
 import { compactionTextForPeople } from '../../model/chat/compactionNotes'
 import { durationField } from '../../model/chat/duration'
-import { modelRefField } from '../../model/chat/modelRef'
+import { modelRefField, sameModelRef } from '../../model/chat/modelRef'
 import { PILL_MARKER, parsePillMarkerMatch, pillMarkerText } from '../../model/chat/pillMarker'
 import { thinkingField } from '../../model/chat/thinking'
 import { messagesAsMarkdown, sectionTextAsMarkdown, type MarkdownMessage } from '../../model/chat/markdown'
@@ -457,11 +457,11 @@ export function deletedSeparators(tr: Transaction): DeletedSeparator[] {
   return deleted
 }
 
-/** Whether `text` holds a separator from `from` up to `to`. It reads the
- *  parts of `text` in place, with no copy of the range. */
-function hasSeparator(text: Text, from = 0, to = text.length): boolean {
+/** Whether `text` holds the char `char` from `from` up to `to`. It reads
+ *  the parts of `text` in place, with no copy of the range. */
+function holdsChar(text: Text, char: string, from = 0, to = text.length): boolean {
   for (const part of text.iterRange(from, to)) {
-    if (part.includes(SECTION_SEP)) return true
+    if (part.includes(char)) return true
   }
   return false
 }
@@ -471,7 +471,7 @@ function hasSeparator(text: Text, from = 0, to = text.length): boolean {
 function changesSeparators(tr: Transaction): boolean {
   let changed = false
   tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    changed ||= hasSeparator(inserted) || hasSeparator(tr.startState.doc, fromA, toA)
+    changed ||= holdsChar(inserted, SECTION_SEP) || holdsChar(tr.startState.doc, SECTION_SEP, fromA, toA)
   })
   return changed
 }
@@ -857,73 +857,117 @@ const pillThinkingUpdater = ViewPlugin.define(() => ({
   },
 }))
 
-/** Build the decoration set for the current doc. Each `\u001E` line is
- *  replaced with a block separator widget whose role/index come from the
- *  sectionsField and whose model part comes from `chips` (by section
- *  index). With `chips` null, the ranges have no widget (atomic ranges
- *  only). Separator n (counting from 1) starts section n, so the index of
- *  a pill is the section after it. Section 0 has no separator: as a
- *  compaction section, its pill is in place of its tag line, the first
- *  line of the doc, which is no text for people. Only agent pills show a
- *  reply time: a user section can still hold one in memory after a role
- *  toggle. */
-function buildSeparatorDecorations(
-  doc: string,
-  models: SectionModel[],
-  chips: readonly (ModelChip | null)[] | null,
-): DecorationSet {
-  const ranges: { from: number; to: number; deco: Decoration }[] = []
-  const tagLine = firstLine(doc)
-  if (firstSectionRole(tagLine) === 'agent') {
-    ranges.push({
-      from: 0,
-      to: tagLine.length,
-      deco: Decoration.replace({
-        widget: chips ? new RoleSeparatorWidget(0, 'agent', chips[0] ?? null, models[0]?.durationMs ?? null) : undefined,
-        inclusive: false,
-      }),
-    })
-  }
-  let sectionIndex = 0
-  for (let i = 0; i < doc.length; i++) {
-    if (doc.charCodeAt(i) !== 0x1e) continue
-    sectionIndex += 1
-    const lineStart = doc.lastIndexOf('\n', i - 1) + 1
-    const nextNewline = doc.indexOf('\n', i + 1)
-    const lineEnd = nextNewline === -1 ? doc.length : nextNewline
-    const lineText = doc.slice(lineStart, lineEnd)
-    if (lineText.trim() !== SECTION_SEP) continue
-    const nextSection = models[sectionIndex]
-    const nextRole = nextSection?.role ?? 'user'
-    const durationMs = nextRole === 'agent' ? nextSection?.durationMs ?? null : null
-    ranges.push({
-      from: i,
-      to: i + 1,
-      deco: Decoration.replace({
-        widget: chips
-          ? new RoleSeparatorWidget(sectionIndex, nextRole, chips[sectionIndex] ?? null, durationMs)
-          : undefined,
-        inclusive: false,
-      }),
-    })
-  }
-  return Decoration.set(
-    ranges.map((b) => b.deco.range(b.from, b.to)),
-    true,
-  )
+/** The role pills of a doc. */
+interface RoleSeparators {
+  /** One replace range for each pill, with its widget. The same set is
+   *  the atomic ranges of the pills. */
+  decorations: DecorationSet
+  /** The first line of the doc is the tag line of a compaction section,
+   *  with the pill of that section in its place. */
+  tagPill: boolean
 }
 
+/** Build the role pills of `state`. Each `\u001E` line is replaced with a
+ *  block separator widget whose role/index come from the sectionsField
+ *  and whose model part comes from the model chips (by section index).
+ *  Separator n (counting from 1) starts section n, so the index of a pill
+ *  is the section after it. A separator that is not alone on its line
+ *  still starts a section, but shows no pill. Section 0 has no separator:
+ *  as a compaction section, its pill is in place of its tag line, the
+ *  first line of the doc, which is no text for people. Only agent pills
+ *  show a reply time: a user section can still hold one in memory after a
+ *  role toggle. It reads the doc line by line, with no copy of its text. */
+function buildSeparatorDecorations(state: EditorState): RoleSeparators {
+  const models = state.field(sectionsField)
+  const chips = sectionModelChips(models, state.field(modelDisplayNamesField), state.field(streamingSectionField))
+  const pill = (index: number, role: Role, durationMs: number | null, from: number, to: number): Range<Decoration> =>
+    Decoration.replace({ widget: new RoleSeparatorWidget(index, role, chips[index] ?? null, durationMs), inclusive: false }).range(from, to)
+  const ranges: Range<Decoration>[] = []
+  const tagLine = state.doc.line(1)
+  const tagPill = firstSectionRole(tagLine.text) === 'agent'
+  if (tagPill) ranges.push(pill(0, 'agent', models[0]?.durationMs ?? null, 0, tagLine.length))
+  let sectionIndex = 0
+  let lineStart = 0
+  for (const line of state.doc.iterLines()) {
+    let at = line.indexOf(SECTION_SEP)
+    if (at >= 0) {
+      const alone = line.trim() === SECTION_SEP
+      for (; at >= 0; at = line.indexOf(SECTION_SEP, at + 1)) {
+        sectionIndex += 1
+        if (!alone) continue
+        const nextSection = models[sectionIndex]
+        const nextRole = nextSection?.role ?? 'user'
+        const durationMs = nextRole === 'agent' ? nextSection?.durationMs ?? null : null
+        ranges.push(pill(sectionIndex, nextRole, durationMs, lineStart + at, lineStart + at + 1))
+      }
+    }
+    lineStart += line.length + 1
+  }
+  return { decorations: Decoration.set(ranges, true), tagPill }
+}
+
+/** Whether the pills of the sections `a` and `b` show the same parts of
+ *  their models. Thinking is not such a part: `pillThinkingUpdater` draws
+ *  it, so a thinking token builds no pill again. */
+function samePillParts(a: readonly SectionModel[], b: readonly SectionModel[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  return a.every((model, index) => {
+    const other = b[index]
+    return model === other || (
+      model.id === other.id &&
+      model.role === other.role &&
+      model.durationMs === other.durationMs &&
+      sameModelRef(model.model, other.model)
+    )
+  })
+}
+
+/** Whether a change of `tr` can make a pill come or go, or move an end of
+ *  the pill of a compaction section: a change on a line with a separator
+ *  (a pill shows only for a separator alone on its line), or on the tag
+ *  line. Only for a `tr` that deletes and inserts no separator: then the
+ *  separators of a line that changed are on the first or on the last line
+ *  of the changed range of the new doc. */
+function changesPillLine(tr: Transaction, tagPill: boolean): boolean {
+  const { newDoc } = tr
+  const tagLineEnd = tr.startState.doc.line(1).to
+  let changed = false
+  tr.changes.iterChanges((fromA, _toA, fromB, toB) => {
+    if (changed) return
+    const first = newDoc.lineAt(fromB)
+    changed = (fromA <= tagLineEnd && (tagPill || firstSectionRole(newDoc.line(1).text) === 'agent'))
+      || first.text.includes(SECTION_SEP)
+      || (toB > first.to && newDoc.lineAt(toB).text.includes(SECTION_SEP))
+  })
+  return changed
+}
+
+// The role pills of the state. Most doc changes (each key press, each
+// token of a stream) only move the pills: the set is then mapped through
+// the change, with no read of the doc text. It is built again only when a
+// pill can show something else, or can come or go.
+const roleSeparatorsField = StateField.define<RoleSeparators>({
+  create: buildSeparatorDecorations,
+  update(value, tr) {
+    const { startState, state } = tr
+    if (
+      !samePillParts(startState.field(sectionsField), state.field(sectionsField)) ||
+      startState.field(modelDisplayNamesField) !== state.field(modelDisplayNamesField) ||
+      startState.field(streamingSectionField) !== state.field(streamingSectionField)
+    ) return buildSeparatorDecorations(state)
+    if (!tr.docChanged) return value
+    if (changesSeparators(tr) || changesPillLine(tr, value.tagPill)) return buildSeparatorDecorations(state)
+    return { decorations: value.decorations.map(tr.changes), tagPill: value.tagPill }
+  },
+})
+
 /** The role separator pills. The states that use them need
- *  `thinkingExpandedField` and `streamingSectionField`. */
+ *  `modelDisplayNamesField`, `streamingSectionField`, and
+ *  `thinkingExpandedField`. */
 export const roleSeparators: Extension = [
-  EditorView.decorations.compute(
-    [sectionsField, modelDisplayNamesField, streamingSectionField, 'doc'],
-    (state) => {
-      const models = state.field(sectionsField)
-      const chips = sectionModelChips(models, state.field(modelDisplayNamesField), state.field(streamingSectionField))
-      return buildSeparatorDecorations(state.doc.toString(), models, chips)
-    },
-  ),
+  roleSeparatorsField,
+  EditorView.decorations.from(roleSeparatorsField, (value) => value.decorations),
   // A compaction section has its own pill, so the theme takes the fixed
   // User pill of the first section away (`dezTheme`).
   EditorView.contentAttributes.compute(['doc'], (state): Record<string, string> =>
@@ -932,13 +976,13 @@ export const roleSeparators: Extension = [
   liveTimes(renderLivePillTimes),
 ]
 
-export const roleSeparatorAtomicRanges = EditorView.atomicRanges.of((view) =>
-  buildSeparatorDecorations(
-    view.state.doc.toString(),
-    view.state.field(sectionsField),
-    null,
-  ),
-)
+/** The role pills as atomic ranges: the set of the pills itself. The
+ *  states that use them need `modelDisplayNamesField` and
+ *  `streamingSectionField`. */
+export const roleSeparatorAtomicRanges: Extension = [
+  roleSeparatorsField,
+  EditorView.atomicRanges.of((view) => view.state.field(roleSeparatorsField).decorations),
+]
 
 /** Switches the role of section `index` (`toggleSectionRoleEffect`), but
  *  keeps a user section that links a file (a dropped image or clip,
@@ -1049,71 +1093,150 @@ class PromptPillWidget extends WidgetType {
   }
 }
 
-function buildPromptDecorations(
-  doc: string,
-  meta: Map<string, PillMetadata>,
-): DecorationSet {
-  const pills = scanPills(doc)
-  if (pills.length === 0) return Decoration.none
-  const ranges = pills.map((p) => {
-    const m = meta.get(p.id)
-    if (m?.expanded) {
-      return [
-        Decoration.replace({
-          widget: new PromptPillWidget(p.id, m.name, true),
-          inclusive: false,
-        }).range(p.from, p.bodyFrom),
-        Decoration.mark({ class: 'dez-prompt-body' }).range(p.bodyFrom, p.bodyTo),
-        Decoration.replace({
-          widget: new HiddenPromptMarkerWidget(),
-          inclusive: false,
-        }).range(p.bodyTo, p.to),
-      ]
-    }
-    return Decoration.replace({
-      widget: new PromptPillWidget(p.id, m?.name ?? '', false),
-      inclusive: false,
-    }).range(p.from, p.to)
-  }).flat()
-  return Decoration.set(ranges, true)
+const PROMPT_BODY_MARK = Decoration.mark({ class: 'dez-prompt-body' })
+
+/** The prompt pills of a doc (`scanPills`). */
+interface PillRanges {
+  pills: readonly PillLocation[]
+  /** The doc holds an open marker that starts none of `pills` (what is
+   *  left of a broken pill, in a doc that `unwrapBrokenPills` did not
+   *  repair yet). A change with no marker can then make a pill of it. */
+  stray: boolean
 }
 
-export const promptPills = EditorView.decorations.compute(
-  [pillsField, 'doc'],
-  (state) => buildPromptDecorations(state.doc.toString(), state.field(pillsField)),
-)
+const NO_PILL_RANGES: PillRanges = { pills: [], stray: false }
 
-function buildPromptAtomicDecorations(
-  doc: string,
-  meta: Map<string, PillMetadata>,
-): DecorationSet {
-  const pills = scanPills(doc)
-  if (pills.length === 0) return Decoration.none
-  const ranges = pills.map((p) => {
-    const m = meta.get(p.id)
-    if (m?.expanded) {
-      return [
-        Decoration.replace({
-          widget: new HiddenPromptMarkerWidget(),
-          inclusive: false,
-        }).range(p.from, p.bodyFrom),
-        Decoration.replace({
-          widget: new HiddenPromptMarkerWidget(),
-          inclusive: false,
-        }).range(p.bodyTo, p.to),
-      ]
-    }
-    return Decoration.replace({
-      widget: new HiddenPromptMarkerWidget(),
-      inclusive: false,
-    }).range(p.from, p.to)
-  }).flat()
-  return Decoration.set(ranges, true)
+/** The prompt pills of `doc`. A doc with no open marker has no pill, and
+ *  costs no copy of its text. */
+function docPillRanges(doc: Text): PillRanges {
+  if (!holdsChar(doc, PILL_OPEN)) return NO_PILL_RANGES
+  const text = doc.toString()
+  const pills = scanPills(text)
+  // Each pill has one open marker (a pill holds no second one).
+  let opens = 0
+  for (let i = text.indexOf(PILL_OPEN); i >= 0; i = text.indexOf(PILL_OPEN, i + 1)) opens += 1
+  return { pills, stray: opens > pills.length }
 }
 
-export const promptAtomicRanges = EditorView.atomicRanges.of((view) =>
-  buildPromptAtomicDecorations(view.state.doc.toString(), view.state.field(pillsField)),
-)
+/** The prompt pills of the new doc of `tr`, from those of its start doc
+ *  (`ranges`, returned as it is when no pill moved). Most changes (each
+ *  key press, each token of a stream) cost no scan of the doc:
+ *  - A pill starts with an open marker, so a doc with no pill gets one
+ *    only from a change that inserts an open marker.
+ *  - A change after the last pill moves no pill.
+ *  - A change that touches no pill, or only the body text of a pill (it
+ *    inserts no close marker and no separator, which would end or break
+ *    the pill), moves the pills: each marker char of a pill is still in
+ *    the doc, so the new ranges are the new places of these chars.
+ *  Any other change (it inserts an open marker, or it touches the header
+ *  or the close marker of a pill), and each change of a doc with a stray
+ *  open marker, scans the new doc. */
+function pillRangesAfter(ranges: PillRanges, tr: Transaction): PillRanges {
+  const { pills } = ranges
+  const lastEnd = pills.length > 0 ? pills[pills.length - 1].to : 0
+  let scan = ranges.stray
+  let moved = false
+  tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    if (scan) return
+    if (holdsChar(inserted, PILL_OPEN)) {
+      scan = true
+      return
+    }
+    if (fromA >= lastEnd) return
+    moved = true
+    scan = pills.some((pill) => {
+      // An insert at an end of the pill is outside of it.
+      if (toA <= pill.from || fromA >= pill.to) return false
+      const inBody = fromA >= pill.bodyFrom && toA <= pill.bodyTo
+      return !inBody || holdsChar(inserted, PILL_CLOSE) || holdsChar(inserted, SECTION_SEP)
+    })
+  })
+  if (scan) return docPillRanges(tr.newDoc)
+  if (!moved) return ranges
+  // The new place of a char that the change did not delete.
+  const charAt = (pos: number): number => tr.changes.mapPos(pos, 1)
+  return {
+    pills: pills.map((pill) => {
+      const bodyTo = charAt(pill.bodyTo)
+      return { id: pill.id, from: charAt(pill.from), bodyFrom: charAt(pill.bodyFrom - 1) + 1, bodyTo, to: bodyTo + 1 }
+    }),
+    stray: false,
+  }
+}
+
+/** The decorations of `pills`, and their atomic ranges. A collapsed pill
+ *  is one widget in place of its whole marker sequence. An expanded pill
+ *  has its widget in place of its header and a hidden widget in place of
+ *  its close marker; its body is text that the user edits, so the body is
+ *  marked, and is not atomic. A pill with no entry in `meta` is a
+ *  collapsed pill with no name. */
+function promptPillSets(pills: readonly PillLocation[], meta: Map<string, PillMetadata>): { decorations: DecorationSet, atomic: DecorationSet } {
+  if (pills.length === 0) return { decorations: Decoration.none, atomic: Decoration.none }
+  const drawn: Range<Decoration>[] = []
+  const atoms: Range<Decoration>[] = []
+  for (const p of pills) {
+    const m = meta.get(p.id)
+    if (!m?.expanded) {
+      const whole = Decoration.replace({ widget: new PromptPillWidget(p.id, m?.name ?? '', false), inclusive: false }).range(p.from, p.to)
+      drawn.push(whole)
+      atoms.push(whole)
+      continue
+    }
+    const header = Decoration.replace({ widget: new PromptPillWidget(p.id, m.name, true), inclusive: false }).range(p.from, p.bodyFrom)
+    const close = Decoration.replace({ widget: new HiddenPromptMarkerWidget(), inclusive: false }).range(p.bodyTo, p.to)
+    drawn.push(header)
+    // CodeMirror refuses an empty mark: an expanded pill whose body the
+    // user emptied has none.
+    if (p.bodyFrom < p.bodyTo) drawn.push(PROMPT_BODY_MARK.range(p.bodyFrom, p.bodyTo))
+    drawn.push(close)
+    atoms.push(header, close)
+  }
+  return { decorations: Decoration.set(drawn, true), atomic: Decoration.set(atoms, true) }
+}
+
+/** The prompt pills of a state: their ranges in the doc, their
+ *  decorations, and their atomic ranges. */
+interface PromptPills extends PillRanges {
+  decorations: DecorationSet
+  atomic: DecorationSet
+}
+
+// The value follows the doc, not `pillsField`: the doc can hold a pill
+// that `pillsField` has no entry for, and an entry stays after its pill
+// left the doc. The value stays the same object while no pill moves and no
+// pill metadata changes.
+const promptPillsField = StateField.define<PromptPills>({
+  create(state) {
+    const ranges = docPillRanges(state.doc)
+    return { ...ranges, ...promptPillSets(ranges.pills, state.field(pillsField)) }
+  },
+  update(value, tr) {
+    const meta = tr.state.field(pillsField)
+    const ranges = tr.docChanged ? pillRangesAfter(value, tr) : value
+    if (ranges === value && meta === tr.startState.field(pillsField)) return value
+    return { pills: ranges.pills, stray: ranges.stray, ...promptPillSets(ranges.pills, meta) }
+  },
+})
+
+/** The prompt pills of the doc of `state`, in doc order: what `scanPills`
+ *  gives for its text, with no scan (`promptPillsField`). Only for a
+ *  state with `promptPills` or `promptAtomicRanges`. */
+export function promptPillRanges(state: EditorState): readonly PillLocation[] {
+  return state.field(promptPillsField).pills
+}
+
+/** The prompt pill widgets. The states that use them need `pillsField`. */
+export const promptPills: Extension = [
+  promptPillsField,
+  EditorView.decorations.from(promptPillsField, (value) => value.decorations),
+]
+
+/** The atomic ranges of the prompt pills. The states that use them need
+ *  `pillsField`. */
+export const promptAtomicRanges: Extension = [
+  promptPillsField,
+  EditorView.atomicRanges.of((view) => view.state.field(promptPillsField).atomic),
+]
 
 export const promptPillMouseHandler = EditorView.domEventHandlers({
   mousedown(event, view) {
@@ -1123,7 +1246,7 @@ export const promptPillMouseHandler = EditorView.domEventHandlers({
     if (!pill) return false
     const id = pill.getAttribute('data-pill-id')
     if (!id) return false
-    const loc = scanPills(view.state.doc.toString()).find((p) => p.id === id)
+    const loc = promptPillRanges(view.state).find((p) => p.id === id)
     if (!loc) return false
     const meta = view.state.field(pillsField).get(id)
     const body = view.state.sliceDoc(loc.bodyFrom, loc.bodyTo)
