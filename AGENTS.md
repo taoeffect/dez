@@ -293,7 +293,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **Live times tick in place** (`view/editor/liveTimes.ts`): no editor state and no widget `eq` holds a live time.
 - **Streams patch only the visible editor**: the store gets every token at once; the editor only when its tab is active, in one update a frame (`dez.editor/appendTokenIfVisible`; `StreamBatch`, `view/editor/streamWrites.ts`).
 - **The doc of the view can be a frame behind the store during a stream**: code that reads the doc for the store, or that writes at the doc end, calls `flushStreamWrites` first; code that gives the view a new doc from the store calls `dropStreamWrites`, never a flush (`src/view/editor/selectors.ts`).
-- **A stream write gets no write-back** (`storeHoldsChanges`, `view/editor/streamWrites.ts`): a program write gets the stream mark only when the store got the same text first.
+- **A stream write gets no write-back** (`storeHoldsChanges`, `view/editor/streamWrites.ts`): a program write gets the stream mark only when the store got the same text first, and goes into the view in one update with the stream writes that wait (`StreamBatch.replaceTail`).
 - **Stream scroll follow**: never add code that scrolls an editor view up; the frame that puts the stream text into the doc also scrolls (`requestStreamFrame`, `src/view/editor/selectors.ts`).
 - **Chip spacing is view only** (`ChipSpacing`, `view/editor/toolCalls.ts`): never change the text of a reply for its look, as the rounds of a reply are read from it.
 - **A chip is compared by the text of its block and its state** (`sameCall`, `view/editor/toolCalls.ts`): a part of a call that the chip draws from another source must join the compare.

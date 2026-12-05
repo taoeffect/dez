@@ -93,7 +93,7 @@ export interface StreamBatchView {
  *
  * `flush` and `clear` are for the code that cannot wait for the frame; the
  * rules of their callers are at `flushStreamWrites` and `dropStreamWrites`
- * (selectors.ts).
+ * (selectors.ts). `replaceTail` is the one stream write that does not wait.
  */
 export class StreamBatch {
   private text = ''
@@ -145,14 +145,70 @@ export class StreamBatch {
    * - the thinking is no undo step: an undo must not remove thinking that
    *   the stream still writes. One transaction for both would take the
    *   text out of the undo history too.
-   *
-   * The batch is empty before the dispatch: an update listener of the view
-   * can call `flush` again (`syncDocToStore`, ThreadEditor.vue).
    */
   flush(): boolean {
+    const transactions = this.takeWaiting()
+    if (transactions.length === 0) return false
+    this.view.dispatch(transactions)
+    return true
+  }
+
+  /**
+   * Puts `text` in place of the last copy of `tail` in the doc now, and
+   * returns whether the doc held `tail`. The stream replaced the same tool
+   * blocks in the store first (`replaceToolRun`, src/controller/stream.ts),
+   * and the blocks can be in the text that waits. So what waits goes into
+   * the view too, as `flush` puts it, before the replace.
+   *
+   * All of it is one view update. After an update that the store does not
+   * hold (`storeHoldsChanges`), such as waiting text with a carriage
+   * return, the editor writes its doc back to the store. A flush in an
+   * update of its own would write back the doc with the old blocks, over
+   * the new blocks of the store, and the marked replace after it would get
+   * no write-back: the store would keep the old blocks.
+   */
+  replaceTail(tail: string, text: string): boolean {
+    const transactions = this.takeWaiting()
+    const state = transactions.at(-1)?.state ?? this.view.state
+    // The streaming section is the doc's last section, so most of the time
+    // the blocks are the doc end: only a doc that ends with other text (the
+    // user typed after the blocks) is copied and searched as a whole.
+    const doc = state.doc
+    const endFrom = doc.length - tail.length
+    const atEnd = endFrom >= 0 && doc.sliceString(endFrom) === tail
+    const from = atEnd ? endFrom : doc.toString().lastIndexOf(tail)
+    if (from >= 0) {
+      // The change leaves out the start and the end that `tail` and `text`
+      // share. When one call of a group ends, the stream writes the whole
+      // group again, and CM can draw each chip in a changed range again:
+      // the chip of a call that still runs would restart its spinner and
+      // lose the focus (liveTimes.ts tells the same of a live time).
+      const shorter = Math.min(tail.length, text.length)
+      let start = 0
+      while (start < shorter && tail[start] === text[start]) start++
+      let end = 0
+      while (end < shorter - start && tail[tail.length - 1 - end] === text[text.length - 1 - end]) end++
+      transactions.push(state.update({
+        changes: { from: from + start, to: from + tail.length - end, insert: text.slice(start, text.length - end) },
+        // At the doc end, the store replaced the same copy: the end of its
+        // streaming section. After text of the user, the last copy in the
+        // doc can be another one than the last copy in the text nodes of
+        // the store's section (a prompt pill is no text node), so that
+        // write has no mark, and the editor writes its doc back.
+        annotations: atEnd ? streamWriteMarks(tail, text) : [],
+      }))
+    }
+    if (transactions.length > 0) this.view.dispatch(transactions)
+    return from >= 0
+  }
+
+  // What waits, as the transactions of one view update from the state of
+  // the view. The batch is empty before the caller dispatches them: an
+  // update listener of the view can flush again (`syncDocToStore`,
+  // ThreadEditor.vue).
+  private takeWaiting(): Transaction[] {
     const text = this.text
     const thinking = [...this.thinking]
-    if (text === '' && thinking.length === 0) return false
     this.clear()
     const transactions: Transaction[] = []
     let state = this.view.state
@@ -166,8 +222,7 @@ export class StreamBatch {
         annotations: Transaction.addToHistory.of(false),
       }))
     }
-    this.view.dispatch(transactions)
-    return true
+    return transactions
   }
 
   /** Drops what waits. The store has it. */

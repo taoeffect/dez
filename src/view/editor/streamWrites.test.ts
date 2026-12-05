@@ -302,4 +302,45 @@ describe('StreamBatch', () => {
     expect(updates).toHaveLength(1)
     expect(doc()).toBe(joinSections(['ask', 'reply one']))
   })
+
+  // The store has the new blocks already. Waiting text with a carriage
+  // return has no mark, so the editor writes its doc back after the
+  // update: that doc must hold the new blocks, not the old ones.
+  it('replaces the blocks in the view update of the text that waits', () => {
+    const { batch, updates, hooks, doc } = waitingWrites()
+    const writtenBack: string[] = []
+    hooks.inUpdate = () => {
+      if (!storeHoldsChanges(updates[updates.length - 1])) writtenBack.push(doc())
+    }
+    batch.addText(' one\r\ntwo')
+    batch.addText('\n\n[call: runs]')
+    expect(batch.replaceTail('\n\n[call: runs]', '\n\n[call: done]')).toBe(true)
+
+    expect(doc()).toBe(joinSections(['ask', 'reply one\ntwo\n\n[call: done]']))
+    expect(writtenBack).toEqual([doc()])
+    expect(updates).toHaveLength(1)
+  })
+
+  it('needs no write-back for marked text and a replace at the doc end', () => {
+    const { batch, updates, doc } = waitingWrites()
+    batch.setThinking('s1', { text: 'hm' })
+    batch.addText(' [one: runs] [two: runs]')
+    expect(batch.replaceTail(' [one: runs] [two: runs]', ' [one: done] [two: runs]')).toBe(true)
+
+    expect(updates).toHaveLength(1)
+    expect(doc()).toBe(joinSections(['ask', 'reply [one: done] [two: runs]']))
+    expect(storeHoldsChanges(updates[0])).toBe(true)
+  })
+
+  it('still puts the text that waits into the view when the doc holds no tail', () => {
+    const { batch, updates, frames, doc, runFrame } = waitingWrites()
+    batch.addText(' more')
+    expect(batch.replaceTail('[call: runs]', '[call: done]')).toBe(false)
+
+    expect(updates).toHaveLength(1)
+    expect(doc()).toBe(joinSections(['ask', 'reply more']))
+    runFrame()
+    expect(updates).toHaveLength(1)
+    expect(frames).toHaveLength(0)
+  })
 })

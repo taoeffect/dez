@@ -22,7 +22,7 @@ import { focusKeepingScroll } from './focus'
 import { postToAppFrame } from '../apps/appFrame'
 import { focusedAppFrame } from '../apps/appFrameHost'
 import { dropFilePaths } from './imageInsert'
-import { StreamBatch, streamWriteMarks } from './streamWrites'
+import { StreamBatch } from './streamWrites'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { findShortcut, keyEventInit, type Shortcut, type ShortcutIdOfScope } from '../../model/shortcuts'
 
@@ -84,8 +84,9 @@ function requestStreamFrame(flush: () => void): void {
  * The update listener of the editor sees this update as it sees the one of
  * a frame.
  *
- * Never before the view takes a new doc from the store: see
- * `dropStreamWrites`.
+ * Never right before a write with the mark of a stream write: the two must
+ * be one view update (`StreamBatch.replaceTail`). Never before the view
+ * takes a new doc from the store: see `dropStreamWrites`.
  */
 export function flushStreamWrites(): boolean {
   return waitingWrites?.flush() ?? false
@@ -240,41 +241,14 @@ export default sbp('sbp/selectors/register', {
   /** Replaces the tool blocks that a stream appended to the registered
    *  view of `tabId` with their new text: a call of the group ended, or
    *  the group ended. The stream writes that wait for their frame go into
-   *  the doc first: the blocks can be among them. The streaming section is
-   *  the doc's last section, so the blocks are the last copy of `tail` in
-   *  the doc: the doc end, unless the user typed after them. `sectionId`
-   *  is not used, as in `appendTokenIfVisible`. Does nothing and returns
-   *  false when another tab is visible, or when the doc no longer holds
-   *  `tail`; the store has its own copy. */
+   *  the doc in the same view update, before the replace: the blocks can
+   *  be among them (`StreamBatch.replaceTail`, streamWrites.ts).
+   *  `sectionId` is not used, as in `appendTokenIfVisible`. Does nothing
+   *  and returns false when another tab is visible, or when the doc no
+   *  longer holds `tail`; the store has its own copy. */
   'dez.editor/replaceStreamTailIfVisible' (tabId: string, _sectionId: string, tail: string, text: string): boolean {
-    if (!activeView || activeViewTabId !== tabId) return false
-    flushStreamWrites()
-    // Most of the time the blocks are the doc end: only a doc that ends
-    // with other text is copied and searched as a whole.
-    const doc = activeView.state.doc
-    const endFrom = doc.length - tail.length
-    const atEnd = endFrom >= 0 && doc.sliceString(endFrom) === tail
-    const from = atEnd ? endFrom : doc.toString().lastIndexOf(tail)
-    if (from < 0) return false
-    // The change leaves out the start and the end that `tail` and `text`
-    // share. When one call of a group ends, the stream writes the whole
-    // group again, and CM can draw each chip in a changed range again:
-    // the chip of a call that still runs would restart its spinner and
-    // lose the focus (liveTimes.ts tells the same of a live time).
-    const shorter = Math.min(tail.length, text.length)
-    let start = 0
-    while (start < shorter && tail[start] === text[start]) start++
-    let end = 0
-    while (end < shorter - start && tail[tail.length - 1 - end] === text[text.length - 1 - end]) end++
-    activeView.dispatch({
-      changes: { from: from + start, to: from + tail.length - end, insert: text.slice(start, text.length - end) },
-      // At the doc end, the store replaced the same copy: the end of its
-      // streaming section. After text of the user, the last copy in the
-      // doc can be another one than the last copy in the text nodes of the
-      // store's section (a prompt pill is no text node), so that write has
-      // no mark, and the editor writes its doc back.
-      annotations: atEnd ? streamWriteMarks(tail, text) : [],
-    })
+    if (!waitingWrites || activeViewTabId !== tabId) return false
+    if (!waitingWrites.replaceTail(tail, text)) return false
     // The change can make the doc taller. A view that follows the stream
     // then scrolls to the new bottom; any other view stays where it is.
     if (followingStreamTabId === tabId) followToBottomNextFrame()
