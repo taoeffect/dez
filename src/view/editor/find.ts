@@ -423,8 +423,8 @@ const findHighlighter = ViewPlugin.fromClass(
 )
 
 /** Find state + highlighting for `buildState()`. `initial` re-seeds the
- *  query because `view.setState()` (tab switch, stream finish) rebuilds every
- *  field. */
+ *  query because `view.setState()` (a tab switch, a compaction) rebuilds
+ *  every field. */
 export function findExtension(initial: SearchQuery | null): Extension {
   return [
     findQueryField.init(() => initial),

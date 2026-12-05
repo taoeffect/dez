@@ -48,9 +48,9 @@ describe('codeRanges', () => {
     expect(codeTexts(`\`\`\`\nx ${TAG}\ny`, 'agent')).toStrictEqual([`\`\`\`\nx ${TAG}\ny`])
   })
 
-  // A request, and a new state of the editor (a tab switch, the end of a
-  // reply), read each section again, in the same order. A reply with many
-  // tool calls has thousands of runs with code, and each one that the
+  // A request, and a new state of the editor (a tab switch, a
+  // compaction), read each section again, in the same order. A reply with
+  // many tool calls has thousands of runs with code, and each one that the
   // cache dropped is parsed again.
   it('parses no run of a long reply again on the next read', () => {
     const block = (index: number) => `I run \`ffprobe\` (${index}).\n<dez:tool id="c${index}" name="video">\n{\n    "index": ${index}\n}\n</dez:tool>\n`

@@ -272,7 +272,7 @@ describe('deleteImage (the image trash)', () => {
     view: EditorView
     doc: () => string
     edit: (spec: TransactionSpec) => void
-    /** Stands for `view.setState` on a tab switch or a stream-end rebuild. */
+    /** Stands for `view.setState` on a tab switch or a compaction. */
     replaceState: (next: EditorState) => void
     /** Each transaction that the view got. */
     transactions: Transaction[]
@@ -409,11 +409,12 @@ describe('deleteImage (the image trash)', () => {
     expect(editor.doc()).toBe('new\nbefore\nafter streamed')
   })
 
-  it('finds the reference again by its path and id in a new state of the same tab (the stream-end rebuild)', async () => {
+  it('finds the reference again by its path and id in a new state of the same tab', async () => {
     const redA = `![id=a](${RED})`
     const redB = `![id=b](${RED})`
     const doc = [redA, redB, 'after'].join('\n')
-    // The store got the end of the reply and a new user section.
+    // The state of the tab after a switch to another tab and back: the
+    // store got the end of the reply and a new user section meanwhile.
     const rebuilt = `${doc} streamed\n${SECTION_SEP}\n`
     for (const rebuildDuringFileDelete of [false, true]) {
       confirmCalls = []

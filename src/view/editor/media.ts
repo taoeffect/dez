@@ -69,8 +69,8 @@ interface MediaDecorations {
 
 /** The `src` values of the clips that a Save or a Delete works on. It is
  *  reactive, so each player of such a clip shows the busy state. A new
- *  editor state (a tab switch, the end of a stream) makes new players, and
- *  they read it too. */
+ *  editor state (a tab switch, a compaction) makes new players, and they
+ *  read it too. */
 const busyClips = reactive(new Set<string>())
 
 /** The height of each player that was drawn, by clip, for
@@ -288,9 +288,10 @@ class MediaWidget extends WidgetType {
   }
   // A changed tag or model label goes to the drawn player (`updatePlayer`),
   // so CM makes no new one, and a clip that plays goes on. A new editor
-  // state (`view.setState`: a tab switch, the end of a stream), a role
-  // change of the section (which changes `linkedSrc`), or a hidden or kept
-  // mark makes a new widget, so it stops a clip that plays.
+  // state (`view.setState`: a tab switch, a compaction), a role change of
+  // the section (which changes `linkedSrc`), or a hidden or kept mark
+  // makes a new widget, so it stops a clip that plays. The end of a reply
+  // keeps the state, and so the player (streamEnd.ts).
   //
   // The player's element also stays in the document while CM draws its line
   // again, which a player that fills the screen needs: an element that

@@ -216,8 +216,8 @@ describe('edits of a reply that streams', () => {
     await waitForSaved('one two three four')
   })
 
-  // The editor takes its new doc from the store at the end of a reply. The
-  // tokens that still wait for their frame are in that doc already.
+  // The editor takes the text of the store at the end of a reply. The
+  // tokens that still wait for their frame are in that text already.
   it('shows each token once when the reply ends before the frame of its last tokens', async () => {
     const request = await startReply('End')
     writeChatFrame(request.reply, { content: 'one' })

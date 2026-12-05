@@ -328,9 +328,9 @@ describe('image zoom', () => {
     await waitForValue(browser, 'the zoom on the view as it was', async () => fitProblems(await zoomLayout()), [])
     expect((await zoomLayout()).size).toStrictEqual(before.size)
 
-    // The end of a stream or a compaction gives the editor a new state of
-    // the same tab, with the image still in it: the zoom stays, and the
-    // image that the editor draws anew stays hidden.
+    // The rebuild of a compaction, called here by hand, gives the editor a
+    // new state of the same tab, with the image still in it: the zoom
+    // stays, and the image that the editor draws anew stays hidden.
     expect(await sbpCall(browser, 'dez.editor/rebuildIfVisible', await activeTabId(browser))).toBe(true)
     // A wrong close would start in the next frames.
     await browser.pause(300)

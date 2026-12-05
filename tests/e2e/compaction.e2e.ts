@@ -654,8 +654,7 @@ describe('a compacted conversation', () => {
     ]))
     await sendChatReply(request.reply, 'the old form')
     await waitForThread(browser, [...thread.slice(0, 2), { role: 'user', text: 'Go on.' }, { role: 'agent', text: replyText('the old form') }, { role: 'user', text: '' }])
-    // The end of the stream makes a new editor state, which keeps the open
-    // panel.
+    // The end of the reply keeps the editor state, and so the open panel.
     await waitForValue(browser, 'chips after the reply', () => toolChips(browser), [EMPTY_ASSETS_CHIP, summaryChipView(true)])
     expect(await chipNotes('summary')).toBe('Notes of the work.')
     await waitForValue(browser, 'saved tag line', async () => (await savedLines(id))[3], OLD_TAG)
@@ -1126,8 +1125,8 @@ describe('a compacted conversation', () => {
     expect(await pillRoles()).toStrictEqual([{ index: 1, role: 'user' }])
     expect(await editorCaret(browser)).toBe((await editorDoc(browser)).length)
     expect(await misplacedLines(browser)).toStrictEqual([])
-    // The end of the reply makes a new editor state, which keeps the open
-    // panel. The editor draws no chip far out of view, so scroll up first.
+    // The end of the reply keeps the editor state, and so the open panel.
+    // The editor draws no chip far out of view, so scroll up first.
     await scrollEditorToTop(browser)
     await waitForValue(browser, 'chips after the reply', chipStates, [{ name: 'Compaction 1 assets', open: false }, { name: 'Compaction 1 summary', open: true }])
     expect((await pillRoles())[0]).toStrictEqual({ index: 0, role: 'agent' })

@@ -486,8 +486,8 @@ describe('markdown tables', () => {
     await appendToken('| 2 |')
     await waitForValue(browser, 'table with the body row', tableTexts, [['| S | T |', '|---|---|', '| 1 | 2 |']])
 
-    // The stream finish rebuilds the editor from the store and puts the
-    // caret at the doc end.
+    // The stream finish gives the editor what the store holds, and puts
+    // the caret at the doc end.
     await browser.execute((id: string) => {
       const sbp = Reflect.get(window, 'sbp') as (selector: string, ...args: unknown[]) => unknown
       sbp('dez.editor/reconcileAfterStreamFinish', id)

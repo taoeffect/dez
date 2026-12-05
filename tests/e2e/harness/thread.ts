@@ -701,12 +701,13 @@ export async function closeToasts (browser: E2EBrowser): Promise<void> {
   await waitForValue(browser, 'toasts closed', () => browser.execute(() => document.querySelectorAll('.toast-card').length), 0)
 }
 
-// The end of a stream rebuilds the editor, and when the view followed the
+// The end of a stream gives the editor what the store holds
+// (`showEndedReply`, `ThreadEditor.vue`), and when the view followed the
 // stream, it scrolls to the bottom one frame later
-// (`scrollViewToBottomAfterLayout`, `ThreadEditor.vue`). The rebuild asks
-// for that frame in the task that ends the stream, so it comes before the
-// frames that a later script asks for. With slow frames (software GL), a
-// scroll of a spec that does not wait for it is undone.
+// (`scrollViewToBottomAfterLayout`). That update asks for the frame in
+// the task that ends the stream, so it comes before the frames that a
+// later script asks for. With slow frames (software GL), a scroll of a
+// spec that does not wait for it is undone.
 async function streamEndScrollDone (browser: E2EBrowser): Promise<void> {
   await browser.execute(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))

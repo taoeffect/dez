@@ -111,8 +111,8 @@ describe('stream follow', () => {
     await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
     await waitForValue(browser, 'trailing user section', async () => (await threadSections(browser)).at(-1), { role: 'user', text: '' })
     expect(await openToasts(browser, 'error')).toEqual([])
-    // The editor rebuilds its state from the store a tick after the end,
-    // then scrolls in a later frame. Give a wrong scroll time to happen.
+    // The editor takes what the store holds a tick after the end, then
+    // scrolls in a later frame. Give a wrong scroll time to happen.
     await browser.pause(300)
   }
 

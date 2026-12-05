@@ -493,8 +493,8 @@ describe('apps in a conversation', () => {
     await waitForValue(browser, 'the frame after the edit', framesInPlace, inPlace)
     expect((await shownAppFrames(browser))[0].top).toBeGreaterThan(top + 30)
 
-    // The end of a reply gives the editor a new state: the app runs on,
-    // with the page that it had before the edit.
+    // The end of a reply keeps the editor state: the app runs on, with the
+    // page that it had before the edit.
     await submit(browser, 'Go on.')
     const request = await takeRequest(setup, CHAT_PATH)
     await sendChatReply(request.reply, CALLER.modelName)

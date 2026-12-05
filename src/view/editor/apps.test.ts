@@ -206,8 +206,8 @@ describe('carriedAppRuns', () => {
     })
   }
 
-  // The end of a stream and a compaction give the editor a new state, whose
-  // doc can have other text before the tag of a run.
+  // A compaction gives the editor a new state of the same conversation,
+  // whose doc can have other text before the tag of a run.
   it('gives each run to its card in a new state of the conversation', () => {
     const before = started(createState(['ask', `${NOTES}\ntext\n${TIMER}\n${NOTES}`], ['user', 'agent']), 0, 1, 2)
     const [first, timer, last] = appRuns(before)

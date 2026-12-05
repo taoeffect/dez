@@ -469,8 +469,8 @@ describe('thinking', () => {
       { role: 'agent', text: answerText(1) },
       { role: 'user', text: '' },
     ])
-    // The editor rebuilds its state from the store when a stream ends; the
-    // panel stays open.
+    // The editor keeps its state when a stream ends, so the panel stays
+    // open.
     await waitForValue(browser, 'panel after the stream', () => pillThinking(browser, 1), {
       role: 'agent', slot: 'disclosure', expanded: 'true', open: true, panelText: thinkingText(1),
     })

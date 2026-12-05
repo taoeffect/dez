@@ -72,7 +72,7 @@ function createEditor(texts: string[], roles: Role[] = texts.map(() => 'user'), 
     doc: () => state.doc.toString(),
     caret: () => state.selection.main.head,
     undo: () => undo(view),
-    /** Stands for `view.setState` on a tab switch or a stream-end rebuild. */
+    /** Stands for `view.setState` on a tab switch or a compaction. */
     replaceState(next: EditorState) {
       state = next
     },

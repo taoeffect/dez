@@ -287,7 +287,7 @@ describe('submit and stop a streaming reply', () => {
 
     await browser.keys([Key.Escape])
     await expectStopped(request, [{ role: 'user', text: question }])
-    // The editor rebuilds its state from the store a tick after the stop.
+    // The editor takes the sections of the store a tick after the stop.
     await waitForValue(browser, 'editor doc', () => editorDoc(browser), question)
     expect(await editorCaret(browser)).toBe(question.length)
 

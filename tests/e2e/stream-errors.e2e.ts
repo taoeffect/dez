@@ -140,7 +140,7 @@ describe('stream errors', () => {
     }])
     await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
     expect(await threadSections(browser)).toEqual([{ role: 'user', text: 'who are you now?' }])
-    // The editor rebuilds its state from the store a tick after the end.
+    // The editor takes the sections of the store a tick after the end.
     await waitForValue(browser, 'editor doc', () => editorDoc(browser), 'who are you now?')
 
     // The save at the stream end writes only the user section.

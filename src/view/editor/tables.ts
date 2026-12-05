@@ -632,9 +632,10 @@ const TABLE_WIDTH_VAR = '--dez-table-width'
  *  floors (`columnWidths`) need that width in CSS. `100%` does not work:
  *  a percentage `min-width` on a table cell has no effect in the automatic
  *  table layout. A query container on `.cm-scroller` gives the width as
- *  `100cqw` with no script, but in WebKitGTK the container moves the view
- *  up when a reply ends and the editor rebuilds its state
- *  (`tests/e2e/stream-follow.e2e.ts`).
+ *  `100cqw` with no script, but in WebKitGTK the container moved the view
+ *  up when a reply ended and the editor rebuilt its state
+ *  (`tests/e2e/stream-follow.e2e.ts`). The end of a reply keeps the state
+ *  now; a tab switch and a compaction still rebuild it.
  *  The width is read and written in CM's measure cycle, after each change
  *  of the editor geometry. A new width asks for one more measure: CM then
  *  reads the line heights again in the same frame, after the tables took

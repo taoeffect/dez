@@ -3,8 +3,9 @@ import type { SearchQuery } from '@codemirror/search'
 import { createFindQuery, type FindStatus } from './find'
 
 /** View state of the find dropdown, shared by all tabs. It lives outside
- *  CodeMirror because `view.setState()` (tab switch, stream finish) rebuilds
- *  every CM field; `ThreadEditor.vue` seeds the find query from here. */
+ *  CodeMirror because `view.setState()` (a tab switch, a compaction)
+ *  rebuilds every CM field; `ThreadEditor.vue` seeds the find query from
+ *  here. */
 export const findState = reactive({
   open: false,
   search: '',

@@ -388,7 +388,7 @@ describe('image generation', () => {
       { role: 'agent', text: `![id=a|${madeBy(PAINTER.modelId)}](${path.join(generatedDir(), name)})` },
       { role: 'user', text: '' },
     ])
-    // The rebuild at the end of the reply scrolls in a later frame.
+    // The end of the reply scrolls the view in a later frame.
     await browser.pause(300)
     expect(await shownImages(browser), 'image before its load').toEqual([{ alt: name, width: 0, height: 0 }])
     expect(await viewFromBottom(browser), 'distance from the bottom before the load').toBeLessThanOrEqual(AT_BOTTOM_PX)

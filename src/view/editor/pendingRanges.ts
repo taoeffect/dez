@@ -23,9 +23,9 @@ const removePendingRangeEffect = StateEffect.define<string>()
  *  typed at either edge stays out of it, so text typed at the point of an
  *  empty range goes before it. But a change that replaces text from the
  *  start of a range puts its new text in the range (`ChangeDesc.mapPos`),
- *  so check the range's text before replacing it. A new state (tab switch,
- *  the rebuild at the end of a stream) starts with no ranges, so work whose
- *  id is gone knows that its doc is gone. Right after a tab switch, the view
+ *  so check the range's text before replacing it. A new state (a tab
+ *  switch, a compaction) starts with no ranges, so work whose id is gone
+ *  knows that its doc is gone. Right after a tab switch, the view
  *  holds the old tab's state for a tick, until the `activeTabId` watcher in
  *  ThreadEditor.vue rebuilds it: so each range keeps its tab, and
  *  `pendingRange` gives no range while another tab is active. Work that
@@ -80,9 +80,10 @@ export function removePendingRange(id: string): StateEffect<string> {
  *  async work on it runs (a prompt, a file save or delete). `shown` gives
  *  the items that a state shows, and `isSame` tells which of them are
  *  `start`. The doc can change meanwhile (a stream), so the item's range is
- *  a pending range. A new state of the same tab (the rebuild at the end of
- *  a stream) has no pending ranges: there the item is found again when
- *  exactly one shown item `isSame`. */
+ *  a pending range. A new state of the same tab (a compaction, a switch to
+ *  another tab and back) has no pending ranges: there the item is found
+ *  again when exactly one shown item `isSame`. The end of a reply keeps
+ *  the state, and the ranges with it. */
 export function followShownRange<T extends DocRange>(
   view: EditorView,
   start: T,

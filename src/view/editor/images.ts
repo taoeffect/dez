@@ -39,8 +39,9 @@ interface ImageSize {
 }
 
 /** The natural size of each image that loaded, by path. A widget that CM
- *  draws again (tab switch, stream end, scroll back into view) sizes its box
- *  from here before its image loads, so the text below does not jump. */
+ *  draws again (a new state of the editor, a scroll back into view) sizes
+ *  its box from here before its image loads, so the text below does not
+ *  jump. */
 const naturalSizes = new Map<string, ImageSize>()
 
 /** The size in bytes of each image file whose size was read, by path, for
@@ -665,7 +666,7 @@ export function imageRemovalRange(doc: Text, { from, to }: DocRange): DocRange {
  *  keeps its file: its prompt says so, and only its reference goes. The
  *  doc can change while the prompt is open or the file is being deleted (a
  *  stream), so the reference is followed (`followShownRange`). A new state
- *  of the same tab (the rebuild at the end of a stream) has no pending
+ *  of the same tab (a compaction, a tab switch and back) has no pending
  *  ranges: there the reference is found again by its path and id, when
  *  exactly one shown image has them. When the reference is gone (its text
  *  changed, another tab, no single match), no file is deleted, and a toast
@@ -849,10 +850,10 @@ const imageTooltipHover = ViewPlugin.fromClass(ImageTooltipHover)
 /** Keeps the zoom of an image (imageZoom.ts) on its image. It closes when
  *  the editor shows another tab, and when the editor state has no
  *  reference with the path and the id of its image (a delete, an undo, an
- *  edit of the reference). A rebuild of the same tab (`setState` at the
- *  end of a stream, a compaction that keeps the image) keeps it, so that
- *  the zoom does not close under the user. It goes on the new box of the
- *  conversation view after each change of the layout. */
+ *  edit of the reference). A rebuild of the same tab (`setState` of a
+ *  compaction that keeps the image) keeps it, so that the zoom does not
+ *  close under the user. It goes on the new box of the conversation view
+ *  after each change of the layout. */
 class ImageZoomFollow implements PluginValue {
   // `setState` makes the plugins anew, so the constructor sees each new
   // state. CodeMirror is still in its update then, and the old DOM is in

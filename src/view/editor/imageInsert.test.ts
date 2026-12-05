@@ -215,7 +215,7 @@ function createEditor(doc: string, anchor: number, head = anchor, roles?: Role[]
   return {
     view,
     doc: () => state.doc.toString(),
-    /** Stands for `view.setState` on a tab switch or a stream-end rebuild. */
+    /** Stands for `view.setState` on a tab switch or a compaction. */
     replaceState(next: EditorState) {
       state = next
     },
