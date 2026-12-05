@@ -152,6 +152,8 @@ async function checkModel(dez: any, id: string, what: string, router: string) {
 }
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000
+/** `count` things, as in `1 chunk`, `12 chunks`, `1 failed chunk`. */
+const countOf = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`
 
 // ---------------------------------------------------------------- voice activity
 
@@ -542,7 +544,7 @@ export default async function main(p: Record<string, any>, dez: any) {
   if (p.words_file) {
     const path = workFile(dez.workFolder, String(p.words_file)).path
     words = JSON.parse(await readFile(path, 'utf8'))
-    log.push(`Read ${words.length} words from ${p.words_file}.`)
+    log.push(`Read ${countOf(words.length, 'word')} from ${p.words_file}.`)
     if (p.auto_keywords) log.push('auto_keywords: skipped, as words_file gives the words and their keyword marks ("key").')
   } else {
     if (!input.audio) throw new RangeError(`${APP}: @${input.id} has no sound (or the run did not decode it).`)
@@ -555,7 +557,7 @@ export default async function main(p: Record<string, any>, dez: any) {
     const chunks = makeChunks(voiced, o.maxChunk)
     const env = vowelEnvelope(samples, rate)
     const dur = samples.length / rate
-    log.push(`Sound: ${dur.toFixed(1)} s, ${chunks.length} speech chunks.`)
+    log.push(`Sound: ${dur.toFixed(1)} s, ${countOf(chunks.length, 'speech chunk')}.`)
 
     // cut points: middle of the pause between chunks
     const cuts = chunks.map((c, i) => [i === 0 ? 0 : (chunks[i - 1].end + c.start) / 2, i === chunks.length - 1 ? dur : (c.end + chunks[i + 1].start) / 2])
@@ -584,7 +586,7 @@ export default async function main(p: Record<string, any>, dez: any) {
     // the chunks that this run transcribes: every chunk, or those that an earlier run did not
     // transcribe (they failed, or the run ended before them)
     const need = chunks.map((_, i) => i).filter((i) => !transcripts[i])
-    if (need.length < chunks.length) log.push(need.length ? `Used the cached transcripts of ${chunks.length - need.length} chunks; this run transcribes the other ${need.length} (they failed in an earlier run, or it ended before them).` : 'Used the cached transcripts of the chunks.')
+    if (need.length < chunks.length) log.push(need.length ? `Used the cached transcripts of ${countOf(chunks.length - need.length, 'chunk')}; this run transcribes only the ${countOf(need.length, 'chunk')} with no cached text (the transcription failed in an earlier run, or that run ended first).` : 'Used the cached transcripts of the chunks.')
     // the calls after the transcription: with auto_keywords the keyword job and its wait; the
     // burn and its wait
     const endCalls = (o.autoKeywords ? 2 : 0) + (p.words_only ? 0 : 2)
@@ -595,7 +597,7 @@ export default async function main(p: Record<string, any>, dez: any) {
       let most = 0
       while (callsMade + transcriptionCalls(most + 1, o.parallel) + endCalls + spareCalls(o.parallel) <= MAX_TOOL_CALLS) most++
       if (need.length > most) {
-        throw new RangeError(`${APP}: the sound of @${input.id} has ${need.length} speech chunks to transcribe, and one run transcribes at most ${most} (a run of an app makes at most ${MAX_TOOL_CALLS} tool calls, about one for each chunk). No transcription ran. `
+        throw new RangeError(`${APP}: the sound of @${input.id} has ${countOf(need.length, 'speech chunk')} to transcribe, and one run transcribes at most ${most} (a run of an app makes at most ${MAX_TOOL_CALLS} tool calls, about one for each chunk). No transcription ran. `
           + `Cut the clip with video ffmpeg into parts of at most about ${Math.floor((dur * most) / chunks.length)} s (cut at a pause), run ${APP} on each part, then join the captioned parts.`)
       }
     }
@@ -641,7 +643,7 @@ export default async function main(p: Record<string, any>, dez: any) {
           // so a retry round (with the check of a fallback) that does not fit in the calls left
           // is skipped: its chunks stay failed, and a new run transcribes only those.
           const cost = (model === o.sttModel || usable.has(model) ? 0 : 1) + todo.length + Math.ceil(todo.length / o.parallel)
-          if (callsMade + cost + laterCalls > MAX_TOOL_CALLS) { log.push(`No retry for ${todo.length} failed chunks: the run is near the most tool calls of one run (${MAX_TOOL_CALLS}).`); break }
+          if (callsMade + cost + laterCalls > MAX_TOOL_CALLS) { log.push(`No retry for ${countOf(todo.length, 'failed chunk')}: the run is near the most tool calls of one run (${MAX_TOOL_CALLS}).`); break }
           if (model !== o.sttModel && !(await fallbackUsable(model))) continue
           await new Promise((r) => setTimeout(r, 3000 * round)) // back off before a retry
         }
@@ -670,9 +672,9 @@ export default async function main(p: Record<string, any>, dez: any) {
     }
     chunks.forEach((_, i) => words.push(...chunkWords(i, transcripts[i] ?? { text: '' })))
     if (usedFallback.size) log.push(`Some chunks failed with ${o.sttModel} and used the fallback ${[...usedFallback].join(', ')}.`)
-    log.push(`Transcribed ${words.length} words with ${o.sttModel} (router ${router}); word times from the model in ${timedChunks} of ${chunks.length} chunks, aligned by the app in the others.`)
+    log.push(`Transcribed ${countOf(words.length, 'word')} with ${o.sttModel} (router ${router}); word times: from the model in ${countOf(timedChunks, 'chunk')}, aligned by the app in ${countOf(chunks.length - timedChunks, 'chunk')}.`)
     const gaps = transcripts.filter((t) => !t).length
-    if (gaps) log.push(`${gaps} chunks have no words. A new run on this clip with the same router, stt_model, and max_chunk transcribes only those again; the others come from the cache.`)
+    if (gaps) log.push(`No words in ${countOf(gaps, 'chunk')}. A new run on this clip with the same router, stt_model, and max_chunk transcribes again only the chunks with no words; the others come from the cache.`)
 
     if (o.autoKeywords && words.length) {
       const list = words.map((w, i) => `${i}:${w.w}`).join(' ')
@@ -682,7 +684,7 @@ export default async function main(p: Record<string, any>, dez: any) {
       const res = pool[kj]
       const nums = res?.status === 'finished' ? (modelText(res.body).match(/\d+/g) ?? []).map(Number) : []
       for (const n of nums) if (words[n]) words[n].key = true
-      log.push(`auto_keywords: ${nums.length} keywords.`)
+      log.push(`auto_keywords: ${countOf(nums.length, 'keyword')}.`)
     }
     const wordsPath = `${dir}/${input.id}-words.json`
     await writeFile(wordsPath, '[\n' + words.map((w) => JSON.stringify(w)).join(',\n') + '\n]\n')
@@ -792,6 +794,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   })
   await waitFor(dez, burnPool, [burnJob])
   if (burnPool[burnJob]?.status !== 'finished') throw new Error(`${APP}: burning the captions failed:\n${burnPool[burnJob]?.body}`)
-  log.push(`${pages.length} pages, font "${family}" (${weight}), em ${em.toFixed(1)} px. Subtitles: ${assPath}.`)
+  log.push(`${countOf(pages.length, 'page')}, font "${family}" (${weight}), em ${em.toFixed(1)} px. Subtitles: ${assPath}.`)
   return log.join('\n')
 }
