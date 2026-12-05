@@ -469,24 +469,30 @@ export function drawnWidgets(state: EditorState): WidgetType[] {
   return drawnDecorations(state).flatMap(({ spec }) => spec.widget ? [spec.widget as WidgetType] : [])
 }
 
-/** The id of each image or player that `state` draws in place of its text,
- *  with the name that its model label shows (null for no label): the
- *  widgets with a `model` (`ImageWidget`, `MediaWidget`). */
-export function drawnAssetModels(state: EditorState): Array<[string | null, string | null]> {
+/** The parts of an image or player widget (`ImageWidget`, `MediaWidget`)
+ *  that the tests read: a widget with no `model` is no asset. */
+type DrawnAssetWidget = WidgetType & Partial<{ id: string | null, tag: { id: string | null }, model: ModelFacts | null }>
+
+/** The id of each image or player that `state` draws in place of its text
+ *  (the widgets with a `model`), with what `read` gives of its widget. */
+function drawnAssetWidgets<T>(state: EditorState, read: (widget: DrawnAssetWidget) => T): Array<[string | null, T]> {
   return drawnWidgets(state).flatMap((widget) => {
-    const asset = widget as Partial<{ id: string | null, tag: { id: string | null }, model: ModelFacts | null }>
-    return asset.model === undefined ? [] : [[asset.tag?.id ?? asset.id ?? null, asset.model?.name ?? null]]
+    const asset = widget as DrawnAssetWidget
+    return asset.model === undefined ? [] : [[asset.tag?.id ?? asset.id ?? null, read(asset)]]
   })
+}
+
+/** The id of each image or player that `state` draws in place of its text,
+ *  with the name that its model label shows (null for no label). */
+export function drawnAssetModels(state: EditorState): Array<[string | null, string | null]> {
+  return drawnAssetWidgets(state, (asset) => asset.model?.name ?? null)
 }
 
 /** The id of each image or player that `state` draws in place of its text,
  *  with the height in px that CodeMirror takes for its line while it has
  *  not drawn it (`estimatedHeight` of `ImageWidget` and `MediaWidget`). */
 export function drawnAssetHeights(state: EditorState): Array<[string | null, number]> {
-  return drawnWidgets(state).flatMap((widget) => {
-    const asset = widget as Partial<{ id: string | null, tag: { id: string | null }, model: ModelFacts | null }>
-    return asset.model === undefined ? [] : [[asset.tag?.id ?? asset.id ?? null, widget.estimatedHeight]]
-  })
+  return drawnAssetWidgets(state, (asset) => asset.estimatedHeight)
 }
 
 /** Makes `px` the editor font size that `editorSizePx` (cmEditor.ts)

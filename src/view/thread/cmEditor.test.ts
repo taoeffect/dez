@@ -51,6 +51,7 @@ import {
 } from './cmEditor'
 import { modelDisplayNamesField, setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from './modelChip'
 import { thinkingExpandedField } from './thinkingPill'
+import { applyEdits, change, placeOf } from '../editor/testing'
 import { compactionTagText } from '../../model/chat/compaction'
 import { SENTINEL_CHAR, sectionVisibleText } from '../../model/chat/content'
 import type { ContentNode, ModelRef, Role, Section, SectionThinking } from '../../model/chat/types'
@@ -1577,32 +1578,15 @@ describe('the pills of a state after a change', () => {
     return { roles: drawn[0], prompts: drawn[1], roleAtoms: atomic[0], promptAtoms: atomic[1] }
   }
 
-  function find(state: EditorState, text: string): number {
-    const index = state.doc.toString().indexOf(text)
-    expect(index, `"${text}" in the doc`).toBeGreaterThanOrEqual(0)
-    return index
-  }
-
   function pillOf(state: EditorState, id: string) {
     return scanPills(state.doc.toString()).find((pill) => pill.id === id)!
   }
 
-  type Edit = [name: string, apply: (state: EditorState) => EditorState]
-
-  function change(name: string, spec: (state: EditorState) => TransactionSpec): Edit {
-    return [name, (state) => state.update(spec(state)).state]
-  }
-
-  /** Applies `edits` one after the other; after each, the state shows
-   *  what a new state of its doc shows, and knows the pills of its doc. */
-  function applyEdits(start: EditorState, edits: Edit[]): EditorState {
-    let state = start
-    for (const [name, apply] of edits) {
-      state = apply(state)
-      expect(shown(state), name).toStrictEqual(shown(rebuilt(state)))
-      expect(promptPillRanges(state), name).toStrictEqual(scanPills(state.doc.toString()))
-    }
-    return state
+  /** A check for `applyEdits`: the state shows what a new state of its
+   *  doc shows, and knows the pills of its doc. */
+  function showsAsNewState(state: EditorState, name: string): void {
+    expect(shown(state), name).toStrictEqual(shown(rebuilt(state)))
+    expect(promptPillRanges(state), name).toStrictEqual(scanPills(state.doc.toString()))
   }
 
   it('shows what a new state of the same doc shows after each change of the text', () => {
@@ -1613,36 +1597,36 @@ describe('the pills of a state after a change', () => {
 
     const end = applyEdits(start, [
       change('a token at the doc end', (state) => ({ changes: { from: state.doc.length, insert: ' and a token' } })),
-      change('a key between two role pills', (state) => ({ changes: { from: find(state, 'of two'), insert: 'x' } })),
-      change('a key right after a role pill line', (state) => ({ changes: { from: find(state, 'More'), insert: 'x' } })),
-      change('a key right before a role pill line', (state) => ({ changes: { from: find(state, 'More') + 4, insert: 'x' } })),
+      change('a key between two role pills', (state) => ({ changes: { from: placeOf(state, 'of two'), insert: 'x' } })),
+      change('a key right after a role pill line', (state) => ({ changes: { from: placeOf(state, 'More'), insert: 'x' } })),
+      change('a key right before a role pill line', (state) => ({ changes: { from: placeOf(state, 'More') + 4, insert: 'x' } })),
       change('a key at the doc start', () => ({ changes: { from: 0, insert: 'x' } })),
       change('a key right before a prompt pill', (state) => ({ changes: { from: pillOf(state, 'p1').from, insert: 'x' } })),
       change('a key right after a prompt pill', (state) => ({ changes: { from: pillOf(state, 'p1').to, insert: 'x' } })),
       change('two changes in one transaction', (state) => ({
-        changes: [{ from: find(state, 'Ask'), insert: 'We ' }, { from: find(state, 'last'), to: find(state, 'last') + 4, insert: 'final' }],
+        changes: [{ from: placeOf(state, 'Ask'), insert: 'We ' }, { from: placeOf(state, 'last'), to: placeOf(state, 'last') + 4, insert: 'final' }],
       })),
       change('a split', (state) => ({
-        changes: { from: find(state, 'of two'), insert: SEPARATOR },
+        changes: { from: placeOf(state, 'of two'), insert: SEPARATOR },
         effects: splitSectionEffect.of({ afterIndex: 1, newId: 'u3' }),
       })),
       change('a merge', (state) => ({
-        changes: { from: find(state, 'of two') - SEPARATOR.length, to: find(state, 'of two') },
+        changes: { from: placeOf(state, 'of two') - SEPARATOR.length, to: placeOf(state, 'of two') },
         effects: mergeSectionEffect.of({ removeIndex: 2 }),
         annotations: isolateHistory.of('full'),
       })),
       ['an undo of the merge', (state) => dispatchCommand(state, undo)],
       ['a redo of the merge', (state) => dispatchCommand(state, redo)],
-      change('a paste with two separators', (state) => ({ changes: { from: find(state, 'now'), insert: `one${SEPARATOR}two${SEPARATOR}three ` } })),
-      change('a delete over a role pill line', (state) => ({ changes: { from: find(state, 'lines'), to: find(state, 'More') } })),
-      change('text on a role pill line', (state) => ({ changes: { from: find(state, SECTION_SEP), insert: 'x' } })),
-      change('the role pill line with its separator alone again', (state) => ({ changes: { from: find(state, SECTION_SEP) - 1, to: find(state, SECTION_SEP) } })),
-      change('lines pasted before the separator of a role pill line', (state) => ({ changes: { from: find(state, SECTION_SEP), insert: 'a\nb' } })),
-      change('that separator alone on its line again', (state) => ({ changes: { from: find(state, SECTION_SEP) - 1, to: find(state, SECTION_SEP) } })),
-      change('spaces on a role pill line', (state) => ({ changes: { from: find(state, SECTION_SEP) + 1, insert: '  ' } })),
-      change('a role pill line joined to the line before it', (state) => ({ changes: { from: find(state, SECTION_SEP) - 1, to: find(state, SECTION_SEP) } })),
-      change('that line break again', (state) => ({ changes: { from: find(state, SECTION_SEP), insert: '\n' } })),
-    ])
+      change('a paste with two separators', (state) => ({ changes: { from: placeOf(state, 'now'), insert: `one${SEPARATOR}two${SEPARATOR}three ` } })),
+      change('a delete over a role pill line', (state) => ({ changes: { from: placeOf(state, 'lines'), to: placeOf(state, 'More') } })),
+      change('text on a role pill line', (state) => ({ changes: { from: placeOf(state, SECTION_SEP), insert: 'x' } })),
+      change('the role pill line with its separator alone again', (state) => ({ changes: { from: placeOf(state, SECTION_SEP) - 1, to: placeOf(state, SECTION_SEP) } })),
+      change('lines pasted before the separator of a role pill line', (state) => ({ changes: { from: placeOf(state, SECTION_SEP), insert: 'a\nb' } })),
+      change('that separator alone on its line again', (state) => ({ changes: { from: placeOf(state, SECTION_SEP) - 1, to: placeOf(state, SECTION_SEP) } })),
+      change('spaces on a role pill line', (state) => ({ changes: { from: placeOf(state, SECTION_SEP) + 1, insert: '  ' } })),
+      change('a role pill line joined to the line before it', (state) => ({ changes: { from: placeOf(state, SECTION_SEP) - 1, to: placeOf(state, SECTION_SEP) } })),
+      change('that line break again', (state) => ({ changes: { from: placeOf(state, SECTION_SEP), insert: '\n' } })),
+    ], showsAsNewState)
 
     // Four role pills and one prompt pill.
     expect(shown(end).atomic).toHaveLength(5)
@@ -1659,7 +1643,7 @@ describe('the pills of a state after a change', () => {
 
     const end = applyEdits(pillState(), [
       change('a new prompt pill', (state) => ({
-        changes: { from: find(state, 'More'), insert: encodePrompt('p2', 'Other body') },
+        changes: { from: placeOf(state, 'More'), insert: encodePrompt('p2', 'Other body') },
         effects: setPillsEffect.of(new Map([...state.field(pillsField), ['p2', { promptId: null, name: 'Other', expanded: false }]])),
       })),
       change('an expanded pill', (state) => expanded(state, 'p1', PILL_NL, '\n')),
@@ -1674,7 +1658,7 @@ describe('the pills of a state after a change', () => {
       change('a close marker in a pill body', (state) => ({ changes: { from: pillOf(state, 'p2').bodyFrom + 5, insert: PILL_CLOSE } })),
       change('a separator in a pill body', (state) => ({ changes: { from: pillOf(state, 'p1').bodyFrom + 5, insert: SEPARATOR } })),
       change('a deleted prompt pill', (state) => ({ changes: { from: pillOf(state, 'p2').from, to: pillOf(state, 'p2').to } })),
-    ])
+    ], showsAsNewState)
 
     expect(promptPillRanges(end)).toStrictEqual([])
   })
@@ -1694,7 +1678,7 @@ describe('the pills of a state after a change', () => {
       change('another model', (state) => ({
         effects: setSectionsEffect.of(state.field(sectionsField).map((model) => (model.id === 'a2' ? { ...model, model: MODEL } : model))),
       })),
-    ])
+    ], showsAsNewState)
   })
 
   it('follows the tag line of a compaction section', () => {
@@ -1703,13 +1687,13 @@ describe('the pills of a state after a change', () => {
     const longTag = compactionTagText({ count: 12, lastId: 'c', pictures: [] })
     expect(atomicRanges(start)[0]).toStrictEqual([0, TAG.length])
 
-    const noted = applyEdits(start, [change('a key in the notes', (state) => ({ changes: { from: find(state, 'Notes'), insert: 'x' } }))])
-    const long = applyEdits(noted, [change('a longer tag line', () => ({ changes: { from: 0, to: TAG.length, insert: longTag }, annotations: isolateHistory.of('full') }))])
-    const broken = applyEdits(long, [change('text at the end of the tag line', () => ({ changes: { from: longTag.length, insert: 'x' }, annotations: isolateHistory.of('full') }))])
-    const undone = applyEdits(broken, [['an undo', (state) => dispatchCommand(state, undo)]])
+    const noted = applyEdits(start, [change('a key in the notes', (state) => ({ changes: { from: placeOf(state, 'Notes'), insert: 'x' } }))], showsAsNewState)
+    const long = applyEdits(noted, [change('a longer tag line', () => ({ changes: { from: 0, to: TAG.length, insert: longTag }, annotations: isolateHistory.of('full') }))], showsAsNewState)
+    const broken = applyEdits(long, [change('text at the end of the tag line', () => ({ changes: { from: longTag.length, insert: 'x' }, annotations: isolateHistory.of('full') }))], showsAsNewState)
+    const undone = applyEdits(broken, [['an undo', (state) => dispatchCommand(state, undo)]], showsAsNewState)
     const typed = applyEdits(pillState({ doc: 'Notes', models: [{ id: 'u', role: 'user' }], meta: new Map() }), [
       change('a tag line before the text', () => ({ changes: { from: 0, insert: `${TAG}\n` } })),
-    ])
+    ], showsAsNewState)
 
     expect(atomicRanges(long)[0]).toStrictEqual([0, longTag.length])
     expect(atomicRanges(broken)).toHaveLength(2)
@@ -1725,7 +1709,7 @@ describe('the pills of a state after a change', () => {
     const end = applyEdits(start, [
       change('a key in a section', (state) => ({ changes: { from: state.doc.length, insert: 'z' } })),
       change('an id in the header', () => ({ changes: { from: 3, insert: 'p9' } })),
-    ])
+    ], showsAsNewState)
 
     expect(promptPillRanges(end).map((pill) => pill.id)).toStrictEqual(['p9'])
   })
@@ -1733,7 +1717,7 @@ describe('the pills of a state after a change', () => {
   it('loses the pill whose header a change with no marker breaks', () => {
     const end = applyEdits(pillState(), [
       change('a line break in the id', (state) => ({ changes: { from: pillOf(state, 'p1').from + 2, insert: '\n' } })),
-    ])
+    ], showsAsNewState)
 
     expect(promptPillRanges(end)).toStrictEqual([])
   })

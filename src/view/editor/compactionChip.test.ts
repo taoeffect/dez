@@ -10,7 +10,7 @@ import { SECTION_SEP, sectionsField, toggleSectionRoleEffect } from '../thread/c
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import type { PanelAsset } from './toolCalls'
 import { compactionChip, compactionChipData, openCompactionChips, toggleCompactionChipEffect, type CompactionChipData } from './compactionChip'
-import { CHIP, PLAYER, createState, drawnWidgets, keptClip, keptImage, withSectionModels } from './testing'
+import { CHIP, PLAYER, createState, drawnWidgets, keptClip, keptImage, placeOf, withSectionModels } from './testing'
 
 const PICTURES: ShownPicture[] = [{ file: 'f1.png', label: 'asset_view: the sheet of the video clip @d.', width: 64, height: 48, bytes: 300 }]
 const SHOWN = '![id=s](/home/u/.config/dez/assets/images/shown.png)'
@@ -53,13 +53,6 @@ function chipSet(state: EditorState): DecorationSet | null {
     }
   }
   return null
-}
-
-/** The offset of the first `text` in the doc of `state`. */
-function find(state: EditorState, text: string): number {
-  const index = state.doc.toString().indexOf(text)
-  expect(index, `"${text}" in the doc`).toBeGreaterThanOrEqual(0)
-  return index
 }
 
 /** Each asset of the chip as its kind, its id, and, for a clip, whether a
@@ -168,7 +161,7 @@ describe('the compaction chips', () => {
     const state = withSectionModels(compactedState(notes, []), [{ providerId: 'mock', modelId: 'alpha' }])
     const named = state.update({ effects: setModelDisplayNamesEffect.of(displayNames({ 'studio/paint': 'Paint Pro', 'mock/alpha': 'Alpha One' })) }).state
     // The labels of the assets of the drawn chips.
-    const labels = (each: EditorState) => drawnWidgets(each).flatMap((widget) => 'data' in widget ? (widget.data as CompactionChipData).assets.map((asset) => asset.model?.name ?? null) : [])
+    const labels = (each: EditorState) => chipsWidget(each)?.data.assets.map((asset) => asset.model?.name ?? null) ?? []
 
     expect(labels(state)).toStrictEqual(['paint', null])
     expect(labels(named)).toStrictEqual(['Paint Pro', null])
@@ -236,7 +229,7 @@ describe('the compare of the chips of two states (CompactionChipsWidget.eq)', ()
 
     expect(keepsChips(base, compactedState(NOTES, CARRIED, OPTIONS))).toBe(true)
     expect(keepsChips(base, compactedState(NOTES, CARRIED, OPTIONS, [['agent', 'A reply.']]))).toBe(true)
-    expect(keepsChips(base, base.update({ changes: { from: find(base, 'Ask.'), insert: 'Now: ' } }).state)).toBe(true)
+    expect(keepsChips(base, base.update({ changes: { from: placeOf(base, 'Ask.'), insert: 'Now: ' } }).state)).toBe(true)
   })
 })
 
@@ -275,13 +268,13 @@ describe('the chips of a state after a change', () => {
   it('are not built again for a change after the sections that they read', () => {
     const state = start()
     const chips = chipSet(state)
-    const reply = find(state, 'A reply.')
+    const reply = placeOf(state, 'A reply.')
     const changes: Record<string, TransactionSpec> = {
       'a token at the doc end': { changes: { from: state.doc.length, insert: ' More.' } },
-      'a key in a later message': { changes: { from: find(state, 'Next.'), insert: 'x' } },
+      'a key in a later message': { changes: { from: placeOf(state, 'Next.'), insert: 'x' } },
       'an edit of the first reply that leaves text in it': { changes: { from: reply, to: reply + 'A reply'.length, insert: 'An answer' } },
       'a new section at the doc end': { changes: { from: state.doc.length, insert: `\n${SECTION_SEP}\nAnd more.` } },
-      'a merge of two later sections': { changes: { from: find(state, 'Next.') - 3, to: find(state, 'Next.') } },
+      'a merge of two later sections': { changes: { from: placeOf(state, 'Next.') - 3, to: placeOf(state, 'Next.') } },
       'the other role for a later section': { effects: toggleSectionRoleEffect.of({ id: state.field(sectionsField)[4].id }) },
       'a move of the caret': { selection: { anchor: 3 } },
     }
@@ -294,9 +287,9 @@ describe('the chips of a state after a change', () => {
 
   it('follow a change in a section that they read', () => {
     const state = start()
-    const noted = state.update({ changes: { from: find(state, 'Notes.'), insert: 'More ' } }).state
-    const carried = state.update({ changes: { from: find(state, keptImage('u')), insert: `${keptImage('v')}\n` } }).state
-    const dropped = state.update({ changes: { from: find(state, keptImage('u')), to: find(state, keptImage('u')) + keptImage('u').length } }).state
+    const noted = state.update({ changes: { from: placeOf(state, 'Notes.'), insert: 'More ' } }).state
+    const carried = state.update({ changes: { from: placeOf(state, keptImage('u')), insert: `${keptImage('v')}\n` } }).state
+    const dropped = state.update({ changes: { from: placeOf(state, keptImage('u')), to: placeOf(state, keptImage('u')) + keptImage('u').length } }).state
     const untagged = state.update({ changes: { from: 0, insert: 'x' } }).state
 
     expect(imageIds(state)).toStrictEqual(['k', 'u'])
@@ -312,7 +305,7 @@ describe('the chips of a state after a change', () => {
   it('take the carried assets after a first reply that has no text, or that becomes a message of the user', () => {
     const block = compactionBlockText({ count: 1, lastId: 'z', pictures: [] }, `Notes.\n\n${keptImage('k')}`)
     const state = createState([block, 'A reply.', `${CARRIED_USER_ASSETS_LABEL}\n${keptImage('u')}`, 'More.'], ['agent', 'agent', 'user', 'agent'])
-    const reply = find(state, 'A reply.')
+    const reply = placeOf(state, 'A reply.')
     const blank = state.update({ changes: { from: reply, to: reply + 'A reply.'.length, insert: ' ' } }).state
     const again = blank.update({ changes: { from: reply, insert: 'A' } }).state
     const asked = state.update({ effects: toggleSectionRoleEffect.of({ id: state.field(sectionsField)[1].id }) }).state

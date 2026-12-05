@@ -50,9 +50,15 @@ describe('edits of a reply that streams', () => {
     return request
   }
 
+  // Waits until the store holds `texts`, one section each. The doc can be
+  // a frame behind.
+  async function waitForStoreTexts (texts: string[]): Promise<void> {
+    await waitForValue(browser, 'section texts of the store', async () => (await threadSections(browser)).map((section) => section.text), texts)
+  }
+
   // Waits until the store and the doc both hold `texts`, one section each.
   async function waitForTexts (texts: string[]): Promise<void> {
-    await waitForValue(browser, 'section texts of the store', async () => (await threadSections(browser)).map((section) => section.text), texts)
+    await waitForStoreTexts(texts)
     await waitForValue(browser, 'doc', () => editorDoc(browser), texts.join(SECTION_BREAK))
   }
 
@@ -63,12 +69,6 @@ describe('edits of a reply that streams', () => {
     writeChatFrame(request.reply, { content: token })
     await waitForTexts(texts)
     return takeWriteBacks(browser)
-  }
-
-  // Waits until the store holds `texts`, one section each. The doc can be
-  // a frame behind.
-  async function waitForStoreTexts (texts: string[]): Promise<void> {
-    await waitForValue(browser, 'section texts of the store', async () => (await threadSections(browser)).map((section) => section.text), texts)
   }
 
   function endReply (request: HeldRequest): void {
