@@ -38,6 +38,10 @@ export interface SectionSpan {
 
 const NO_MODELS: readonly SectionModel[] = []
 
+function modelsOf(state: EditorState): readonly SectionModel[] {
+  return state.field(sectionsField, false) ?? NO_MODELS
+}
+
 // A section with no model is a user section, as
 // `reconcileSectionModelsToDoc` makes it.
 function roleAt(models: readonly SectionModel[], index: number): Role {
@@ -171,12 +175,12 @@ function withRoles(spans: readonly SectionSpan[], models: readonly SectionModel[
  *  token gives `sectionsField` a new array, but no new role). Each
  *  extension whose field reads the sections has this field in its list. */
 export const sectionSpansField = StateField.define<readonly SectionSpan[]>({
-  create: (state) => buildSpans(state.doc, state.field(sectionsField, false) ?? NO_MODELS),
+  create: (state) => buildSpans(state.doc, modelsOf(state)),
   update(value, tr) {
-    const models = tr.state.field(sectionsField, false) ?? NO_MODELS
+    const models = modelsOf(tr.state)
     if (tr.docChanged && changesSeparators(tr)) return rebuiltSpans(value, tr, models)
     const spans = tr.docChanged ? movedSpans(value, tr, models) : value
-    return models === (tr.startState.field(sectionsField, false) ?? NO_MODELS) ? spans : withRoles(spans, models)
+    return models === modelsOf(tr.startState) ? spans : withRoles(spans, models)
   },
 })
 
@@ -184,7 +188,7 @@ export const sectionSpansField = StateField.define<readonly SectionSpan[]>({
  *  with no such field gets them from a read of its whole doc, with new
  *  keys on each call, so nothing is kept for it. */
 export function sectionSpans(state: EditorState): readonly SectionSpan[] {
-  return state.field(sectionSpansField, false) ?? buildSpans(state.doc, state.field(sectionsField, false) ?? NO_MODELS)
+  return state.field(sectionSpansField, false) ?? buildSpans(state.doc, modelsOf(state))
 }
 
 // The lines of a doc are the lines of the texts of its sections, with one
