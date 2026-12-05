@@ -992,6 +992,12 @@ const roleSeparatorsField = StateField.define<RoleSeparators>({
   },
 })
 
+// The content attributes of `roleSeparators`: one constant object for
+// each case, so that a doc change that keeps the case keeps the facet
+// value.
+const FIRST_SECTION_AGENT_ATTRIBUTES: Record<string, string> = { [FIRST_SECTION_ATTRIBUTE]: 'agent' }
+const NO_CONTENT_ATTRIBUTES: Record<string, string> = {}
+
 /** The role separator pills. The states that use them need
  *  `modelDisplayNamesField`, `streamingSectionField`, and
  *  `thinkingExpandedField`. */
@@ -1000,8 +1006,8 @@ export const roleSeparators: Extension = [
   EditorView.decorations.from(roleSeparatorsField, (value) => value.decorations),
   // A compaction section has its own pill, so the theme takes the fixed
   // User pill of the first section away (`dezTheme`).
-  EditorView.contentAttributes.compute(['doc'], (state): Record<string, string> =>
-    (firstSectionRole(state.doc.line(1).text) === 'agent' ? { [FIRST_SECTION_ATTRIBUTE]: 'agent' } : {})),
+  EditorView.contentAttributes.from(roleSeparatorsField, (value) =>
+    (value.tagPill ? FIRST_SECTION_AGENT_ATTRIBUTES : NO_CONTENT_ATTRIBUTES)),
   pillThinkingUpdater,
   liveTimes(renderLivePillTimes),
 ]

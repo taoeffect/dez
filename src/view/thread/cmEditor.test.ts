@@ -321,6 +321,19 @@ describe('a first section that is a compaction section', () => {
     expect(typed.field(sectionsField).map((model) => model.role)).toStrictEqual(['agent'])
   })
 
+  it('marks the content while the first line is a tag, and keeps the mark through an edit after it', () => {
+    const attributes = (state: EditorState) => state.facet(EditorView.contentAttributes)
+    const state = compactedState()
+    const broken = state.update({ changes: { from: 0, to: 1 }, userEvent: 'delete.forward' }).state
+    const mended = broken.update({ changes: { from: 0, insert: TAG[0] }, userEvent: 'input.type' }).state
+    const typed = state.update({ changes: { from: DOC.length, insert: ' more' }, userEvent: 'input.type' }).state
+
+    expect(attributes(state)).toContainEqual({ 'data-first-role': 'agent' })
+    expect(attributes(broken)).not.toContainEqual({ 'data-first-role': 'agent' })
+    expect(attributes(mended)).toContainEqual({ 'data-first-role': 'agent' })
+    expect(attributes(typed)).toBe(attributes(state))
+  })
+
   it('keeps the role of the compaction section at a role toggle', () => {
     const state = compactedState()
 
