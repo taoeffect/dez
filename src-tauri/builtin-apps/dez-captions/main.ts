@@ -673,10 +673,10 @@ export default async function main(p: Record<string, any>, dez: any) {
       // past the cap) keeps the chunks that it paid for
       await writeFile(cachePath, JSON.stringify({ key: cacheKey, texts: transcripts }))
     }
-    chunks.forEach((_, i) => words.push(...chunkWords(i, transcripts[i] ?? { text: '' })))
+    transcripts.forEach((t, i) => { if (t) words.push(...chunkWords(i, t)) })
     if (usedFallback.size) log.push(`Some chunks failed with ${o.sttModel} and used the fallback ${[...usedFallback].join(', ')}.`)
-    log.push(`Transcribed ${countOf(words.length, 'word')} with ${o.sttModel} (router ${router}); word times: from the model in ${countOf(timedChunks, 'chunk')}, aligned by the app in ${countOf(chunks.length - timedChunks, 'chunk')}.`)
     const gaps = transcripts.filter((t) => !t).length
+    log.push(`Transcribed ${countOf(words.length, 'word')} with ${o.sttModel} (router ${router}); word times: from the model in ${countOf(timedChunks, 'chunk')}, aligned by the app in ${countOf(chunks.length - timedChunks - gaps, 'chunk')}.`)
     if (gaps) log.push(`No words in ${countOf(gaps, 'chunk')}. A new run on this clip with the same router, stt_model, and max_chunk transcribes again only the chunks with no words; the others come from the cache.`)
 
     if (o.autoKeywords && words.length) {
