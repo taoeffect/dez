@@ -17,10 +17,13 @@ import {
   typeKeys,
   waitFor,
   waitForValue,
+  withSmallerWindow,
   type Point,
+  type WindowSize,
 } from './harness/dom'
 import { findDropdownOpen } from './harness/find'
 import { makeConversation, readAppState, seedAppState, seedConversation } from './harness/fixtures'
+import { MP4_VIDEO, shownPlayers, tempClipTag, waitForPlayerFullscreen } from './harness/media'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import {
   activeConversationId,
@@ -29,6 +32,7 @@ import {
   focusEditor,
   focusedArea,
   newTab,
+  openSeededConversation,
   savedPillLines,
   sbpCall,
   threadSections,
@@ -542,6 +546,103 @@ describe('tab bar', () => {
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'find open after Esc', () => findDropdownOpen(browser), false)
 
+    expect(await consoleErrors(browser)).toEqual([])
+  })
+
+  // Opens new tabs until `enough` gives true.
+  async function openTabsUntil (label: string, enough: () => Promise<boolean>): Promise<void> {
+    for (let opened = 0; opened <= MAX_CLICKS; opened++) {
+      if (await enough()) return
+      await newTab(browser)
+    }
+    throw new Error(`openTabsUntil: ${MAX_CLICKS} new tabs, and not yet: ${label}`)
+  }
+
+  // Scrolls the strip as the user does, to `left` or to the nearest place
+  // that it can have, and gives its scroll at rest.
+  async function scrollStripTo (left: number): Promise<{ max: number, left: number }> {
+    await browser.execute((to: number) => {
+      const strip = document.querySelector('.tab-strip')
+      if (!strip) throw new Error('scrollStripTo: .tab-strip not found')
+      strip.scrollLeft = to
+    }, left)
+    const scroll = await stripScroll(browser)
+    await waitForValue(browser, 'strip scroll at rest', () => stripScroll(browser), scroll)
+    return scroll
+  }
+
+  // Regression: in a wider window the strip has less to scroll, and WebKit
+  // cuts its scroll place. The strip kept the cut place when the window got
+  // narrow again: far from where it was, with the last tabs out of view.
+  it('keeps the place of the tab strip when the window gets wider and then narrower again', async () => {
+    await resetConsoleErrors(browser)
+    const NARROWER_BY = 300
+    const narrow = ({ width, height }: WindowSize): WindowSize => ({ width: width - NARROWER_BY, height })
+    const stripAtEndWithActiveTab = async (): Promise<boolean> => {
+      const { max, left } = await stripScroll(browser)
+      const { view } = await tabBarState(browser)
+      return left === max && view.lastTabActive && view.activeTabVisible
+    }
+    // The active tab is the last one, so the strip is at its end.
+    await newTab(browser)
+    await openTabsUntil('the tabs overflow the window', async () => (await stripScroll(browser)).max >= 100)
+    await waitForValue(browser, 'strip at its end, with the active tab in view', stripAtEndWithActiveTab, true)
+
+    let place = { max: 0, left: 0 }
+    await withSmallerWindow(browser, narrow, async () => {
+      // The active tab was in view, so it stays in view in a narrower window.
+      await waitForValue(browser, 'active tab in view in the narrow window', stripAtEndWithActiveTab, true)
+      // The user scrolls the strip in the narrow window, to a place that the
+      // wide window cannot show. The place cuts the active tab, so the
+      // strip does not go to that tab when the place comes back.
+      place = await scrollStripTo((await stripScroll(browser)).max - 20)
+      expect(place.left).toBe(place.max - 20)
+    })
+    const wide = await stripScroll(browser)
+    expect(wide.max).toBeLessThan(place.left)
+    expect(wide.left).toBe(wide.max)
+    await withSmallerWindow(browser, narrow, async () => {
+      await waitForValue(browser, 'place of the strip in the narrow window again', () => stripScroll(browser), place)
+    })
+
+    // A scroll of the user in the wide window gives the strip a new place:
+    // the old one does not come back.
+    const scrolled = await scrollStripTo(10)
+    expect(scrolled.left).toBe(10)
+    await withSmallerWindow(browser, narrow, async () => {
+      await waitForValue(browser, 'place of the strip after a scroll in the wide window', () => stripScroll(browser), { max: place.max, left: 10 })
+    })
+    expect(await consoleErrors(browser)).toEqual([])
+  })
+
+  // Regression: the screen is wider than the window, so the same happened
+  // when a player left fullscreen: the strip scrolled far from its place,
+  // and the active tab was out of view. Where fullscreen gives the page no
+  // other width (X11 with no window manager), the case before this one
+  // checks the rule.
+  it('keeps the place of the tab strip, with the active tab in view, when a video leaves fullscreen', async () => {
+    await resetConsoleErrors(browser)
+    await openTabsUntil('the tabs overflow the window', async () => (await stripScroll(browser)).max >= 100)
+    // The tab of the clip is the last one, so the strip scrolls to its end.
+    // Its first message is the title that the seed gives the tab: the first
+    // write-back of the editor sets the title from that message, and a
+    // title of another width would change how far the strip scrolls.
+    await openSeededConversation(browser, app.home, 'tabs-e2e-fullscreen', [
+      { role: 'user', text: 'tabs-e2e-fullscreen' },
+      { role: 'agent', text: await tempClipTag(app.home, 'video', 'a', 'tabs-e2e-fullscreen.mp4', MP4_VIDEO) },
+      { role: 'user', text: '' },
+    ])
+    await waitForValue(browser, 'length of the clip', async () => (await shownPlayers(browser))[0]?.seconds, 2)
+    await waitForValue(browser, 'tab of the clip in view', async () => (await tabBarState(browser)).view, VISIBLE)
+    const place = await stripScroll(browser)
+    expect(place.left).toBe(place.max)
+
+    await pointerClick(browser, '.media-player__fullscreen')
+    await waitForPlayerFullscreen(browser, true)
+    await pointerClick(browser, '.media-player__fullscreen')
+    await waitForPlayerFullscreen(browser, false)
+    await waitForValue(browser, 'place of the strip after the fullscreen', () => stripScroll(browser), place)
+    expect((await tabBarState(browser)).view).toEqual(VISIBLE)
     expect(await consoleErrors(browser)).toEqual([])
   })
 })

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
 import { shortcutKeyText } from '../../model/shortcuts'
 
 const { tabSummaries, activeTabId, tabActivity, shortcuts } = useModelState()
 const tabElements = ref(new Map<string, HTMLElement>())
+const barElement = ref<HTMLElement | null>(null)
 
 function setTabElement(tabId: string, element: unknown) {
   if (element instanceof HTMLElement) {
@@ -15,13 +16,81 @@ function setTabElement(tabId: string, element: unknown) {
   }
 }
 
+function showActiveTab() {
+  if (activeTabId.value) tabElements.value.get(activeTabId.value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
+// A new active tab, or a new count of tabs, gives the strip a new place:
+// one that shows the active tab.
 async function scrollActiveTabIntoView() {
   await nextTick()
-
-  if (!activeTabId.value) return
-
-  tabElements.value.get(activeTabId.value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  showActiveTab()
+  takeStripPlace()
 }
+
+// The place of the strip: how far the user or Dez scrolled it, the width of
+// the bar then, and whether the active tab was in view there.
+//
+// A wider bar leaves the strip less to scroll, or nothing, and the browser
+// cuts `scrollLeft` to that. Nothing gives the old value back when the bar
+// gets narrow again. The bar gets wider and then narrow again when the
+// user changes the size of the window, and when a player or an app fills
+// the screen (the window is then as wide as the screen): after that, the
+// strip was far from its place, with the active tab out of view. So Dez
+// keeps the place over the cut, and gives it back at each new width of the
+// bar. The bar is the measure, not the strip: its width comes from the
+// window alone, and that of the strip also from its tabs.
+interface StripPlace {
+  scrollLeft: number
+  barWidth: number
+  showsActiveTab: boolean
+}
+
+let stripPlace: StripPlace = { scrollLeft: 0, barWidth: 0, showsActiveTab: false }
+
+// The strip is the offset parent of its tabs, so `offsetLeft` is a place in
+// the strip content. The 1 px covers the rounding of the three numbers.
+function takeStripPlace() {
+  const bar = barElement.value
+  const strip = stripElement.value
+  if (!bar || !strip) return
+  const tab = activeTabId.value ? tabElements.value.get(activeTabId.value) : undefined
+  const showsActiveTab = tab !== undefined &&
+    tab.offsetLeft >= strip.scrollLeft - 1 &&
+    tab.offsetLeft + tab.offsetWidth <= strip.scrollLeft + strip.clientWidth + 1
+  stripPlace = { scrollLeft: strip.scrollLeft, barWidth: bar.clientWidth, showsActiveTab }
+}
+
+// A scroll of the strip is its new place, except the cut of a wider bar:
+// the strip is then at its end, before its place. The `scroll` event of a
+// cut can come before or after the observer's call for the same width, so
+// the rule reads only what is true at both times. A user who scrolls a cut
+// strip to its end also keeps the place: the cut put the strip there too.
+function onStripScroll() {
+  const bar = barElement.value
+  const strip = stripElement.value
+  if (!bar || !strip) return
+  const atEnd = strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 1
+  const cutByWiderBar = bar.clientWidth > stripPlace.barWidth && atEnd && strip.scrollLeft < stripPlace.scrollLeft
+  if (!cutByWiderBar) takeStripPlace()
+}
+
+// At each new width of the bar, the strip goes back to its place, as far as
+// it can scroll now, and an active tab that was in view there stays in
+// view. The observer calls this after the layout and before the paint, so
+// the user sees no jump.
+function restoreStripPlace() {
+  const strip = stripElement.value
+  if (!strip) return
+  strip.scrollLeft = stripPlace.scrollLeft
+  if (stripPlace.showsActiveTab) showActiveTab()
+}
+
+const barObserver = new ResizeObserver(restoreStripPlace)
+
+onMounted(() => {
+  if (barElement.value) barObserver.observe(barElement.value)
+})
 
 function onWheel(e: WheelEvent) {
   const target = e.currentTarget as HTMLElement
@@ -226,7 +295,10 @@ function onLostPointerCapture(e: PointerEvent) {
   if (e.pointerId === press?.pointerId && press.dragging) endPress(false)
 }
 
-onBeforeUnmount(() => endPress(false))
+onBeforeUnmount(() => {
+  barObserver.disconnect()
+  endPress(false)
+})
 
 watch(
   () => [activeTabId.value, tabSummaries.value.length],
@@ -236,7 +308,7 @@ watch(
 </script>
 
 <template>
-  <div class="tab-bar-tabs">
+  <div ref="barElement" class="tab-bar-tabs">
     <!-- The `+` stays outside this scrolling strip: as its last item, it
          scrolled out of view when a new tab was scrolled into view. -->
     <div
@@ -244,6 +316,7 @@ watch(
       class="tab-strip"
       :class="{ 'tab-strip--dragging': draggedTabId }"
       @wheel="onWheel"
+      @scroll.passive="onStripScroll"
       @lostpointercapture="onLostPointerCapture"
     >
       <div
@@ -337,9 +410,19 @@ watch(
   background: rgba(128, 128, 128, 0.1);
 }
 
-.tab--active {
+/* The active tab has a fill and a ring of the accent color, so that it is
+   easy to tell from the tabs next to it. A reply activity color takes the
+   place of the fill (the rules below win by their order), and the ring
+   still marks the tab. The fill is opaque, because the dragged tab, which
+   is the active one, passes over its neighbors. The strip clips an outer
+   shadow, so the ring is inset. `.tab:hover` has the same specificity as
+   `.tab.tab--active`, so the `:hover` selector keeps the look on a hover
+   whatever the rule order. */
+.tab.tab--active,
+.tab.tab--active:hover {
   opacity: 1;
-  background: rgba(128, 128, 128, 0.15);
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-bg));
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
 /* Reply activity colors (dez.model/tabs/activity). A tab in the background
@@ -377,18 +460,22 @@ watch(
   opacity: 0.6;
 }
 
-/* The dragged tab passes over its neighbors, so it is on top, fully
-   opaque, and has an opaque background: the active gray over the bar color
-   (a busy color is opaque already). The strip clips an outer shadow, so
-   the outline is inset. */
+/* The dragged tab passes over its neighbors, so it is on top and fully
+   opaque. It is the active tab when the drag starts (`startDrag`), whose
+   fill is opaque. A key can make another tab active during the drag: the
+   dragged tab then gets an opaque background of its own, a gray over the
+   bar color (a busy color is opaque already), and an inset outline. */
 .tab.tab--dragging {
   position: relative;
   z-index: 1;
   opacity: 1;
+}
+
+.tab.tab--dragging:not(.tab--active) {
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
-.tab.tab--dragging:not(.tab--busy) {
+.tab.tab--dragging:not(.tab--active):not(.tab--busy) {
   background: linear-gradient(rgba(128, 128, 128, 0.15), rgba(128, 128, 128, 0.15)), var(--color-tab-bar);
 }
 

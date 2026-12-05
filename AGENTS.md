@@ -164,7 +164,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/confirm/`: `dez.ui/confirm`, the in-app yes/no prompt, or a notice with one OK button.
 - `view/prompts/PromptManager.vue`, `view/thread/PromptAutocomplete.vue`: saved prompts and `/prompt ` insertion.
 - `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`, and `AppsSettings.vue`: Settings › Apps, the list of the apps with Open Folder and the trash).
-- `view/tabs/TabBar.vue`: tabs (activity colors, drag to reorder).
+- `view/tabs/TabBar.vue`: tabs (activity colors, drag to reorder, the scroll place that the strip keeps over a new width of the bar).
 - `view/modelLabel.ts`: model display names and tooltip text. `view/theme.ts`: theme and editor font size.
 - `utils/`: one place for each shared rule: `byteSize.ts`, `countText.ts`, `seriesText.ts`, `durationText.ts`, `oneLineCut.ts`, `textCut.ts`, `formatName.ts`, `homePath.ts`, `errorText.ts`, `abort.ts`, `dezLinks.ts`, `regExpSource.ts`, `freshness.ts`, `sameItems.ts`.
 
