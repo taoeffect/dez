@@ -535,11 +535,12 @@ export default async function main(p: Record<string, any>, dez: any) {
     // cut points: middle of the pause between chunks
     const cuts = chunks.map((c, i) => [i === 0 ? 0 : (chunks[i - 1].end + c.start) / 2, i === chunks.length - 1 ? dur : (c.end + chunks[i + 1].start) / 2])
     words = []
-    // cache of the chunk transcripts: a new run on the same clip and chunks costs nothing
+    // cache of the chunk transcripts: a new run on the same clip and chunks pays only for the
+    // chunks that failed before (null in the cache), which it transcribes again
     const cachePath = `${dir}/${input.id}-chunks.json`
     const cacheKey = `${o.sttModel}|${cuts.map((c) => c.map((x) => x.toFixed(2)).join('-')).join(',')}`
     type Entry = { text: string, words?: { word: string, start: number, end: number }[] }
-    const transcripts: Entry[] = []
+    const transcripts: (Entry | null)[] = chunks.map(() => null)
     let timedChunks = 0
     // words of one chunk: the model's own word times when it gave them, else our alignment
     const chunkWords = (i: number, entry: Entry): Word[] => {
@@ -553,11 +554,11 @@ export default async function main(p: Record<string, any>, dez: any) {
     }
     let cache: any = null
     try { cache = JSON.parse(await readFile(cachePath, 'utf8')) } catch { /* none */ }
-    if (cache?.key === cacheKey) {
-      chunks.forEach((_, i) => { const e = cache.texts[i]; words.push(...chunkWords(i, typeof e === 'string' ? { text: e } : e ?? { text: '' })) })
-      log.push('Used the cached transcripts of the chunks.')
-    }
-    if (cache?.key !== cacheKey) {
+    if (cache?.key === cacheKey) chunks.forEach((_, i) => { const e = cache.texts[i]; transcripts[i] = typeof e === 'string' ? { text: e } : e ?? null })
+    // the chunks that this run transcribes: every chunk, or those that failed in an earlier run
+    const need = chunks.map((_, i) => i).filter((i) => !transcripts[i])
+    if (need.length < chunks.length) log.push(need.length ? `Used the cached transcripts of ${chunks.length - need.length} chunks; this run transcribes the ${need.length} that failed before.` : 'Used the cached transcripts of the chunks.')
+    if (need.length) {
       // The run writes the chunk cache only after the whole transcription, so a run that reaches
       // the cap of tool calls loses its paid work, and a new run pays again and stops at the same
       // place. Refuse such a sound before the first paid call. The other calls of a run:
@@ -566,8 +567,8 @@ export default async function main(p: Record<string, any>, dez: any) {
       const otherCalls = 3 + (o.autoKeywords ? 3 : 0) + (p.words_only ? 0 : 2)
       let most = 0
       while (otherCalls + transcriptionCalls(most + 1, o.parallel) + SPARE_CALLS <= MAX_TOOL_CALLS) most++
-      if (chunks.length > most) {
-        throw new RangeError(`${APP}: the sound of @${input.id} has ${chunks.length} speech chunks, and one run transcribes at most ${most} (a run of an app makes at most ${MAX_TOOL_CALLS} tool calls, about one for each chunk). No transcription ran. `
+      if (need.length > most) {
+        throw new RangeError(`${APP}: the sound of @${input.id} has ${need.length} speech chunks to transcribe, and one run transcribes at most ${most} (a run of an app makes at most ${MAX_TOOL_CALLS} tool calls, about one for each chunk). No transcription ran. `
           + `Cut the clip with video ffmpeg into parts of at most about ${Math.floor((dur * most) / chunks.length)} s (cut at a pause), run ${APP} on each part, then join the captioned parts.`)
       }
     }
@@ -586,8 +587,8 @@ export default async function main(p: Record<string, any>, dez: any) {
     }
     const usedFallback = new Set<string>()
     let lastError = ''
-    for (let b = cache?.key === cacheKey ? chunks.length : 0; b < chunks.length; b += BATCH) {
-      const idx = chunks.slice(b, b + BATCH).map((_, k) => b + k)
+    for (let b = 0; b < need.length; b += BATCH) {
+      const idx = need.slice(b, b + BATCH)
       const args = [`-i @${input.id}`, ...idx.map((i) => `-vn -ss ${cuts[i][0].toFixed(3)} -to ${cuts[i][1].toFixed(3)} -ac 1 -ar 16000 -c:a pcm_s16le wc${String(i).padStart(4, '0')}.wav`)].join(' ')
       const cutJob = await startJob(dez, pool, 'dez.tools/video/ffmpeg', { arguments: args, is_intermediate: true })
       await waitFor(dez, pool, [cutJob])
@@ -620,12 +621,17 @@ export default async function main(p: Record<string, any>, dez: any) {
         todo = failed
       }
       for (const i of todo) log.push(`Chunk ${i} (${cuts[i][0].toFixed(1)}-${cuts[i][1].toFixed(1)} s): every model failed (${lastError}); no words there.`)
-      if (todo.length === idx.length && b === 0) throw new Error(`${APP}: transcription failed on ${router} with ${attempts.filter((m, k) => attempts.indexOf(m) === k && usable.get(m) !== false).join(', ')}: ${lastError}. Try again later, or another router.`)
-      for (const i of idx) { transcripts[i] = texts[i] ?? { text: '' }; words.push(...chunkWords(i, transcripts[i])) }
+      // a whole failed first batch of a first run: the router is down, so stop before paying for
+      // more chunks; a run with cached chunks makes its video with the gaps
+      if (todo.length === idx.length && b === 0 && need.length === chunks.length) throw new Error(`${APP}: transcription failed on ${router} with ${attempts.filter((m, k) => attempts.indexOf(m) === k && usable.get(m) !== false).join(', ')}: ${lastError}. Try again later, or another router.`)
+      for (const i of idx) transcripts[i] = texts[i] ?? null
     }
-    if (transcripts.length) await writeFile(cachePath, JSON.stringify({ key: cacheKey, texts: transcripts }))
+    chunks.forEach((_, i) => words.push(...chunkWords(i, transcripts[i] ?? { text: '' })))
+    if (need.length) await writeFile(cachePath, JSON.stringify({ key: cacheKey, texts: transcripts }))
     if (usedFallback.size) log.push(`Some chunks failed with ${o.sttModel} and used the fallback ${[...usedFallback].join(', ')}.`)
     log.push(`Transcribed ${words.length} words with ${o.sttModel} (router ${router}); word times from the model in ${timedChunks} of ${chunks.length} chunks, aligned by the app in the others.`)
+    const gaps = transcripts.filter((t) => !t).length
+    if (gaps) log.push(`${gaps} chunks have no words. A new run on this clip with the same router, stt_model, and max_chunk transcribes only those again; the others come from the cache.`)
 
     if (o.autoKeywords && words.length) {
       const list = words.map((w, i) => `${i}:${w.w}`).join(' ')
