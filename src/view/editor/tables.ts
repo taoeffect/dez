@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState, RangeSetBuilder, StateField, type Extension, type Range, type RangeSet, type Text, type Transaction } from '@codemirror/state'
+import { EditorSelection, EditorState, RangeSetBuilder, StateField, type Extension, type Range, type RangeSet, type RangeValue, type Text, type Transaction } from '@codemirror/state'
 import {
   BlockWrapper,
   Decoration,
@@ -734,20 +734,39 @@ function drawnParts(state: EditorState, group: TableGroup, blockEnd: number): re
   return blockEnd <= group.from ? parts : parts.filter((table) => group.from + table.from >= blockEnd)
 }
 
-function buildTableDecorations(state: EditorState): TableDecorations {
-  const cells = new RangeSetBuilder<Decoration>()
-  const rows = new RangeSetBuilder<Decoration>()
-  const wrappers = new RangeSetBuilder<BlockWrapper>()
-  const blockEnd = compactionBlockEnd(state.doc)
-  for (const group of docTables(state).groups) {
-    const offset = group.from
-    for (const table of drawnParts(state, group, blockEnd)) {
-      wrappers.add(offset + table.from, offset + table.to, TABLE_WRAPPER)
-      for (const [from, to, mark] of table.cells) cells.add(offset + from, offset + to, mark)
-      for (const [from, to, mark] of table.rows) rows.add(offset + from, offset + to, mark)
-    }
+interface RangeSink<T> {
+  add(from: number, to: number, value: T): void
+}
+
+/** Where the decorations of tables go: a `RangeSetBuilder` for each set
+ *  when the whole doc is built (`buildTableDecorations`), a list of ranges
+ *  for each when one section is (`movedTableDecorations`). */
+interface TableSinks {
+  cells: RangeSink<Decoration>
+  rows: RangeSink<Decoration>
+  wrappers: RangeSink<BlockWrapper>
+}
+
+/** Add the decorations of the tables of `group` that `state` draws to
+ *  `sinks`, at their places in the doc. */
+function addGroupDecorations(state: EditorState, group: TableGroup, blockEnd: number, sinks: TableSinks): void {
+  const offset = group.from
+  for (const table of drawnParts(state, group, blockEnd)) {
+    sinks.wrappers.add(offset + table.from, offset + table.to, TABLE_WRAPPER)
+    for (const [from, to, mark] of table.cells) sinks.cells.add(offset + from, offset + to, mark)
+    for (const [from, to, mark] of table.rows) sinks.rows.add(offset + from, offset + to, mark)
   }
-  return { cells: cells.finish(), rows: rows.finish(), wrappers: wrappers.finish() }
+}
+
+function rangeList<T extends RangeValue>(ranges: Range<T>[]): RangeSink<T> {
+  return { add: (from, to, value) => { ranges.push(value.range(from, to)) } }
+}
+
+function buildTableDecorations(state: EditorState): TableDecorations {
+  const sinks = { cells: new RangeSetBuilder<Decoration>(), rows: new RangeSetBuilder<Decoration>(), wrappers: new RangeSetBuilder<BlockWrapper>() }
+  const blockEnd = compactionBlockEnd(state.doc)
+  for (const group of docTables(state).groups) addGroupDecorations(state, group, blockEnd, sinks)
+  return { cells: sinks.cells.finish(), rows: sinks.rows.finish(), wrappers: sinks.wrappers.finish() }
 }
 
 // The index of the one section whose key `tr` changed; -1 when it changed
@@ -791,14 +810,7 @@ function movedTableDecorations(value: TableDecorations, tr: Transaction): TableD
   const rows: Range<Decoration>[] = []
   const wrappers: Range<BlockWrapper>[] = []
   const group = rangeAt(tables.groups, span.from)
-  if (group) {
-    const offset = group.from
-    for (const table of drawnParts(state, group, compactionBlockEnd(state.doc))) {
-      wrappers.push(TABLE_WRAPPER.range(offset + table.from, offset + table.to))
-      for (const [from, to, mark] of table.cells) cells.push(mark.range(offset + from, offset + to))
-      for (const [from, to, mark] of table.rows) rows.push(mark.range(offset + from, offset + to))
-    }
-  }
+  if (group) addGroupDecorations(state, group, compactionBlockEnd(state.doc), { cells: rangeList(cells), rows: rangeList(rows), wrappers: rangeList(wrappers) })
   const filter = (): boolean => false
   return {
     cells: value.cells.map(tr.changes).update({ filterFrom, filterTo, filter, add: cells }),
