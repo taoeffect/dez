@@ -364,7 +364,8 @@ export function jobBlocks(text: string) {
 
 export const LIMIT = /jobs of this reply are open|most at one time/
 
-/** Starts a job; when the reply's limit of open jobs is reached, waits for a job of this run and tries again. */
+/** Starts a job; when the reply's limit of open jobs is reached, waits for a job of this run, or
+ *  pauses when none ends, and tries again. */
 async function startJob(dez: any, pool: Record<string, any>, tool: string, args: any): Promise<string> {
   for (let t = 0; t < 60; t++) {
     try {
@@ -373,7 +374,11 @@ async function startJob(dez: any, pool: Record<string, any>, tool: string, args:
       return id
     } catch (e) {
       if (!LIMIT.test(String((e as Error)?.message ?? e))) throw e
-      try { Object.assign(pool, jobBlocks(await dez.sbp('dez.tools/jobs_wait', {}))) } catch { await new Promise((r) => setTimeout(r, 2000)) }
+      // With no job of this run that runs, jobs_wait gives no job at once (and no error): the open
+      // jobs are the model's own, so give them time to end, or each try makes 2 tool calls at once.
+      const ended = await dez.sbp('dez.tools/jobs_wait', {}).then(jobBlocks, () => ({}))
+      Object.assign(pool, ended)
+      if (!Object.keys(ended).length) await new Promise((r) => setTimeout(r, 2000))
     }
   }
   throw new Error(`${APP}: too many open jobs in this reply; wait for the other jobs, then run again.`)
