@@ -4,7 +4,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, showTooltip, type Decor
 import { imageExport } from '../../model/chat/assetExport'
 import { assetModel } from '../../model/chat/assetModels'
 import { SENTINEL_CHAR, plainLiveText } from '../../model/chat/content'
-import { findImageReferences, imageExtension, imageMediaType, type ImageReference } from '../../model/chat/images'
+import { findImageReferences, imageExtension, imageMediaType, type ImageReference, type LinkedPathRule } from '../../model/chat/images'
 import { fileNameOf } from '../../utils/fileName'
 import { isMacPlatform } from '../../utils/platform'
 import { assetFactsText } from '../assetFacts'
@@ -21,11 +21,11 @@ import { coverBox } from './coverBox'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
 import { HiddenAssetWidget, hiddenAssetLines, hiddenAssetOwnerKinds } from './hiddenAssets'
 import { closeImageZoom, hideIfZoomed, openImageZoom, placeImageZoom, zoomedImage } from './imageZoom'
-import { assetModelsChanged, sectionRolesChanged, sectionTexts } from './lineBlocks'
+import { assetModelsChanged, sectionRolesChanged } from './lineBlocks'
 import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
-import { sectionSpansField } from './sectionSpans'
+import { endsOnSeparatorLine, sectionMemo, sectionSpans, sectionSpansField, startsOnSeparatorLine } from './sectionSpans'
 import { ROUND_STROKE, svgIcon, trashIcon } from './svgIcon'
-import { tableRowStarts } from './tables'
+import { tableRowStarts, type TableRowStarts } from './tables'
 
 interface ImageDecorations {
   /** In doc order. */
@@ -448,37 +448,85 @@ interface RenderedImage {
   section: Pick<SectionModel, 'role' | 'model'>
 }
 
-/** The image references that the editor shows as images, in doc order. Each
- *  section is read as a request reads it: its plain text (`plainLiveText`),
- *  with the role of the section (`findImageReferences`): a linked reference
- *  shows only in a user section, and a reference in Markdown code is text.
- *  With no `sectionsField`, the doc is one agent section with no model (the
- *  agent rule: stored paths only). Not shown, so left as source text:
- *  - a reference on a line with a sentinel (a section separator or a pill
- *    marker), whose widgets and atomic ranges must stay the only ones there;
+/** An image reference of a text that can show as an image. The offsets
+ *  are in that text. */
+interface TextImage {
+  image: ImageReference
+  /** The start of the line of the reference. */
+  lineFrom: number
+  onFirstLine: boolean
+  onLastLine: boolean
+}
+
+const NO_TEXT_IMAGES: readonly TextImage[] = []
+
+/** The image references of `text`, the live text of a section, that can
+ *  show as images, in order. The text is read as a request reads it: its
+ *  plain text (`plainLiveText`), by `rule` (`findImageReferences`): a
+ *  linked reference shows only in a user section, and a reference in
+ *  Markdown code is text. Left out: a reference with a marker inside it,
+ *  and a reference on a line with a sentinel (a pill marker), whose widgets
+ *  and atomic ranges must stay the only ones there. */
+function textImages(text: string, rule: LinkedPathRule): readonly TextImage[] {
+  if (!text.includes('![')) return NO_TEXT_IMAGES
+  const plain = plainLiveText(text)
+  const images: TextImage[] = []
+  for (const reference of findImageReferences(plain.text, rule)) {
+    const from = plain.liveOffset(reference.from)
+    // The offset of the last char, not of the char after the reference:
+    // a marker right after the reference is not part of it.
+    const to = plain.liveOffset(reference.to - 1) + 1
+    if (to - from !== reference.to - reference.from) continue
+    const lineFrom = from === 0 ? 0 : text.lastIndexOf('\n', from - 1) + 1
+    const lineBreak = text.indexOf('\n', from)
+    const lineTo = lineBreak < 0 ? text.length : lineBreak
+    if (SENTINEL_CHAR.test(text.slice(lineFrom, lineTo))) continue
+    images.push({ image: { ...reference, from, to }, lineFrom, onFirstLine: lineFrom === 0, onLastLine: lineBreak < 0 })
+  }
+  return images
+}
+
+// `textImages` of a section, kept by its key: a doc change reads again
+// only the sections that it changed.
+const sectionImages = sectionMemo(({ text, role }) => textImages(text, role))
+
+/** The image references that the editor shows as images, in doc order
+ *  (`textImages` of each section, placed in the doc). With no
+ *  `sectionsField`, the doc is one agent section with no model (the agent
+ *  rule: stored paths only), and nothing is kept for it. Not shown, so
+ *  left as source text:
+ *  - a reference on the line of a section separator, which is a sentinel
+ *    too: an edit that deletes the line break next to a separator puts the
+ *    first or the last line of a section there;
  *  - a reference on a table row line (`tableRowStarts`): a widget there
  *    becomes an extra table cell (see `tableDecorationsField` in
  *    `tables.ts`). */
 function findRenderedImages(state: EditorState): RenderedImage[] {
-  const { doc } = state
-  const docText = doc.toString()
-  if (!docText.includes('![')) return []
-  const texts = state.field(sectionsField, false) ? sectionTexts(state) : [{ section: { role: 'agent' as const }, from: 0, text: docText }]
+  // Most docs have no reference that asks: the tables are read on the
+  // first one.
+  let rowStarts: TableRowStarts | null = null
+  const onTableRow = (lineStart: number): boolean => (rowStarts ??= tableRowStarts(state)).has(lineStart)
   const images: RenderedImage[] = []
-  for (const { section, from, text } of texts) {
-    if (!text.includes('![')) continue
-    const plain = plainLiveText(text)
-    for (const reference of findImageReferences(plain.text, section.role)) {
-      const start = from + plain.liveOffset(reference.from)
-      // The offset of the last char, not of the char after the reference:
-      // a marker right after the reference is not part of it.
-      const end = from + plain.liveOffset(reference.to - 1) + 1
-      if (end - start !== reference.to - reference.from) continue
-      const line = doc.lineAt(start)
-      if (SENTINEL_CHAR.test(line.text) || tableRowStarts(doc).has(line.from)) continue
-      images.push({ image: { ...reference, from: start, to: end }, section })
+  const sections = state.field(sectionsField, false)
+  if (!sections) {
+    const section = { role: 'agent' as const }
+    for (const { image, lineFrom } of textImages(state.doc.toString(), section.role)) {
+      if (!onTableRow(lineFrom)) images.push({ image, section })
     }
+    return images
   }
+  const spans = sectionSpans(state)
+  spans.forEach(({ key, from: offset }, index) => {
+    const section = sections[index]
+    const found = section ? sectionImages(key) : NO_TEXT_IMAGES
+    if (found.length === 0) return
+    const startsOnSeparator = startsOnSeparatorLine(spans, index)
+    const endsOnSeparator = endsOnSeparatorLine(spans, index)
+    for (const { image, lineFrom, onFirstLine, onLastLine } of found) {
+      if ((onFirstLine && startsOnSeparator) || (onLastLine && endsOnSeparator) || onTableRow(offset + lineFrom)) continue
+      images.push({ image: { ...image, from: offset + image.from, to: offset + image.to }, section })
+    }
+  })
   return images
 }
 

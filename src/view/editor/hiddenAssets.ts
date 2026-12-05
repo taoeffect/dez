@@ -187,6 +187,7 @@ function findHiddenAssetsInDoc(state: EditorState): HiddenAssetsInDoc {
   const kept = findKeptAssets(sections)
   const ofJobs = findHiddenAssets(sections)
   const assets: HiddenDocAsset[] = []
+  const rowStarts = tableRowStarts(state)
   texts.forEach(({ section, from: offset }, index) => {
     if (ofJobs[index].length === 0 && kept[index].length === 0) return
     // An asset with both marks shows under the chip of its call.
@@ -195,7 +196,7 @@ function findHiddenAssetsInDoc(state: EditorState): HiddenAssetsInDoc {
       const from = offset + asset.from
       const to = offset + asset.to
       const line = state.doc.lineAt(from)
-      if (SENTINEL_CHAR.test(line.text) || (asset.kind === 'image' && tableRowStarts(state.doc).has(line.from))) continue
+      if (SENTINEL_CHAR.test(line.text) || (asset.kind === 'image' && rowStarts.has(line.from))) continue
       const model = assetModel(asset.kind === 'image' ? asset.image : asset.tag, section, from < blockEnd)
       assets.push(asset.kind === 'image'
         ? { ...asset, from, to, image: { ...asset.image, from, to }, model }

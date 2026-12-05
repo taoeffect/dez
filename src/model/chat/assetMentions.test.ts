@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { messageClips, sectionsToStreamMessages } from '../streams/messages'
 import { appTagText } from './appTags'
 import { assetTextPieces, namedMentions, type MentionSection, type NamedMention } from './assetMentions'
+import { compactionBlockText } from './compaction'
 import { sectionPlainText } from './content'
 import { findImageReferences, imageMarkdown } from './images'
 import { findMediaTags, mediaTagText, type MediaTagData } from './mediaTags'
@@ -163,6 +164,29 @@ describe('namedMentions', () => {
 
     expect(named(sections)).toStrictEqual([['@a=image']])
     expect(namedMentions(sections)[0][0].from).toBe(sections[0].text.indexOf('Then @a') + 5)
+  })
+
+  // `namedMentions` keeps what it read of a section object. What the
+  // object gives must still follow the sections before it.
+  it('reads the same section object by the sections before it in each call', () => {
+    const asks = user('Make @a blue and @c loud')
+
+    expect(named([asks])).toStrictEqual([[]])
+    expect(named([user(idImage(RED, 'a')), asks])[1]).toStrictEqual(['@a=image'])
+    expect(named([agent(mediaTagText(SONG)), asks])[1]).toStrictEqual(['@c=audio'])
+    expect(named([asks, user(idImage(RED, 'a'))])[0]).toStrictEqual([])
+    expect(named([user(`${idImage(RED, 'a')}\n${mediaTagText({ ...DANCE, id: 'c' })}`), asks])[1]).toStrictEqual(['@a=image', '@c=video'])
+  })
+
+  // Only the first section can be the compaction section, whose block
+  // takes a linked path that its tag lists.
+  it('reads the same section object as the first section in one call, and as a later section in another', () => {
+    const block = compactionBlockText({ count: 1, lastId: 'a', pictures: [], linked: [LINKED] }, idImage(LINKED, 'a'))
+    const compacted = agent(`${block}\nI kept @a.`)
+
+    expect(named([compacted])).toStrictEqual([['@a=image']])
+    expect(named([user('Hi'), compacted])[1]).toStrictEqual([])
+    expect(named([compacted])).toStrictEqual([['@a=image']])
   })
 })
 

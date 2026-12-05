@@ -187,6 +187,36 @@ export function sectionSpans(state: EditorState): readonly SectionSpan[] {
   return state.field(sectionSpansField, false) ?? buildSpans(state.doc, state.field(sectionsField, false) ?? NO_MODELS)
 }
 
+// The lines of a doc are the lines of the texts of its sections, with one
+// separator line between two texts, as long as each separator has a line
+// break on both sides (`sectionsToDoc` in cmEditor.ts writes them). An edit
+// can delete such a line break: the first or the last line of a text is
+// then on the doc line of a separator. A reader that keeps by key what it
+// reads from the lines of a section asks the three functions below, as a
+// key tells nothing of the doc lines.
+
+/** Whether the first line of the text of `spans[index]` is on the doc line
+ *  of the separator before it. A section with no text can also give true
+ *  when its separators have their line breaks. */
+export function startsOnSeparatorLine(spans: readonly SectionSpan[], index: number): boolean {
+  return index > 0 && spans[index].from === spans[index].start
+}
+
+/** Whether the last line of the text of `spans[index]` is on the doc line
+ *  of the separator after it. A section with no text can also give true
+ *  when its separators have their line breaks. */
+export function endsOnSeparatorLine(spans: readonly SectionSpan[], index: number): boolean {
+  return index + 1 < spans.length && spans[index].to === spans[index + 1].start - 1
+}
+
+/** Whether the text of each section of `spans` is whole lines of its doc,
+ *  and each separator is a line of its own. False for some such docs that
+ *  have a section with no text: a reader then takes its path for a doc
+ *  that is not of this form, which is right for each doc. */
+export function sectionsAreWholeLines(spans: readonly SectionSpan[]): boolean {
+  return spans.every((_span, index) => !startsOnSeparatorLine(spans, index) && !endsOnSeparatorLine(spans, index))
+}
+
 /** `read` with a memory by key: it runs one time for a key, and its value
  *  is kept as long as a state has the key. So `read` must take its value
  *  from the key alone. A value that also needs the model of the section,

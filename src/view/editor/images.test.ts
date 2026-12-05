@@ -10,7 +10,7 @@ import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, encodePrompt, sectionsField } from '.
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
 import { deleteImage, deleteImageBang, deleteImageParen, imageRemovalRange, imageTooltip, imageTooltipDelay, markdownImages, renderedImages, setImageTooltip } from './images'
-import { createState as createThreadState, drawnAssetHeights, drawnAssetModels, joinSections, runCommand, stubEditorFontSize, withSectionModels } from './testing'
+import { applyEdits, conversationEdits, createState as createThreadState, drawnAssetHeights, drawnAssetModels, joinSections, longConversation, placeOf, runCommand, sameAsNewState, stubEditorFontSize, withSectionModels } from './testing'
 
 interface ConfirmCall {
   message: string
@@ -132,6 +132,32 @@ describe('renderedImages', () => {
     const state = createState('a')
     expect(shown(state)).toEqual([])
     expect(shown(type(state, red))).toEqual([red])
+  })
+
+  // The references of a section are kept while its text stays, but the
+  // rows of the tables and the block of a compaction still tell which of
+  // them show.
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the images of a new state', (_name, compacted) => {
+    const { texts, roles } = longConversation({ compacted })
+
+    applyEdits(createThreadState(texts, roles), conversationEdits(compacted), sameAsNewState(renderedImages))
+  })
+
+  // A line with a section separator is a line of Dez: nothing on it shows
+  // in place. The references are kept by section, and the text of a
+  // section does not tell that its end line now holds a separator.
+  it('leaves a reference as text while a separator is on its line', () => {
+    const texts = [`first\n${red}`, `${blue}\nlast`]
+    const start = createThreadState(texts, ['user', 'agent'])
+    const separator = placeOf(start, SECTION_SEP)
+    const noBreakBefore = start.update({ changes: { from: separator - 1, to: separator } }).state
+    const noBreakAfter = start.update({ changes: { from: separator + 1, to: separator + 2 } }).state
+    const breakAgain = noBreakBefore.update({ changes: { from: separator - 1, insert: '\n' } }).state
+
+    expect([shown(start), shown(noBreakBefore), shown(noBreakAfter), shown(breakAgain)]).toEqual([[red, blue], [blue], [red], [red, blue]])
   })
 })
 

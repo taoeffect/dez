@@ -6,7 +6,7 @@ import { mediaTagText } from '../../model/chat/mediaTags'
 import { idImage } from '../../model/chat/testing'
 import { docToSections, encodePrompt, pillsField, sectionsField, setSectionsEffect } from '../thread/cmEditor'
 import { mentionAt, mentionChips, shownMentions } from './mentions'
-import { createState, joinSections, RED, SONG } from './testing'
+import { applyEdits, conversationEdits, createState, joinSections, longConversation, RED, sameAsNewState, SONG } from './testing'
 
 const LINKED = idImage('/home/u/Pictures/cat.png', 'a')
 const DANCE = mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: null, other: [] })
@@ -101,6 +101,17 @@ describe('shownMentions', () => {
 
     expect(chips(state)).toStrictEqual(named)
     expect(named).toStrictEqual(['@a=image', '@a=image', '@b=audio', '@a=image', '@b=audio', '@c=video'])
+  })
+
+  // The words of a section are kept while its text stays, but what they
+  // name can change with a change of an earlier section.
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the chips of a new state', (_name, compacted) => {
+    const { texts, roles } = longConversation({ compacted })
+
+    applyEdits(createState(texts, roles), conversationEdits(compacted), sameAsNewState(shownMentions))
   })
 
   it('shows no chip in a state with no sections', () => {

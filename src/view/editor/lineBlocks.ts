@@ -8,7 +8,7 @@ import { SECTION_SEP, sectionsField, type SectionModel } from '../thread/cmEdito
 import { modelDisplayNamesField } from '../thread/modelChip'
 import { linesRemovalRange } from './images'
 import type { DocRange } from './pendingRanges'
-import { sectionSpans, type SectionKey } from './sectionSpans'
+import { sectionMemo, sectionSpans, type SectionKey } from './sectionSpans'
 
 // A line block is a tag that the editor shows as one widget in place of its
 // source lines: a tool call chip of an agent section (`toolCalls.ts`), a
@@ -69,27 +69,32 @@ export interface ShownSectionTag<Tag extends DocRange> extends DocRange {
   section: SectionModel
 }
 
-/** The tags that `find` finds in the sections of `state` that the editor
- *  shows as widgets, in doc order. Each section is read on its own
- *  (`sectionTexts`). Left as text: a line that `find` does not take, a tag
- *  that holds a sentinel (a prompt pill), whose widgets and atomic ranges
- *  must stay the only ones there, and a tag in Markdown code of the
- *  section's plain text (`plainLiveText`), which a request reads. */
+/** Makes the reader of the tags that `find` finds in the sections of a
+ *  state and that the editor shows as widgets, in doc order. Each section
+ *  is read on its own, and its tags are kept by its key (`sectionMemo`): a
+ *  doc change reads again only the sections that it changed, and places
+ *  the tags of each section in the doc. So call this one time for a
+ *  `find`, not for each state. Left as text: a line that `find` does not
+ *  take, a tag that holds a sentinel (a prompt pill), whose widgets and
+ *  atomic ranges must stay the only ones there, and a tag in Markdown code
+ *  of the section's plain text (`plainLiveText`), which a request reads. */
 export function shownSectionTags<Tag extends DocRange>(
-  state: EditorState,
   find: (text: string, role: Role, options?: { inCode?: boolean }) => Tag[],
-): Array<ShownSectionTag<Tag>> {
-  const shown: Array<ShownSectionTag<Tag>> = []
-  for (const { section, from, text } of sectionTexts(state)) {
-    const tags = find(text, section.role, { inCode: true }).filter((tag) => !SENTINEL_CHAR.test(text.slice(tag.from, tag.to)))
-    if (tags.length === 0) continue
+): (state: EditorState) => Array<ShownSectionTag<Tag>> {
+  const shownTags = sectionMemo(({ text, role }): readonly Tag[] => {
+    const tags = find(text, role, { inCode: true }).filter((tag) => !SENTINEL_CHAR.test(text.slice(tag.from, tag.to)))
+    if (tags.length === 0) return tags
     const plain = plainLiveText(text)
-    const outOfCode = new Set(find(plain.text, section.role).map((tag) => plain.liveOffset(tag.from)))
-    for (const tag of tags) {
-      if (outOfCode.has(tag.from)) shown.push({ tag, section, from: from + tag.from, to: from + tag.to })
+    const outOfCode = new Set(find(plain.text, role).map((tag) => plain.liveOffset(tag.from)))
+    return tags.filter((tag) => outOfCode.has(tag.from))
+  })
+  return (state) => {
+    const shown: Array<ShownSectionTag<Tag>> = []
+    for (const { section, key, from } of sectionTexts(state)) {
+      for (const tag of shownTags(key)) shown.push({ tag, section, from: from + tag.from, to: from + tag.to })
     }
+    return shown
   }
-  return shown
 }
 
 /** Whether `tr` changed which sections there are, or the role of one. Each

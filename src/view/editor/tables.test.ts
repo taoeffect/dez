@@ -1,7 +1,8 @@
 import { EditorSelection, EditorState, Text } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { PILL_NL, SECTION_SEP, encodePrompt } from '../thread/cmEditor'
-import { cellShape, columnTextWidths, findMarkdownTables, markdownTables } from './tables'
+import { cellShape, columnTextWidths, findMarkdownTables, markdownTables, tableRowStarts } from './tables'
+import { applyEdits, conversationEdits, createState as createThreadState, drawnDecorations, drawnWrappers, longConversation, placeOf, sameAsNewState } from './testing'
 
 function scan(doc: string) {
   return findMarkdownTables(Text.of(doc.split('\n')))
@@ -333,5 +334,49 @@ describe('pointer carets in table cells', () => {
     expect(caretAfter(rowFrom + 6, 1, 'select')).toBe(rowFrom + 6)
     const range = state.update({ selection: EditorSelection.range(rowFrom + 1, rowFrom + 6), userEvent: 'select.pointer' }).state.selection.main
     expect([range.anchor, range.head]).toEqual([rowFrom + 1, rowFrom + 6])
+  })
+})
+
+/** The start of each line of the doc of `state` that `tableRowStarts`
+ *  takes for a row line. */
+function rowLineStarts(state: EditorState): number[] {
+  const rows = tableRowStarts(state)
+  const starts: number[] = []
+  for (let number = 1; number <= state.doc.lines; number++) {
+    const { from } = state.doc.line(number)
+    if (rows.has(from)) starts.push(from)
+  }
+  return starts
+}
+
+// The tables of a section are kept while its text stays, and the
+// decorations of the other sections move with a change of one section.
+describe('the tables of a conversation', () => {
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the row lines of a read of the whole doc, and draws what a new state draws', (_name, compacted) => {
+    const { texts, roles } = longConversation({ compacted })
+    const drawsAsNewState = sameAsNewState((state) => ({ drawn: drawnDecorations(state), wrappers: drawnWrappers(state) }))
+
+    applyEdits(createThreadState(texts, roles), conversationEdits(compacted), (state, name) => {
+      expect(rowLineStarts(state), name).toStrictEqual(findMarkdownTables(state.doc).flatMap((table) => table.rows.map((row) => row.from)))
+      drawsAsNewState(state, name)
+    })
+  })
+
+  // A separator on a line with other text ends no code fence, so the
+  // sections do not stand alone then.
+  it('reads the doc as one text while a separator is not a line of its own', () => {
+    const table = [HEADER, DELIMITER, '| 1 | 2 |']
+    const start = createThreadState(['```\ncode', lines(...table)], ['user', 'agent'])
+    const separator = placeOf(start, SECTION_SEP)
+    const rowLines = (state: EditorState): string[] => rowLineStarts(state).map((from) => state.doc.lineAt(from).text)
+    const noBreakBefore = start.update({ changes: { from: separator - 1, to: separator } }).state
+    const noBreakAfter = start.update({ changes: { from: separator + 1, to: separator + 2 } }).state
+    const breakAgain = noBreakBefore.update({ changes: { from: separator - 1, insert: '\n' } }).state
+
+    expect([rowLines(start), rowLines(noBreakBefore), rowLines(noBreakAfter), rowLines(breakAgain)]).toEqual([table, [], [], table])
+    expect([start, noBreakBefore, noBreakAfter, breakAgain].map((state) => drawnWrappers(state).length)).toEqual([1, 0, 0, 1])
   })
 })

@@ -1,6 +1,6 @@
 import { findAppTags, type AppTag } from './appTags'
 import { codeRanges, inCode } from './codeRanges'
-import { linkedRuleParts, partsImageReferences, partsMediaTags } from './compaction'
+import { linkedRuleParts, partsImageReferences, partsMediaTags, type LinkedRulePart } from './compaction'
 import { findAssetMentions, type AssetMention } from './imageMentions'
 import { findImageReferences, isKeptImage, type LinkedPathRule } from './images'
 import { findMediaTags, type MediaTag, type MediaTagKind } from './mediaTags'
@@ -101,21 +101,96 @@ export interface NamedMention extends AssetMention {
 }
 
 /** A section as the mention rules read it: its role and its whole text
- *  (`sectionPlainText`, content.ts). */
+ *  (`sectionPlainText`, content.ts).
+ *
+ *  `namedMentions` keeps what it reads from one section alone by the
+ *  object of that section (`sectionFacts`). A caller that gives the same
+ *  object again while a section stays as it is (the editor does) pays only
+ *  for the sections that changed. So never change a section object after
+ *  a call. */
 export interface MentionSection {
-  role: Role
-  text: string
+  readonly role: Role
+  readonly text: string
 }
 
-// Whether a request sends the line of `gap` that holds `mention` as it is:
-// the line holds no path that the scrub takes out. The scrub never reads
-// across a line break, so one line tells it.
-function requestKeepsLine(gap: string, mention: AssetMention): boolean {
+// Whether a request sends the line of `gap` that holds the mention at
+// `from`–`to` as it is: the line holds no path that the scrub takes out.
+// The scrub never reads across a line break, so one line tells it.
+function requestKeepsLine(gap: string, from: number, to: number): boolean {
   // The mention starts with `@`, so the search finds the break before it.
-  const lineFrom = gap.lastIndexOf('\n', mention.from) + 1
-  const lineEnd = gap.indexOf('\n', mention.to)
+  const lineFrom = gap.lastIndexOf('\n', from) + 1
+  const lineEnd = gap.indexOf('\n', to)
   const line = gap.slice(lineFrom, lineEnd < 0 ? gap.length : lineEnd)
   return withoutStoredFilePaths(line) === line
+}
+
+/** A mention word of a gap of a section's text (`assetTextPieces`), with
+ *  offsets in that text. */
+interface GapMention extends AssetMention {
+  gap: string
+  /** The offset of `gap` in the text of the section. */
+  gapFrom: number
+  /** `requestKeepsLine` of the word. Null until a call asks: most `@`
+   *  words name nothing (an e-mail address), and the scrub is slow. */
+  keepsLine: boolean | null
+}
+
+/** What `namedMentions` reads from one section alone. */
+interface SectionFacts {
+  /** Whether the section was read as the first one of its conversation:
+   *  only there can it be the compaction section (`linkedRuleParts`). */
+  first: boolean
+  parts: readonly LinkedRulePart[]
+  /** The ids of its images. */
+  imageIds: readonly string[]
+  /** The id and the kind of each of its clips, in text order. */
+  clips: ReadonlyArray<readonly [id: string, kind: MediaTagKind]>
+  /** The mention words of its gaps, in text order. Null until a call asks:
+   *  no word names something while the conversation has no asset. */
+  words: readonly GapMention[] | null
+}
+
+const NO_WORDS: readonly GapMention[] = []
+const NO_MENTIONS: readonly NamedMention[] = []
+
+const factsBySection = new WeakMap<MentionSection, SectionFacts>()
+
+// The facts of `section`, section `index` of a conversation: read one time
+// for a section object, and again only when the object comes at the other
+// kind of place (first, or not first).
+function sectionFacts(section: MentionSection, index: number): SectionFacts {
+  const first = index === 0
+  const kept = factsBySection.get(section)
+  if (kept?.first === first) return kept
+  const parts = linkedRuleParts(section.role, section.text, index)
+  const imageIds: string[] = []
+  for (const { id } of partsImageReferences(parts)) {
+    if (id !== null) imageIds.push(id)
+  }
+  const facts: SectionFacts = {
+    first,
+    parts,
+    imageIds,
+    clips: partsMediaTags(parts).map(({ tag }) => [tag.id, tag.kind]),
+    words: section.text.includes('@') ? null : NO_WORDS,
+  }
+  factsBySection.set(section, facts)
+  return facts
+}
+
+function gapMentions(parts: readonly LinkedRulePart[]): GapMention[] {
+  const words: GapMention[] = []
+  for (const part of parts) {
+    for (const piece of assetTextPieces(part.text, part.rule)) {
+      if (piece.kind !== 'gap') continue
+      const gap = part.text.slice(piece.from, piece.to)
+      const gapFrom = part.from + piece.from
+      for (const { from, to, id } of findAssetMentions(gap)) {
+        words.push({ from: gapFrom + from, to: gapFrom + to, id, gap, gapFrom, keepsLine: null })
+      }
+    }
+  }
+  return words
 }
 
 /** For each of `sections` (a conversation, in order), the mentions of its
@@ -137,30 +212,29 @@ function requestKeepsLine(gap: string, mention: AssetMention): boolean {
  *  So each mention here is one that a request takes when its section is
  *  the newest user message (`RequestMessages.newestUserMessage`, where no
  *  earlier message carries an image first), and only a line that the scrub
- *  changes can hold a mention of a request that is not here. */
-export function namedMentions(sections: readonly MentionSection[]): NamedMention[][] {
+ *  changes can hold a mention of a request that is not here.
+ *
+ *  A call reads the text of a section only when it did not see the object
+ *  of that section before (`MentionSection`). The rest is one pass over
+ *  the kept ids and words, as an asset names the mentions of each section
+ *  after its own. */
+export function namedMentions(sections: readonly MentionSection[]): Array<readonly NamedMention[]> {
   const imageIds = new Set<string>()
   const clipKinds = new Map<string, MediaTagKind>()
-  return sections.map(({ role, text }, index) => {
-    const parts = linkedRuleParts(role, text, index)
-    for (const { id } of partsImageReferences(parts)) {
-      if (id !== null) imageIds.add(id)
-    }
-    for (const { tag } of partsMediaTags(parts)) clipKinds.set(tag.id, tag.kind)
-    if ((imageIds.size === 0 && clipKinds.size === 0) || !text.includes('@')) return []
+  return sections.map((section, index) => {
+    const facts = sectionFacts(section, index)
+    for (const id of facts.imageIds) imageIds.add(id)
+    for (const [id, kind] of facts.clips) clipKinds.set(id, kind)
+    if (imageIds.size === 0 && clipKinds.size === 0) return NO_MENTIONS
+    const words = facts.words ??= gapMentions(facts.parts)
+    if (words.length === 0) return NO_MENTIONS
 
     const mentions: NamedMention[] = []
-    for (const part of parts) {
-      for (const piece of assetTextPieces(part.text, part.rule)) {
-        if (piece.kind !== 'gap') continue
-        const gap = part.text.slice(piece.from, piece.to)
-        for (const mention of findAssetMentions(gap)) {
-          const kind = imageIds.has(mention.id) ? 'image' : clipKinds.get(mention.id)
-          if (kind === undefined || !requestKeepsLine(gap, mention)) continue
-          const from = part.from + piece.from
-          mentions.push({ from: from + mention.from, to: from + mention.to, id: mention.id, kind })
-        }
-      }
+    for (const word of words) {
+      const kind = imageIds.has(word.id) ? 'image' : clipKinds.get(word.id)
+      if (kind === undefined) continue
+      word.keepsLine ??= requestKeepsLine(word.gap, word.from - word.gapFrom, word.to - word.gapFrom)
+      if (word.keepsLine) mentions.push({ from: word.from, to: word.to, id: word.id, kind })
     }
     return mentions
   })

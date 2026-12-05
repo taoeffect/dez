@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState, RangeSetBuilder, StateField, type Extension, type RangeSet, type Text } from '@codemirror/state'
+import { EditorSelection, EditorState, RangeSetBuilder, StateField, type Extension, type Range, type RangeSet, type Text, type Transaction } from '@codemirror/state'
 import {
   BlockWrapper,
   Decoration,
@@ -10,8 +10,9 @@ import {
 } from '@codemirror/view'
 import { SENTINEL_CHAR } from '../../model/chat/content'
 import { closesFence, fenceOpener, type Fence } from '../../utils/markdownFence'
-import { SECTION_SEP } from '../thread/cmEditor'
+import { SECTION_SEP, changesSeparators } from '../thread/cmEditor'
 import { compactionBlockEnd } from './compactionBlock'
+import { sectionMemo, sectionSpansField, sectionsAreWholeLines, type SectionKey, type SectionSpan } from './sectionSpans'
 
 export type TableAlignment = 'left' | 'center' | 'right' | null
 
@@ -135,7 +136,9 @@ function cellAlignment(cellText: string): TableAlignment {
   return null
 }
 
-/** Find the GFM tables in a live editor doc, in doc order. The editor's
+/** Find the GFM tables in the lines of a text (`lines`, in order): a live
+ *  editor doc, or the text of one of its sections. They come in text
+ *  order, with offsets in that text. The editor's
  *  markdown language (`dezLanguageSupport` in `cmEditor.ts`) has no GFM, so
  *  its syntax tree has no tables; this scan finds them. The rules follow
  *  `@lezer/markdown`'s GFM `Table` extension, with these differences, because
@@ -153,9 +156,9 @@ function cellAlignment(cellText: string): TableAlignment {
  *  line of the same paragraph has a pipe (lezer then finds no table). And
  *  the delimiter row can have up to 3 spaces of indent and trailing
  *  whitespace.
- *  The scan reads only the doc text, so a table is found whenever its syntax
+ *  The scan reads only the text, so a table is found whenever its syntax
  *  is valid, wherever the cursor is. */
-export function findMarkdownTables(doc: Text): MarkdownTable[] {
+function tablesOfLines(lines: Iterable<string>): MarkdownTable[] {
   const tables: MarkdownTable[] = []
   let table: MarkdownTable | null = null
   let fence: Fence | null = null
@@ -163,7 +166,7 @@ export function findMarkdownTables(doc: Text): MarkdownTable[] {
   let header: { from: number, text: string } | null = null
   let lineFrom = 0
 
-  for (const text of doc.iterLines()) {
+  for (const text of lines) {
     const from = lineFrom
     lineFrom += text.length + 1
 
@@ -220,31 +223,125 @@ export function findMarkdownTables(doc: Text): MarkdownTable[] {
   return tables
 }
 
-const markdownTablesByDoc = new WeakMap<Text, readonly MarkdownTable[]>()
+/** The tables of a live editor doc, in doc order (`tablesOfLines`). */
+export function findMarkdownTables(doc: Text): MarkdownTable[] {
+  return tablesOfLines(doc.iterLines())
+}
 
-/** `findMarkdownTables`, once per doc (a doc is immutable): for the table
+// The tables of a doc are read section by section, and those of a section
+// are kept by its key (`sectionMemo`): a key press or a token of a stream
+// reads the lines of one section again, not of the doc. A section stands
+// alone because `tablesOfLines` starts anew at a separator line. That
+// holds only while each separator is a line of its own
+// (`sectionsAreWholeLines`): a separator on a line with other text ends a
+// table, but no open code fence. So a doc that is not of that form (a
+// user deleted a line break next to a separator) is read as one text, as
+// is the doc of a state with no `sectionSpansField`.
+
+/** The tables of one text, with offsets in it. */
+interface TextTables {
+  tables: readonly MarkdownTable[]
+  /** The start of each row line. */
+  rowStarts: ReadonlySet<number>
+}
+
+const NO_TABLES: TextTables = { tables: [], rowStarts: new Set() }
+
+function textTables(tables: readonly MarkdownTable[]): TextTables {
+  return tables.length === 0 ? NO_TABLES : { tables, rowStarts: new Set(tables.flatMap((table) => table.rows.map((row) => row.from))) }
+}
+
+// A table has a delimiter row, which holds a pipe. Most sections hold
+// none, and their lines are not read.
+const sectionTables = sectionMemo(({ text }): TextTables => text.includes('|') ? textTables(tablesOfLines(text.split('\n'))) : NO_TABLES)
+
+/** The tables of one stretch of a doc, `from`–`to`: the text of a section,
+ *  or the whole doc. The offsets of `tables` are in the text of the
+ *  stretch. */
+interface TableGroup {
+  from: number
+  to: number
+  /** A key of a section with the text of the stretch; null for the whole
+   *  doc. Another state with the same doc can have another key object for
+   *  the section (a new role), so compare no key with it. */
+  key: SectionKey | null
+  tables: TextTables
+}
+
+/** Tells whether a line of a doc is a table row line, from the start of
+ *  the line. */
+export interface TableRowStarts {
+  has(lineStart: number): boolean
+}
+
+const NO_ROW_STARTS: TableRowStarts = { has: () => false }
+
+interface DocTables {
+  /** Whether the tables were read section by section; else one group is
+   *  the whole doc. */
+  bySection: boolean
+  /** The stretches that hold a table, in doc order. */
+  groups: readonly TableGroup[]
+  rowStarts: TableRowStarts
+}
+
+// The last of `ranges` (in order, none in another) that starts at or
+// before `pos`, when `pos` is in it or at its end; else null.
+function rangeAt<Item extends DocRange>(ranges: readonly Item[], pos: number): Item | null {
+  let low = 0
+  let high = ranges.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ranges[middle].from <= pos) low = middle + 1
+    else high = middle
+  }
+  const range = ranges[low - 1]
+  return range !== undefined && pos <= range.to ? range : null
+}
+
+function docTablesOf(bySection: boolean, groups: readonly TableGroup[]): DocTables {
+  if (groups.length === 0) return { bySection, groups, rowStarts: NO_ROW_STARTS }
+  const rowStarts: TableRowStarts = {
+    has(lineStart) {
+      const group = rangeAt(groups, lineStart)
+      return group !== null && group.tables.rowStarts.has(lineStart - group.from)
+    },
+  }
+  return { bySection, groups, rowStarts }
+}
+
+function readDocTables(state: EditorState): DocTables {
+  const spans = state.field(sectionSpansField, false)
+  if (!spans || !sectionsAreWholeLines(spans)) {
+    const tables = textTables(findMarkdownTables(state.doc))
+    return docTablesOf(false, tables === NO_TABLES ? [] : [{ from: 0, to: state.doc.length, key: null, tables }])
+  }
+  const groups: TableGroup[] = []
+  for (const { key, from, to } of spans) {
+    const tables = sectionTables(key)
+    if (tables !== NO_TABLES) groups.push({ from, to, key, tables })
+  }
+  return docTablesOf(true, groups)
+}
+
+const docTablesByDoc = new WeakMap<Text, DocTables>()
+
+/** The tables of the doc of `state`, read one time for a doc (a doc is
+ *  immutable, and the tables come from its text alone): for the table
  *  decorations, the images, and the links. */
-function markdownTablesOf(doc: Text): readonly MarkdownTable[] {
-  let tables = markdownTablesByDoc.get(doc)
+function docTables(state: EditorState): DocTables {
+  let tables = docTablesByDoc.get(state.doc)
   if (!tables) {
-    tables = findMarkdownTables(doc)
-    markdownTablesByDoc.set(doc, tables)
+    tables = readDocTables(state)
+    docTablesByDoc.set(state.doc, tables)
   }
   return tables
 }
 
-const tableRowStartsByDoc = new WeakMap<Text, ReadonlySet<number>>()
-
-/** The start of each table row line in `doc`. Images and links leave these
- *  lines as source (see `tableDecorationsField`). Cached per doc, as the
- *  images ask once per line with a reference. */
-export function tableRowStarts(doc: Text): ReadonlySet<number> {
-  let starts = tableRowStartsByDoc.get(doc)
-  if (!starts) {
-    starts = new Set(markdownTablesOf(doc).flatMap((table) => table.rows.map((row) => row.from)))
-    tableRowStartsByDoc.set(doc, starts)
-  }
-  return starts
+/** Which lines of the doc of `state` are table row lines. Images and
+ *  links leave these lines as source (see `tableDecorationsField`). */
+export function tableRowStarts(state: EditorState): TableRowStarts {
+  return docTables(state).rowStarts
 }
 
 interface TableDecorations {
@@ -255,8 +352,20 @@ interface TableDecorations {
   rows: DecorationSet
   /** One `div.dez-table` around the lines of each table. */
   wrappers: RangeSet<BlockWrapper>
-  /** One per cell, in doc order, for `snapPointerCarets`. */
-  caretZones: CaretZone[]
+}
+
+type PlacedDecoration = readonly [from: number, to: number, decoration: Decoration]
+
+/** The decorations of one table, with offsets in the text of its group
+ *  (`TableGroup`), in the order that a `RangeSet` takes them. */
+interface TableParts {
+  from: number
+  to: number
+  /** Outer marks: one `dez-table-cell` per cell. */
+  cells: readonly PlacedDecoration[]
+  /** Row line classes, the marks that hide the splitting pipes, and the
+   *  padding marks. */
+  rows: readonly PlacedDecoration[]
 }
 
 /** Where a pointer caret in a cell goes (see `snapPointerCarets`): a caret
@@ -333,7 +442,12 @@ export interface CellShape {
 /** Split a cell's source into its pipes, its padding, and its text. Only the
  *  pipes in `cell.pipes` are structure; an escaped pipe is text. */
 export function cellShape(doc: Text, cell: TableCell): CellShape {
-  const text = doc.sliceString(cell.from, cell.to)
+  return sourceShape(doc.sliceString(cell.from, cell.to), cell)
+}
+
+// `cellShape` of a cell whose source is `text`. The offsets of `cell` and
+// of the shape are in one text: a doc, or the text of a section.
+function sourceShape(text: string, cell: TableCell): CellShape {
   const isBlank = (index: number): boolean => isSpaceOrTab(text, index, index + 1)
   let textFrom = 0
   while (isBlank(textFrom)) textFrom++
@@ -560,25 +674,19 @@ function textWidthCh(text: string, tabSize: number): number {
   return width
 }
 
-function buildTableDecorations(state: EditorState): TableDecorations {
-  const { doc } = state
-  const cells = new RangeSetBuilder<Decoration>()
-  const rows = new RangeSetBuilder<Decoration>()
-  const wrappers = new RangeSetBuilder<BlockWrapper>()
+/** The decorations of each of `tables`, the tables of one text.
+ *  `cellSource` gives the source of a cell of that text. */
+function tableParts(tables: readonly MarkdownTable[], cellSource: (cell: TableCell) => string, tabSize: number): TableParts[] {
   const cellMarks = new Map<string, Decoration>()
-  const caretZones: CaretZone[] = []
-  // A table of the notes of a compaction shows as text in the panel of a
-  // compaction chip: the block is out of view (compactionBlock.ts).
-  const blockEnd = compactionBlockEnd(doc)
-  for (const table of markdownTablesOf(doc)) {
-    if (table.from < blockEnd) continue
-    wrappers.add(table.from, table.to, TABLE_WRAPPER)
-    const shapes = table.rows.map((row) => row.cells.map((cell) => cellShape(doc, cell)))
-    const widths = columnWidths(state.tabSize, table, shapes)
+  return tables.map((table) => {
+    const cells: PlacedDecoration[] = []
+    const rows: PlacedDecoration[] = []
+    const shapes = table.rows.map((row) => row.cells.map((cell) => sourceShape(cellSource(cell), cell)))
+    const widths = columnWidths(tabSize, table, shapes)
     table.rows.forEach((row, rowIndex) => {
-      // RangeSetBuilder needs sorted input. A line decoration sorts before
-      // a mark that starts at the same position.
-      rows.add(row.from, row.from, ROW_LINES[row.kind][rowIndex === table.rows.length - 1 ? 1 : 0])
+      // A `RangeSet` needs sorted input. A line decoration sorts before a
+      // mark that starts at the same position.
+      rows.push([row.from, row.from, ROW_LINES[row.kind][rowIndex === table.rows.length - 1 ? 1 : 0]])
       row.cells.forEach((cell, index) => {
         const shape = shapes[rowIndex][index]
         // The delimiter row's smaller font would shrink a `ch` width.
@@ -586,20 +694,114 @@ function buildTableDecorations(state: EditorState): TableDecorations {
         // A short body row (fewer cells than columns) ends inside the table,
         // so only a cell in the last column takes the table's right corners.
         const last = index === table.alignments.length - 1
-        cells.add(cell.from, cell.to, cellMark(cellMarks, index === 0, last, table.alignments[index], cellStyle(shape, columnWidth)))
-        const marks: [number, number, Decoration][] = cell.pipes.map((pipe) => [pipe, pipe + 1, pipe === shape.closingPipe ? CLOSING_PIPE_MARK : PIPE_MARK])
+        cells.push([cell.from, cell.to, cellMark(cellMarks, index === 0, last, table.alignments[index], cellStyle(shape, columnWidth))])
+        const marks: PlacedDecoration[] = cell.pipes.map((pipe) => [pipe, pipe + 1, pipe === shape.closingPipe ? CLOSING_PIPE_MARK : PIPE_MARK])
         // The delimiter row's CSS gives all its text but the pipes no room.
         if (row.kind !== 'delimiter') for (const { from, to } of shape.padding) marks.push([from, to, PAD_MARK])
         marks.sort((a, b) => a[0] - b[0])
-        for (const [from, to, mark] of marks) rows.add(from, to, mark)
-        // A click left of a row's leading pipe puts the caret at the row
-        // start (see `tableMarginClicks`), so that position does not snap.
-        const leadingFrom = index === 0 && shape.opened ? cell.pipes[0] + 1 : cell.from
-        caretZones.push({ from: cell.from, to: cell.to, leadingFrom, text: shape.text, trailingTo: shape.closingPipe ?? cell.to })
+        for (const mark of marks) rows.push(mark)
       })
     })
+    return { from: table.from, to: table.to, cells, rows }
+  })
+}
+
+// The parts of the tables of a section, kept by its key for each tab size
+// (the column widths count a tab as that many ch). The editor has one tab
+// size, so the map holds one entry.
+const sectionPartsByTabSize = new Map<number, (key: SectionKey) => readonly TableParts[]>()
+
+function sectionParts(key: SectionKey, tabSize: number): readonly TableParts[] {
+  let read = sectionPartsByTabSize.get(tabSize)
+  if (!read) {
+    read = sectionMemo((section) => tableParts(sectionTables(section).tables, (cell) => section.text.slice(cell.from, cell.to), tabSize))
+    sectionPartsByTabSize.set(tabSize, read)
   }
-  return { cells: cells.finish(), rows: rows.finish(), wrappers: wrappers.finish(), caretZones }
+  return read(key)
+}
+
+/** The parts of the tables of `group` that `state` draws. A table of the
+ *  notes of a compaction shows as text in the panel of a compaction chip:
+ *  the block, which ends at `blockEnd`, is out of view
+ *  (compactionBlock.ts). */
+function drawnParts(state: EditorState, group: TableGroup, blockEnd: number): readonly TableParts[] {
+  const parts = group.key
+    ? sectionParts(group.key, state.tabSize)
+    : tableParts(group.tables.tables, (cell) => state.doc.sliceString(cell.from, cell.to), state.tabSize)
+  return blockEnd <= group.from ? parts : parts.filter((table) => group.from + table.from >= blockEnd)
+}
+
+function buildTableDecorations(state: EditorState): TableDecorations {
+  const cells = new RangeSetBuilder<Decoration>()
+  const rows = new RangeSetBuilder<Decoration>()
+  const wrappers = new RangeSetBuilder<BlockWrapper>()
+  const blockEnd = compactionBlockEnd(state.doc)
+  for (const group of docTables(state).groups) {
+    const offset = group.from
+    for (const table of drawnParts(state, group, blockEnd)) {
+      wrappers.add(offset + table.from, offset + table.to, TABLE_WRAPPER)
+      for (const [from, to, mark] of table.cells) cells.add(offset + from, offset + to, mark)
+      for (const [from, to, mark] of table.rows) rows.add(offset + from, offset + to, mark)
+    }
+  }
+  return { cells: cells.finish(), rows: rows.finish(), wrappers: wrappers.finish() }
+}
+
+// The index of the one section whose key `tr` changed; -1 when it changed
+// the key of no section, or of more than one.
+function oneChangedSection(before: readonly SectionSpan[], after: readonly SectionSpan[]): number {
+  let changed = -1
+  for (let index = 0; index < after.length; index++) {
+    if (after[index].key === before[index].key) continue
+    if (changed >= 0) return -1
+    changed = index
+  }
+  return changed
+}
+
+/** The decorations after `tr`, from those before it (`value`), when `tr`
+ *  changed the text of one section only: the decorations of each other
+ *  section move with the text, and those of the changed section are made
+ *  again. Null when this cannot tell them: `tr` changed a separator or
+ *  more than one section, or the tables of one of the two docs are not
+ *  read section by section.
+ *
+ *  Each key press and each token of a stream comes here. The sets keep
+ *  their chunks outside the changed section, so the editor compares only
+ *  the decorations of that section with those before. */
+function movedTableDecorations(value: TableDecorations, tr: Transaction): TableDecorations | null {
+  if (changesSeparators(tr)) return null
+  const { state } = tr
+  const tables = docTables(state)
+  if (!tables.bySection || !docTables(tr.startState).bySection) return null
+  const spans = state.field(sectionSpansField)
+  const changed = oneChangedSection(tr.startState.field(sectionSpansField), spans)
+  if (changed < 0) return null
+  // All that the section had is in this range of the new doc: its text, a
+  // change belongs to the section from its separator up to the next one
+  // (`movedSpans`, sectionSpans.ts), and no table of another section
+  // touches the range, as a line break is on both sides of each separator.
+  const span = spans[changed]
+  const filterFrom = span.start
+  const filterTo = changed + 1 < spans.length ? spans[changed + 1].start - 1 : state.doc.length
+  const cells: Range<Decoration>[] = []
+  const rows: Range<Decoration>[] = []
+  const wrappers: Range<BlockWrapper>[] = []
+  const group = rangeAt(tables.groups, span.from)
+  if (group) {
+    const offset = group.from
+    for (const table of drawnParts(state, group, compactionBlockEnd(state.doc))) {
+      wrappers.push(TABLE_WRAPPER.range(offset + table.from, offset + table.to))
+      for (const [from, to, mark] of table.cells) cells.push(mark.range(offset + from, offset + to))
+      for (const [from, to, mark] of table.rows) rows.push(mark.range(offset + from, offset + to))
+    }
+  }
+  const filter = (): boolean => false
+  return {
+    cells: value.cells.map(tr.changes).update({ filterFrom, filterTo, filter, add: cells }),
+    rows: value.rows.map(tr.changes).update({ filterFrom, filterTo, filter, add: rows }),
+    wrappers: value.wrappers.map(tr.changes).update({ filterFrom, filterTo, filter, add: wrappers }),
+  }
 }
 
 /** Lay out each table that `findMarkdownTables` finds as a table, in place,
@@ -622,7 +824,7 @@ function buildTableDecorations(state: EditorState): TableDecorations {
  *  use (`tableWidthTracker`). */
 const tableDecorationsField = StateField.define<TableDecorations>({
   create: (state) => buildTableDecorations(state),
-  update: (value, tr) => tr.docChanged ? buildTableDecorations(tr.state) : value,
+  update: (value, tr) => tr.docChanged ? movedTableDecorations(value, tr) ?? buildTableDecorations(tr.state) : value,
   provide: (field) => [
     EditorView.outerDecorations.from(field, (value) => value.cells),
     EditorView.decorations.from(field, (value) => value.rows),
@@ -630,9 +832,36 @@ const tableDecorationsField = StateField.define<TableDecorations>({
   ],
 })
 
-/** The zone of the cell that holds `pos`. Two cells meet at a splitting
- *  pipe: with `side` < 0 that position is in the cell before it, otherwise
- *  in the cell that the pipe opens. */
+const NO_ZONES: CaretZone[] = []
+
+/** The zones of the cells of the table row line of `state` that holds
+ *  `pos`, in doc order; none when the line is no row line of a table that
+ *  the editor draws (`drawnParts`). */
+function rowCaretZones(state: EditorState, pos: number): CaretZone[] {
+  const group = rangeAt(docTables(state).groups, pos)
+  if (!group) return NO_ZONES
+  const offset = group.from
+  const table = rangeAt(group.tables.tables, pos - offset)
+  const row = table && rangeAt(table.rows, pos - offset)
+  if (!table || !row || offset + table.from < compactionBlockEnd(state.doc)) return NO_ZONES
+  return row.cells.map((cell, index) => {
+    const shape = sourceShape(state.sliceDoc(offset + cell.from, offset + cell.to), cell)
+    // A click left of a row's leading pipe puts the caret at the row
+    // start (see `tableMarginClicks`), so that position does not snap.
+    const leadingFrom = index === 0 && shape.opened ? cell.pipes[0] + 1 : cell.from
+    return {
+      from: offset + cell.from,
+      to: offset + cell.to,
+      leadingFrom: offset + leadingFrom,
+      text: { from: offset + shape.text.from, to: offset + shape.text.to },
+      trailingTo: offset + (shape.closingPipe ?? cell.to),
+    }
+  })
+}
+
+/** The zone of `zones`, the cells of one row line, that holds `pos`. Two
+ *  cells meet at a splitting pipe: with `side` < 0 that position is in the
+ *  cell before it, otherwise in the cell that the pipe opens. */
 function caretZoneAt(zones: CaretZone[], pos: number, side: number): CaretZone | null {
   let lo = 0
   let hi = zones.length
@@ -658,13 +887,14 @@ function caretZoneAt(zones: CaretZone[], pos: number, side: number): CaretZone |
  *  row line). */
 const snapPointerCarets = EditorState.transactionFilter.of((tr) => {
   if (!tr.selection || tr.docChanged || !tr.isUserEvent('select.pointer')) return tr
-  const zones = tr.startState.field(tableDecorationsField).caretZones
-  if (zones.length === 0) return tr
+  const { startState } = tr
+  if (docTables(startState).groups.length === 0) return tr
   let snapped = false
   const ranges = tr.selection.ranges.map((range) => {
     if (!range.empty) return range
     const { head } = range
     const side = range.assoc < 0 ? -1 : 1
+    const zones = rowCaretZones(startState, head)
     const zone = caretZoneAt(zones, head, side) ?? caretZoneAt(zones, head, -side)
     if (zone === null) return range
     if (head >= zone.leadingFrom && head < zone.text.from) {
@@ -881,5 +1111,5 @@ const tableMarginClicks = ViewPlugin.define((view) => {
  *  of `drawSelection()`, forwards clicks in the margin beside table rows,
  *  and moves a click in a cell's padding to the cell's text. */
 export function markdownTables(): Extension {
-  return [tableDecorationsField, tableWidthTracker, snapPointerCarets, tableAwareSelectionLayer, hideDefaultSelectionLayer, tableMarginClicks]
+  return [sectionSpansField, tableDecorationsField, tableWidthTracker, snapPointerCarets, tableAwareSelectionLayer, hideDefaultSelectionLayer, tableMarginClicks]
 }

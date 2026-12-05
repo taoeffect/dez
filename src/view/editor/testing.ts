@@ -24,6 +24,7 @@ import { markdownImages } from './images'
 import { markdownMedia } from './media'
 import { mentionChips } from './mentions'
 import { sectionSpans } from './sectionSpans'
+import { markdownTables } from './tables'
 import { markdownToolCalls } from './toolCalls'
 
 /** A tool call block: a chip in an agent section, text in a user section. */
@@ -73,11 +74,11 @@ export interface LongConversationOptions {
   compacted?: boolean
 }
 
-/** A long conversation with each part that the chips of the calls and the
- *  hidden assets read, as the texts and the roles of its sections (for
- *  `createState`). Each reply starts with a group of calls: one
- *  intermediate `model_invoke` call for each of its jobs, and a
- *  `model_list` call. The replies then come in three forms, in turn:
+/** A long conversation with each part that the fields of the sections
+ *  read, as the texts and the roles of its sections (for `createState`).
+ *  Each reply starts with a group of calls: one intermediate
+ *  `model_invoke` call for each of its jobs, and a `model_list` call. The
+ *  replies then come in three forms, in turn:
  *  1. the reply waits for its jobs (`jobs_wait`), and has the hidden image
  *     and the hidden clip of each job, and text after them;
  *  2. the reply stops after its first group, so its jobs stay open;
@@ -87,6 +88,10 @@ export interface LongConversationOptions {
  *  The job ids start again after each third reply, as two replies with no
  *  shared job can have the same ids.
  *
+ *  Each reply ends with the parts that show in place (`shownParts`). Each
+ *  message of the user has a linked picture, and names the picture of the
+ *  reply before it.
+ *
  *  With `compacted`, three sections come first, in the oldest layout: the
  *  compaction section (a block whose notes hold a kept image and a kept
  *  clip, then a reply of form 1), a message of the user, and the section
@@ -94,6 +99,54 @@ export interface LongConversationOptions {
 export function longConversation({ turns = 6, jobs = 1, resultChars = 40, compacted = false }: LongConversationOptions = {}): { texts: string[], roles: Role[] } {
   let lastId: string | null = null
   const newId = (): string => (lastId = nextMediaId(lastId))
+  let lastPicture: string | null = null
+  let linkedPicture: string | null = null
+  // The lines of reply `index` that show in place: a picture, a player,
+  // an app card, and a table. A second picture is on a row line of the
+  // table, where it stays text. A fence holds the picture, the player,
+  // the card, a table, and a mention again: all text there. The last line
+  // names the picture and the clip, the picture of the reply before, the
+  // linked picture of the message of the user, and no asset (`@zz`, an
+  // e-mail address).
+  const shownParts = (index: number): string[] => {
+    const name = `reply ${index + 1}`
+    const before = lastPicture
+    const picture = lastPicture = newId()
+    const pictureText = idImage(`/home/u/.config/dez/assets/generated/images/shown-${index + 1}.png`, picture)
+    const clip = newId()
+    const clipText = mediaTagText({ kind: 'video', id: clip, type: 'video/webm', src: null, url: `https://cdn.example/shown-${index + 1}.webm`, expires: null, other: [] })
+    const inTable = idImage(`/home/u/.config/dez/assets/generated/images/cell-${index + 1}.png`, newId())
+    return [
+      '',
+      `The picture of ${name}:`,
+      pictureText,
+      `The clip of ${name}:`,
+      clipText,
+      APP_CARD,
+      '',
+      `| The table of ${name} | Picture |`,
+      '| --- | :-: |',
+      `| A cell of ${name} with @${picture} | ${inTable} |`,
+      '',
+      '```',
+      pictureText,
+      clipText,
+      APP_CARD,
+      '| Code | of a table |',
+      '| --- | --- |',
+      `@${picture} in code`,
+      '```',
+      `See @${picture} and @${clip}${before === null ? '' : `, made from @${before}`}${linkedPicture === null ? '' : ` for @${linkedPicture}`}, not @zz. Mail ann@${picture}.example.`,
+    ]
+  }
+  // A message of the user: it names the picture of the reply before it,
+  // and has a linked picture, which is a picture only while its section is
+  // a message of the user.
+  const userMessage = (turn: number): string => {
+    const named = lastPicture === null ? '' : ` Change @${lastPicture}.`
+    linkedPicture = newId()
+    return [`Message ${turn + 1} of the user.${named}`, idImage(`/home/u/Pictures/linked-${turn + 1}.png`, linkedPicture)].join('\n')
+  }
   // The jobs of one reply: the blocks of their calls, their results, and
   // the hidden assets that they made.
   const replyJobs = (reply: number, form: number) => Array.from({ length: jobs }, (_, job) => {
@@ -107,10 +160,10 @@ export function longConversation({ turns = 6, jobs = 1, resultChars = 40, compac
     const own = replyJobs(index, form)
     const list = toolBlockText({ id: `call_${index}_list`, name: 'model_list', status: 'success', arguments: { filter: `reply ${index + 1}` }, result: 'x'.repeat(resultChars) })
     const start = [`Reply ${index + 1} starts its jobs.`, ...own.map(({ block }) => block), list]
-    if (form === 1) return { text: start.join('\n'), open: own }
+    if (form === 1) return { text: [...start, ...shownParts(index)].join('\n'), open: own }
     const waited = [...open, ...own]
     const wait = waitBlock(jobsWaitText(waited.map(({ result }) => result), 0), `call_${index}_wait`)
-    return { text: [...start, '', wait, ...waited.flatMap(({ assets }) => assets).flatMap((asset) => ['', asset]), '', `Reply ${index + 1} ends.`].join('\n'), open: [] }
+    return { text: [...start, '', wait, ...waited.flatMap(({ assets }) => assets).flatMap((asset) => ['', asset]), '', `Reply ${index + 1} ends.`, ...shownParts(index)].join('\n'), open: [] }
   }
   const texts: string[] = []
   const roles: Role[] = []
@@ -122,9 +175,10 @@ export function longConversation({ turns = 6, jobs = 1, resultChars = 40, compac
   }
   let open: ReturnType<typeof replyJobs> = []
   for (let turn = 0; turn < turns; turn++) {
+    const message = userMessage(turn)
     const next = reply(turn, turn % 3, open)
     open = next.open
-    texts.push(`Message ${turn + 1} of the user.`, next.text)
+    texts.push(message, next.text)
     roles.push('user', 'agent')
   }
   return { texts, roles }
@@ -138,7 +192,7 @@ export function selectionOf(ranges: ReadonlyArray<number | [number, number]>): E
 }
 
 /** A state with every kind of line block (chips, players, app cards, the
- *  compaction block), images, prompt pills, mention chips, and the
+ *  compaction block), images, tables, prompt pills, mention chips, and the
  *  compaction chips, whose doc is `texts`, one section each, with the
  *  roles of `roles`, the selection `ranges` (a number is a caret, a pair
  *  is an anchor and a head; no range puts the caret at the doc start), and
@@ -185,6 +239,7 @@ function threadState({ doc, selection, sections, streaming, names, pills }: Thre
       compactionBlockRules(),
       compactionChip(),
       markdownImages(),
+      markdownTables(),
       mentionChips(),
       history(),
       EditorState.allowMultipleSelections.of(true),
@@ -259,11 +314,17 @@ export function conversationEdits(compacted = false): StateEdit[] {
   // line.
   const blockStart = (state: EditorState, callId: string): number => state.doc.lineAt(placeOf(state, `id="${callId}"`)).from
   const blockEnd = (state: EditorState, callId: string): number => state.doc.lineAt(placeOf(state, '</dez:tool>', blockStart(state, callId))).to
-  // The line of the first image reference after `text`, with the line
+  // The first line after `text` that starts with `start`, with the line
   // break before it.
-  const imageLineAfter = (state: EditorState, text: string): { from: number, to: number } => {
-    const from = placeOf(state, '\n![', placeOf(state, text))
+  const lineAfter = (state: EditorState, text: string, start: string): { from: number, to: number } => {
+    const from = placeOf(state, `\n${start}`, placeOf(state, text))
     return { from, to: state.doc.lineAt(from + 1).to }
+  }
+  const imageLineAfter = (state: EditorState, text: string): { from: number, to: number } => lineAfter(state, text, '![')
+  // The first mention of the last line of the shown parts after `text`.
+  const mentionAfter = (state: EditorState, text: string): string => {
+    const at = placeOf(state, 'See @', placeOf(state, text)) + 'See '.length
+    return /^@[a-z]+/.exec(state.sliceDoc(at, at + 8))?.[0] ?? ''
   }
   // The place of the first separator after `text`.
   const separatorAfter = (state: EditorState, text: string): number => placeOf(state, SECTION_SEP, placeOf(state, text))
@@ -328,6 +389,32 @@ export function conversationEdits(compacted = false): StateEdit[] {
       return { changes: { from: spans[index - 1].to, to: spans[index].to }, effects: mergeSectionEffect.of({ removeIndex: index }), annotations: alone }
     }),
     undone,
+    // Reply 1, the message after it, and reply 2 name this picture. The
+    // copy of reply 1 at the doc end still has it, which gives no chip to
+    // a section before it.
+    change('a delete of a picture that later sections name', (state) => ({ changes: lineAfter(state, 'The picture of reply 1:', '!['), annotations: alone })),
+    undone,
+    change('a key in a cell of a table', (state) => ({ changes: { from: placeOf(state, 'A cell of reply 2'), insert: 'x' } })),
+    // The lines are no table now: the picture of the row line shows.
+    change('a delete of the delimiter row of a table', (state) => ({ changes: lineAfter(state, 'The table of reply 2', '| ---'), annotations: alone })),
+    undone,
+    // The fence ends at the start of the fence of the reply: the parts
+    // above that line are code now, the parts of the old code show, and
+    // the old end of the fence starts code to the end of the reply.
+    change('a code fence above the shown parts of a reply', (state) => ({ changes: { from: placeOf(state, 'The picture of reply 3:'), insert: '```\n' }, annotations: alone })),
+    undone,
+    toggle('a message of the user with a linked picture turns to a reply', 'Message 3'),
+    toggle('and back to a message', 'Message 3'),
+    change('a mention of an earlier asset, typed in a message of the user', (state) => ({ changes: { from: placeOf(state, 'Message 6'), insert: `${mentionAfter(state, 'Reply 2 starts')} ` } })),
+    change('a mention at the doc end', (state) => ({ changes: { from: state.doc.length, insert: ` Also ${mentionAfter(state, 'Reply 4 starts')}.` } })),
+    // No table decoration can move with this change: two sections have a
+    // new text, and the row of the table has one more pipe.
+    change('a key in a reply and a new pipe in a table of another reply, at once', (state) => ({
+      changes: [{ from: placeOf(state, 'Reply 2 starts'), insert: 'x' }, { from: placeOf(state, 'A cell of reply 5'), insert: 'new | ' }],
+    })),
+    // The message and its linked picture are body rows now.
+    change('a table at the start of a message of the user', (state) => ({ changes: { from: placeOf(state, 'Message 4'), insert: '| a | b |\n| --- | --- |\n' } })),
+    change('a key in a row of that table', (state) => ({ changes: { from: placeOf(state, 'Message 4'), insert: 'x' } })),
   ]
   if (!compacted) return edits
   return [
@@ -353,12 +440,24 @@ export function withSectionModels(state: EditorState, models: ReadonlyArray<Mode
 }
 
 /** Each decoration of `state` that no view plugin draws, as its range and
- *  its spec (its widget, its class). */
+ *  its spec (its widget, its class): the inner ones, then the outer ones
+ *  (the cells of the tables). */
 export function drawnDecorations(state: EditorState): Array<{ from: number, to: number, spec: Readonly<Record<string, unknown>> }> {
   const drawn: Array<{ from: number, to: number, spec: Readonly<Record<string, unknown>> }> = []
-  for (const source of state.facet(EditorView.decorations)) {
+  for (const source of [...state.facet(EditorView.decorations), ...state.facet(EditorView.outerDecorations)]) {
     if (typeof source === 'function') continue
     for (const cursor = source.iter(); cursor.value; cursor.next()) drawn.push({ from: cursor.from, to: cursor.to, spec: cursor.value.spec })
+  }
+  return drawn
+}
+
+/** The range of each block wrapper of `state` that no view plugin draws
+ *  (the box of a table). */
+export function drawnWrappers(state: EditorState): Array<{ from: number, to: number }> {
+  const drawn: Array<{ from: number, to: number }> = []
+  for (const source of state.facet(EditorView.blockWrappers)) {
+    if (typeof source === 'function') continue
+    for (const cursor = source.iter(); cursor.value; cursor.next()) drawn.push({ from: cursor.from, to: cursor.to })
   }
   return drawn
 }

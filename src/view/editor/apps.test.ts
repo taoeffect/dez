@@ -10,7 +10,7 @@ import type { AppCardFacts } from '../../model/tools/appShow'
 import { PILL_OPEN, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
 import { editsAgentText } from './agentTextEdits'
 import { appRuns, carriedAppRuns, changesReachAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, showAppDeleted, stopAppEffect, type CarriedAppRun } from './apps'
-import { createState, joinSections } from './testing'
+import { applyEdits, conversationEdits, createState, joinSections, longConversation, sameAsNewState } from './testing'
 
 // The line rules of the cards have their tests in `lineBlocks.test.ts`.
 
@@ -74,6 +74,16 @@ describe('renderedApps', () => {
     const typed = thought.update({ changes: { from: 0, insert: 'x' } }).state
     expect(renderedApps(typed)).not.toBe(apps)
     expect(renderedApps(typed)[0].from).toBe(apps[0].from + 1)
+  })
+
+  // The tags of a section are kept while its text stays.
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the cards of a new state', (_name, compacted) => {
+    const { texts, roles } = longConversation({ compacted })
+
+    applyEdits(createState(texts, roles), conversationEdits(compacted), sameAsNewState(renderedApps))
   })
 })
 

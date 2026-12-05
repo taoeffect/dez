@@ -81,7 +81,7 @@ function linesLetLinkRender(state: EditorState, link: MarkdownLink): boolean {
   const lastLine = doc.lineAt(link.to)
   if (SENTINEL_CHAR.test(doc.sliceString(firstLine.from, lastLine.to))) return false
   if (renderedImages(state).some((image) => image.from <= link.to && image.to >= link.from)) return false
-  const rowStarts = tableRowStarts(doc)
+  const rowStarts = tableRowStarts(state)
   for (let line = firstLine.number; line <= lastLine.number; line++) {
     if (rowStarts.has(doc.line(line).from)) return false
   }

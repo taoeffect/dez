@@ -1,14 +1,14 @@
 import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
-import { namedMentions, type AssetKind } from '../../model/chat/assetMentions'
-import { plainLiveText } from '../../model/chat/content'
+import { namedMentions, type AssetKind, type MentionSection } from '../../model/chat/assetMentions'
+import { plainLiveText, type PlainLiveText } from '../../model/chat/content'
 import { sectionsField } from '../thread/cmEditor'
 import { assetJumps, jumpToAsset, mentionTarget } from './assetJump'
 import { assetPreview } from './assetPreview'
 import { compactionBlockEnd } from './compactionBlock'
 import { sectionRolesChanged, sectionTexts } from './lineBlocks'
 import { pressClicks } from './pressClicks'
-import { sectionSpansField } from './sectionSpans'
+import { sectionMemo, sectionSpansField } from './sectionSpans'
 
 // An `@id` mention (src/model/chat/imageMentions.ts) that names an image or
 // a clip of the conversation shows as a chip: a small rounded fill behind
@@ -47,6 +47,21 @@ interface MentionDecorations {
 
 const chip = Decoration.mark({ class: 'dez-mention' })
 
+/** A section as the mention rules read it, with the way back to its live
+ *  text. */
+interface PlainSection {
+  section: MentionSection
+  liveOffset: PlainLiveText['liveOffset']
+}
+
+// Kept by key: `namedMentions` reads a section again only when it gets
+// another object for it (`MentionSection`), so a section that stays as it
+// is must give the same object from state to state.
+const plainSection = sectionMemo(({ text, role }): PlainSection => {
+  const plain = plainLiveText(text)
+  return { section: { role, text: plain.text }, liveOffset: plain.liveOffset }
+})
+
 /** The mentions that get a chip, in doc order. Each section is read as a
  *  request reads it: its plain text, with the bodies of its prompt pills
  *  and no pill marker (`plainLiveText`), so a mention in an expanded pill's
@@ -58,19 +73,21 @@ const chip = Decoration.mark({ class: 'dez-mention' })
  *  roles, so it has no chips. */
 function findShownMentions(state: EditorState): ShownMention[] {
   if (!state.field(sectionsField, false)) return []
-  if (!state.doc.toString().includes('@')) return []
   const texts = sectionTexts(state)
-  const plain = texts.map(({ text }) => plainLiveText(text))
-  const named = namedMentions(texts.map(({ section }, index) => ({ role: section.role, text: plain[index].text })))
-  return texts.flatMap(({ from }, index) => named[index].flatMap((mention): ShownMention[] => {
+  const plain = texts.map(({ key }) => plainSection(key))
+  const named = namedMentions(plain.map(({ section }) => section))
+  const shown: ShownMention[] = []
+  texts.forEach(({ from }, index) => {
     const { liveOffset } = plain[index]
-    const start = liveOffset(mention.from)
-    // The offset of the last char, not of the char after the mention: a
-    // marker right after the mention is not part of it.
-    const end = liveOffset(mention.to - 1) + 1
-    if (end - start !== mention.to - mention.from) return []
-    return [{ from: from + start, to: from + end, id: mention.id, kind: mention.kind }]
-  }))
+    for (const mention of named[index]) {
+      const start = liveOffset(mention.from)
+      // The offset of the last char, not of the char after the mention: a
+      // marker right after the mention is not part of it.
+      const end = liveOffset(mention.to - 1) + 1
+      if (end - start === mention.to - mention.from) shown.push({ from: from + start, to: from + end, id: mention.id, kind: mention.kind })
+    }
+  })
+  return shown
 }
 
 // A mention of the compaction block gets no chip: the block is out of view
@@ -86,8 +103,10 @@ function buildMentionDecorations(state: EditorState): MentionDecorations {
  *  the doc holds the asset that it names (a paste, a reply's image), and
  *  loses it when that asset's text goes. A mention reads only its own and
  *  earlier sections, but a change in any section can change the chips of
- *  the sections after it, so each doc change reads the whole doc again, as
- *  the images and the players do. */
+ *  the sections after it. So each doc change makes the chips of the whole
+ *  doc again, in one pass over what is kept of each section
+ *  (`plainSection`, `namedMentions`): only the text of a section that
+ *  changed is read again. */
 const mentionDecorationsField = StateField.define<MentionDecorations>({
   create: buildMentionDecorations,
   update: (value, tr) => tr.docChanged || sectionRolesChanged(tr) ? buildMentionDecorations(tr.state) : value,

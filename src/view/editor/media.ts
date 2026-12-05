@@ -3,7 +3,7 @@ import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { createApp, h, reactive, shallowRef, type App, type ShallowRef } from 'vue'
 import { assetModel } from '../../model/chat/assetModels'
-import { MEDIA_TAG_NAMES, findMediaTags, isLinkedMediaPath, isPastedMediaPath, isTempMediaPath, mediaTagText, savedMediaTag, unsavedMediaTag, type MediaTag, type MediaTagData } from '../../model/chat/mediaTags'
+import { findMediaTags, isLinkedMediaPath, isPastedMediaPath, isTempMediaPath, mediaTagText, savedMediaTag, unsavedMediaTag, type MediaTag, type MediaTagData } from '../../model/chat/mediaTags'
 import { assetModelLabel } from '../assetModelLabel'
 import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { leaveFullscreen } from '../fullscreen'
@@ -318,13 +318,13 @@ class MediaWidget extends WidgetType {
   }
 }
 
+const shownMediaTags = shownSectionTags(findMediaTags)
+
 /** The tags that the editor shows as players (`shownSectionTags`), in doc
  *  order, each with the section that holds it (for `assetModel`) and
  *  whether a linked `src` counts there. */
 function findRenderedMedia(state: EditorState): MediaInSection[] {
-  const doc = state.doc.toString()
-  if (!MEDIA_TAG_NAMES.some((name) => doc.includes(`<${name}`))) return []
-  return shownSectionTags(state, findMediaTags).map(({ tag, section, from, to }) => ({ tag: { ...tag, from, to, linkedSrc: section.role === 'user' }, section }))
+  return shownMediaTags(state).map(({ tag, section, from, to }) => ({ tag: { ...tag, from, to, linkedSrc: section.role === 'user' }, section }))
 }
 
 function buildMediaDecorations(state: EditorState): MediaDecorations {

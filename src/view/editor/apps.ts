@@ -1,7 +1,7 @@
 import { MapMode, StateEffect, StateField, type ChangeDesc, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import sbp from '@sbp/sbp'
-import { APP_TAG_NAME, findAppTags, type AppTag } from '../../model/chat/appTags'
+import { findAppTags, type AppTag } from '../../model/chat/appTags'
 import type { Section } from '../../model/chat/types'
 import { APP_STOPPED_TEXT, AppCallError, SAVE_NEEDS_DRAFT_TEXT, SaveNotStoredError, type SavedAppFile, type SavedAssetAnswer } from '../../model/tools/appBridge'
 import type { AppCardFacts } from '../../model/tools/appShow'
@@ -238,12 +238,13 @@ class AppWidget extends WidgetType {
   }
 }
 
+const shownAppTags = shownSectionTags(findAppTags)
+
 /** The tags that the editor shows as cards (`shownSectionTags`), in doc
  *  order, as doc ranges. A tag before `blockEnd`, the end of the
  *  compaction block, stays out: the block is out of view as a whole. */
 function findRenderedApps(state: EditorState, blockEnd: number): AppTag[] {
-  if (!state.doc.toString().includes(`<${APP_TAG_NAME}`)) return []
-  return shownSectionTags(state, findAppTags).filter(({ from }) => from >= blockEnd).map(({ tag, from, to }) => ({ name: tag.name, from, to }))
+  return shownAppTags(state).filter(({ from }) => from >= blockEnd).map(({ tag, from, to }) => ({ name: tag.name, from, to }))
 }
 
 function appsOf(state: EditorState): AppTag[] {

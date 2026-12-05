@@ -12,7 +12,7 @@ import { IMAGE_MAX_HEIGHT_PX, MEDIA_CARD_BORDER_PX, PILL_OPEN, SECTION_SEP, sect
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
 import { deleteSavedClip, markdownMedia, renderedMedia } from './media'
-import { createState as createThreadState, drawnAssetHeights, drawnAssetModels, stubEditorFontSize, withSectionModels } from './testing'
+import { applyEdits, conversationEdits, createState as createThreadState, drawnAssetHeights, drawnAssetModels, longConversation, sameAsNewState, stubEditorFontSize, withSectionModels } from './testing'
 
 let confirmMessages: string[] = []
 let deletedPaths: string[] = []
@@ -107,6 +107,16 @@ describe('renderedMedia', () => {
     const typed = thought.update({ changes: { from: 0, insert: 'x' } }).state
     expect(renderedMedia(typed)).not.toBe(media)
     expect(renderedMedia(typed)[0].from).toBe(media[0].from + 1)
+  })
+
+  // The tags of a section are kept while its text stays.
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the players of a new state', (_name, compacted) => {
+    const { texts, roles } = longConversation({ compacted })
+
+    applyEdits(createThreadState(texts, roles), conversationEdits(compacted), sameAsNewState(renderedMedia))
   })
 })
 
