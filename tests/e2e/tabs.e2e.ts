@@ -559,16 +559,29 @@ describe('tab bar', () => {
   }
 
   // Scrolls the strip as the user does, to `left` or to the nearest place
-  // that it can have, and gives its scroll at rest.
+  // that it can have, and gives its scroll. The strip takes its new place
+  // in its `scroll` event (`onStripScroll`, `TabBar.vue`), which WebKit
+  // sends later, so this returns after that event: a change of the window
+  // size right after the call must not come first. Vue added its listener
+  // at the mount, so it runs before this one. A scroll that does not move
+  // the strip sends no event.
   async function scrollStripTo (left: number): Promise<{ max: number, left: number }> {
-    await browser.execute((to: number) => {
+    await browser.execute((to: number) => new Promise<void>((resolve, reject) => {
       const strip = document.querySelector('.tab-strip')
-      if (!strip) throw new Error('scrollStripTo: .tab-strip not found')
+      if (!strip) {
+        reject(new Error('scrollStripTo: .tab-strip not found'))
+        return
+      }
+      const before = strip.scrollLeft
+      const scrolled = () => resolve()
+      strip.addEventListener('scroll', scrolled, { once: true })
       strip.scrollLeft = to
-    }, left)
-    const scroll = await stripScroll(browser)
-    await waitForValue(browser, 'strip scroll at rest', () => stripScroll(browser), scroll)
-    return scroll
+      if (strip.scrollLeft === before) {
+        strip.removeEventListener('scroll', scrolled)
+        resolve()
+      }
+    }), left)
+    return stripScroll(browser)
   }
 
   // Regression: in a wider window the strip has less to scroll, and WebKit
