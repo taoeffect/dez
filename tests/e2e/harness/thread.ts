@@ -268,6 +268,15 @@ export async function scrollEditorToEnd (browser: E2EBrowser): Promise<void> {
   })
 }
 
+/** Scrolls the thread editor down by `px` (up for a negative number). */
+export async function scrollEditorBy (browser: E2EBrowser, px: number): Promise<void> {
+  await browser.execute((by: number) => {
+    const scroller = document.querySelector('.cm-scroller')
+    if (!scroller) throw new Error('scrollEditorBy: .cm-scroller not found')
+    scroller.scrollTop += by
+  }, px)
+}
+
 /** The scroll position of the thread editor. */
 export async function editorScrollTop (browser: E2EBrowser): Promise<number> {
   return browser.execute(() => {

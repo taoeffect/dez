@@ -148,12 +148,17 @@ describe('asset facts', () => {
     const saved = await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'video', 'facts-saved.webm'), WEBM_VIDEO)
     const unplayable = await writeTestFile(path.join(mediaTempDir(app.home), 'facts-text.webm'), NOT_A_CLIP)
     const gone = path.join(mediaTempDir(app.home), 'facts-gone.wav')
+    // The two clips that do not play come first. The editor draws only the
+    // lines near its view, and the box of a video is tall until its load
+    // fails: after the clips that play, the video that cannot play is below
+    // the view, where the editor does not draw it. Here its low card and
+    // the card of the clip that is gone leave room for all five players.
     const reply = [
-      clipTag('audio', { id: 'a', type: 'audio/wav', src: url, url, expires }),
-      clipTag('audio', { id: 'b', type: 'audio/wav', src: temp, expires }),
-      clipTag('video', { id: 'c', type: 'video/webm', src: saved }),
-      clipTag('video', { id: 'd', type: 'video/webm', src: unplayable, expires }),
-      clipTag('audio', { id: 'e', type: 'audio/wav', src: gone, expires }),
+      clipTag('video', { id: 'a', type: 'video/webm', src: unplayable, expires }),
+      clipTag('audio', { id: 'b', type: 'audio/wav', src: gone, expires }),
+      clipTag('audio', { id: 'c', type: 'audio/wav', src: url, url, expires }),
+      clipTag('audio', { id: 'd', type: 'audio/wav', src: temp, expires }),
+      clipTag('video', { id: 'e', type: 'video/webm', src: saved }),
     ].join('\n\n')
     await openSeededConversation(browser, app.home, 'asset-facts-clips', [
       { role: 'user', text: 'Make clips' },
@@ -163,24 +168,24 @@ describe('asset facts', () => {
     const playing = { available: true, seconds: 2 }
     const notPlaying = { available: false, seconds: null }
     await waitForValue(browser, 'players', async () => (await shownPlayers(browser)).map(({ available, seconds }) => ({ available, seconds })), [
-      playing, playing, playing, notPlaying, notPlaying,
+      notPlaying, notPlaying, playing, playing, playing,
     ])
     expect((await problemCards(browser)).map((card) => card.cause)).toStrictEqual(['cannot-play', 'gone'])
 
     expect(WEBM_VIDEO.length).toBeLessThan(1024)
     await waitForValue(browser, 'player toolbars', () => toolbars('.media-player'), [
+      // The computer cannot play it, so it has no length.
+      ['media-player__id', `media-player__facts: WebM · ${NOT_A_CLIP.length} B`],
+      ['media-player__id'],
       // From its URL: no file here, so no file size.
       ['media-player__id', 'media-player__facts: 0:02 · WAV'],
       ['media-player__id', 'media-player__facts: 0:02 · WAV · 16 KB'],
       ['media-player__id', `media-player__facts: 0:02 · WebM · ${WEBM_VIDEO.length} B`],
-      // The computer cannot play it, so it has no length.
-      ['media-player__id', `media-player__facts: WebM · ${NOT_A_CLIP.length} B`],
-      ['media-player__id'],
     ])
 
     // Over the picture of a video and beside an audio card, the facts show
     // in the toolbar while the pointer is on the player.
-    for (const [index, part] of [[2, '.media-player__video'], [1, '.media-player__time']] as const) {
+    for (const [index, part] of [[4, '.media-player__video'], [3, '.media-player__time']] as const) {
       await movePointer(browser, await assetPartPoint(browser, '.media-player', index, part))
       await waitForValue(browser, `facts of player ${index} shown`, () => factsShown('.media-player', index), true)
     }

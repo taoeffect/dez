@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import sbp from '@sbp/sbp'
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type ObjectDirective } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ObjectDirective } from 'vue'
 // Each import below defines one video.js custom element. Keep them equal to
 // the video.js tags of the template, and to `videoJsElements` in
 // vite.config.ts. `tooltip-label` and `tooltip-shortcut` are not in the
@@ -32,6 +32,7 @@ import { assetFactsText } from '../assetFacts'
 import { ASSET_ICON_SHAPES } from '../assetIcons'
 import { MODEL_ICON_SHAPES, assetModelTexts } from '../assetModelLabel'
 import type { ModelFacts } from '../modelLabel'
+import { clipReads } from './clipReads'
 import { clipExportSource, clipFile, clipPlayType, clipProblem, clipSourceKind, expiryNotice, problemCard, type ClipLoadFailure, type ClipProblem } from './clipState'
 import { followClipVolume } from './clipVolume'
 import { releaseRemovedMedia } from './releaseMedia'
@@ -72,6 +73,10 @@ const props = defineProps<{
   /** The facts of the model that made the clip (`assetModelLabel`); null
    *  for a clip that no known model made. */
   model: ModelFacts | null
+  /** The scroll box that the player is in. The clip loads when the player
+   *  comes near the view of that box (`near`). Null: the clip loads at
+   *  once. */
+  scroller: Element | null
 }>()
 
 const emit = defineEmits<{ save: [], delete: [] }>()
@@ -252,6 +257,39 @@ function load(next: LoadedSource | null): void {
  *  plays from its URL, and until the file is read. */
 const fileBytes = ref<number | null>(null)
 
+// How far outside the view of its scroll box a player is still near it,
+// in px.
+const NEAR_VIEW_PX = 200
+
+const player = ref<HTMLElement | null>(null)
+
+// The player is near the view of its scroll box, or was: its clip loads
+// then, once, and stays (`near` never goes back to false). The editor draws
+// the lines of about 1000 px around its view. Without this rule, each drawn
+// player reads the whole file of its clip into memory, or asks for its URL,
+// and holds a decoder: also the many players that a fast scroll only
+// passes. A player far from the view has the same box as a player that
+// loads (the aspect ratio and the bar are CSS), so a late load moves no
+// text.
+const near = ref(props.scroller === null)
+let nearWatch: IntersectionObserver | null = null
+onMounted(() => {
+  if (near.value || player.value === null) return
+  // The owner can mount the player before its element is in the document
+  // (`MediaWidget.toDOM`): the observer then first tells "not near", and
+  // tells again when the element is in the scroll box.
+  nearWatch = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return
+    nearWatch?.disconnect()
+    nearWatch = null
+    near.value = true
+  }, { root: props.scroller, rootMargin: `${NEAR_VIEW_PX}px 0px` })
+  nearWatch.observe(player.value)
+})
+onBeforeUnmount(() => nearWatch?.disconnect())
+
+// The media element gets its source when the player is near the view
+// (`near`), not before: the watcher runs again when the player comes near.
 // A provider URL loads as it is. A local file (the saved file, the temp
 // copy, or a linked file) loads from a blob URL of its bytes, and not from
 // its asset protocol URL: the media player of WebKitGTK (GStreamer) loads
@@ -261,15 +299,18 @@ const fileBytes = ref<number | null>(null)
 // media element has it; the card of a clip that does not play gives it up
 // (`onMediaError`). A linked file can be any size, so a file over the cap
 // of a dropped clip (`MAX_SAVED_CLIP_BYTES`) is not read: it shows the
-// "gone" card. Until the file is read, the media element keeps the source
-// of before. A new media element (in place of a card) gets no source until
-// then: so it does not change its source at the start of its load, which
-// can stop the web process (the comment of `releaseRemovedMedia`). The blob
-// gets a type that WebKit knows (`clipPlayType`): WebKit on macOS picks its
-// media engine by that type, and refuses the `audio/m4a` that the asset
-// protocol gives an ffmpeg `.m4a`. A slice of the file shares its bytes.
+// "gone" card. The read of a file waits for its turn (`clipReads`): only
+// some files are read at one time. Until the file is read, the media
+// element keeps the source of before. A new media element (in place of a
+// card) gets no source until then: so it does not change its source at the
+// start of its load, which can stop the web process (the comment of
+// `releaseRemovedMedia`). The blob gets a type that WebKit knows
+// (`clipPlayType`): WebKit on macOS picks its media engine by that type,
+// and refuses the `audio/m4a` that the asset protocol gives an ffmpeg
+// `.m4a`. A slice of the file shares its bytes.
 // https://github.com/tauri-apps/tauri/issues/3725
-watch(() => props.src, async (src, previous) => {
+watch([() => props.src, near], async ([src, isNear], [previous]) => {
+  if (!isNear) return
   const kind = sourceKind.value
   // A Save moves the file of a temp copy: the bytes stay the same, and the
   // saved file is not read and tried again.
@@ -309,16 +350,19 @@ watch(() => props.src, async (src, previous) => {
     return
   }
   if (media.value === null) load(null)
-  let file: File | null = null
-  try {
-    file = await sbp('dez.controller/images/readFile', src, kind === 'linked' ? { maxBytes: MAX_SAVED_CLIP_BYTES } : {}) as File
-  } catch {
-    // The error names the path of the file, which stays out of the log.
-    console.error('[MediaPlayer] The file of the clip could not be read')
-  }
-  // The clip got another source, or the player went, while the file was
-  // read.
-  if (unmounted || props.src !== src) return
+  // The clip got another source, or the player went: checked at the turn of
+  // the read, which then reads nothing, and after the read.
+  const wanted = (): boolean => !unmounted && props.src === src
+  const file = await clipReads.take(wanted, async (): Promise<File | null> => {
+    try {
+      return await sbp('dez.controller/images/readFile', src, kind === 'linked' ? { maxBytes: MAX_SAVED_CLIP_BYTES } : {}) as File
+    } catch {
+      // The error names the path of the file, which stays out of the log.
+      console.error('[MediaPlayer] The file of the clip could not be read')
+      return null
+    }
+  })
+  if (file === undefined || !wanted()) return
   if (file === null) {
     fileBytes.value = null
     fail(src, { step: 'read' })
@@ -421,6 +465,14 @@ function togglePlay(): void {
 // focus comes to the clock, which is when its tooltip shows.
 const now = ref(Date.now())
 
+/** The pointer or the focus came to the clock of this player. */
+const clockVisited = ref(false)
+
+function onClockVisit(): void {
+  now.value = Date.now()
+  clockVisited.value = true
+}
+
 // Where the clip's file (the temp copy, the saved file, or the linked file)
 // is, as the user reads it (`~` for the home folder): the clock's tooltip
 // and the card of a clip that cannot play show it, so that the user can
@@ -428,13 +480,27 @@ const now = ref(Date.now())
 // The path is for the eye only: it goes into no doc text, so no request
 // holds it.
 const filePath = ref<string | null>(null)
-watch(() => props.src, async (src) => {
-  filePath.value = null
+
+/** The source whose path the player can show now; null when it shows no
+ *  path. Most players never show one, so the path is read only then:
+ *  - a temp copy: in the tooltip of the clock, from the first time that
+ *    the pointer or the focus comes to the clock;
+ *  - a saved or linked file: on the card of a clip that this computer
+ *    cannot play (`problemCard`). */
+const pathSource = computed(() => {
   const kind = sourceKind.value
-  if (src === null || (kind !== 'temp' && kind !== 'saved' && kind !== 'linked')) return
+  if (kind === 'temp') return clockVisited.value ? props.src : null
+  if (kind === 'saved' || kind === 'linked') return unavailable.value === 'cannot-play' ? props.src : null
+  return null
+})
+
+watch(pathSource, async (src) => {
+  filePath.value = null
+  if (src === null) return
   const path = await sbp('dez.controller/displayPath', src) as string
-  // The clip got another source while the path was read.
-  if (props.src === src) filePath.value = path
+  // The clip got another source, or shows no path any more, while the path
+  // was read.
+  if (pathSource.value === src) filePath.value = path
 }, { immediate: true })
 
 // The text of the card that shows in place of a clip that does not play.
@@ -593,6 +659,7 @@ function onContextMenu(event: MouseEvent): void {
 <template>
   <component
     :is="kind === 'video' ? 'video-player' : 'audio-player'"
+    ref="player"
     class="media-player"
     :data-kind="kind"
     :data-unavailable="unavailable ?? undefined"
@@ -744,8 +811,8 @@ function onContextMenu(event: MouseEvent): void {
               role="img"
               tabindex="0"
               :aria-label="noticeLabel"
-              @pointerenter="now = Date.now()"
-              @focus="now = Date.now()"
+              @pointerenter="onClockVisit"
+              @focus="onClockVisit"
             >
               <svg class="media-player__icon media-player__icon--line" viewBox="0 0 16 16" aria-hidden="true">
                 <circle cx="8" cy="8" r="5.9" />

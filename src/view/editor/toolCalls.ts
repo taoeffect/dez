@@ -790,8 +790,9 @@ export interface PanelAssetRow {
 /** The rows of `assets`, the hidden assets of `chip`. Each asset tells
  *  where its text is in the doc now (`AssetPlace`) by its chip and its
  *  key, as its element is at the place of the chip. That text can be in a
- *  later agent section than the chip. */
-function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly PanelAsset[]): PanelAssetRow[] {
+ *  later agent section than the chip. `scroller` is the scroll box of the
+ *  players of the rows, as `createPlayer` takes it. */
+function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly PanelAsset[], scroller: Element | null): PanelAssetRow[] {
   // How many of the assets so far have each key: two references to one
   // file (a duplicated line) are two rows.
   const counts = new Map<string, number>()
@@ -804,7 +805,7 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
     return {
       key: `${count}:${drawnAssetKey(asset)}`,
       asset,
-      create: () => asset.kind === 'image' ? createImage(view, asset, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, place),
+      create: () => asset.kind === 'image' ? createImage(view, asset, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, scroller, place),
       update: (element) => {
         if (asset.kind === 'image') updateImageModel(element, asset.model)
         else updatePlayer(element, asset.tag, asset.model)
@@ -823,11 +824,14 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
  *  changes its tag, keeps its player, and a new model label changes in
  *  place (`PanelAssetRow.update`). A clip whose `linkedSrc` changed gets
  *  a new player, as the `linkedSrc` of a player is the one of its mount
- *  (`MediaWidget.updateDOM` does the same). */
+ *  (`MediaWidget.updateDOM` does the same).
+ *
+ *  The list has no scroll box of its own: it scrolls with the text, so a
+ *  player loads its clip when it comes near the view of the editor. */
 function renderAssets(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[]): void {
   const drawn = new Map<string, HTMLElement>()
   for (const element of list.children) drawn.set(drawnRowKeys.get(element) ?? '', element as HTMLElement)
-  const next = panelAssetRows(view, chip, assets).map((row) => {
+  const next = panelAssetRows(view, chip, assets, view.scrollDOM).map((row) => {
     const kept = drawn.get(row.key)
     if (kept) {
       drawn.delete(row.key)
@@ -862,9 +866,15 @@ const mountedAssetLists = new WeakMap<Element, MountedAssetList>()
  *  near view have an element (`AssetList.vue`). Every player loads its
  *  whole file and holds a connection to the sound server, which refuses
  *  new ones past some count; a player that it refused shows the card of a
- *  clip that cannot play. */
+ *  clip that cannot play.
+ *
+ *  The players get no scroll box: each loads its clip when its row gets
+ *  its element. The list already draws only the rows near its visible
+ *  part, some of them outside its box, so that their clips are there when
+ *  they scroll in. The "near the view" rule of a player sees no row outside
+ *  the box of the list, so it would only take that head start away. */
 function renderAssetList(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[]): void {
-  const rows = panelAssetRows(view, chip, assets)
+  const rows = panelAssetRows(view, chip, assets, null)
   const mounted = mountedAssetLists.get(list)
   if (mounted) {
     mounted.rows.value = rows

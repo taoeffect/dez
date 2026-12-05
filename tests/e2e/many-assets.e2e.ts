@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startApp, type RunningApp } from './harness/app'
-import { consoleErrors, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
+import { consoleErrors, pointerClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, type Point } from './harness/dom'
 import { appFilePath, seedAppState, writeTestFile } from './harness/fixtures'
 import { shownImages, solidPng } from './harness/images'
 import { WEBM_VIDEO, clipTag, shownPlayers, silentWav } from './harness/media'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { blockHeight, countDrawnAssets, editorDoc, openSeededConversation, scrollEditorToEnd, takeDrawnAssets } from './harness/thread'
+import { blockHeight, countDrawnAssets, editorDoc, openSeededConversation, scrollEditorBy, scrollEditorToEnd, takeDrawnAssets } from './harness/thread'
 
 // A conversation with many clips and images, driven through the real app.
 // CodeMirror draws only the lines near the view, by the heights that it
@@ -17,6 +17,10 @@ import { blockHeight, countDrawnAssets, editorDoc, openSeededConversation, scrol
 //   lines of them;
 // - the height that the editor takes for an asset that it has not drawn is
 //   the height of a drawn asset of its kind.
+// The editor also draws the lines of some hundred px around its view, and a
+// player loads its clip only near the view (`MediaPlayer.vue`):
+// - a drawn player far below the view has no source; after a scroll to it,
+//   it has its clip, and plays it.
 //
 // Each asset has a file of its own: the editor keeps the size of a drawn
 // image by its path and the height of a drawn player by its source, so an
@@ -37,6 +41,11 @@ const TONE = silentWav(1)
 // than 30 at the start.
 const MOST_DRAWN = 15
 
+// A player whose top is this far below the bottom edge of the view is not
+// near the view: a player loads its clip from 200 px (`NEAR_VIEW_PX`,
+// `MediaPlayer.vue`).
+const FAR_BELOW_PX = 250
+
 type AssetKind = 'image' | 'audio' | 'video'
 const KINDS: readonly AssetKind[] = ['image', 'audio', 'video']
 
@@ -50,17 +59,31 @@ interface SeededAsset {
   file: string
 }
 
+/** One drawn player, and where it is. */
+interface PlacedPlayer {
+  id: string
+  /** How far the top of the player is below the bottom edge of the view,
+   *  in px. Negative: the player starts in the view, or above it. */
+  below: number
+  /** Its media element has a source. */
+  hasSource: boolean
+  /** Its clip plays, or played. */
+  played: boolean
+  /** The center of its play button. */
+  playButton: Point
+}
+
 describe('a conversation with many clips and images', () => {
   let app: RunningApp
   let browser: E2EBrowser
 
-  // Writes the files of `each` images, audio clips, and videos, whose
-  // names start with `name`, and gives the assets in the order of the
-  // reply: an image, an audio clip, a video, and so on, each on its line.
-  async function seedAssets (name: string, each: number): Promise<SeededAsset[]> {
+  // Writes the files of `each` assets of each kind of `kinds`, whose names
+  // start with `name`, and gives the assets in the order of the reply: an
+  // image, an audio clip, a video, and so on, each on its line.
+  async function seedAssets (name: string, each: number, kinds: readonly AssetKind[] = KINDS): Promise<SeededAsset[]> {
     const assets: SeededAsset[] = []
     for (let index = 0; index < each; index++) {
-      for (const kind of KINDS) {
+      for (const kind of kinds) {
         // Two letters, as the ids after `z` are.
         const count = assets.length
         const id = String.fromCharCode(97 + Math.floor(count / 26), 97 + count % 26)
@@ -105,6 +128,26 @@ describe('a conversation with many clips and images', () => {
       return asset.kind === 'image' ? images.includes(asset.file) : players.includes(asset.id)
     }, true)
     await waitForValue(browser, 'each drawn image has its size', async () => (await shownImages(browser)).every(({ height }) => height > 0), true)
+  }
+
+  // The players that the editor draws now, in doc order.
+  async function placedPlayers (): Promise<PlacedPlayer[]> {
+    return browser.execute(() => {
+      const scroller = document.querySelector('.cm-scroller')
+      if (!scroller) throw new Error('placedPlayers: .cm-scroller not found')
+      const viewBottom = scroller.getBoundingClientRect().bottom
+      return Array.from(document.querySelectorAll<HTMLElement>('.cm-content .media-player'), (player) => {
+        const media = player.querySelector<HTMLMediaElement>('video, audio')
+        const button = player.querySelector('.media-player__play')?.getBoundingClientRect()
+        return {
+          id: player.querySelector('.media-player__id')?.textContent?.trim() ?? '',
+          below: player.getBoundingClientRect().top - viewBottom,
+          hasSource: media?.hasAttribute('src') ?? false,
+          played: (media?.played.length ?? 0) > 0,
+          playButton: button ? { x: button.left + button.width / 2, y: button.top + button.height / 2 } : { x: 0, y: 0 },
+        }
+      })
+    })
   }
 
   // The height of the line of `asset`.
@@ -185,6 +228,41 @@ describe('a conversation with many clips and images', () => {
       expect(drawnHeight, kind).toBeGreaterThan(40)
       expect(Math.abs(await lineHeight(far) - drawnHeight), kind).toBeLessThanOrEqual(2)
     }
+    expect(await consoleErrors(browser)).toEqual([])
+  })
+
+  it('loads a clip only when its player comes near the view, and plays it there', async () => {
+    // Audio clips only: the line of one is low, so the lines that the
+    // editor draws below its view hold some players.
+    const assets = await seedAssets('lazy', 40, ['audio'])
+    await openAssets('lazy-clips', assets)
+    await atRest(assets[0])
+    // The read of a height waits two frames, in which the editor draws
+    // its lines for the last time.
+    await lineHeight(assets[0])
+
+    // Each clip in the view loads. The players far below the view came
+    // into the document in the same task, and have no source.
+    const inView = (await placedPlayers()).filter(({ below }) => below < 0).map(({ id }) => id)
+    expect(inView.length).toBeGreaterThan(0)
+    await waitForValue(browser, 'the clips in the view have their length', async () => {
+      const players = await shownPlayers(browser)
+      return inView.every((id) => players.find((player) => player.id === id)?.seconds === 1)
+    }, true)
+    const far = (await placedPlayers()).filter(({ below }) => below > FAR_BELOW_PX)
+    expect(far.length).toBeGreaterThan(0)
+    expect(far.filter(({ hasSource }) => hasSource).map(({ id }) => id)).toStrictEqual([])
+
+    // A scroll brings the farthest of them into the view: it loads its
+    // clip, and plays it.
+    const target = far[far.length - 1]
+    await scrollEditorBy(browser, target.below + 200)
+    await waitForValue(browser, `the clip ${target.id} has its length`, async () => (await shownPlayers(browser)).find(({ id }) => id === target.id)?.seconds ?? null, 1)
+    const placed = (await placedPlayers()).find(({ id }) => id === target.id)
+    if (!placed) throw new Error(`the player of the clip ${target.id} is not drawn`)
+    expect(placed.below).toBeLessThan(0)
+    await pointerClickAt(browser, placed.playButton)
+    await waitForValue(browser, `the clip ${target.id} played`, async () => (await placedPlayers()).find(({ id }) => id === target.id)?.played ?? false, true)
     expect(await consoleErrors(browser)).toEqual([])
   })
 })

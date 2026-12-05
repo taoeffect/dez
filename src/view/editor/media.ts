@@ -88,8 +88,8 @@ function heightKey({ kind, src }: MediaTagData): string {
  *
  *  Without it, CM takes one text line for each player that it has not
  *  drawn. It then draws a screen of text lines of them, which is some
- *  tens of players, each with a request for its clip, and throws most of
- *  them away after it measured the first ones.
+ *  tens of players, and throws most of them away after it measured the
+ *  first ones.
  *
  *  The card of a clip that does not play is lower than a video. CM then
  *  draws too few lines at first, and draws the rest after it measured
@@ -115,13 +115,18 @@ const mountedPlayers = new WeakMap<HTMLElement, MountedPlayer>()
  *  (`clipSourceKind`), and `shownModel` is the label of the model that
  *  made the clip. `destroyPlayer` must take it down.
  *
+ *  `scroller` is the scroll box that the player is in: the player loads its
+ *  clip only when it comes near the view of that box. With null, it loads
+ *  the clip at once: for a place that draws only the players near its view
+ *  by a rule of its own, or only one player.
+ *
  *  `place` tells where the tag is in the doc now, for the Save and the
  *  Delete. With none, the player is drawn in place of its tag, and its DOM
  *  tells (`MediaWidget`). The player of a hidden clip is drawn in the panel
  *  of its chip (toolCalls.ts), whose DOM is at the chip's place, so the
  *  chip gives the place; the preview box of a mention (assetPreview.ts)
  *  gives the place of the clip that it shows. */
-export function createPlayer(view: EditorView, shownTag: MediaTagData, linkedSrc: boolean, shownModel: ModelFacts | null, place?: AssetPlace): HTMLElement {
+export function createPlayer(view: EditorView, shownTag: MediaTagData, linkedSrc: boolean, shownModel: ModelFacts | null, scroller: Element | null, place?: AssetPlace): HTMLElement {
   const root = document.createElement('span')
   root.className = ROOT_CLASS
   const tagPlace = place ?? (() => view.contentDOM.contains(root) ? view.posAtDOM(root) : null)
@@ -142,6 +147,7 @@ export function createPlayer(view: EditorView, shownTag: MediaTagData, linkedSrc
         expires,
         busy: src !== null && busyClips.has(src),
         model: model.value,
+        scroller,
         onSave: () => { void saveClip(view, root, tagPlace, tag.value) },
         onDelete: () => { void deleteSavedClip(view, root, tagPlace, tag.value) },
       })
@@ -277,7 +283,7 @@ class MediaWidget extends WidgetType {
     return other instanceof MediaWidget && samePlayerFacts(this, other)
   }
   toDOM(view: EditorView): HTMLElement {
-    return createPlayer(view, this.tag, this.linkedSrc, this.model)
+    return createPlayer(view, this.tag, this.linkedSrc, this.model, view.scrollDOM)
   }
   // A changed tag or model label goes to the drawn player (`updatePlayer`),
   // so CM makes no new one, and a clip that plays goes on. A new editor

@@ -155,12 +155,17 @@ describe('asset menu', () => {
     const saved = await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'video', 'menu-saved.webm'), WEBM_VIDEO)
     const unplayable = await writeTestFile(path.join(mediaTempDir(app.home), 'menu-text.webm'), NOT_A_CLIP)
     const gone = path.join(mediaTempDir(app.home), 'menu-gone.wav')
+    // The two clips that do not play come first. The editor draws only the
+    // lines near its view, and the box of a video is tall until its load
+    // fails: after the clips that play, the video that cannot play is below
+    // the view, where the editor does not draw it. Here its low card and
+    // the card of the clip that is gone leave room for all five players.
     const reply = [
-      clipTag('audio', { id: 'a', type: 'audio/wav', src: url, url, expires }),
-      clipTag('audio', { id: 'b', type: 'audio/wav', src: temp, expires }),
-      clipTag('video', { id: 'c', type: 'video/webm', src: saved }),
-      clipTag('video', { id: 'd', type: 'video/webm', src: unplayable, expires }),
-      clipTag('audio', { id: 'e', type: 'audio/wav', src: gone, expires }),
+      clipTag('video', { id: 'a', type: 'video/webm', src: unplayable, expires }),
+      clipTag('audio', { id: 'b', type: 'audio/wav', src: gone, expires }),
+      clipTag('audio', { id: 'c', type: 'audio/wav', src: url, url, expires }),
+      clipTag('audio', { id: 'd', type: 'audio/wav', src: temp, expires }),
+      clipTag('video', { id: 'e', type: 'video/webm', src: saved }),
     ].join('\n\n')
     await openSeededConversation(browser, app.home, 'asset-menu-clips', [
       { role: 'user', text: 'Make clips' },
@@ -173,7 +178,7 @@ describe('asset menu', () => {
     const playing = { available: true, seconds: 2 }
     const notPlaying = { available: false, seconds: null }
     await waitForValue(browser, 'players', async () => (await shownPlayers(browser)).map(({ available, seconds }) => ({ available, seconds })), [
-      playing, playing, playing, notPlaying, notPlaying,
+      notPlaying, notPlaying, playing, playing, playing,
     ])
     expect((await problemCards(browser)).map((card) => card.cause)).toStrictEqual(['cannot-play', 'gone'])
 
@@ -183,17 +188,17 @@ describe('asset menu', () => {
     const before = await editorState()
     expect(before.focus).toBe('editor')
 
-    // The time of an audio clip, the picture of a video, and the card of a
-    // clip that does not play. The clip that plays from its URL exports
-    // the URL; the clip that this computer cannot play exports its file.
-    const parts = ['.media-player__time', '.media-player__time', '.media-player__video', '.media-player__unavailable', '.media-player__unavailable']
+    // The card of a clip that does not play, the time of an audio clip, and
+    // the picture of a video. The clip that this computer cannot play
+    // exports its file; the clip that plays from its URL exports the URL.
+    const parts = ['.media-player__unavailable', '.media-player__unavailable', '.media-player__time', '.media-player__time', '.media-player__video']
     const fileExport = (id: string, kind: 'audio' | 'video', file: string): AssetMenu => ({ file, export: { id, kind, source: { kind: 'file', path: file, linked: false } } })
     await expectMenus('.media-player', (index) => parts[index], [
-      { file: null, export: { id: 'a', kind: 'audio', source: { kind: 'url', url, type: 'audio/wav' } } },
-      fileExport('b', 'audio', temp),
-      fileExport('c', 'video', saved),
-      fileExport('d', 'video', unplayable),
+      fileExport('a', 'video', unplayable),
       { file: null, export: null },
+      { file: null, export: { id: 'c', kind: 'audio', source: { kind: 'url', url, type: 'audio/wav' } } },
+      fileExport('d', 'audio', temp),
+      fileExport('e', 'video', saved),
     ], before)
 
     // Only the two clips that do not play gave errors, in either order: the

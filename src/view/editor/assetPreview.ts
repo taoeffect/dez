@@ -324,7 +324,9 @@ class AssetPreview implements PluginValue {
     // gone, as for a widget that left the doc.
     let shown: Shown | null = null
     const place: AssetPlace = () => shown !== null && this.shown === shown ? mentionPreviewAsset(view.state, shown.mention)?.target.from ?? null : null
-    const root = asset.kind === 'image' ? createImage(view, asset, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, place)
+    // The box holds one player, in the view: its clip loads at once (no
+    // scroll box).
+    const root = asset.kind === 'image' ? createImage(view, asset, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, null, place)
     box.append(root)
     const caps = this.writeCaps(box, editorSizePx(ASSET_MAX_WIDTH_PX), editorSizePx(ASSET_MAX_HEIGHT_PX))
     const record: Shown = {
