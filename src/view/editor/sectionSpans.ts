@@ -196,8 +196,7 @@ export function sectionSpans(state: EditorState): readonly SectionSpan[] {
 // key tells nothing of the doc lines.
 
 /** Whether the first line of the text of `spans[index]` is on the doc line
- *  of the separator before it. A section with no text can also give true
- *  when its separators have their line breaks. */
+ *  of the separator before it (there is no line break after that separator). */
 export function startsOnSeparatorLine(spans: readonly SectionSpan[], index: number): boolean {
   return index > 0 && spans[index].from === spans[index].start
 }
