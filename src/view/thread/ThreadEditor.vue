@@ -26,6 +26,7 @@ import {
   initialPillMetadata,
   initialSectionModels,
   reconcileSectionModelsToDoc,
+  sectionModelsForStore,
   linuxLineNavigationKeymap,
   mergeSectionEffect,
   strictMultiCursorBackspace,
@@ -511,17 +512,15 @@ function syncDocToStore(persist = false) {
   putWaitingStreamWrites()
   const doc = view.state.doc.toString()
   const models = view.state.field(sectionsField)
-  let reconciledModels = reconcileSectionModelsToDoc(models, doc)
-  // Only a section whose model the editor made itself (`generated`: its
-  // separator came with no model, as in pasted text) can take the model
-  // that the store has at its place. `dez.model/tab` copies the whole tab,
-  // and this runs for each key of the user, so only such a doc reads it.
-  if (reconciledModels.some((model) => model.generated)) {
-    const tab = sbp('dez.model/tab', viewTabId)
-    if (!tab) return
-    reconciledModels = reconcileSectionModelsToDoc(models, doc, initialSectionModels(tab.sections))
-  }
-  if (!sectionModelsEqual(models, reconciledModels)) {
+  const tabId = viewTabId
+  const reconciledModels = sectionModelsForStore(models, doc, () => {
+    const tab = sbp('dez.model/tab', tabId)
+    return tab ? initialSectionModels(tab.sections) : null
+  })
+  if (!reconciledModels) return
+  // `sectionModelsEqual` does not compare the `generated` mark, so a mark
+  // that the write-back dropped needs the dispatch too.
+  if (models.some((model) => model.generated) || !sectionModelsEqual(models, reconciledModels)) {
     view.dispatch({ effects: setSectionsEffect.of(reconciledModels) })
   }
   const meta = view.state.field(pillsField)

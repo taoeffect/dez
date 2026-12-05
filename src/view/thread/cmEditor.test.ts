@@ -32,6 +32,7 @@ import {
   roleSeparators,
   scanPills,
   sectionsField,
+  sectionModelsForStore,
   sectionsToDoc,
   serializeDocRangeForClipboard,
   serializeSelectionAsMarkdown,
@@ -143,6 +144,31 @@ describe('CodeMirror section role reconciliation', () => {
     const live: SectionModel[] = [fallback[0], { id: 's2', role: 'user', durationMs: 900 }]
 
     expect(reconcileSectionModelsToDoc(live, doc, fallback)).toStrictEqual(live)
+  })
+
+  it('drops the generated mark at the write-back, so a later merge before the section keeps its model', () => {
+    let store = initialSectionModels([section('s1', 'user', 'hello'), section('s2', 'agent', 'answer')])
+    let reads = 0
+    const readStore = () => {
+      reads++
+      return store
+    }
+    // A separator that came with no model: the field makes one for it.
+    const field = reconcileSectionModelsToDoc(store, ['hello', 'answer', 'new'].join(`\n${SECTION_SEP}\n`))
+    const newId = field[2].id
+
+    const written = sectionModelsForStore(field, ['hello', 'answer', 'new'].join(`\n${SECTION_SEP}\n`), readStore)
+    expect(written).toStrictEqual([store[0], store[1], { id: newId, role: 'user' }])
+    store = written!
+
+    // The keys of the user after it read the store no more.
+    const typed = sectionModelsForStore(store, ['hello', 'answer', 'new text'].join(`\n${SECTION_SEP}\n`), readStore)
+    expect(typed).toStrictEqual(store)
+    // A merge of the agent section into the first one: the new section
+    // keeps its own id and role, not those of the merged section.
+    const merged = sectionModelsForStore([store[0], store[2]], ['hello\nanswer', 'new text'].join(`\n${SECTION_SEP}\n`), readStore)
+    expect(merged?.map(({ id, role }) => [id, role])).toStrictEqual([['s1', 'user'], [newId, 'user']])
+    expect(reads).toBe(1)
   })
 
   it('removes the metadata model for a deleted non-trailing separator', () => {

@@ -84,6 +84,8 @@ export interface SectionModel {
   model?: ModelRef
   thinking?: SectionThinking
   durationMs?: number
+  /** The editor made this model for a separator that came with no model.
+   *  The next write-back to the store drops the mark (`sectionModelsForStore`). */
   generated?: boolean
 }
 
@@ -563,6 +565,31 @@ export function reconcileSectionModelsToDoc(
     }
   }
   return normalizeSectionModels(reconciled, firstSectionRole(doc))
+}
+
+/** The models of `doc` for its write-back into the store (`syncDocToStore`,
+ *  ThreadEditor.vue). Only a model that the editor made itself (`generated`)
+ *  can take the store's model at its place, so `storeModels` runs only for a
+ *  doc with such a model: it copies the whole tab, and the write-back runs
+ *  for each key of the user. After the write-back the store holds each
+ *  result, so no result keeps the mark. A kept mark would read the store
+ *  again at each key, and after a delete of a section before it, would give
+ *  the section the model of the deleted one. Null when `storeModels` gives
+ *  null (the tab is gone). */
+export function sectionModelsForStore(
+  models: SectionModel[],
+  doc: string,
+  storeModels: () => SectionModel[] | null,
+): SectionModel[] | null {
+  const reconciled = reconcileSectionModelsToDoc(models, doc)
+  if (!reconciled.some((model) => model.generated)) return reconciled
+  const fallbackModels = storeModels()
+  if (!fallbackModels) return null
+  return reconcileSectionModelsToDoc(models, doc, fallbackModels).map((model) => {
+    if (!model.generated) return model
+    const { generated: _generated, ...known } = model
+    return known
+  })
 }
 
 /** `models` with the models that the undo or redo `tr` puts back, each at
