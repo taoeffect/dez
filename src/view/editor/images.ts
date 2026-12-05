@@ -420,9 +420,18 @@ class ImageWidget extends WidgetType {
   // CM uses this for the lines that it has not drawn yet: the image's box at
   // the editor font size of now, as `dezTheme` scales its max height. The
   // real box can be smaller (an editor narrower than the image).
+  //
+  // An image whose size is not known yet (it was not drawn in this
+  // session) gets the max height: most images of a conversation are
+  // taller than it (a photo, a generated image). Without it, CM takes one
+  // text line for each, draws a screen of text lines of images, which
+  // all load, and throws most of them away after it measured the first
+  // ones. For a lower image, CM draws too few lines at first, and draws
+  // the rest after the image loaded (`createImage` asks for the measure).
   get estimatedHeight(): number {
+    const maxHeight = editorSizePx(IMAGE_MAX_HEIGHT_PX)
     const size = naturalSizes.get(this.path)
-    return size ? Math.min(size.height, editorSizePx(IMAGE_MAX_HEIGHT_PX)) : -1
+    return size ? Math.min(size.height, maxHeight) : maxHeight
   }
   // CM takes the mouse events, so a click on an image puts the caret before
   // or after it. The magnifier and the trash take their own (`zoomButton`,

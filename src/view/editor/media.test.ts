@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clipModelMark } from '../../model/chat/assetModels'
 import { mediaTagText, type MediaTagData, type MediaTagKind } from '../../model/chat/mediaTags'
 import type { Role } from '../../model/chat/types'
+import { EDITOR_FONT_SIZE_DEFAULT } from '../../model/editorFontSize'
 import { displayNames } from '../../model/providers/testing'
-import { PILL_OPEN, SECTION_SEP, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
+import { IMAGE_MAX_HEIGHT_PX, MEDIA_CARD_BORDER_PX, PILL_OPEN, SECTION_SEP, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
 import { deleteSavedClip, markdownMedia, renderedMedia } from './media'
-import { createState as createThreadState, drawnAssetModels, withSectionModels } from './testing'
+import { createState as createThreadState, drawnAssetHeights, drawnAssetModels, stubEditorFontSize, withSectionModels } from './testing'
 
 let confirmMessages: string[] = []
 let deletedPaths: string[] = []
@@ -119,6 +120,37 @@ describe('the model label of a player', () => {
     expect(drawnAssetModels(state)).toStrictEqual([['a', null], ['b', 'alpha'], ['c', 'paint']])
     expect(drawnAssetModels(named)).toStrictEqual([['a', null], ['b', 'Alpha One'], ['c', 'Paint Pro']])
     expect(renderedMedia(named)).toBe(renderedMedia(state))
+  })
+})
+
+// CodeMirror draws the lines near the view by the heights that it has for
+// the lines. With one text line for each player that it has not drawn, it
+// draws a screen of text lines of players, which all load their clips.
+describe('the height of a player that was not drawn yet', () => {
+  const players = createThreadState([`${tag('audio', 'a')}\n${tag('video', 'b')}`], ['user'])
+
+  /** The heights of the audio player and of the video player, at the
+   *  editor font size `fontSize`. */
+  function heightsAt(fontSize: number): { audio: number, video: number } {
+    stubEditorFontSize(fontSize)
+    const [[, audio], [, video]] = drawnAssetHeights(players)
+    return { audio, video }
+  }
+
+  it('is more than a text line for an audio clip, and has the picture at its max height for a video', () => {
+    const { audio, video } = heightsAt(EDITOR_FONT_SIZE_DEFAULT)
+
+    // A line of body text is 1.6 em (`TEXT_LINE_HEIGHT`, cmEditor.ts).
+    expect(audio).toBeGreaterThan(1.6 * EDITOR_FONT_SIZE_DEFAULT)
+    expect(video - audio).toBe(IMAGE_MAX_HEIGHT_PX)
+  })
+
+  it('follows the editor font size, but for the border of the card', () => {
+    const normal = heightsAt(EDITOR_FONT_SIZE_DEFAULT)
+    const large = heightsAt(2 * EDITOR_FONT_SIZE_DEFAULT)
+
+    expect(2 * normal.audio - large.audio).toBe(2 * MEDIA_CARD_BORDER_PX)
+    expect(2 * normal.video - large.video).toBe(2 * MEDIA_CARD_BORDER_PX)
   })
 })
 

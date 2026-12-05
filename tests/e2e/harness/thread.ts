@@ -327,6 +327,67 @@ export async function takeWriteBacks (browser: E2EBrowser): Promise<number> {
   })
 }
 
+/**
+ * Starts the count of the images and the players that the page draws: each
+ * root element of an image (`.dez-image`) or of a player (`.dez-media`)
+ * that comes into the document, once. CodeMirror draws only the lines near
+ * the view, and each player that it draws is a Vue app that loads its
+ * clip, so the count tells the cost of an open or of a scroll. An element
+ * that leaves the document in the task that brought it in counts too: its
+ * player was made. Call it once per app start.
+ */
+export async function countDrawnAssets (browser: E2EBrowser): Promise<void> {
+  await browser.execute(() => {
+    const ASSETS = '.dez-image, .dez-media'
+    const seen = new WeakSet<Element>()
+    Reflect.set(window, '__e2eDrawnAssets', 0)
+    new MutationObserver((records) => {
+      let drawn = 0
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue
+          // CodeMirror brings in a whole line, or a widget into a line.
+          for (const asset of node.matches(ASSETS) ? [node] : node.querySelectorAll(ASSETS)) {
+            if (seen.has(asset)) continue
+            seen.add(asset)
+            drawn++
+          }
+        }
+      }
+      Reflect.set(window, '__e2eDrawnAssets', (Reflect.get(window, '__e2eDrawnAssets') as number) + drawn)
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+}
+
+/** The count of the drawn images and players since `countDrawnAssets` or
+ *  the last call of this function, which starts the count again at 0. */
+export async function takeDrawnAssets (browser: E2EBrowser): Promise<number> {
+  return browser.execute(() => {
+    const count = Reflect.get(window, '__e2eDrawnAssets') as number
+    Reflect.set(window, '__e2eDrawnAssets', 0)
+    return count
+  })
+}
+
+/** The height of the line block at `pos` of the active editor, read two
+ *  frames after the last change, with CodeMirror's due measure done first
+ *  (`lineBlockAtHeight`). For a line that CodeMirror has not drawn, it is
+ *  the height that CodeMirror takes for it. */
+export async function blockHeight (browser: E2EBrowser, pos: number): Promise<number> {
+  return browser.execute((at: number) => new Promise<number>((resolve, reject) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const content = document.querySelector('.cm-content')
+      if (!content) {
+        reject(new Error('blockHeight: .cm-content not found'))
+        return
+      }
+      const view = Reflect.get(Reflect.get(content, 'cmTile'), 'root').view as EditorView
+      view.lineBlockAtHeight(0)
+      resolve(view.lineBlockAt(at).height)
+    }))
+  }), pos)
+}
+
 /** Sets the active editor's main selection to `anchor`…`head` (a caret
  *  when `head` is left out) with a selection transaction, as code does. */
 export async function setCaret (browser: E2EBrowser, anchor: number, head = anchor): Promise<void> {

@@ -2,11 +2,13 @@
 import { history } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, type WidgetType } from '@codemirror/view'
+import { vi } from 'vitest'
 import { appTagText } from '../../model/chat/appTags'
 import { mediaTagText, mediaTagTextWithKeptMark } from '../../model/chat/mediaTags'
 import { HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, idImage } from '../../model/chat/testing'
 import { toolBlockText } from '../../model/chat/toolBlocks'
 import type { ModelRef, Role } from '../../model/chat/types'
+import { EDITOR_FONT_SIZE_PROPERTY } from '../../model/editorFontSize'
 import type { ModelFacts } from '../modelLabel'
 import { SECTION_SEP, pillsField, promptAtomicRanges, sectionsField, setSectionsEffect, unwrapBrokenPills, type PillMetadata } from '../thread/cmEditor'
 import { modelDisplayNamesField, streamingSectionField } from '../thread/modelChip'
@@ -121,6 +123,24 @@ export function drawnAssetModels(state: EditorState): Array<[string | null, stri
     const asset = widget as Partial<{ id: string | null, tag: { id: string | null }, model: ModelFacts | null }>
     return asset.model === undefined ? [] : [[asset.tag?.id ?? asset.id ?? null, asset.model?.name ?? null]]
   })
+}
+
+/** The id of each image or player that `state` draws in place of its text,
+ *  with the height in px that CodeMirror takes for its line while it has
+ *  not drawn it (`estimatedHeight` of `ImageWidget` and `MediaWidget`). */
+export function drawnAssetHeights(state: EditorState): Array<[string | null, number]> {
+  return drawnWidgets(state).flatMap((widget) => {
+    const asset = widget as Partial<{ id: string | null, tag: { id: string | null }, model: ModelFacts | null }>
+    return asset.model === undefined ? [] : [[asset.tag?.id ?? asset.id ?? null, widget.estimatedHeight]]
+  })
+}
+
+/** Makes `px` the editor font size that `editorSizePx` (cmEditor.ts)
+ *  reads: the inline style of `<html>`, in a document that the unit tests
+ *  do not have. `vi.unstubAllGlobals()` takes it away again. */
+export function stubEditorFontSize(px: number): void {
+  const getPropertyValue = (name: string): string => name === EDITOR_FONT_SIZE_PROPERTY ? `${px}px` : ''
+  vi.stubGlobal('document', { documentElement: { style: { getPropertyValue } } })
 }
 
 /** Runs a key command on a fake view; the next state is unchanged when the

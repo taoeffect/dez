@@ -9,7 +9,7 @@ import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { leaveFullscreen } from '../fullscreen'
 import MediaPlayer from '../media/MediaPlayer.vue'
 import { expiryNotice } from '../media/clipState'
-import { sectionsField, type SectionModel } from '../thread/cmEditor'
+import { IMAGE_MAX_HEIGHT_PX, MEDIA_BAR_HEIGHT_PX, MEDIA_CARD_BORDER_PX, MEDIA_PADDING_PX, editorSizePx, sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
 import { selectedAssetLook } from './assetSelection'
@@ -78,6 +78,25 @@ const playerHeights = new Map<string, number>()
 
 function heightKey({ kind, src }: MediaTagData): string {
   return `${kind}:${src ?? ''}`
+}
+
+/** The height that the editor takes for a player that was not drawn yet,
+ *  at the editor font size of now: the control bar in its card, with the
+ *  space above and below; and for a video also its picture at the max
+ *  height, which each video has in a line that is wide enough for it
+ *  (`.media-player[data-kind="video"]`, MediaPlayer.vue).
+ *
+ *  Without it, CM takes one text line for each player that it has not
+ *  drawn. It then draws a screen of text lines of them, which is some
+ *  tens of players, each with a request for its clip, and throws most of
+ *  them away after it measured the first ones.
+ *
+ *  The card of a clip that does not play is lower than a video. CM then
+ *  draws too few lines at first, and draws the rest after it measured
+ *  those (the observer of `mountPlayer` asks for the measure). */
+function fallbackPlayerHeight(kind: MediaTagData['kind']): number {
+  const picture = kind === 'video' ? IMAGE_MAX_HEIGHT_PX : 0
+  return editorSizePx(picture + MEDIA_BAR_HEIGHT_PX + 2 * MEDIA_PADDING_PX) + 2 * MEDIA_CARD_BORDER_PX
 }
 
 interface MountedPlayer {
@@ -281,9 +300,10 @@ class MediaWidget extends WidgetType {
   destroy(dom: HTMLElement): void {
     destroyPlayer(dom)
   }
-  // CM uses this for the lines that it has not drawn yet.
+  // CM uses this for the lines that it has not drawn yet: the height of
+  // the player when it was drawn before, else the height of its kind.
   get estimatedHeight(): number {
-    return playerHeights.get(heightKey(this.tag)) ?? -1
+    return playerHeights.get(heightKey(this.tag)) ?? fallbackPlayerHeight(this.tag.kind)
   }
   // The player takes its own events; CM leaves them all alone.
   ignoreEvent(): boolean {

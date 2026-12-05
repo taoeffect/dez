@@ -7,7 +7,7 @@ import { click, consoleErrors, resetConsoleErrors, screenshotOnFailure, waitFor,
 import { appFilePath, makeConversation, readAppState, seedAppState, seedConversation, writeTestFile } from './harness/fixtures'
 import { shownImages, solidPng } from './harness/images'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { activeConversationId, editorDoc, focusEditor, sbpCall, setCaret, viewPlace, type ViewPlace } from './harness/thread'
+import { activeConversationId, blockHeight, editorDoc, focusEditor, sbpCall, setCaret, viewPlace, type ViewPlace } from './harness/thread'
 
 // The view place of the active tab after a restart of Dez: the line at the
 // top edge of the view, the px of that edge into its line, and the caret
@@ -51,23 +51,6 @@ async function lineStart (browser: E2EBrowser, text: string): Promise<number> {
   const at = (await editorDoc(browser)).indexOf(`\n${text}`)
   if (at < 0) throw new Error(`lineStart: no line ${text}`)
   return at + 1
-}
-
-// The height of the line block at `pos`, read two frames after the last
-// change, with CodeMirror's due measure done first (`lineBlockAtHeight`).
-async function blockHeight (browser: E2EBrowser, pos: number): Promise<number> {
-  return browser.execute((at: number) => new Promise<number>((resolve, reject) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const content = document.querySelector('.cm-content')
-      if (!content) {
-        reject(new Error('blockHeight: .cm-content not found'))
-        return
-      }
-      const view = Reflect.get(Reflect.get(content, 'cmTile'), 'root').view as EditorView
-      view.lineBlockAtHeight(0)
-      resolve(view.lineBlockAt(at).height)
-    }))
-  }), pos)
 }
 
 // The place in `app_state.json`, without its offset, which a check reads

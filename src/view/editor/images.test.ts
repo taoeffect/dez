@@ -2,14 +2,15 @@ import sbp from '@sbp/sbp'
 import { history, undo } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HIDDEN_IMAGE_PATH, hiddenImage, idImage, invokeBlock } from '../../model/chat/testing'
+import { EDITOR_FONT_SIZE_DEFAULT } from '../../model/editorFontSize'
 import { displayNames } from '../../model/providers/testing'
-import { SECTION_SEP, encodePrompt, sectionsField } from '../thread/cmEditor'
+import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, encodePrompt, sectionsField } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
 import { deleteImage, deleteImageBang, deleteImageParen, imageRemovalRange, imageTooltip, imageTooltipDelay, markdownImages, renderedImages, setImageTooltip } from './images'
-import { createState as createThreadState, drawnAssetModels, joinSections, runCommand, withSectionModels } from './testing'
+import { createState as createThreadState, drawnAssetHeights, drawnAssetModels, joinSections, runCommand, stubEditorFontSize, withSectionModels } from './testing'
 
 interface ConfirmCall {
   message: string
@@ -63,6 +64,10 @@ beforeEach(() => {
   deleteCalls = []
   toasts = []
   activeTabId = 'tab-1'
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 function createState(doc: string, ...carets: number[]): EditorState {
@@ -524,5 +529,20 @@ describe('the model label of an image', () => {
     expect([state, named, changed].map(drawnAssetModels)).toStrictEqual([[['a', 'alpha']], [['a', 'Alpha One']], [['a', 'Beta Two']]])
     expect(renderedImages(named)).toBe(renderedImages(state))
     expect(renderedImages(changed)).toBe(renderedImages(state))
+  })
+})
+
+// CodeMirror draws the lines near the view by the heights that it has for
+// the lines. With one text line for each image that it has not drawn, it
+// draws a screen of text lines of images, which all load.
+describe('the height of an image that was not drawn yet', () => {
+  const images = createThreadState([`${idImage(RED, 'a')}\n${idImage(BLUE, 'b')}`], ['user'])
+
+  it('is the max height of an image, at the editor font size', () => {
+    stubEditorFontSize(EDITOR_FONT_SIZE_DEFAULT)
+    expect(drawnAssetHeights(images)).toStrictEqual([['a', IMAGE_MAX_HEIGHT_PX], ['b', IMAGE_MAX_HEIGHT_PX]])
+
+    stubEditorFontSize(2 * EDITOR_FONT_SIZE_DEFAULT)
+    expect(drawnAssetHeights(images)).toStrictEqual([['a', 2 * IMAGE_MAX_HEIGHT_PX], ['b', 2 * IMAGE_MAX_HEIGHT_PX]])
   })
 })

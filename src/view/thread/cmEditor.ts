@@ -1535,6 +1535,21 @@ export const IMAGE_MAX_HEIGHT_PX = 320
 export const APP_BOX_HEIGHT_PX = 400
 export const APP_CARD_PADDING_PX = 6
 
+/** The parts of the height of a media player (`src/view/editor/media.ts`)
+ *  that do not come from its clip, for the height that the editor takes
+ *  for a player that it has not drawn (`fallbackPlayerHeight`). Each is a
+ *  number of a CSS rule; keep the two in agreement
+ *  (`tests/e2e/many-assets.e2e.ts` compares the heights):
+ *  - the min height of the control bar (`.media-player__bar`,
+ *    `src/view/media/MediaPlayer.vue`), in px at the default font size;
+ *  - the space above and below the player (`.dez-media` in `dezTheme`),
+ *    in px at the default font size;
+ *  - the border of the card (`.media-player__card`), in px at each font
+ *    size. */
+export const MEDIA_BAR_HEIGHT_PX = 34
+export const MEDIA_PADDING_PX = 6
+export const MEDIA_CARD_BORDER_PX = 1
+
 /** The height of a line of body text, in em of the editor font. */
 const TEXT_LINE_HEIGHT = 1.6
 
@@ -2914,7 +2929,7 @@ export const dezTheme = EditorView.theme({
     alignItems: 'flex-start',
     boxSizing: 'border-box',
     width: '100%',
-    padding: editorSize(6, 0),
+    padding: editorSize(MEDIA_PADDING_PX, 0),
     verticalAlign: 'top',
     fontFamily: UI_FONT_FAMILY,
     lineHeight: '1.5',

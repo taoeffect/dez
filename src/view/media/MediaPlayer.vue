@@ -918,7 +918,10 @@ function onContextMenu(event: MouseEvent): void {
    `min-width: 0`: in a narrow line the card gets narrower, not the badge.
    `position`: the card is the containing block of the stand-in video, and
    of the tint that the editor puts over a card in a text selection (its
-   `::after`, `dezTheme` in cmEditor.ts). */
+   `::after`, `dezTheme` in cmEditor.ts).
+   The border is a part of the height that the editor takes for a player
+   that it has not drawn: `MEDIA_CARD_BORDER_PX` (cmEditor.ts) must be its
+   width. */
 .media-player__card {
   position: relative;
   display: flex;
@@ -975,7 +978,10 @@ function onContextMenu(event: MouseEvent): void {
 }
 
 /* The bar is a size container: it hides parts when it is narrow (the
-   `@container` rules below). */
+   `@container` rules below).
+   Its min height is a part of the height that the editor takes for a
+   player that it has not drawn: `MEDIA_BAR_HEIGHT_PX` (cmEditor.ts) must
+   be the same number. */
 .media-player__bar {
   display: flex;
   flex: none;
