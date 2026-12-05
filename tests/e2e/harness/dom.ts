@@ -88,10 +88,13 @@ export async function typeKeys (browser: E2EBrowser, text: string): Promise<void
  * asked for before this call still runs. The page draws, takes keys, and
  * runs WebDriver scripts as before; a harness helper that waits for a
  * frame does not return until `releaseFrames`. Call `releaseFrames` in a
- * `finally`, so that the next test of the app session has frames.
+ * `finally`, so that the next test of the app session has frames. Throws
+ * when the frames are held already: a second hold would keep the stub of
+ * the first as the real `requestAnimationFrame`.
  */
 export async function holdFrames (browser: E2EBrowser): Promise<void> {
   await browser.execute(() => {
+    if (Reflect.get(window, '__e2eReleaseFrames')) throw new Error('holdFrames: the frames are held already; call releaseFrames first')
     const request = window.requestAnimationFrame
     const cancel = window.cancelAnimationFrame
     const held = new Map<number, FrameRequestCallback>()
@@ -105,9 +108,12 @@ export async function holdFrames (browser: E2EBrowser): Promise<void> {
       if (!held.delete(id)) cancel.call(window, id)
     }
     Reflect.set(window, '__e2eReleaseFrames', (ran: () => void) => {
+      Reflect.deleteProperty(window, '__e2eReleaseFrames')
       window.requestAnimationFrame = request
       window.cancelAnimationFrame = cancel
-      for (const callback of held.values()) request.call(window, callback)
+      const callbacks = [...held.values()]
+      held.clear()
+      for (const callback of callbacks) request.call(window, callback)
       // The callbacks of one frame run in the order of their requests.
       request.call(window, ran)
     })
@@ -115,10 +121,13 @@ export async function holdFrames (browser: E2EBrowser): Promise<void> {
 }
 
 /** Ends `holdFrames`: the held frames run in the next frame of the page,
- *  in the order of their requests. Returns after they ran. */
+ *  in the order of their requests. Returns after they ran. Does nothing
+ *  when no frames are held, so a second call runs no frame again. */
 export async function releaseFrames (browser: E2EBrowser): Promise<void> {
   await browser.execute(() => new Promise<void>((resolve) => {
-    (Reflect.get(window, '__e2eReleaseFrames') as (ran: () => void) => void)(resolve)
+    const release = Reflect.get(window, '__e2eReleaseFrames') as ((ran: () => void) => void) | undefined
+    if (release) release(resolve)
+    else resolve()
   }))
 }
 
