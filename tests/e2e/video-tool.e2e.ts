@@ -19,7 +19,7 @@ import { mockChatPath, openAiToolCall, replyText, sendChatReply, sendToolCalls, 
 import { processExists, runningProgram } from './harness/processes'
 import { mediaFacts, pixelColors, programOutput, programRun } from './harness/programs'
 import type { E2EBrowser } from './harness/session'
-import { activeConversationId, endedReply, newTab, openSeededConversation, openToasts, pickModel, submit, waitForThread } from './harness/thread'
+import { activeConversationId, endedReply, newTab, openSeededConversation, openToasts, pickModel, scrollEditorToEnd, submit, waitForThread } from './harness/thread'
 import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolChip, revealingPart, toolChips, toolPanelPictures } from './harness/toolChips'
 
 // The `video` tool, driven through the real app against a mock chat model
@@ -793,7 +793,13 @@ describe('video tool', () => {
     // A new page: the record that beforeEach started is gone.
     await resetConsoleErrors(browser)
     await waitForValue(browser, 'restored active tab', () => activeConversationId(browser), conversationId)
-    await waitForValue(browser, 'restored chips', async () => (await toolChips(browser)).length, 3)
+    // The session ended before Dez saved the place of the view (a view
+    // that stopped less than 500 ms ago), so the new session starts at the
+    // top of the conversation, where CodeMirror does not draw the chips.
+    await waitForValue(browser, 'restored chips', async () => {
+      await scrollEditorToEnd(browser)
+      return (await toolChips(browser)).length
+    }, 3)
     await expectPanelPictures()
     await expectCleanEnd(files, shotSources)
   })
