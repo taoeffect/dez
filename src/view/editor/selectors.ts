@@ -86,7 +86,7 @@ function requestStreamFrame(flush: () => void): void {
  *
  * Never right before a write with the mark of a stream write: the two must
  * be one view update (`StreamBatch.replaceTail`). Never before the view
- * takes a new doc from the store: see `dropStreamWrites`.
+ * takes the text of the store: see `dropStreamWrites`.
  */
 export function flushStreamWrites(): boolean {
   return waitingWrites?.flush() ?? false
@@ -94,11 +94,13 @@ export function flushStreamWrites(): boolean {
 
 /**
  * Drops the stream writes of the registered view that wait for their
- * frame. For code that gives the view a new doc from the store, which has
- * every token: the waiting text is for the old doc. A flush there would be
- * wrong, not only useless: a doc change can make the editor write the old
- * doc into the store, over the sections that the new doc comes from (a
- * compaction, the end of a stream).
+ * frame. For code that gives the view the text of the store, which has
+ * every token: a new state (a tab switch, a compaction), or the update of
+ * the end of a reply, which takes the difference to that text
+ * (streamEnd.ts). The waiting text is for the doc before. A flush there
+ * would be wrong, not only useless: a doc change can make the editor write
+ * the old doc into the store, over the sections that the new text comes
+ * from.
  */
 export function dropStreamWrites(): void {
   waitingWrites?.clear()
@@ -270,16 +272,18 @@ export default sbp('sbp/selectors/register', {
   },
 
   /** Ends the follow of the stream of `tabId`, and lets the editor of a
-   *  visible tab rebuild its state from the store. The event tells the
-   *  editor whether the view still followed the stream: only then does the
-   *  rebuild scroll to the bottom, else it keeps the user's scroll
-   *  position.
+   *  visible tab take what the store holds now. The editor keeps its
+   *  state: one update gives it the text and the section models of the
+   *  store (`showEndedReply`, ThreadEditor.vue), so a clip that plays
+   *  goes on. The event tells the editor whether the view still followed
+   *  the stream: only then does it scroll to the bottom, else it keeps
+   *  the user's scroll position.
    *
    *  The stream writes that wait for their frame stay as they are: the
    *  store has ended the section of the reply by now, so they must not
-   *  start a write of the doc into the store here. The rebuild drops them
-   *  (`dropStreamWrites`), and code that needs the doc before the rebuild
-   *  takes them itself (`syncDocToStore`, ThreadEditor.vue). */
+   *  start a write of the doc into the store here. That update drops them
+   *  (`dropStreamWrites`), and code that needs the doc before it takes
+   *  them itself (`syncDocToStore`, ThreadEditor.vue). */
   'dez.editor/reconcileAfterStreamFinish' (tabId: string): void {
     const following = followingStreamTabId === tabId
     if (following) followingStreamTabId = null
@@ -296,9 +300,9 @@ export default sbp('sbp/selectors/register', {
    *  switch) would put the old text back.
    *
    *  The follow of the stream stays as it is, and the event tells it to
-   *  the editor, as at the end of a stream. The stream writes that wait
-   *  for their frame are dropped: they are for the old doc, and the new
-   *  one comes from the store. Returns whether the tab is visible. */
+   *  the editor. The stream writes that wait for their frame are dropped:
+   *  they are for the old doc, and the new one comes from the store.
+   *  Returns whether the tab is visible. */
   'dez.editor/rebuildIfVisible' (tabId: string): boolean {
     if (activeViewTabId !== tabId) return false
     dropStreamWrites()

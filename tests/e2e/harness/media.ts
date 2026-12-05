@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { RunningApp } from './app'
-import { waitForValue } from './dom'
+import { pointerClickAt, waitForValue } from './dom'
 import { mediaTempDir, writeTestFile } from './fixtures'
 import { takeRequest, type MockProviderApp } from './mockProviderApp'
 import { answerHeld, startMockServer, type HeldRequest, type MockServer } from './mockServer'
@@ -246,6 +246,49 @@ export async function shownVideoColor (browser: E2EBrowser): Promise<number[] | 
     context.drawImage(video, 0, 0)
     return Array.from(context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data.subarray(0, 3))
   })
+}
+
+/** What `playingClip` tells of the media element that `playClip` started. */
+export interface PlayingClip {
+  /** Whether the element is still the media element of a player of the
+   *  editor: a player that the editor made again has a new element, and
+   *  the old one is out of the page. */
+  shown: boolean
+  paused: boolean
+  /** The play position, in s. */
+  seconds: number
+}
+
+/** The media element that `playClip` started, as it is now. */
+export async function playingClip (browser: E2EBrowser): Promise<PlayingClip> {
+  return browser.execute(() => {
+    const media = Reflect.get(window, '__e2ePlayingClip') as HTMLMediaElement | undefined
+    if (!media) throw new Error('playingClip: playClip did not run')
+    return {
+      shown: media.isConnected && media.closest('.cm-content .media-player') !== null,
+      paused: media.paused,
+      seconds: media.currentTime,
+    }
+  })
+}
+
+/** Starts the clip `id` of the active editor with a press at the center of
+ *  its play button, waits until it plays, and keeps its media element for
+ *  `playingClip`. The player must be in view. */
+export async function playClip (browser: E2EBrowser, id: string): Promise<void> {
+  await pointerClickAt(browser, await browser.execute((clipId: string) => {
+    const player = Array.from(document.querySelectorAll('.cm-content .media-player'))
+      .find((candidate) => candidate.querySelector('.media-player__id')?.textContent?.trim() === clipId)
+    const media = player?.querySelector<HTMLMediaElement>('audio, video')
+    const rect = player?.querySelector('.media-player__play')?.getBoundingClientRect()
+    if (!media || !rect) throw new Error(`playClip: no media element or play button of the clip ${clipId}`)
+    Reflect.set(window, '__e2ePlayingClip', media)
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
+  }, id))
+  await waitForValue(browser, `the clip ${id} plays`, async () => {
+    const { paused, seconds } = await playingClip(browser)
+    return !paused && seconds > 0
+  }, true)
 }
 
 /** The text of each player tooltip that is open, in doc order. */

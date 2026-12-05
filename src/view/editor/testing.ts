@@ -1,6 +1,6 @@
 // Unit tests only: the helpers that several editor tests share.
-import { history, isolateHistory, redo, undo } from '@codemirror/commands'
-import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { isolateHistory, redo, undo } from '@codemirror/commands'
+import { EditorSelection, EditorState, type Extension, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, type WidgetType } from '@codemirror/view'
 import { expect, vi } from 'vitest'
 import { appTagText } from '../../model/chat/appTags'
@@ -9,14 +9,15 @@ import { nextMediaId } from '../../model/chat/mediaIds'
 import { mediaTagText, mediaTagTextWithKeptMark } from '../../model/chat/mediaTags'
 import { HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, waitBlock } from '../../model/chat/testing'
 import { toolBlockText } from '../../model/chat/toolBlocks'
-import type { ModelRef, Role } from '../../model/chat/types'
+import type { ModelRef, Role, Section } from '../../model/chat/types'
 import { displayNames } from '../../model/providers/testing'
 import type { ModelDisplayNames } from '../../model/providers/types'
 import { jobsWaitText, type JobResult } from '../../model/tools/jobs'
 import { EDITOR_FONT_SIZE_PROPERTY } from '../../model/editorFontSize'
 import type { ModelFacts } from '../modelLabel'
-import { SECTION_SEP, mergeSectionEffect, pillsField, promptAtomicRanges, sectionsField, setSectionsEffect, splitSectionEffect, toggleSectionRoleEffect, unwrapBrokenPills, type PillMetadata, type SectionModel } from '../thread/cmEditor'
+import { SECTION_SEP, editorContent, mergeSectionEffect, pillsField, promptAtomicRanges, promptPills, roleSeparators, sectionsField, setSectionsEffect, splitSectionEffect, toggleSectionRoleEffect, unwrapBrokenPills, type PillMetadata, type SectionModel } from '../thread/cmEditor'
 import { modelDisplayNamesField, setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from '../thread/modelChip'
+import { thinkingExpandedField } from '../thread/thinkingPill'
 import { markdownApps } from './apps'
 import { compactionBlockRules } from './compaction'
 import { compactionChip } from './compactionChip'
@@ -24,6 +25,7 @@ import { markdownImages } from './images'
 import { markdownMedia } from './media'
 import { mentionChips } from './mentions'
 import { sectionSpans } from './sectionSpans'
+import { editorHistory } from './streamEnd'
 import { markdownTables } from './tables'
 import { markdownToolCalls } from './toolCalls'
 
@@ -210,6 +212,18 @@ export function createState(texts: string[], roles: Role[], ranges: Array<number
   })
 }
 
+/** A state that shows `sections`, the sections of a tab of the store, as
+ *  a new state of the editor shows them (`editorContent`, cmEditor.ts),
+ *  with the streaming section `streaming` and the selection `selection`
+ *  (the caret at the doc start unless given). It has the extensions of
+ *  `createState`, and also draws the role pills and the prompt pills, so
+ *  `stateAnew` gives no equal state for it: compare it with another state
+ *  of this function. */
+export function stateOfSections(sections: Section[], streaming: string | null = null, selection?: EditorSelection): EditorState {
+  const { doc, models, pills } = editorContent(sections)
+  return threadState({ doc, selection, sections: models, streaming, pills, more: [thinkingExpandedField, roleSeparators, promptPills] })
+}
+
 /** What a state of `threadState` starts with. */
 interface ThreadContent {
   doc: string
@@ -219,10 +233,12 @@ interface ThreadContent {
   /** The names of the models; none unless given. */
   names?: ModelDisplayNames
   pills: Map<string, PillMetadata>
+  /** More extensions; none unless given. */
+  more?: Extension
 }
 
 // A new state with the extensions of `createState`.
-function threadState({ doc, selection, sections, streaming, names, pills }: ThreadContent): EditorState {
+function threadState({ doc, selection, sections, streaming, names, pills, more = [] }: ThreadContent): EditorState {
   return EditorState.create({
     doc,
     selection,
@@ -241,8 +257,9 @@ function threadState({ doc, selection, sections, streaming, names, pills }: Thre
       markdownImages(),
       markdownTables(),
       mentionChips(),
-      history(),
+      editorHistory(),
       EditorState.allowMultipleSelections.of(true),
+      more,
     ],
   })
 }

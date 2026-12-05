@@ -2,12 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { Compartment, EditorSelection, EditorState, Prec, type Extension, type SelectionRange } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, tooltips, type BlockInfo, type Command, type KeyBinding } from '@codemirror/view'
-import { copyLineDown, copyLineUp, deleteLine, history, historyKeymap, defaultKeymap, redo, selectAll, undo } from '@codemirror/commands'
+import { copyLineDown, copyLineUp, deleteLine, historyKeymap, defaultKeymap, redo, selectAll, undo } from '@codemirror/commands'
 import sbp from '@sbp/sbp'
 import { useModelState, type Prompt } from '../modelState'
-import { sameModelRef } from '../../model/chat/modelRef'
 import type { TabCostNumbers } from '../../model/chat/conversationCost'
-import { sameThinking } from '../../model/chat/thinking'
 import type { ShortcutIdOfScope } from '../../model/shortcuts'
 import type { LiveTimes } from '../../model/streams/types'
 import { debounce, throttle } from 'turtledash'
@@ -16,16 +14,15 @@ import FindDropdown from './FindDropdown.vue'
 import {
   AT_BOTTOM_PX,
   SECTION_SEP,
-  buildInitialDoc,
   clipboardPasteTransaction,
   cutSelectedRangesTransaction,
+  editorContent,
   encodePrompt,
   dezLanguageSupport,
   dezTheme,
   docToSections,
-  initialPillMetadata,
   initialSectionModels,
-  reconcileSectionModelsToDoc,
+  sectionModelsEqual,
   sectionModelsForStore,
   linuxLineNavigationKeymap,
   mergeSectionEffect,
@@ -65,6 +62,7 @@ import { revealHiddenLineBackward, revealHiddenLineForward } from '../editor/hid
 import { deleteLines, duplicateLines, outsideAtoms, viewAtoms } from '../editor/lineCommands'
 import { dropStreamWrites, flushStreamWrites } from '../editor/selectors'
 import { storeHoldsChanges } from '../editor/streamWrites'
+import { editorHistory, streamEndTransactions } from '../editor/streamEnd'
 import { filePasteAndDrop } from '../editor/imageInsert'
 import { markdownLinks } from '../editor/links'
 import { mentionChips } from '../editor/mentions'
@@ -106,7 +104,7 @@ let pendingPersistTabId: string | null = null
 // True while the view gets a change that its update listener must not
 // write back to the store: the code that makes the change knows what the
 // store needs (`putWaitingStreamWrites`,
-// `syncViewStructureToStoreSections`).
+// `syncViewStructureToStoreSections`, `showEndedReply`).
 let skipWriteBack = false
 
 // Where the view was in each conversation that it left in this session, so
@@ -470,23 +468,6 @@ function schedulePersistTab(tabId: string) {
   persistPendingTab()
 }
 
-// Compares every `SectionModel` field the store also holds, so a store-side
-// change on an existing section id (a model stamp at stream start, thinking
-// or a duration cleared on a reused section, a duration stamped at the
-// stream end) still reaches the editor's `sectionsField`. Thinking is
-// compared by value: the store and the editor keep separate copies of it.
-function sectionModelsEqual(left: ReturnType<typeof initialSectionModels>, right: ReturnType<typeof initialSectionModels>): boolean {
-  return left.length === right.length && left.every((model, i) => {
-    const candidate = right[i]
-    return candidate &&
-      model.id === candidate.id &&
-      model.role === candidate.role &&
-      sameModelRef(model.model, candidate.model) &&
-      sameThinking(model.thinking, candidate.thinking) &&
-      model.durationMs === candidate.durationMs
-  })
-}
-
 // Puts the stream writes that wait for their frame into the doc now
 // (`flushStreamWrites`), for a caller that reads the doc for the store, or
 // that adds to the doc end. The update listener leaves its write-back out
@@ -726,8 +707,7 @@ interface CarriedState {
  *  (the rule of `compactionBlockRules` applies only to a transaction). */
 function buildState(carried?: CarriedState): EditorState {
   const sections = activeSections.value
-  const models = initialSectionModels(sections)
-  const pillMeta = initialPillMetadata(sections)
+  const content = editorContent(sections)
   // The tab that this state shows, for good: `viewTabId` can name another
   // tab for a tick after a switch.
   const stateTabId = activeTabId.value
@@ -879,17 +859,14 @@ function buildState(carried?: CarriedState): EditorState {
   )
 
   const state = EditorState.create({
-    doc: buildInitialDoc(sections),
+    doc: content.doc,
     extensions: [
-      // One model for each section of the doc, as `sectionsField` needs. A
-      // text of the store can hold a separator char (a model can write
-      // one): the doc then has a section more than the store.
-      sectionsField.init((state) => reconcileSectionModelsToDoc(models, state.doc)),
+      sectionsField.init(() => content.models),
       modelDisplayNamesField.init(() => modelDisplayNames.value),
       streamingSectionField.init(() => activeTabStreamingSectionId.value),
       liveTimesSource.of(() => sbp('dez.model/streams/liveTimes', stateTabId) as LiveTimes | null),
       tabCostSource.of(() => sbp('dez.model/tabs/costNumbers', stateTabId) as TabCostNumbers),
-      pillsField.init(() => pillMeta),
+      pillsField.init(() => content.pills),
       thinkingExpandedField.init(() => carried?.thinking ?? new Set()),
       roleSeparators,
       roleSeparatorAtomicRanges,
@@ -901,7 +878,7 @@ function buildState(carried?: CarriedState): EditorState {
       unwrapBrokenPills,
       drawSelection(),
       EditorState.allowMultipleSelections.of(true),
-      history(),
+      editorHistory(),
       costReset(),
       autocompleteKeymap,
       findKeymap,
@@ -1034,23 +1011,24 @@ function mountView() {
   registerActiveView()
 }
 
-// After a reply that the view followed to its end, the rebuild scrolls the
-// view to its bottom, often before the reply's new image has loaded: the
-// image has no size yet, so its line is short. The load makes the line
-// taller, and CodeMirror then keeps the top line in place: it keeps the
-// bottom only when the view is at its bottom when it measures, and the
-// image moved the bottom before that. So while this is set, each image
-// load in the view scrolls to the bottom again. A scroll up by the user
-// and every other rebuild end it. A video is the same: its player gets the
-// video's height when the metadata loads (`MediaPlayer.vue`).
-// `tests/e2e/image-generation.e2e.ts` covers this for an image.
+// After a reply that the view followed to its end, the end of the reply
+// scrolls the view to its bottom, often before the reply's new image has
+// loaded: the image has no size yet, so its line is short. The load makes
+// the line taller, and CodeMirror then keeps the top line in place: it
+// keeps the bottom only when the view is at its bottom when it measures,
+// and the image moved the bottom before that. So while this is set, each
+// image load in the view scrolls to the bottom again. A scroll up by the
+// user, each rebuild, and the end of the next reply end it. A video is the
+// same: its player gets the video's height when the metadata loads
+// (`MediaPlayer.vue`). `tests/e2e/image-generation.e2e.ts` covers this for
+// an image.
 let keepBottomOnLateLoad = false
 // The scroller's scrollTop at the last `checkScrollUp`.
 let lastScrollerTop = 0
 const KEEP_BOTTOM_MEASURE_KEY = 'dez-keep-bottom-on-late-load'
-// The frame of `scrollViewToBottomAfterLayout`. Every rebuild cancels it:
-// a tab change keeps the same view, so a frame that comes after one would
-// scroll the next tab to its bottom.
+// The frame of `scrollViewToBottomAfterLayout`. Each rebuild and each end
+// of a reply cancels it: a tab change keeps the same view, so a frame that
+// comes after one would scroll the next tab to its bottom.
 let bottomScrollFrame = 0
 
 function onScrollerLateLoad(event: Event) {
@@ -1093,18 +1071,21 @@ function scrollViewToBottomAfterLayout(v: EditorView) {
   bottomScrollFrame = requestAnimationFrame(() => {
     if (view !== v) return
     v.scrollDOM.scrollTop = v.scrollDOM.scrollHeight
-    // Set here, not before the frame: scroll events of the rebuild come
-    // before this frame and could end it at once.
+    // Set here, not before the frame: scroll events of the update or the
+    // rebuild before it come before this frame and could end it at once.
     lastScrollerTop = v.scrollDOM.scrollTop
     keepBottomOnLateLoad = true
   })
 }
 
-// `streamEnd` is set for the rebuild at the end of a stream, and for the
-// rebuild after a compaction of a reply that runs. It puts the caret at
-// the doc end, then scrolls to the bottom when the view still followed the
-// stream, or keeps the scroll position that the user chose.
-function resetViewToActiveTab(streamEnd?: { followBottom: boolean }) {
+// Gives the view a new state for the active tab: a tab switch, or a
+// compaction in a reply that runs (`onEditorRebuild`), which sets
+// `runningReply`. With it, the caret goes to the doc end, and the view
+// scrolls to the bottom when it still followed the reply, or keeps the
+// scroll position that the user chose. A new state makes each widget
+// again, so a clip that plays stops. The end of a reply gives the view no
+// new state (`showEndedReply`).
+function resetViewToActiveTab(runningReply?: { followBottom: boolean }) {
   if (!view) return
   // The autocomplete range points into the old doc; accepting it after the
   // swap would insert a pill at a wrong position.
@@ -1112,14 +1093,13 @@ function resetViewToActiveTab(streamEnd?: { followBottom: boolean }) {
   keepBottomOnLateLoad = false
   pendingViewPlace = null
   cancelAnimationFrame(bottomScrollFrame)
-  // A rebuild of the same tab, such as the reset at the end of each
-  // stream, keeps the open thinking, tool call, and compaction panels, and
-  // the apps that run; another tab starts with all closed, and its apps do
-  // not run.
+  // A rebuild of the same tab (a compaction) keeps the open thinking, tool
+  // call, and compaction panels, and the apps that run; another tab starts
+  // with all closed, and its apps do not run.
   const sameTab = viewTabId === activeTabId.value
   // The new state has no line heights yet, so its scrollTop would show
   // other lines. The snapshot holds the top line and its offset instead.
-  const scrollSnapshot = streamEnd && !streamEnd.followBottom ? view.scrollSnapshot() : null
+  const scrollSnapshot = runningReply && !runningReply.followBottom ? view.scrollSnapshot() : null
   const state = buildState(sameTab
     ? { thinking: view.state.field(thinkingExpandedField), toolCalls: openToolCalls(view.state), compaction: openCompactionChips(view.state), appRuns: carriedAppRuns(view.state) }
     : undefined)
@@ -1136,13 +1116,13 @@ function resetViewToActiveTab(streamEnd?: { followBottom: boolean }) {
   viewConversationId = activeConversationId.value
   const place = sameTab ? undefined : viewPlaces.get(viewConversationId)
   const storedPlace = sameTab || place ? null : sbp('dez.model/viewPlace/get', viewConversationId) as StoredViewPlace | null
-  if (streamEnd) {
+  if (runningReply) {
     view.dispatch({
       selection: EditorSelection.cursor(view.state.doc.length),
       ...(scrollSnapshot && { effects: scrollSnapshot }),
       userEvent: 'select',
     })
-    if (streamEnd.followBottom) scrollViewToBottomAfterLayout(view)
+    if (runningReply.followBottom) scrollViewToBottomAfterLayout(view)
   } else if (place) {
     // The update listener also does the find bookkeeping for this
     // selection.
@@ -1173,9 +1153,44 @@ function resetViewToActiveTab(streamEnd?: { followBottom: boolean }) {
   reportViewPlace()
 }
 
+// The end of a reply of `tabId` (finished, failed, or stopped). The view
+// keeps its state, so each player, image, app, and open panel of the
+// conversation stays as it is, and a clip that plays goes on. One update
+// gives the state what the store holds now, puts the caret at the doc end,
+// and starts the undo history anew (`streamEndTransactions`). The store is
+// the truth here: it ended the section of the reply with no word to the
+// editor, so the update gets no write-back.
+//
+// With `followBottom`, the view followed the reply to its end, and scrolls
+// to the bottom. Any other view stays where the user put it: the state
+// keeps its line heights, and an update with no `scrollIntoView` moves no
+// view.
+function showEndedReply(tabId: string, followBottom: boolean) {
+  // Only a view that holds this tab: after a tab switch, the rebuild of
+  // the switch reads the store.
+  if (!view || tabId !== viewTabId || tabId !== activeTabId.value) return
+  // The caret moves, and the update can replace the range of the
+  // autocomplete.
+  closeAutocomplete()
+  keepBottomOnLateLoad = false
+  cancelAnimationFrame(bottomScrollFrame)
+  // The store has every token, and the update takes its text: a stream
+  // write that still waits for its frame would put its text in again.
+  dropStreamWrites()
+  skipWriteBack = true
+  try {
+    view.dispatch(streamEndTransactions(view.state, activeSections.value, activeTabStreamingSectionId.value))
+  } finally {
+    skipWriteBack = false
+  }
+  if (followBottom) scrollViewToBottomAfterLayout(view)
+}
+
+// In the next tick: the watchers of this tick run first (the sections and
+// the streaming section of the store).
 function onEditorStreamFinished(tabId: string, followBottom: boolean) {
   if (tabId !== activeTabId.value) return
-  nextTick(() => resetViewToActiveTab({ followBottom }))
+  nextTick(() => showEndedReply(tabId, followBottom))
 }
 
 // A compaction put new sections in the place of the sections of `tabId`
@@ -1214,12 +1229,13 @@ function syncViewStructureToStoreSections() {
   const models = initialSectionModels(activeSections.value)
   const current = view.state.field(sectionsField)
   if (sectionModelsEqual(current, models)) return
-  // The store has fewer sections than the view only right before a rebuild
-  // of the whole view state from the store, in the same microtask run, so no
-  // input event comes between: a failed or stopped stream removed its empty
-  // agent section (the stream-end rebuild follows). Until then the view
-  // keeps the models that match its doc; fewer models would leave a
-  // separator without one.
+  // The store has fewer sections than the view only right before the
+  // update of the end of a reply (`showEndedReply`), in the same microtask
+  // run, so no input event comes between: a failed or stopped stream
+  // removed its empty agent section. That update takes the separator of
+  // the section out of the doc, with the models of the store. Until then
+  // the view keeps the models that match its doc; fewer models would leave
+  // a separator without one.
   if (models.length < current.length) return
   skipWriteBack = true
   try {
@@ -1285,7 +1301,7 @@ watch(
 
 // The agent pill of the streaming response shows a "generating" state while
 // the stream runs. `buildState` seeds the same value, so a state rebuilt on
-// a tab switch or at the end of a stream shows the right pill at once.
+// a tab switch shows the right pill at once.
 watch(
   () => activeTabStreamingSectionId.value,
   (sectionId) => {

@@ -12,7 +12,7 @@ import { compactionTextForPeople } from '../../model/chat/compactionNotes'
 import { durationField } from '../../model/chat/duration'
 import { modelRefField, sameModelRef } from '../../model/chat/modelRef'
 import { PILL_MARKER, parsePillMarkerMatch, pillMarkerText } from '../../model/chat/pillMarker'
-import { thinkingField } from '../../model/chat/thinking'
+import { sameThinking, thinkingField } from '../../model/chat/thinking'
 import { messagesAsMarkdown, sectionTextAsMarkdown, type MarkdownMessage } from '../../model/chat/markdown'
 import { holdsLinkedFile } from '../../model/chat/linkedFiles'
 import { SENTINEL_CHAR, normalizeContent, stripLiveSentinels, textNode } from '../../model/chat/content'
@@ -76,8 +76,8 @@ export const PILL_NL = '\u{E003}'
  *  a stream write is the exception, view/editor/streamWrites.ts), so a
  *  section field missing here is lost there. A new per-section field must
  *  also go in `initialSectionModels`, `docToSections`, `sectionModelsEqual`
- *  (ThreadEditor.vue) and `dez.model/thread/sectionsIdentity`, or the store
- *  loses it on the first edit of the user. */
+ *  and `dez.model/thread/sectionsIdentity`, or the store loses it on the
+ *  first edit of the user. */
 export interface SectionModel {
   id: string
   role: Role
@@ -208,6 +208,24 @@ export function initialSectionModels(sections: Section[]): SectionModel[] {
     ...thinkingField(s.thinking),
     ...durationField(s.durationMs),
   })), contentCompactionBlock(sections[0].content) ? 'agent' : 'user')
+}
+
+/** Whether `left` and `right` are equal in every `SectionModel` field
+ *  that the store also holds, so a store-side change on an existing
+ *  section id (a model stamp at stream start, thinking or a duration
+ *  cleared on a reused section, a duration stamped at the stream end)
+ *  still reaches `sectionsField`. Thinking is compared by value: the
+ *  store and the editor keep separate copies of it. The `generated` mark
+ *  is not compared: the store never holds it. */
+export function sectionModelsEqual(left: readonly SectionModel[], right: readonly SectionModel[]): boolean {
+  return left.length === right.length && left.every((model, i) => {
+    const candidate = right[i]
+    return model.id === candidate.id &&
+      model.role === candidate.role &&
+      sameModelRef(model.model, candidate.model) &&
+      sameThinking(model.thinking, candidate.thinking) &&
+      model.durationMs === candidate.durationMs
+  })
 }
 
 /** Walk all sections and collect the per-pill metadata map to seed
@@ -570,6 +588,34 @@ export function reconcileSectionModelsToDoc(
   return normalizeSectionModels(reconciled, firstSectionRole(typeof doc === 'string' ? doc : doc.line(1).text))
 }
 
+/** What the editor holds of the sections of a tab. */
+export interface EditorContent {
+  /** The doc text, as CodeMirror holds it. */
+  doc: string
+  /** One model for each section of `doc`, as `sectionsField` needs. A
+   *  text of the store can hold a separator char (a model can write
+   *  one): the doc then has a section more than the store. */
+  models: SectionModel[]
+  /** The metadata of the prompt pills of `doc`. */
+  pills: Map<string, PillMetadata>
+}
+
+/** What the editor holds of `sections`, the sections of a tab in the
+ *  store, by the one rule of its two readers: a new state starts with it
+ *  (`buildState`, ThreadEditor.vue), and the end of a reply gives it to
+ *  the state that stays (view/editor/streamEnd.ts).
+ *
+ *  CodeMirror makes each `\r\n` and each `\r` of a text one line break,
+ *  and a text of the store can hold them. So `doc` has them as line
+ *  breaks already: a compare with the doc of a state then finds no
+ *  difference that CodeMirror cannot hold, and the first line that the
+ *  models read is the first line of the doc. */
+export function editorContent(sections: Section[]): EditorContent {
+  const text = sectionsToDoc(sections)
+  const doc = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
+  return { doc, models: reconcileSectionModelsToDoc(initialSectionModels(sections), doc), pills: initialPillMetadata(sections) }
+}
+
 /** The models of `doc` for its write-back into the store (`syncDocToStore`,
  *  ThreadEditor.vue). Only a model that the editor made itself (`generated`)
  *  can take the store's model at its place, so `storeModels` runs only for a
@@ -718,7 +764,9 @@ export const sectionsField = StateField.define<SectionModel[]>({
  *  the doc, so an undo that brings a pill back also brings back its name
  *  and expanded state (an expanded body holds real newlines, and drawing it
  *  as a collapsed pill breaks the single-line pill decoration). The view
- *  state, and with it this map, is rebuilt from the tab on tab switch. */
+ *  state, and with it this map, is rebuilt from the tab on tab switch. The
+ *  end of a reply that changes the doc text gives the map of the store
+ *  (view/editor/streamEnd.ts): the undo history starts anew there. */
 export const pillsField = StateField.define<Map<string, PillMetadata>>({
   create: () => new Map(),
   update(value, tr) {
@@ -1609,10 +1657,6 @@ export function clipboardPasteTransaction(state: EditorState, text: string): Tra
 }
 
 /* ───────────────────────  Theme / language  ──────────────────── */
-
-export function buildInitialDoc(sections: Section[]): string {
-  return sectionsToDoc(sections)
-}
 
 /** The padding above and below the doc inside the editor scroller. */
 export const SCROLLER_PADDING_PX = 16
