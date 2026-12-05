@@ -95,6 +95,12 @@ export interface SettingsSnapshot {
 // `done`.
 export type TabActivity = 'busy' | ReplyEnd
 
+// What the tab bar shows of a tab (`dez.model/tabs/summaries`).
+export interface TabSummary {
+  id: string
+  title: string
+}
+
 interface TabData {
   id: string
   title: string
@@ -658,6 +664,14 @@ export default sbp('sbp/selectors/register', {
   // view that needs no tab data (`tabs/list` copies every section).
   'dez.model/tabs/ids' (): string[] {
     return useTabStore().tabs.map((tab) => tab.id)
+  },
+
+  // The id and the title of each open tab, in tab bar order: the read of
+  // the tab bar. Like `tabs/ids`, it reads no section, so a token of a
+  // reply or a key of the user does not make its reader compute again;
+  // only a new title or a change of the tab list does.
+  'dez.model/tabs/summaries' (): TabSummary[] {
+    return useTabStore().tabs.map(({ id, title }) => ({ id, title }))
   },
 
   'dez.model/tabs/activeConversationId' (): string {

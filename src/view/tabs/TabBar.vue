@@ -4,7 +4,7 @@ import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
 import { shortcutKeyText } from '../../model/shortcuts'
 
-const { tabs, activeTabId, tabActivity, shortcuts } = useModelState()
+const { tabSummaries, activeTabId, tabActivity, shortcuts } = useModelState()
 const tabElements = ref(new Map<string, HTMLElement>())
 
 function setTabElement(tabId: string, element: unknown) {
@@ -77,9 +77,9 @@ const previewIndex = ref(0)
 const dragOffsetX = ref(0)
 
 const displayTabs = computed(() => {
-  const dragged = tabs.value.find((tab) => tab.id === draggedTabId.value)
-  if (!dragged) return tabs.value
-  const order = tabs.value.filter((tab) => tab !== dragged)
+  const dragged = tabSummaries.value.find((tab) => tab.id === draggedTabId.value)
+  if (!dragged) return tabSummaries.value
+  const order = tabSummaries.value.filter((tab) => tab !== dragged)
   order.splice(previewIndex.value, 0, dragged)
   return order
 })
@@ -154,7 +154,7 @@ function onPointerCancel(e: PointerEvent) {
 function startDrag(state: TabPress) {
   state.dragging = true
   stripElement.value?.setPointerCapture(state.pointerId)
-  previewIndex.value = tabs.value.findIndex((tab) => tab.id === state.tabId)
+  previewIndex.value = tabSummaries.value.findIndex((tab) => tab.id === state.tabId)
   draggedTabId.value = state.tabId
   sbp('dez.model/tabs/switch', state.tabId)
   edgeScrollFrame = requestAnimationFrame(edgeScroll)
@@ -229,7 +229,7 @@ function onLostPointerCapture(e: PointerEvent) {
 onBeforeUnmount(() => endPress(false))
 
 watch(
-  () => [activeTabId.value, tabs.value.length],
+  () => [activeTabId.value, tabSummaries.value.length],
   scrollActiveTabIntoView,
   { immediate: true },
 )
@@ -265,7 +265,7 @@ watch(
       >
         <span class="tab-title">{{ tab.title }}</span>
         <button
-          v-if="tabs.length > 1"
+          v-if="tabSummaries.length > 1"
           class="tab-close"
           title="Close tab"
           @click.stop="closeTab(tab.id)"

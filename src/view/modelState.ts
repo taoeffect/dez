@@ -6,8 +6,7 @@ import type { ConversationCost } from '../model/chat/conversationCost'
 import type { MoneyLimit } from '../model/chat/moneyLimit'
 import type { Prompt } from '../model/state/prompts'
 import type { DefaultModel, SettingsSection, Theme } from '../model/state/settings'
-import type { SettingsSnapshot, TabActivity } from '../model/state'
-import type { ModelSnapshot } from '../model/snapshot'
+import type { SettingsSnapshot, TabActivity, TabSummary } from '../model/state'
 import type { ModelCache } from '../model/persistence/types'
 import type { ModelDisplayNames } from '../model/providers/types'
 import type { Shortcut } from '../model/shortcuts'
@@ -23,7 +22,7 @@ export interface ActiveTabCost {
 }
 
 export interface ViewModelState {
-  tabs: ComputedRef<ModelSnapshot['tabs']>
+  tabSummaries: ComputedRef<TabSummary[]>
   activeTabId: ComputedRef<string>
   tabIds: ComputedRef<string[]>
   activeConversationId: ComputedRef<string>
@@ -52,7 +51,9 @@ export interface ViewModelState {
 // selectors read the underlying reactive state during each computed evaluation.
 export function useModelState(): ViewModelState {
   return {
-    tabs: computed(() => sbp('dez.model/tabs/list') as ModelSnapshot['tabs']),
+    // The id and the title of each open tab, for the tab bar. It reads no
+    // section, so a streamed token does not compute it again.
+    tabSummaries: computed(() => sbp('dez.model/tabs/summaries') as TabSummary[]),
     activeTabId: computed(() => sbp('dez.model/tabs/activeId') as string),
     // The open tabs, for the toasts that belong to a tab.
     tabIds: computed(() => sbp('dez.model/tabs/ids') as string[]),

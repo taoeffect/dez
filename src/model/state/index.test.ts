@@ -1,6 +1,7 @@
 import sbp from '@sbp/sbp'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed } from 'vue'
 import type { ContextSize } from '../chat/contextSize'
 import { compactionBlockText, type Compactions } from '../chat/compaction'
 import { compactionNotesText } from '../chat/compactionNotes'
@@ -18,7 +19,7 @@ import type { ModelDocs } from '../providers/modelDocs'
 import { PRICE_LIFETIME_MS, type PriceQuote } from '../providers/modelPrices'
 import type { ProviderConfig } from '../providers/config'
 import type { ModelInfo, ModelRequest } from '../providers/types'
-import type { SettingsSnapshot } from './index'
+import type { SettingsSnapshot, TabSummary } from './index'
 import { estimatedRequestTokens } from '../streams/contextEstimate'
 import type { RequestMessages } from '../streams/types'
 import type { Shortcut, ShortcutId } from '../shortcuts'
@@ -1069,6 +1070,58 @@ describe('dez.model/tabs/move', () => {
     move('missing', 0)
     move(ids[2], 2)
     expect(order()).toEqual(ids)
+  })
+})
+
+describe('dez.model/tabs/summaries', () => {
+  function summaries (): TabSummary[] {
+    return sbp('dez.model/tabs/summaries') as TabSummary[]
+  }
+
+  it('gives the id and the title of each tab, in tab bar order', () => {
+    const first = activeId()
+    const second = tabWithText('Second question')
+    const third = tabWithText('Third question')
+    sbp('dez.model/tabs/move', third.id, 0)
+
+    expect(summaries()).toStrictEqual([
+      { id: third.id, title: 'Third question' },
+      { id: first, title: 'New Tab' },
+      { id: second.id, title: 'Second question' },
+    ])
+  })
+
+  // The tab bar reads the selector in a `computed`. A read of a section
+  // there would make each token of a reply draw the tab bar again.
+  it('makes its reader compute again for a new title or a new tab, and not for the text of a reply', () => {
+    const tabId = activeId()
+    typeText(tabId, 'Question')
+    let runs = 0
+    const read = computed(() => {
+      runs++
+      return summaries()
+    })
+    expect(read.value).toStrictEqual([{ id: tabId, title: 'Question' }])
+
+    const agent = sbp('dez.model/tabs/startReply', tabId, { providerId: 'local', modelId: 'alpha' }) as Section
+    appendTokenToTabSection(tabId, agent.id, 'An answer')
+    appendThinkingToTabSection(tabId, agent.id, 'A plan.')
+    // What the editor writes when the user changes the text of the reply:
+    // every section again, with the same title.
+    const sections = sbp('dez.model/thread/sections') as Section[]
+    sections[1].content = [{ kind: 'text', text: 'An edited answer' }]
+    sbp('dez.model/tabs/replaceSections', tabId, sections)
+    expect(read.value).toStrictEqual([{ id: tabId, title: 'Question' }])
+    expect(runs).toBe(1)
+
+    sections[0].content = [{ kind: 'text', text: 'Another question' }]
+    sbp('dez.model/tabs/replaceSections', tabId, sections)
+    expect(read.value).toStrictEqual([{ id: tabId, title: 'Another question' }])
+    expect(runs).toBe(2)
+
+    const added = sbp('dez.model/tabs/create') as Tab
+    expect(read.value).toStrictEqual([{ id: tabId, title: 'Another question' }, { id: added.id, title: 'New Tab' }])
+    expect(runs).toBe(3)
   })
 })
 
