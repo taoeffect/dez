@@ -444,8 +444,8 @@ function streamingReply(tabId: string, sectionId: string): StreamingReply | null
   return index < 0 ? null : { section: sections[index], text: sectionTextParts(sections[index], index).text }
 }
 
-// Appends text to the streaming section in the store, and in the editor when
-// the tab is visible.
+// Appends text to the streaming section in the store, and gives it to the
+// editor when the tab is visible: the editor shows it in its next frame.
 function writeStreamText(tabId: string, sectionId: string, text: string): void {
   appendTokenToTabSection(tabId, sectionId, text)
   sbp('dez.editor/appendTokenIfVisible', tabId, sectionId, text)
@@ -482,9 +482,11 @@ function flushModelText(tabId: string, reply: ReplyRuntime): boolean {
 }
 
 // `change` updates the thinking of the streaming section in the store; the
-// editor then gets the new thinking in the same tick, so the editor's
-// section watcher finds both copies equal. The store changes for a tab in
-// the background too; its editor reads the store when it is shown.
+// visible editor then gets the new thinking for its next frame
+// (`dez.editor/setSectionThinkingIfVisible`), and takes it before its
+// section watcher compares the two copies, which are then equal. The store
+// changes for a tab in the background too; its editor reads the store when
+// it is shown.
 function updateStreamThinking(tabId: string, sectionId: string, change: () => SectionThinking | null): void {
   if (!streamWritesSection(tabId, sectionId)) return
   const thinking = change()

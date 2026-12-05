@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
-import { consoleErrors, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
+import { consoleErrors, holdFrames, releaseFrames, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { savedTextCount } from './harness/fixtures'
 import { startMockProviderApp } from './harness/mockProviderApp'
 import { startEventStream, writeChatFrame, type HeldRequest, type HoldingChatMock, type MockProvider } from './harness/mockServer'
@@ -10,9 +10,10 @@ import { activeConversationId, countWriteBacks, docPos, editorDoc, newTab, setCa
 // The text of a reply that streams, in the store, in the editor, and in the
 // saved file, through the real app against a mock server in this process.
 //
-// The stream writes each token into the store, then into the editor. The
-// editor writes its whole doc back to the store only when the store does
-// not hold a change yet (a write-back; src/view/editor/streamWrites.ts):
+// The stream writes each token into the store at once. The editor gets the
+// tokens that came before a frame in that frame, as one update. The editor
+// writes its whole doc back to the store only when the store does not hold
+// a change yet (a write-back; src/view/editor/streamWrites.ts):
 // - a token into the last section gets no write-back, and is saved;
 // - an edit of the user gets one, also while the reply streams, and the
 //   tokens after it get none again;
@@ -20,7 +21,9 @@ import { activeConversationId, countWriteBacks, docPos, editorDoc, newTab, setCa
 //   the tokens go to the doc end, into that message, and each one gets a
 //   write-back: the doc is the truth;
 // - a token that the doc does not hold as it came (a carriage return) gets
-//   one too.
+//   one too;
+// - a key or the end of the reply before the frame of a token loses no
+//   token, and the frame then adds none a second time.
 // At the end the store, the doc, and the saved file hold every token and
 // every typed character.
 //
@@ -60,6 +63,12 @@ describe('edits of a reply that streams', () => {
     writeChatFrame(request.reply, { content: token })
     await waitForTexts(texts)
     return takeWriteBacks(browser)
+  }
+
+  // Waits until the store holds `texts`, one section each. The doc can be
+  // a frame behind.
+  async function waitForStoreTexts (texts: string[]): Promise<void> {
+    await waitForValue(browser, 'section texts of the store', async () => (await threadSections(browser)).map((section) => section.text), texts)
   }
 
   function endReply (request: HeldRequest): void {
@@ -169,5 +178,69 @@ describe('edits of a reply that streams', () => {
     ])
     await waitForTexts(['Line breaks', 'one\ntwo three', ''])
     await waitForSaved('one\ntwo three')
+  })
+
+  // The tokens wait for a frame of the page. The page holds its frames
+  // here, so the key surely comes between the tokens and their frame.
+  it('keeps the tokens that wait for their frame when the user types before it', async () => {
+    const request = await startReply('Frames')
+    writeChatFrame(request.reply, { content: 'one' })
+    await waitForTexts(['Frames', 'one'])
+
+    await holdFrames(browser)
+    try {
+      writeChatFrame(request.reply, { content: ' two' })
+      writeChatFrame(request.reply, { content: ' three' })
+      await waitForStoreTexts(['Frames', 'one two three'])
+      expect(await editorDoc(browser), 'doc before the frame').toBe(`Frames${SECTION_BREAK}one`)
+
+      // The write-back of the key takes the doc: it must hold the tokens.
+      await setCaret(browser, await docPos(browser, 'Frames', 'Frames'.length))
+      await typeKeys(browser, '?')
+      await waitForTexts(['Frames?', 'one two three'])
+    } finally {
+      await releaseFrames(browser)
+    }
+
+    // The frame of the tokens found nothing to add.
+    expect(await editorDoc(browser), 'doc after the frame').toBe(`Frames?${SECTION_BREAK}one two three`)
+    expect(await writeBacksOfToken(request, ' four', ['Frames?', 'one two three four']), 'write-backs of the next token').toBe(0)
+
+    endReply(request)
+    await waitForThread(browser, [
+      { role: 'user', text: 'Frames?' },
+      { role: 'agent', text: 'one two three four' },
+      { role: 'user', text: '' },
+    ])
+    await waitForTexts(['Frames?', 'one two three four', ''])
+    await waitForSaved('one two three four')
+  })
+
+  // The editor takes its new doc from the store at the end of a reply. The
+  // tokens that still wait for their frame are in that doc already.
+  it('shows each token once when the reply ends before the frame of its last tokens', async () => {
+    const request = await startReply('End')
+    writeChatFrame(request.reply, { content: 'one' })
+    await waitForTexts(['End', 'one'])
+
+    await holdFrames(browser)
+    try {
+      writeChatFrame(request.reply, { content: ' two' })
+      writeChatFrame(request.reply, { content: ' three' })
+      await waitForStoreTexts(['End', 'one two three'])
+      endReply(request)
+      // No `waitForThread` here: it waits for a frame.
+      await waitForTexts(['End', 'one two three', ''])
+    } finally {
+      await releaseFrames(browser)
+    }
+
+    await waitForThread(browser, [
+      { role: 'user', text: 'End' },
+      { role: 'agent', text: 'one two three' },
+      { role: 'user', text: '' },
+    ])
+    expect(await editorDoc(browser), 'doc after the frame').toBe(`End${SECTION_BREAK}one two three${SECTION_BREAK}`)
+    await waitForSaved('one two three')
   })
 })

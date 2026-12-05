@@ -3,7 +3,7 @@ import type { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { startApp, type RunningApp } from './harness/app'
-import { consoleErrors, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
+import { consoleErrors, holdFrames, releaseFrames, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
 import { makeConversation, seedConversation, seedRawAppState } from './harness/fixtures'
 import { mockChatPath, mockProviderConfig, startChatMock, startEventStream, writeChatFrame, type MockProvider, type MockServer } from './harness/mockServer'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
@@ -300,30 +300,12 @@ describe('stream follow', () => {
     await sendAnswer('Reply 5.')
     await expectAtBottom('reply 5')
 
-    await browser.execute(() => {
-      const request = window.requestAnimationFrame
-      const cancel = window.cancelAnimationFrame
-      const held = new Map<number, FrameRequestCallback>()
-      // Far above the ids of the frames that the page asked for before.
-      let nextId = 1_000_000_000
-      window.requestAnimationFrame = (callback) => {
-        held.set(nextId, callback)
-        return nextId++
-      }
-      window.cancelAnimationFrame = (id) => {
-        if (!held.delete(id)) cancel.call(window, id)
-      }
-      Reflect.set(window, '__e2eReleaseFrames', () => {
-        window.requestAnimationFrame = request
-        window.cancelAnimationFrame = cancel
-        for (const callback of held.values()) request.call(window, callback)
-      })
-    })
+    await holdFrames(browser)
     endReply()
     await waitForReplyEnd()
     await sbpCall(browser, 'dez.model/tabs/openConversation', OTHER_CONVERSATION_ID)
     await waitForValue(browser, 'other conversation in the editor', async () => (await editorDoc(browser)).startsWith('Other line 1\n'), true)
-    await browser.execute(() => (Reflect.get(window, '__e2eReleaseFrames') as () => void)())
+    await releaseFrames(browser)
 
     const view = await viewPlace(browser)
     expect([view.scrollTop, view.line]).toEqual([0, 1])

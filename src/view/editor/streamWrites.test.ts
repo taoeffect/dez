@@ -1,10 +1,10 @@
 import { undo } from '@codemirror/commands'
-import type { EditorState, Transaction } from '@codemirror/state'
+import { Transaction, type EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { Role } from '../../model/chat/types'
+import type { Role, SectionThinking } from '../../model/chat/types'
 import { SECTION_SEP, sectionsField, setSectionThinkingEffect, toggleSectionRoleEffect } from '../thread/cmEditor'
 import { setStreamingSectionEffect } from '../thread/modelChip'
-import { storeHoldsChanges, streamWriteMarks } from './streamWrites'
+import { StreamBatch, storeHoldsChanges, streamWriteMarks } from './streamWrites'
 import { createState, joinSections } from './testing'
 
 // A message of the user and the reply that streams: section `s1`, the last
@@ -13,7 +13,7 @@ function replying(texts = ['ask', 'reply'], roles: Role[] = ['user', 'agent'], s
   return createState(texts, roles).update({ effects: setStreamingSectionEffect.of(streamingId) }).state
 }
 
-// What `dez.editor/appendTokenIfVisible` dispatches for `token`.
+// What a flush of the stream writes dispatches for the text `token`.
 function append(state: EditorState, token: string): Transaction {
   return state.update({ changes: { from: state.doc.length, insert: token }, annotations: streamWriteMarks(token) })
 }
@@ -117,5 +117,189 @@ describe('storeHoldsChanges', () => {
     expect(storeHoldsChanges([thinking])).toBe(true)
     expect(storeHoldsChanges([append(state, ' more'), append(state, ' more').state.update({ effects: setSectionThinkingEffect.of({ sectionId: 's1' }) })])).toBe(true)
     expect(storeHoldsChanges([thinking, typed(thinking.state, 1)])).toBe(false)
+  })
+})
+
+// A batch on a view with no DOM. `updates` has the transactions of each
+// view update, and `frames` the frame requests that did not run yet.
+// `inUpdate`, when set, runs in each view update, as an update listener.
+function waitingWrites(start = replying()) {
+  let state = start
+  const updates: Transaction[][] = []
+  const frames: Array<() => void> = []
+  const hooks: { inUpdate?: () => void } = {}
+  const batch = new StreamBatch({
+    get state() { return state },
+    dispatch(transactions) {
+      updates.push([...transactions])
+      state = transactions[transactions.length - 1].state
+      hooks.inUpdate?.()
+    },
+  }, (flush) => { frames.push(flush) })
+  return {
+    batch,
+    updates,
+    frames,
+    hooks,
+    state: () => state,
+    doc: () => state.doc.toString(),
+    thinkingOf: (index: number) => state.field(sectionsField)[index].thinking,
+    runFrame: () => { frames.shift()?.() },
+  }
+}
+
+describe('StreamBatch', () => {
+  it('puts the tokens of one frame into the doc as one view update', () => {
+    const { batch, updates, frames, doc, runFrame } = waitingWrites()
+    for (const token of [' one', '', ' two', ' three']) batch.addText(token)
+
+    expect(frames).toHaveLength(1)
+    expect(updates).toHaveLength(0)
+    expect(doc()).toBe(joinSections(['ask', 'reply']))
+
+    runFrame()
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toHaveLength(1)
+    expect(doc()).toBe(joinSections(['ask', 'reply one two three']))
+    expect(storeHoldsChanges(updates[0])).toBe(true)
+  })
+
+  it('asks for no frame for an empty token', () => {
+    const { batch, frames } = waitingWrites()
+    batch.addText('')
+    expect(frames).toHaveLength(0)
+    expect(batch.flush()).toBe(false)
+  })
+
+  // The store's thinking object of a section grows in place with each
+  // thinking token. The view gets its state at the frame, as a copy.
+  it('gives each section its newest thinking, in one view update', () => {
+    const { batch, updates, frames, thinkingOf, runFrame } = waitingWrites(replying(['ask', 'reply', 'old', 'reply 2'], ['user', 'agent', 'user', 'agent'], 's3'))
+    const growing: SectionThinking = { text: 'a' }
+    batch.setThinking('s3', growing)
+    growing.text += 'b'
+    batch.setThinking('s3', growing)
+    batch.setThinking('s1', { text: 'first' })
+    batch.setThinking('s1', { text: 'second' })
+
+    expect(frames).toHaveLength(1)
+    runFrame()
+    growing.text += 'c'
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toHaveLength(1)
+    expect(updates[0][0].docChanged).toBe(false)
+    expect(thinkingOf(1)).toEqual({ text: 'second' })
+    expect(thinkingOf(3)).toEqual({ text: 'ab' })
+  })
+
+  it('removes the thinking of a section whose newest thinking is none', () => {
+    const { batch, thinkingOf, runFrame } = waitingWrites()
+    batch.setThinking('s1', { text: 'hm' })
+    runFrame()
+    expect(thinkingOf(1)).toEqual({ text: 'hm' })
+
+    batch.setThinking('s1', { text: 'hm, more' })
+    batch.setThinking('s1')
+    runFrame()
+    expect(thinkingOf(1)).toBeUndefined()
+  })
+
+  // The thinking is no undo step, and the text is one: so one view update
+  // has a transaction for each.
+  it('puts text and thinking into one view update, and only the text into the undo history', () => {
+    const { batch, updates, state, thinkingOf, runFrame } = waitingWrites()
+    batch.setThinking('s1', { text: 'hm' })
+    batch.addText(' more')
+    runFrame()
+
+    expect(updates).toHaveLength(1)
+    const [text, thinking] = updates[0]
+    expect(text.state.doc.toString()).toBe(joinSections(['ask', 'reply more']))
+    expect(thinking.startState).toBe(text.state)
+    expect(thinking.docChanged).toBe(false)
+    expect(thinking.annotation(Transaction.addToHistory)).toBe(false)
+    expect(thinkingOf(1)).toEqual({ text: 'hm' })
+    expect(storeHoldsChanges(updates[0])).toBe(true)
+
+    let undone: Transaction | undefined
+    expect(undo({ state: state(), dispatch: (tr) => { undone = tr } })).toBe(true)
+    expect((undone as Transaction).state.doc.toString()).toBe(joinSections(['ask', 'reply']))
+    expect((undone as Transaction).state.field(sectionsField)[1].thinking).toEqual({ text: 'hm' })
+  })
+
+  it('writes at once on a flush, and its frame then finds nothing', () => {
+    const { batch, updates, frames, doc, runFrame } = waitingWrites()
+    expect(batch.flush()).toBe(false)
+    expect(updates).toHaveLength(0)
+
+    batch.addText(' one')
+    expect(batch.flush()).toBe(true)
+    expect(doc()).toBe(joinSections(['ask', 'reply one']))
+    expect(batch.flush()).toBe(false)
+
+    runFrame()
+    expect(updates).toHaveLength(1)
+    expect(frames).toHaveLength(0)
+  })
+
+  // The frame of a flushed write is still to come: it serves the writes
+  // after the flush. A write after that frame needs a new one.
+  it('asks for one frame at a time', () => {
+    const { batch, updates, frames, doc, runFrame } = waitingWrites()
+    batch.addText(' one')
+    batch.flush()
+    batch.addText(' two')
+    batch.setThinking('s1', { text: 'hm' })
+    expect(frames).toHaveLength(1)
+
+    runFrame()
+    expect(doc()).toBe(joinSections(['ask', 'reply one two']))
+    expect(updates).toHaveLength(2)
+
+    batch.addText(' three')
+    expect(frames).toHaveLength(1)
+    runFrame()
+    expect(doc()).toBe(joinSections(['ask', 'reply one two three']))
+  })
+
+  it('drops what waits on a clear', () => {
+    const { batch, updates, doc, thinkingOf, runFrame } = waitingWrites()
+    batch.addText(' gone')
+    batch.setThinking('s1', { text: 'gone' })
+    batch.clear()
+
+    expect(batch.flush()).toBe(false)
+    runFrame()
+    expect(updates).toHaveLength(0)
+
+    batch.addText(' kept')
+    runFrame()
+    expect(doc()).toBe(joinSections(['ask', 'reply kept']))
+    expect(thinkingOf(1)).toBeUndefined()
+  })
+
+  // One token that the doc holds in another form takes the mark from the
+  // whole text of its frame: the write-back then runs for all of it.
+  it('gives the text of a frame no mark when one of its tokens can have none', () => {
+    const { batch, updates, doc, runFrame } = waitingWrites()
+    batch.addText(' one')
+    batch.addText('\r\ntwo')
+    runFrame()
+
+    expect(doc()).toBe(joinSections(['ask', 'reply one\ntwo']))
+    expect(storeHoldsChanges(updates[0])).toBe(false)
+  })
+
+  // An update listener of the editor can flush again (`syncDocToStore`).
+  it('finds nothing to write on a flush from inside its own view update', () => {
+    const { batch, updates, hooks, doc, runFrame } = waitingWrites()
+    const flushed: boolean[] = []
+    hooks.inUpdate = () => { flushed.push(batch.flush()) }
+    batch.addText(' one')
+    runFrame()
+
+    expect(flushed).toEqual([false])
+    expect(updates).toHaveLength(1)
+    expect(doc()).toBe(joinSections(['ask', 'reply one']))
   })
 })

@@ -82,6 +82,47 @@ export async function typeKeys (browser: E2EBrowser, text: string): Promise<void
 }
 
 /**
+ * Holds the frames of the page: each `requestAnimationFrame` call of the
+ * page after this one waits until `releaseFrames`. So a spec can do steps
+ * that surely come before the frame of a change. A frame that the page
+ * asked for before this call still runs. The page draws, takes keys, and
+ * runs WebDriver scripts as before; a harness helper that waits for a
+ * frame does not return until `releaseFrames`. Call `releaseFrames` in a
+ * `finally`, so that the next test of the app session has frames.
+ */
+export async function holdFrames (browser: E2EBrowser): Promise<void> {
+  await browser.execute(() => {
+    const request = window.requestAnimationFrame
+    const cancel = window.cancelAnimationFrame
+    const held = new Map<number, FrameRequestCallback>()
+    // Far above the ids of the frames that the page asked for before.
+    let nextId = 1_000_000_000
+    window.requestAnimationFrame = (callback) => {
+      held.set(nextId, callback)
+      return nextId++
+    }
+    window.cancelAnimationFrame = (id) => {
+      if (!held.delete(id)) cancel.call(window, id)
+    }
+    Reflect.set(window, '__e2eReleaseFrames', (ran: () => void) => {
+      window.requestAnimationFrame = request
+      window.cancelAnimationFrame = cancel
+      for (const callback of held.values()) request.call(window, callback)
+      // The callbacks of one frame run in the order of their requests.
+      request.call(window, ran)
+    })
+  })
+}
+
+/** Ends `holdFrames`: the held frames run in the next frame of the page,
+ *  in the order of their requests. Returns after they ran. */
+export async function releaseFrames (browser: E2EBrowser): Promise<void> {
+  await browser.execute(() => new Promise<void>((resolve) => {
+    (Reflect.get(window, '__e2eReleaseFrames') as (ran: () => void) => void)(resolve)
+  }))
+}
+
+/**
  * Start a fresh record of the page's `console.error` calls. Errors thrown
  * inside CodeMirror plugins and Vue handlers are only logged, not thrown
  * to WebDriver, so a spec calls this in `beforeEach` and checks

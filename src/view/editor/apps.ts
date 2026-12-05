@@ -505,7 +505,7 @@ export function changesReachAppRuns(state: EditorState, changes: ChangeDesc): bo
 // To place the frames is to read the layout right after the editor wrote
 // the DOM, which makes the webview lay out the page at once. So a doc
 // change that can move no frame does not place them: a change below the
-// apps that run, as each token of a stream is. `geometryChanged` is true
+// apps that run, as the text of a stream is. `geometryChanged` is true
 // for each doc change, so it tells nothing about one: a doc change counts
 // by its place, and by the height and the viewport flags. When a line
 // above a frame then turns out to have another height (a chip that a

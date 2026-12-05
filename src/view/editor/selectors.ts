@@ -1,8 +1,8 @@
 import sbp from '@sbp/sbp'
-import { EditorSelection, Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorSelection } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import type { SectionThinking } from '../../model/chat/types'
-import { AT_BOTTOM_PX, SCROLLER_PADDING_PX, serializeSelectionAsMarkdown, setSectionThinkingEffect } from '../thread/cmEditor'
+import { AT_BOTTOM_PX, SCROLLER_PADDING_PX, serializeSelectionAsMarkdown } from '../thread/cmEditor'
 import {
   createFindQuery,
   findMatchAt,
@@ -22,7 +22,7 @@ import { focusKeepingScroll } from './focus'
 import { postToAppFrame } from '../apps/appFrame'
 import { focusedAppFrame } from '../apps/appFrameHost'
 import { dropFilePaths } from './imageInsert'
-import { streamWriteMarks } from './streamWrites'
+import { StreamBatch, streamWriteMarks } from './streamWrites'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { findShortcut, keyEventInit, type Shortcut, type ShortcutIdOfScope } from '../../model/shortcuts'
 
@@ -40,18 +40,67 @@ let followingStreamTabId: string | null = null
 /** The scrollTop of the registered view at its last scroll event. */
 let lastScrollTop = 0
 let followFrameRequested = false
+/** The stream writes of the registered view that wait for their frame
+ *  (`StreamBatch`, streamWrites.ts); null while no view is registered. */
+let waitingWrites: StreamBatch | null = null
+
+// Scrolls the registered view to its bottom if it follows its stream now:
+// a scroll up of the user before this call wins.
+function followToBottom(): void {
+  if (!activeView || followingStreamTabId === null || followingStreamTabId !== activeViewTabId) return
+  activeView.scrollDOM.scrollTop = activeView.scrollDOM.scrollHeight
+}
 
 // In the next frame, after the browser laid out the changes, scroll the
-// registered view to its bottom if it still follows its stream then: a user
-// scroll up in between wins. One frame serves all changes before it.
+// registered view to its bottom if it still follows its stream then. One
+// frame serves all changes before it.
 function followToBottomNextFrame(): void {
   if (followFrameRequested) return
   followFrameRequested = true
   requestAnimationFrame(() => {
     followFrameRequested = false
-    if (!activeView || followingStreamTabId === null || followingStreamTabId !== activeViewTabId) return
-    activeView.scrollDOM.scrollTop = activeView.scrollDOM.scrollHeight
+    followToBottom()
   })
+}
+
+// The frame of the stream writes that wait (`StreamBatch`): they go into
+// the doc, and a view that follows its stream scrolls to the new bottom in
+// the same frame, so that one paint shows the new text at the bottom. With
+// `followToBottomNextFrame`, the text would show one frame before the view
+// moves. The scroll does not ask whether `flush` wrote: a flush point can
+// have put the writes into the doc before their frame.
+function requestStreamFrame(flush: () => void): void {
+  requestAnimationFrame(() => {
+    flush()
+    followToBottom()
+  })
+}
+
+/**
+ * Puts the stream writes of the registered view that wait for their frame
+ * into its doc now, and returns whether there was one. For code that reads
+ * the doc for the store, or that writes into the doc at a place that the
+ * waiting text moves: the doc must hold every token that the store holds.
+ * The update listener of the editor sees this update as it sees the one of
+ * a frame.
+ *
+ * Never before the view takes a new doc from the store: see
+ * `dropStreamWrites`.
+ */
+export function flushStreamWrites(): boolean {
+  return waitingWrites?.flush() ?? false
+}
+
+/**
+ * Drops the stream writes of the registered view that wait for their
+ * frame. For code that gives the view a new doc from the store, which has
+ * every token: the waiting text is for the old doc. A flush there would be
+ * wrong, not only useless: a doc change can make the editor write the old
+ * doc into the store, over the sections that the new doc comes from (a
+ * compaction, the end of a stream).
+ */
+export function dropStreamWrites(): void {
+  waitingWrites?.clear()
 }
 
 // A scroll up by the user stops the follow, and a scroll down to the bottom
@@ -83,13 +132,6 @@ function handleVisibleScroll(tabId: string): void {
   }
 }
 
-// A streamed change makes the doc taller. A view that follows the stream
-// then scrolls to the new bottom; any other view stays where it is.
-function dispatchStreamChange(view: EditorView, tabId: string, spec: TransactionSpec): void {
-  view.dispatch(spec)
-  if (followingStreamTabId === tabId) followToBottomNextFrame()
-}
-
 function isTextField(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
   return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
 }
@@ -103,8 +145,11 @@ export type TextFieldAction = 'editor' | 'none' | 'insertLineBreak' | 'undo' | '
 
 export default sbp('sbp/selectors/register', {
   /** A view that becomes visible does not follow a stream until the user
-   *  scrolls it to the bottom. */
+   *  scrolls it to the bottom. Its stream writes wait in a new batch: what
+   *  still waits in the batch before is for another doc, and the frame of
+   *  that batch is still to come. */
   'dez.editor/registerActiveView' (tabId: string, view: EditorView): void {
+    dropStreamWrites()
     if (activeView && activeScrollHandler) {
       activeView.scrollDOM.removeEventListener('scroll', activeScrollHandler)
     }
@@ -114,10 +159,15 @@ export default sbp('sbp/selectors/register', {
     view.scrollDOM.addEventListener('scroll', activeScrollHandler, { passive: true })
     followingStreamTabId = null
     lastScrollTop = view.scrollDOM.scrollTop
+    waitingWrites = new StreamBatch(view, requestStreamFrame)
   },
 
+  /** The view of `tabId` leaves its tab. Its doc first gets the stream
+   *  writes that wait: no frame of this tab comes for them. */
   'dez.editor/unregisterActiveView' (tabId: string): void {
     if (activeViewTabId !== tabId) return
+    flushStreamWrites()
+    waitingWrites = null
     if (activeView && activeScrollHandler) {
       activeView.scrollDOM.removeEventListener('scroll', activeScrollHandler)
     }
@@ -172,32 +222,33 @@ export default sbp('sbp/selectors/register', {
     return true
   },
 
-  /** Appends a streamed token to the registered view of `tabId`. Does
-   *  nothing and returns false when another tab is visible; the store
-   *  already has the token. The token goes at the doc end, so `sectionId`
-   *  is not used: at stream start the streaming agent section is the last
-   *  section (`dez.model/tabs/startReply`). The write has the mark of a
-   *  stream write, so the editor does not write its doc back to the store
-   *  while that section is the last one (streamWrites.ts). */
+  /** Gives a streamed token to the registered view of `tabId`: the token
+   *  waits with the other stream writes of its frame, and one view update
+   *  puts them into the view (`StreamBatch`, streamWrites.ts). Does nothing
+   *  and returns false when another tab is visible; the store already has
+   *  the token. The text goes at the doc end, so `sectionId` is not used:
+   *  at stream start the streaming agent section is the last section
+   *  (`dez.model/tabs/startReply`). The write has the mark of a stream
+   *  write, so the editor does not write its doc back to the store while
+   *  that section is the last one. */
   'dez.editor/appendTokenIfVisible' (tabId: string, _sectionId: string, token: string): boolean {
-    if (!activeView || activeViewTabId !== tabId) return false
-    dispatchStreamChange(activeView, tabId, {
-      changes: { from: activeView.state.doc.length, insert: token },
-      annotations: streamWriteMarks(token),
-    })
+    if (!waitingWrites || activeViewTabId !== tabId) return false
+    waitingWrites.addText(token)
     return true
   },
 
   /** Replaces the tool blocks that a stream appended to the registered
    *  view of `tabId` with their new text: a call of the group ended, or
-   *  the group ended. The streaming section is the doc's last section, so
-   *  the blocks are the last copy of `tail` in the doc: the doc end, unless
-   *  the user typed after them. `sectionId` is not used, as in
-   *  `appendTokenIfVisible`. Does nothing and returns false when another
-   *  tab is visible, or when the doc no longer holds `tail`; the store has
-   *  its own copy. */
+   *  the group ended. The stream writes that wait for their frame go into
+   *  the doc first: the blocks can be among them. The streaming section is
+   *  the doc's last section, so the blocks are the last copy of `tail` in
+   *  the doc: the doc end, unless the user typed after them. `sectionId`
+   *  is not used, as in `appendTokenIfVisible`. Does nothing and returns
+   *  false when another tab is visible, or when the doc no longer holds
+   *  `tail`; the store has its own copy. */
   'dez.editor/replaceStreamTailIfVisible' (tabId: string, _sectionId: string, tail: string, text: string): boolean {
     if (!activeView || activeViewTabId !== tabId) return false
+    flushStreamWrites()
     // Most of the time the blocks are the doc end: only a doc that ends
     // with other text is copied and searched as a whole.
     const doc = activeView.state.doc
@@ -215,7 +266,7 @@ export default sbp('sbp/selectors/register', {
     while (start < shorter && tail[start] === text[start]) start++
     let end = 0
     while (end < shorter - start && tail[tail.length - 1 - end] === text[text.length - 1 - end]) end++
-    dispatchStreamChange(activeView, tabId, {
+    activeView.dispatch({
       changes: { from: from + start, to: from + tail.length - end, insert: text.slice(start, text.length - end) },
       // At the doc end, the store replaced the same copy: the end of its
       // streaming section. After text of the user, the last copy in the
@@ -224,21 +275,23 @@ export default sbp('sbp/selectors/register', {
       // no mark, and the editor writes its doc back.
       annotations: atEnd ? streamWriteMarks(tail, text) : [],
     })
+    // The change can make the doc taller. A view that follows the stream
+    // then scrolls to the new bottom; any other view stays where it is.
+    if (followingStreamTabId === tabId) followToBottomNextFrame()
     return true
   },
 
-  /** Shows the new thinking of a streaming section in the registered view
-   *  of `tabId`, or removes it when `thinking` is absent. Does nothing and
-   *  returns false when another tab is visible. The store holds thinking
-   *  separately: this changes no doc text, so the editor does not write
-   *  its sections back to the store. Not an undo step: an undo must not
-   *  remove thinking that the stream still writes. */
+  /** Gives the new thinking of a streaming section to the registered view
+   *  of `tabId`, or no thinking when `thinking` is absent: it waits with
+   *  the other stream writes of its frame, and only the newest thinking of
+   *  a section goes into the view (`StreamBatch`, streamWrites.ts). Does
+   *  nothing and returns false when another tab is visible. The store
+   *  holds thinking separately: this changes no doc text, so the editor
+   *  does not write its sections back to the store. Not an undo step: an
+   *  undo must not remove thinking that the stream still writes. */
   'dez.editor/setSectionThinkingIfVisible' (tabId: string, sectionId: string, thinking?: SectionThinking): boolean {
-    if (!activeView || activeViewTabId !== tabId) return false
-    dispatchStreamChange(activeView, tabId, {
-      effects: setSectionThinkingEffect.of({ sectionId, ...(thinking && { thinking }) }),
-      annotations: Transaction.addToHistory.of(false),
-    })
+    if (!waitingWrites || activeViewTabId !== tabId) return false
+    waitingWrites.setThinking(sectionId, thinking)
     return true
   },
 
@@ -246,7 +299,13 @@ export default sbp('sbp/selectors/register', {
    *  visible tab rebuild its state from the store. The event tells the
    *  editor whether the view still followed the stream: only then does the
    *  rebuild scroll to the bottom, else it keeps the user's scroll
-   *  position. */
+   *  position.
+   *
+   *  The stream writes that wait for their frame stay as they are: the
+   *  store has ended the section of the reply by now, so they must not
+   *  start a write of the doc into the store here. The rebuild drops them
+   *  (`dropStreamWrites`), and code that needs the doc before the rebuild
+   *  takes them itself (`syncDocToStore`, ThreadEditor.vue). */
   'dez.editor/reconcileAfterStreamFinish' (tabId: string): void {
     const following = followingStreamTabId === tabId
     if (following) followingStreamTabId = null
@@ -262,10 +321,12 @@ export default sbp('sbp/selectors/register', {
    *  the store, and its next doc change would write the old text back.
    *
    *  The follow of the stream stays as it is, and the event tells it to
-   *  the editor, as at the end of a stream. Returns whether the tab is
-   *  visible. */
+   *  the editor, as at the end of a stream. The stream writes that wait
+   *  for their frame are dropped: they are for the old doc, and the new
+   *  one comes from the store. Returns whether the tab is visible. */
   'dez.editor/rebuildIfVisible' (tabId: string): boolean {
     if (activeViewTabId !== tabId) return false
+    dropStreamWrites()
     sbp('okTurtles.events/emit', 'dez.editor.rebuild', tabId, followingStreamTabId === tabId)
     return true
   },

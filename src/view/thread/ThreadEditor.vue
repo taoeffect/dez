@@ -62,6 +62,7 @@ import { compactionChip, openCompactionChips, type CompactionChipsOpen } from '.
 import { deleteLineBlockBackward, deleteLineBlockForward, joinsLineBlock } from '../editor/lineBlocks'
 import { revealHiddenLineBackward, revealHiddenLineForward } from '../editor/hiddenAssets'
 import { deleteLines, duplicateLines, outsideAtoms, viewAtoms } from '../editor/lineCommands'
+import { dropStreamWrites, flushStreamWrites } from '../editor/selectors'
 import { storeHoldsChanges } from '../editor/streamWrites'
 import { filePasteAndDrop } from '../editor/imageInsert'
 import { markdownLinks } from '../editor/links'
@@ -101,7 +102,11 @@ let viewTabId: string | null = null
 // The conversation of that tab.
 let viewConversationId: string | null = null
 let pendingPersistTabId: string | null = null
-let syncingViewStructure = false
+// True while the view gets a change that its update listener must not
+// write back to the store: the code that makes the change knows what the
+// store needs (`putWaitingStreamWrites`,
+// `syncViewStructureToStoreSections`).
+let skipWriteBack = false
 
 // Where the view was in each conversation that it left in this session, so
 // that it shows the same place on a return: a tab switch, File › Reopen
@@ -481,11 +486,29 @@ function sectionModelsEqual(left: ReturnType<typeof initialSectionModels>, right
   })
 }
 
+// Puts the stream writes that wait for their frame into the doc now
+// (`flushStreamWrites`), for a caller that reads the doc for the store, or
+// that adds to the doc end. The update listener leaves its write-back out
+// for this update: `syncDocToStore` writes the doc back itself, and for
+// `syncViewStructureToStoreSections` the store is the truth, so a
+// write-back would undo the change that it follows. The listener leaves
+// out its save too, so the save is here.
+function putWaitingStreamWrites() {
+  const before = skipWriteBack
+  skipWriteBack = true
+  try {
+    if (flushStreamWrites() && viewTabId) schedulePersistTab(viewTabId)
+  } finally {
+    skipWriteBack = before
+  }
+}
+
 // Writes the view's doc back into the sections of `viewTabId`, with the ids,
 // roles and data of `sectionsField`. Never into `activeTabId`: right after a
 // tab switch, that is a tab whose doc the view does not hold.
 function syncDocToStore(persist = false) {
   if (!view || !viewTabId) return
+  putWaitingStreamWrites()
   const doc = view.state.doc.toString()
   const models = view.state.field(sectionsField)
   let reconciledModels = reconcileSectionModelsToDoc(models, doc)
@@ -930,14 +953,14 @@ function buildState(carried?: CarriedState): EditorState {
           tr.effects.some((effect) => effect.is(toggleSectionRoleEffect)) &&
           tr.state.field(sectionsField) !== tr.startState.field(sectionsField),
         )
-        if ((update.docChanged || roleToggled) && !syncingViewStructure) {
+        if ((update.docChanged || roleToggled) && !skipWriteBack) {
           // Before the sync, whose save then holds the new numbers. The
           // view's own tab: the active tab can be another one for a tick
           // after a switch.
           if (viewTabId) applyCostChanges(viewTabId, update.transactions)
-          // The store has the text of a stream write already: each token
-          // then needs only the save, not a copy of the whole doc
-          // (streamWrites.ts).
+          // The store has the text of a stream write already: the tokens
+          // of a frame then need only the save, not a copy of the whole
+          // doc (streamWrites.ts).
           if (!storeHoldsChanges(update.transactions)) syncDocToStore(true)
           else if (viewTabId) schedulePersistTab(viewTabId)
         }
@@ -1101,6 +1124,9 @@ function resetViewToActiveTab(streamEnd?: { followBottom: boolean }) {
   const state = buildState(sameTab
     ? { thinking: view.state.field(thinkingExpandedField), toolCalls: openToolCalls(view.state), compaction: openCompactionChips(view.state), appRuns: carriedAppRuns(view.state) }
     : undefined)
+  // The new doc is from the store, which has every token: a stream write
+  // that still waits for its frame is for the old doc.
+  dropStreamWrites()
   view.setState(state)
   // setState runs no update listeners, so the frames of the apps would
   // stay as the state before had them: the frame of an app that does not
@@ -1182,6 +1208,10 @@ function syncViewStructureToStoreSections() {
   // (History, Reopen Closed Tab, New Tab) runs this watcher before the
   // `activeTabId` watcher. The rebuild a tick later reads the store anyway.
   if (!view || viewTabId !== activeTabId.value) return
+  // First the stream writes that wait for their frame: their text is for
+  // the doc end as it is now, before a new section goes there, and with
+  // their thinking the two copies of a streaming section are equal below.
+  putWaitingStreamWrites()
   const models = initialSectionModels(activeSections.value)
   const current = view.state.field(sectionsField)
   if (sectionModelsEqual(current, models)) return
@@ -1192,7 +1222,7 @@ function syncViewStructureToStoreSections() {
   // keeps the models that match its doc; fewer models would leave a
   // separator without one.
   if (models.length < current.length) return
-  syncingViewStructure = true
+  skipWriteBack = true
   try {
     if (models.length > current.length) {
       const insert = Array.from({ length: models.length - current.length }, () => `\n${SECTION_SEP}\n`).join('')
@@ -1206,7 +1236,7 @@ function syncViewStructureToStoreSections() {
       view.dispatch({ effects: setSectionsEffect.of(models) })
     }
   } finally {
-    syncingViewStructure = false
+    skipWriteBack = false
   }
 }
 
