@@ -21,6 +21,7 @@ import { SENTINEL_CHAR } from '../../model/chat/content'
 import type { SectionThinking } from '../../model/chat/types'
 import { sectionsField, setSectionThinkingEffect, toggleSectionRoleEffect } from '../thread/cmEditor'
 import { streamingSectionField } from '../thread/modelChip'
+import { textDifference } from './streamEnd'
 
 // Marks a transaction whose doc change the store got first, as the same
 // text. Only `streamWriteMarks` makes it.
@@ -177,19 +178,15 @@ export class StreamBatch {
     const endFrom = doc.length - tail.length
     const atEnd = endFrom >= 0 && doc.sliceString(endFrom) === tail
     const from = atEnd ? endFrom : doc.toString().lastIndexOf(tail)
-    if (from >= 0) {
-      // The change leaves out the start and the end that `tail` and `text`
-      // share. When one call of a group ends, the stream writes the whole
-      // group again, and CM can draw each chip in a changed range again:
-      // the chip of a call that still runs would restart its spinner and
-      // lose the focus (liveTimes.ts tells the same of a live time).
-      const shorter = Math.min(tail.length, text.length)
-      let start = 0
-      while (start < shorter && tail[start] === text[start]) start++
-      let end = 0
-      while (end < shorter - start && tail[tail.length - 1 - end] === text[text.length - 1 - end]) end++
+    // The change leaves out the start and the end that `tail` and `text`
+    // share. When one call of a group ends, the stream writes the whole
+    // group again, and CM can draw each chip in a changed range again:
+    // the chip of a call that still runs would restart its spinner and
+    // lose the focus (liveTimes.ts tells the same of a live time).
+    const replace = from >= 0 ? textDifference(tail, text) : null
+    if (replace) {
       transactions.push(state.update({
-        changes: { from: from + start, to: from + tail.length - end, insert: text.slice(start, text.length - end) },
+        changes: { from: from + replace.from, to: from + replace.to, insert: replace.insert },
         // At the doc end, the store replaced the same copy: the end of its
         // streaming section. After text of the user, the last copy in the
         // doc can be another one than the last copy in the text nodes of
