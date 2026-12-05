@@ -210,6 +210,8 @@ const FFMPEG_HELP = [
     + 'Both need fontsdir=fonts and a style that names the family of a font in `fonts`: the style of an ASS file, or force_style, as in subtitles=<name>.srt:fontsdir=fonts:force_style=\'FontName=Noto Sans\'. '
     + 'When the folder has no font of the family of a style, libass draws no text and gives no error. '
     + 'libass also takes no glyph from another font: draw the text of each script with a font of that script. '
+    + 'For the animated word captions of a short vertical video (a few words at a time, the spoken word in another color), run the built-in app dez-captions with apps invoke, not this subcommand: '
+    + 'it transcribes the speech and burns the captions in one run. It is not for subtitles, which these filters draw. '
     + 'The log lines "can\'t find selected font provider" and "libass wasn\'t built with ASS_FEATURE_WRAP_UNICODE support" tell of no error.',
   'Examples of `arguments`:',
   '- Put the sound of @b on the video clip @c: -i @c -i @b -map 0:v -map 1:a -c:v copy -c:a aac -shortest out.mp4',
@@ -252,7 +254,12 @@ const FFMPEG_HELP = [
 
 // Static text only (no count that changes, no date): the tools array is in
 // the provider's prompt cache. The summary names the fonts, as a model that
-// is asked which fonts it has does not call `help` to find out.
+// is asked which fonts it has does not call `help` to find out. It also
+// names the built-in app dez-captions: a model that is asked for captions
+// reads this text, not the list of the apps, and with no app here it made
+// subtitles with the ffmpeg subcommand. The app and the call are literals,
+// as an import of appsTool.ts into a top-level text of this module can
+// fail in an import cycle.
 export const VIDEO_TOOL: SubcommandTool = {
   name: 'video',
   summary: 'Join, cut, mix, and convert the video clips, the audio clips, and the images of this conversation with ffmpeg, and read their facts with ffprobe. '
@@ -260,7 +267,9 @@ export const VIDEO_TOOL: SubcommandTool = {
     + `The fonts that Dez ships: ${SHIPPED_FAMILIES_TEXT}. `
     + 'The help of the ffmpeg subcommand gives their files and tells how to use them. '
     + 'Find the exact cuts of a video clip with the cuts subcommand, and check whether the cuts of an edit are on the beats of its song with the sync subcommand. '
-    + 'Make an animated title clip with a transparent background, to put over a video clip, with the title subcommand.',
+    + 'Make an animated title clip with a transparent background, to put over a video clip, with the title subcommand. '
+    + 'For the animated word captions of a short vertical video, the built-in app dez-captions (apps invoke) transcribes the speech and burns the captions into a copy of the clip in one run; '
+    + 'it is not for subtitles, which you make with the ffmpeg subcommand.',
   subcommands: [
     {
       name: 'join_clips',

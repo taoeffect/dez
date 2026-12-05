@@ -1,10 +1,16 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { BUILT_IN_SYSTEM_PROMPT } from '../../src/model/systemPrompt'
 import { runNativeCanvas } from '../../src/model/tools/appInvoke'
 import { isAppName, isBuiltInApp, MAX_DESCRIPTION_LENGTH, parseAppManifest } from '../../src/model/tools/appManifest'
-import { appsPath } from '../../src/model/tools/appsTool'
+import { APPS_TOOL, appsPath, SHIPPED_LIBRARIES } from '../../src/model/tools/appsTool'
+import { AUDIO_TOOL } from '../../src/model/tools/audioTool'
+import { IMAGE_TOOL } from '../../src/model/tools/imageTool'
 import { asksForDecode, manifestDecode } from '../../src/model/tools/inputDecode'
+import { TOOL_DEFINITIONS } from '../../src/model/tools/registry'
+import { parseSubcommandCall } from '../../src/model/tools/subcommands'
 import { CONVERSATION_ID } from '../../src/model/tools/testing'
+import { VIDEO_TOOL } from '../../src/model/tools/videoTool'
 
 const FOLDER = new URL('../../src-tauri/builtin-apps/', import.meta.url)
 const names = readdirSync(FOLDER)
@@ -26,5 +32,20 @@ describe('the built-in apps that Dez ships', () => {
     // An app that measures clips gets them decoded; an app that draws
     // takes no input, and loads skia-canvas.
     expect(draws ? decode === null : decode !== null && asksForDecode(decode)).toBe(true)
+  })
+
+  // A text for a model that names an app that the bundle lacks (after a
+  // rename or a delete) sends the model to a run that fails.
+  it('are the only apps that the texts for a model name', () => {
+    const helps = [APPS_TOOL, AUDIO_TOOL, IMAGE_TOOL, VIDEO_TOOL].flatMap((tool) => tool.subcommands.map(({ name }) => {
+      const call = parseSubcommandCall(tool, { command: 'help', parameters: JSON.stringify({ command: name }) })
+      return call.kind === 'text' ? call.text : ''
+    }))
+    const texts = [BUILT_IN_SYSTEM_PROMPT, ...TOOL_DEFINITIONS.flatMap(({ description, parameters }) => [description, ...parameters.map((parameter) => parameter.description)]), ...helps]
+    const named = new Set(texts.flatMap((text) => text.match(/\bdez-[a-z]+(?:-[a-z]+)*/g) ?? []))
+    const shipped = [...names, ...SHIPPED_LIBRARIES.map(({ name }) => name)]
+    // The texts name dez-captions, so the search finds the names.
+    expect(named).toContain('dez-captions')
+    expect([...named].filter((name) => !shipped.includes(name))).toEqual([])
   })
 })

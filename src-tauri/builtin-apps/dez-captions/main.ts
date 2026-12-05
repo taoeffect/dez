@@ -2,6 +2,9 @@
 // talking-head edits: short pages of 2-4 UPPERCASE words on max 2 lines, the spoken word
 // colored (green; keywords yellow) and enlarged, and a small scale "pop" of the whole block
 // on each word change. Hard cuts between pages.
+// Use: the captions of a short vertical video (the default sizes come from a 720x1280 clip).
+// It is not for subtitles (lines of the speech at the bottom of the picture, a translation, a
+// long or a wide video): make those with the subtitles filter of video ffmpeg.
 //
 // Call: apps invoke dez-captions, with the video clip as its one input ("@a"). The run is one
 // job, and the end of the run ends the jobs that it started: a clip of more than about a minute
