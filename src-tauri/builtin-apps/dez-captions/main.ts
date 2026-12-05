@@ -453,7 +453,6 @@ function makePages(words: Word[], maxWords: number, lineChars: number) {
     cur.push(w)
   }
   if (cur.length) pages.push(cur)
-  // avoid a 1-word orphan after a long page when the words flow on
   return pages
 }
 
