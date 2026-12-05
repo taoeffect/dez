@@ -8,7 +8,7 @@ import { PILL_OPEN, setSectionsEffect } from '../thread/cmEditor'
 import { HiddenAssetWidget, hiddenAssetLines, hiddenAssets, hiddenLineStarts, revealHiddenLineBackward, revealHiddenLineForward } from './hiddenAssets'
 import { renderedImages } from './images'
 import { renderedMedia } from './media'
-import { CHIP, createState, joinSections, keptClip, keptImage, runCommand } from './testing'
+import { CHIP, applyEdits, conversationEdits, createState, joinSections, keptClip, keptImage, longConversation, runCommand, sameAsNewState } from './testing'
 
 const INVOKE = invokeBlock('j-aaaa')
 const IMAGE = hiddenImage('j-aaaa')
@@ -151,6 +151,18 @@ describe('hiddenAssets', () => {
 
     expect(hiddenAssets(user)).toStrictEqual([])
     expect(placeholders(user)).toStrictEqual([])
+  })
+
+  // The field reads again only the sections that a change gave a new
+  // text or a new role, and takes the rest from what it kept. An asset of
+  // a section can still change with a change of another section.
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the hidden assets and the hidden lines of a new state', (_name, compacted) => {
+    const { texts, roles } = longConversation({ jobs: 2, compacted })
+
+    applyEdits(createState(texts, roles), conversationEdits(compacted), sameAsNewState((state) => ({ assets: hiddenAssets(state), lines: hiddenLineStarts(state) })))
   })
 })
 

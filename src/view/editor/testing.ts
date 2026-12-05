@@ -1,23 +1,29 @@
 // Unit tests only: the helpers that several editor tests share.
-import { history } from '@codemirror/commands'
-import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { history, isolateHistory, redo, undo } from '@codemirror/commands'
+import { EditorSelection, EditorState, type Text, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, type WidgetType } from '@codemirror/view'
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import { appTagText } from '../../model/chat/appTags'
+import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from '../../model/chat/compaction'
+import { nextMediaId } from '../../model/chat/mediaIds'
 import { mediaTagText, mediaTagTextWithKeptMark } from '../../model/chat/mediaTags'
-import { HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, idImage } from '../../model/chat/testing'
+import { HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, waitBlock } from '../../model/chat/testing'
 import { toolBlockText } from '../../model/chat/toolBlocks'
 import type { ModelRef, Role } from '../../model/chat/types'
+import { displayNames } from '../../model/providers/testing'
+import type { ModelDisplayNames } from '../../model/providers/types'
+import { jobsWaitText, type JobResult } from '../../model/tools/jobs'
 import { EDITOR_FONT_SIZE_PROPERTY } from '../../model/editorFontSize'
 import type { ModelFacts } from '../modelLabel'
-import { SECTION_SEP, pillsField, promptAtomicRanges, sectionsField, setSectionsEffect, unwrapBrokenPills, type PillMetadata } from '../thread/cmEditor'
-import { modelDisplayNamesField, streamingSectionField } from '../thread/modelChip'
+import { SECTION_SEP, mergeSectionEffect, pillsField, promptAtomicRanges, sectionsField, setSectionsEffect, splitSectionEffect, toggleSectionRoleEffect, unwrapBrokenPills, type PillMetadata, type SectionModel } from '../thread/cmEditor'
+import { modelDisplayNamesField, setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from '../thread/modelChip'
 import { markdownApps } from './apps'
 import { compactionBlockRules } from './compaction'
 import { compactionChip } from './compactionChip'
 import { markdownImages } from './images'
 import { markdownMedia } from './media'
 import { mentionChips } from './mentions'
+import { sectionSpans } from './sectionSpans'
 import { markdownToolCalls } from './toolCalls'
 
 /** A tool call block: a chip in an agent section, text in a user section. */
@@ -52,6 +58,78 @@ export function joinSections(texts: string[]): string {
   return texts.join(`\n${SECTION_SEP}\n`)
 }
 
+/** The options of `longConversation`. */
+export interface LongConversationOptions {
+  /** How many messages of the user there are, each with its reply; 6
+   *  unless given. */
+  turns?: number
+  /** How many jobs each reply starts; 1 unless given. */
+  jobs?: number
+  /** The length of the result of the `model_list` call of each reply; 40
+   *  unless given. */
+  resultChars?: number
+  /** Whether the conversation starts with the sections of a compaction;
+   *  false unless given. */
+  compacted?: boolean
+}
+
+/** A long conversation with each part that the chips of the calls and the
+ *  hidden assets read, as the texts and the roles of its sections (for
+ *  `createState`). Each reply starts with a group of calls: one
+ *  intermediate `model_invoke` call for each of its jobs, and a
+ *  `model_list` call. The replies then come in three forms, in turn:
+ *  1. the reply waits for its jobs (`jobs_wait`), and has the hidden image
+ *     and the hidden clip of each job, and text after them;
+ *  2. the reply stops after its first group, so its jobs stay open;
+ *  3. the reply takes over the jobs of the reply before it: its
+ *     `jobs_wait` call gives the results of those jobs and of its own, and
+ *     it has the hidden assets of them all.
+ *  The job ids start again after each third reply, as two replies with no
+ *  shared job can have the same ids.
+ *
+ *  With `compacted`, three sections come first, in the oldest layout: the
+ *  compaction section (a block whose notes hold a kept image and a kept
+ *  clip, then a reply of form 1), a message of the user, and the section
+ *  of the carried assets of the user, with one kept image. */
+export function longConversation({ turns = 6, jobs = 1, resultChars = 40, compacted = false }: LongConversationOptions = {}): { texts: string[], roles: Role[] } {
+  let lastId: string | null = null
+  const newId = (): string => (lastId = nextMediaId(lastId))
+  // The jobs of one reply: the blocks of their calls, their results, and
+  // the hidden assets that they made.
+  const replyJobs = (reply: number, form: number) => Array.from({ length: jobs }, (_, job) => {
+    const number = form * jobs + job + 1
+    const id = `j-${number.toString(36).padStart(4, '0')}`
+    const prompt = `Picture ${job + 1} of reply ${reply + 1}`
+    const result: JobResult = { id, tool: 'model_invoke', status: 'finished', text: 'Done.', call: { number, label: prompt } }
+    return { block: invokeBlock(id, { number, id: `call_${reply}_${job}`, prompt }), result, assets: [hiddenImage(id, newId()), hiddenClip(id, newId())] }
+  })
+  const reply = (index: number, form: number, open: ReturnType<typeof replyJobs>): { text: string, open: ReturnType<typeof replyJobs> } => {
+    const own = replyJobs(index, form)
+    const list = toolBlockText({ id: `call_${index}_list`, name: 'model_list', status: 'success', arguments: { filter: `reply ${index + 1}` }, result: 'x'.repeat(resultChars) })
+    const start = [`Reply ${index + 1} starts its jobs.`, ...own.map(({ block }) => block), list]
+    if (form === 1) return { text: start.join('\n'), open: own }
+    const waited = [...open, ...own]
+    const wait = waitBlock(jobsWaitText(waited.map(({ result }) => result), 0), `call_${index}_wait`)
+    return { text: [...start, '', wait, ...waited.flatMap(({ assets }) => assets).flatMap((asset) => ['', asset]), '', `Reply ${index + 1} ends.`].join('\n'), open: [] }
+  }
+  const texts: string[] = []
+  const roles: Role[] = []
+  if (compacted) {
+    const notes = ['Notes of the compaction.', keptImage(newId()), keptClip(newId())].join('\n')
+    const block = compactionBlockText({ count: 1, lastId, pictures: [] }, notes)
+    texts.push(`${block}\n${reply(-1, 0, []).text}`, 'A kept message of the user.', [CARRIED_USER_ASSETS_LABEL, keptImage(newId())].join('\n'))
+    roles.push('agent', 'user', 'user')
+  }
+  let open: ReturnType<typeof replyJobs> = []
+  for (let turn = 0; turn < turns; turn++) {
+    const next = reply(turn, turn % 3, open)
+    open = next.open
+    texts.push(`Message ${turn + 1} of the user.`, next.text)
+    roles.push('user', 'agent')
+  }
+  return { texts, roles }
+}
+
 /** The selection of `ranges`: a number is a caret, a pair is an anchor and
  *  a head. */
 export function selectionOf(ranges: ReadonlyArray<number | [number, number]>): EditorSelection {
@@ -69,14 +147,36 @@ export function selectionOf(ranges: ReadonlyArray<number | [number, number]>): E
  *  (`normalizeSectionModels` in cmEditor.ts). The sections have no model,
  *  and the models no name (`withSectionModels`, `setModelDisplayNamesEffect`). */
 export function createState(texts: string[], roles: Role[], ranges: Array<number | [number, number]> = [], pills: Record<string, PillMetadata> = {}): EditorState {
-  return EditorState.create({
+  return threadState({
     doc: joinSections(texts),
     selection: ranges.length ? selectionOf(ranges) : undefined,
+    sections: roles.map((role, index) => ({ id: `s${index}`, role })),
+    streaming: null,
+    pills: new Map(Object.entries(pills)),
+  })
+}
+
+/** What a state of `threadState` starts with. */
+interface ThreadContent {
+  doc: string | Text
+  selection: EditorSelection | undefined
+  sections: SectionModel[]
+  streaming: string | null
+  /** The names of the models; none unless given. */
+  names?: ModelDisplayNames
+  pills: Map<string, PillMetadata>
+}
+
+// A new state with the extensions of `createState`.
+function threadState({ doc, selection, sections, streaming, names, pills }: ThreadContent): EditorState {
+  return EditorState.create({
+    doc,
+    selection,
     extensions: [
-      sectionsField.init(() => roles.map((role, index) => ({ id: `s${index}`, role }))),
-      streamingSectionField.init(() => null),
-      modelDisplayNamesField,
-      pillsField.init(() => new Map(Object.entries(pills))),
+      sectionsField.init(() => sections),
+      streamingSectionField.init(() => streaming),
+      names ? modelDisplayNamesField.init(() => names) : modelDisplayNamesField,
+      pillsField.init(() => pills),
       unwrapBrokenPills,
       promptAtomicRanges,
       markdownToolCalls(),
@@ -92,6 +192,156 @@ export function createState(texts: string[], roles: Role[], ranges: Array<number
   })
 }
 
+/** A state of `createState` that no change made, with what `state` has
+ *  now: its doc, its selection, its section models, its streaming
+ *  section, the names of its models, and its prompt pills. Each field of
+ *  the new state reads the whole doc. */
+export function stateAnew(state: EditorState): EditorState {
+  return threadState({
+    doc: state.doc,
+    selection: state.selection,
+    sections: state.field(sectionsField),
+    streaming: state.field(streamingSectionField),
+    names: state.field(modelDisplayNamesField),
+    pills: state.field(pillsField),
+  })
+}
+
+/** Where the first `text` at or after `from` starts in the doc of `state`,
+ *  which must have it. */
+export function placeOf(state: EditorState, text: string, from = 0): number {
+  const index = state.doc.toString().indexOf(text, from)
+  expect(index, `"${text}" in the doc, from ${from}`).toBeGreaterThanOrEqual(0)
+  return index
+}
+
+/** One edit of a list of edits: its name, and the state after it. */
+export type StateEdit = [name: string, apply: (state: EditorState) => EditorState]
+
+/** The edit `name` that makes the transaction of `spec`. */
+export function change(name: string, spec: (state: EditorState) => TransactionSpec): StateEdit {
+  return [name, (state) => state.update(spec(state)).state]
+}
+
+/** Applies `edits` one after the other. `check` gets the start state, then
+ *  the state after each edit with the name of the edit. Returns the last
+ *  state. */
+export function applyEdits(start: EditorState, edits: readonly StateEdit[], check: (state: EditorState, name: string) => void): EditorState {
+  let state = start
+  check(state, 'the start')
+  for (const [name, apply] of edits) {
+    state = apply(state)
+    check(state, name)
+  }
+  return state
+}
+
+/** A check for `applyEdits`: what `read` gives of the state is what it
+ *  gives of a new state with the same content (`stateAnew`). So a field
+ *  that keeps parts of its value over a change must end with the value of
+ *  a field that read the whole doc. */
+export function sameAsNewState(read: (state: EditorState) => unknown): (state: EditorState, name: string) => void {
+  return (state, name) => expect(read(state), name).toStrictEqual(read(stateAnew(state)))
+}
+
+/** The edits of a state of `longConversation` (6 turns or more; with its
+ *  `compacted`, when `compacted`) that a field which reads the sections
+ *  must follow: each kind of change that can give a section a new text, a
+ *  new role, a new place, or a new neighbor. An edit finds its place by
+ *  the text of the conversation, so the order of the list counts. */
+export function conversationEdits(compacted = false): StateEdit[] {
+  const sectionOf = (state: EditorState, text: string): number => {
+    const pos = placeOf(state, text)
+    return sectionSpans(state).findIndex(({ from, to }) => pos >= from && pos <= to)
+  }
+  const toggle = (name: string, text: string): StateEdit => change(name, (state) => ({ effects: toggleSectionRoleEffect.of({ id: state.field(sectionsField)[sectionOf(state, text)].id }) }))
+  // The start of the block of the call `callId`, and the end of its last
+  // line.
+  const blockStart = (state: EditorState, callId: string): number => state.doc.lineAt(placeOf(state, `id="${callId}"`)).from
+  const blockEnd = (state: EditorState, callId: string): number => state.doc.lineAt(placeOf(state, '</dez:tool>', blockStart(state, callId))).to
+  // The line of the first image reference after `text`, with the line
+  // break before it.
+  const imageLineAfter = (state: EditorState, text: string): { from: number, to: number } => {
+    const from = placeOf(state, '\n![', placeOf(state, text))
+    return { from, to: state.doc.lineAt(from + 1).to }
+  }
+  // The place of the first separator after `text`.
+  const separatorAfter = (state: EditorState, text: string): number => placeOf(state, SECTION_SEP, placeOf(state, text))
+  // Its own undo step, so that an undo takes back this change alone.
+  const alone = isolateHistory.of('full')
+  const undone: StateEdit = ['an undo of it', (state) => runCommand(state, undo).state]
+  const redone: StateEdit = ['a redo of it', (state) => runCommand(state, redo).state]
+
+  const edits: StateEdit[] = [
+    change('a token at the doc end', (state) => ({ changes: { from: state.doc.length, insert: ' and a token' } })),
+    change('a key in a reply with hidden assets', (state) => ({ changes: { from: placeOf(state, 'Reply 1 ends'), insert: 'x' } })),
+    change('a key in a later message of the user', (state) => ({ changes: { from: placeOf(state, 'Message 5'), insert: 'x' } })),
+    change('a key at the start of the second line', (state) => ({ changes: { from: state.doc.line(2).from, insert: 'x' } })),
+    change('a blank line above the first chip of a reply', (state) => ({ changes: { from: blockStart(state, 'call_3_0'), insert: '\n' } })),
+    change('text between two chips of a group', (state) => ({ changes: { from: blockStart(state, 'call_3_list'), insert: 'Between.\n' } })),
+    // Reply 3 took over the jobs of reply 2: the chips of reply 2 show
+    // what reply 3 holds.
+    change('a delete of a hidden asset of a job of an earlier reply', (state) => ({ changes: imageLineAfter(state, 'id="call_2_wait"'), annotations: alone })),
+    undone,
+    redone,
+    change('a delete of the results of the jobs of an earlier reply', (state) => ({ changes: { from: blockStart(state, 'call_2_wait'), to: blockEnd(state, 'call_2_wait') }, annotations: alone })),
+    undone,
+    toggle('the reply that started those jobs turns to a message of the user', 'Reply 2 starts'),
+    toggle('and back to a reply', 'Reply 2 starts'),
+    change('a split of a reply before its results', (state) => ({
+      changes: { from: blockStart(state, 'call_0_wait'), insert: `${SECTION_SEP}\n` },
+      effects: splitSectionEffect.of({ afterIndex: sectionOf(state, 'Reply 1 starts'), newId: 'split' }),
+      annotations: alone,
+    })),
+    change('the new section turns to a reply', () => ({ effects: toggleSectionRoleEffect.of({ id: 'split' }) })),
+    undone,
+    redone,
+    change('a merge of the two', (state) => ({
+      changes: { from: blockStart(state, 'call_0_wait') - `${SECTION_SEP}\n`.length, to: blockStart(state, 'call_0_wait') },
+      effects: mergeSectionEffect.of({ removeIndex: sectionOf(state, 'id="call_0_wait"') }),
+    })),
+    change('a stream in the last section', (state) => ({ effects: setStreamingSectionEffect.of(state.field(sectionsField).at(-1)?.id ?? null) })),
+    change('a call that runs in the stream', (state) => ({
+      changes: { from: state.doc.length, insert: `\n${toolBlockText({ id: 'call_runs', name: 'model_list', status: 'running', arguments: { filter: 'new' }, result: '' })}` },
+    })),
+    change('the end of the stream', () => ({ effects: setStreamingSectionEffect.of(null) })),
+    change('a model for the assets of a reply', (state) => ({
+      effects: setSectionsEffect.of(state.field(sectionsField).map((section, index) => index === sectionOf(state, 'Reply 1 starts') ? { ...section, model: { providerId: 'studio', modelId: 'paint' } } : section)),
+    })),
+    change('a name for that model', () => ({ effects: setModelDisplayNamesEffect.of(displayNames({ 'studio/paint': 'Paint Pro' })) })),
+    change('no line break before a separator', (state) => ({ changes: { from: separatorAfter(state, 'Reply 1 ends') - 1, to: separatorAfter(state, 'Reply 1 ends') } })),
+    change('no line break after it', (state) => ({ changes: { from: separatorAfter(state, 'Reply 1 ends') + 1, to: separatorAfter(state, 'Reply 1 ends') + 2 } })),
+    change('the two line breaks again', (state) => {
+      const separator = separatorAfter(state, 'Reply 1 ends')
+      return { changes: [{ from: separator, insert: '\n' }, { from: separator + 1, insert: '\n' }] }
+    }),
+    // The paste has the text of reply 1, so two sections have the same
+    // text and the same job ids.
+    change('a paste of a message and of a copy of a reply at the doc end', (state) => {
+      const reply = sectionSpans(state)[sectionOf(state, 'Reply 1 starts')]
+      return { changes: { from: state.doc.length, insert: `\n${SECTION_SEP}\nA pasted message.\n${SECTION_SEP}\n${state.sliceDoc(reply.from, reply.to)}` } }
+    }),
+    change('the copy turns to a reply', (state) => ({ effects: toggleSectionRoleEffect.of({ id: state.field(sectionsField).at(-1)?.id ?? '' }) })),
+    change('a delete of a whole reply', (state) => {
+      const index = sectionOf(state, 'Reply 4 starts')
+      const spans = sectionSpans(state)
+      return { changes: { from: spans[index - 1].to, to: spans[index].to }, effects: mergeSectionEffect.of({ removeIndex: index }), annotations: alone }
+    }),
+    undone,
+  ]
+  if (!compacted) return edits
+  return [
+    ...edits,
+    change('a key in the notes of the compaction', (state) => ({ changes: { from: placeOf(state, 'Notes of the compaction'), insert: 'x' } })),
+    change('a delete of a kept asset of the notes', (state) => ({ changes: imageLineAfter(state, 'Notes of the compaction') })),
+    change('a delete of a kept asset of the user', (state) => ({ changes: imageLineAfter(state, CARRIED_USER_ASSETS_LABEL) })),
+    toggle('the reply after the kept assets turns to a message of the user', 'Reply 1 starts'),
+    // The first line is no tag now, so the doc has no compaction block.
+    change('text before the tag of the compaction block', () => ({ changes: { from: 0, insert: 'x' }, annotations: alone })),
+    undone,
+  ]
+}
+
 /** `state` with `models[i]` as the model of section `i`; a section with no
  *  entry keeps its model. */
 export function withSectionModels(state: EditorState, models: ReadonlyArray<ModelRef | undefined>): EditorState {
@@ -102,17 +352,20 @@ export function withSectionModels(state: EditorState, models: ReadonlyArray<Mode
   return state.update({ effects: setSectionsEffect.of(sections) }).state
 }
 
-/** The widgets of the decorations of `state` that no view plugin draws. */
-export function drawnWidgets(state: EditorState): WidgetType[] {
-  const widgets: WidgetType[] = []
+/** Each decoration of `state` that no view plugin draws, as its range and
+ *  its spec (its widget, its class). */
+export function drawnDecorations(state: EditorState): Array<{ from: number, to: number, spec: Readonly<Record<string, unknown>> }> {
+  const drawn: Array<{ from: number, to: number, spec: Readonly<Record<string, unknown>> }> = []
   for (const source of state.facet(EditorView.decorations)) {
     if (typeof source === 'function') continue
-    for (const cursor = source.iter(); cursor.value; cursor.next()) {
-      const widget = cursor.value.spec.widget as WidgetType | undefined
-      if (widget) widgets.push(widget)
-    }
+    for (const cursor = source.iter(); cursor.value; cursor.next()) drawn.push({ from: cursor.from, to: cursor.to, spec: cursor.value.spec })
   }
-  return widgets
+  return drawn
+}
+
+/** The widgets of the decorations of `state` that no view plugin draws. */
+export function drawnWidgets(state: EditorState): WidgetType[] {
+  return drawnDecorations(state).flatMap(({ spec }) => spec.widget ? [spec.widget as WidgetType] : [])
 }
 
 /** The id of each image or player that `state` draws in place of its text,

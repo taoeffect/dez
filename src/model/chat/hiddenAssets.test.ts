@@ -137,6 +137,19 @@ describe('findHiddenAssets in a conversation (the chip that owns an asset)', () 
   it('shows an asset whose job only a later section started', () => {
     expect(foundIn([['agent', image], ['user', 'Go on.'], ['agent', invoke('j-aaaa')]])).toStrictEqual([[], [], []])
   })
+
+  // The editor gives the same section object again while a section stays
+  // as it is, and the rule keeps what it read from it: the owner of an
+  // asset of a later reply is not such a value.
+  it('gives the asset of a section the owner that the sections before it give it in each call', () => {
+    const [first, other, user, later] = conversation([['agent', invoke('j-aaaa')], ['agent', invoke('j-aaaa', { id: 'call_2' })], ['user', 'Go on.'], ['agent', `${wait('1 job ended.')}\n\n${image}`]])
+    const owners = (sections: ChipSection[]): string[][] => findHiddenAssets(sections).map((assets) => assets.map((asset) => ownerText(asset.owner)))
+
+    expect(owners([first, user, later])).toStrictEqual([[], [], ['j-aaaa call_1']])
+    expect(owners([other, user, later])).toStrictEqual([[], [], ['j-aaaa call_2']])
+    expect(owners([user, later])).toStrictEqual([[], []])
+    expect(owners([first, user, later])).toStrictEqual([[], [], ['j-aaaa call_1']])
+  })
 })
 
 describe('findKeptAssets', () => {
@@ -189,6 +202,15 @@ describe('findKeptAssets', () => {
     ]
 
     expect(kept(sections)).toStrictEqual([[], [], [linked]])
+  })
+
+  it('takes the kept assets of a section of the user only in a call whose sections start with a compaction section', () => {
+    const compaction = { role: 'agent' as const, text: TAG }
+    const carried = { role: 'user' as const, text: `${CARRIED_USER_ASSETS_LABEL}\n${linked}` }
+
+    expect(kept([compaction, carried])).toStrictEqual([[], [linked]])
+    expect(kept([carried])).toStrictEqual([[]])
+    expect(kept([compaction, carried])).toStrictEqual([[], [linked]])
   })
 
   // The editor keeps its chips while the sections before this end stay,
@@ -253,10 +275,15 @@ describe('findJobResults', () => {
     { id: 'j-bbbb', tool: 'model_invoke', status: 'failed', text: 'The provider refused the prompt.', call: { number: 2, label: 'A dog' } },
   ], 1)
 
-  // The status of the result of each block of each section of a
-  // conversation of `texts`; null for none.
+  // The status of the result of each block of each section of
+  // `sections`; null for none.
+  function sectionStatuses(sections: ChipSection[]): (string | null)[][] {
+    return findJobResults(sections).map((blocks) => blocks.map((result) => result?.status ?? null))
+  }
+
+  // `sectionStatuses` of a conversation of `texts`.
   function statuses(texts: [Role, string][]): (string | null)[][] {
-    return findJobResults(conversation(texts)).map((blocks) => blocks.map((result) => result?.status ?? null))
+    return sectionStatuses(conversation(texts))
   }
 
   it('gives each block that started a job the result that a jobs_wait block of its section holds for the job', () => {
@@ -296,5 +323,15 @@ describe('findJobResults', () => {
       .toStrictEqual([[null, 'finished', 'finished', null]])
     expect(statuses([['agent', `${copy}\n${copy}`], ['user', 'Go on.'], ['agent', wait(results)]]))
       .toStrictEqual([['finished', 'finished'], [], [null]])
+  })
+
+  // The rule keeps the results that a section gives for its own blocks by
+  // the object of the section; a result of a later reply is not one.
+  it('gives a block the result of a later reply only in a call that has that reply', () => {
+    const [first, user, later] = conversation([['agent', invoke('j-aaaa')], ['user', 'Go on.'], ['agent', wait(results)]])
+
+    expect(sectionStatuses([first, user, later])).toStrictEqual([['finished'], [], [null]])
+    expect(sectionStatuses([first, user])).toStrictEqual([[null], []])
+    expect(sectionStatuses([first, user, later])).toStrictEqual([['finished'], [], [null]])
   })
 })

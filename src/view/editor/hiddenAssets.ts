@@ -3,16 +3,16 @@ import { WidgetType, type EditorView } from '@codemirror/view'
 import { assetModel } from '../../model/chat/assetModels'
 import { COMPACTION_END_LINE } from '../../model/chat/compaction'
 import { SENTINEL_CHAR } from '../../model/chat/content'
-import { findHiddenAssets, findKeptAssets, type HiddenAsset, type HiddenAssetOwner } from '../../model/chat/hiddenAssets'
+import { findHiddenAssets, findKeptAssets, type ChipSection, type HiddenAsset, type HiddenAssetOwner } from '../../model/chat/hiddenAssets'
 import { IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY } from '../../model/chat/images'
 import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_KEPT_ATTRIBUTE } from '../../model/chat/mediaTags'
 import type { ModelRef } from '../../model/chat/types'
 import { ASSET_NAMES, type JobAssetKind } from '../../model/tools/jobs'
 import { SECTION_SEP } from '../thread/cmEditor'
 import { compactionBlockEnd } from './compactionBlock'
-import { chipBlocks, sectionModelsChanged, sectionRolesChanged, sectionTexts } from './lineBlocks'
+import { chipBlocks, sectionModelsChanged, sectionRolesChanged, sectionTexts, type SectionText } from './lineBlocks'
 import type { DocRange } from './pendingRanges'
-import { sectionSpansField } from './sectionSpans'
+import { sectionMemo, sectionSpansField, type SectionKey } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
 import { tableRowStarts } from './tables'
 
@@ -114,36 +114,81 @@ function hiddenLines(doc: Text, assets: readonly HiddenAsset[], blockLast: numbe
 }
 
 // The marks that can hide an asset. Image metadata and media attributes
-// have their own names, but today the same texts: the Set searches the doc
-// one time for each text.
+// have their own names, but today the same texts: the Set searches a text
+// one time for each mark.
 const HIDING_MARKS = [...new Set([IMAGE_HIDDEN_KEY, MEDIA_HIDDEN_ATTRIBUTE, IMAGE_KEPT_KEY, MEDIA_KEPT_ATTRIBUTE])]
+
+// Whether the text of a section holds a mark that can hide an asset.
+const holdsHidingMark = sectionMemo(({ text }) => HIDING_MARKS.some((mark) => text.includes(`${mark}=`)))
+
+const chipSectionsByKey = new WeakMap<SectionKey, { blockEnd: number, chipSection: ChipSection }>()
+
+// The section with the key `key` as the rules of the jobs read it
+// (`ChipSection`): its blocks are the tool blocks of an agent section that
+// show as chips (`chipBlocks`). A call in the compaction block, which
+// ends at `blockEnd` in the doc, shows no chip (toolCalls.ts): the assets
+// chip of the compaction shows its assets.
+//
+// A section has the same object while its key and the end of its block
+// stay the same. So the tool blocks of a section are parsed one time, and
+// the rules of the jobs, which keep what they read by this object, read
+// only the sections that changed.
+function chipSectionOf(key: SectionKey, blockEnd: number): ChipSection {
+  // Only the first section holds the block, and its text starts at the
+  // doc start: a place in its text is a place in the doc.
+  const end = key.first ? blockEnd : 0
+  const kept = chipSectionsByKey.get(key)
+  if (kept?.blockEnd === end) return kept.chipSection
+  const chipSection: ChipSection = {
+    role: key.role,
+    text: key.text,
+    blocks: key.role === 'agent' ? chipBlocks(key.text).filter((block) => block.from >= end) : [],
+  }
+  chipSectionsByKey.set(key, { blockEnd: end, chipSection })
+  return chipSection
+}
+
+/** A section of a state, with the form of it that the rules of the jobs
+ *  read (`chipSectionOf`). */
+export interface ChipSectionText extends SectionText {
+  chipSection: ChipSection
+}
+
+/** Each section of `state` (`sectionTexts`) with its `ChipSection`, whose
+ *  `blocks` are the blocks that the editor shows as chips. The object of
+ *  a `ChipSection` is the same from state to state while its section
+ *  stays as it is, so a reader can keep by it what it reads from the
+ *  section alone. */
+export function chipSections(state: EditorState): ChipSectionText[] {
+  const blockEnd = compactionBlockEnd(state.doc)
+  return sectionTexts(state).map((text) => ({ ...text, chipSection: chipSectionOf(text.key, blockEnd) }))
+}
 
 /** The hidden assets of a state: the assets that the chip of a call hides
  *  (`findHiddenAssets`), and the assets that the assets chip of a
  *  compaction shows (`findKeptAssets`): every asset of the compaction
  *  block, and the kept assets of the carried assets of the user that an
  *  older Dez wrote. The job rule reads the blocks of each agent section
- *  that show as chips (`chipBlocks`, each section on its own): an asset is
- *  hidden only while a chip of its section, or of an earlier one, can
+ *  that show as chips (`chipSectionOf`, each section on its own): an asset
+ *  is hidden only while a chip of its section, or of an earlier one, can
  *  show it. An asset that images.ts or media.ts leaves as source text
  *  stays in view too: one on a line with a sentinel (a prompt pill), and
- *  an image reference on a table row line (its metadata holds `|`). */
+ *  an image reference on a table row line (its metadata holds `|`).
+ *
+ *  This runs on every doc change. The two rules read again only the
+ *  sections that changed (`ChipSection`); the places in the doc, the
+ *  models, and the lines are made again for each hidden asset. */
 function findHiddenAssetsInDoc(state: EditorState): HiddenAssetsInDoc {
-  const doc = state.doc.toString()
   const blockEnd = compactionBlockEnd(state.doc)
-  // Most docs have none, and this runs on every doc change.
-  if (blockEnd === 0 && !HIDING_MARKS.some((mark) => doc.includes(`${mark}=`))) return NOTHING_HIDDEN
   const texts = sectionTexts(state)
-  const kept = findKeptAssets(texts.map(({ section, text }) => ({ role: section.role, text })))
-  // A call in the compaction block shows no chip (toolCalls.ts): the
-  // assets chip of the compaction shows its assets.
-  const ofJobs = findHiddenAssets(texts.map(({ section, from: offset, text }) => ({
-    role: section.role,
-    text,
-    blocks: section.role === 'agent' ? chipBlocks(text).filter((block) => offset + block.from >= blockEnd) : [],
-  })))
+  // Most docs have none.
+  if (blockEnd === 0 && !texts.some(({ key }) => holdsHidingMark(key))) return NOTHING_HIDDEN
+  const sections = texts.map(({ key }) => chipSectionOf(key, blockEnd))
+  const kept = findKeptAssets(sections)
+  const ofJobs = findHiddenAssets(sections)
   const assets: HiddenDocAsset[] = []
   texts.forEach(({ section, from: offset }, index) => {
+    if (ofJobs[index].length === 0 && kept[index].length === 0) return
     // An asset with both marks shows under the chip of its call.
     const ofCompaction = kept[index].filter((asset) => !ofJobs[index].some((other) => other.from === asset.from))
     for (const asset of [...ofJobs[index], ...ofCompaction]) {

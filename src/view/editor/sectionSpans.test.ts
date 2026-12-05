@@ -1,11 +1,11 @@
 import { history, isolateHistory, redo, undo } from '@codemirror/commands'
-import { EditorState, type Text, type TransactionSpec } from '@codemirror/state'
+import { EditorState, type Text } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { compactionTagText } from '../../model/chat/compaction'
 import { SECTION_SEP, mergeSectionEffect, sectionsField, setSectionThinkingEffect, splitSectionEffect, toggleSectionRoleEffect, type SectionModel } from '../thread/cmEditor'
 import { agentSectionTexts, sectionTexts } from './lineBlocks'
 import { sectionMemo, sectionSpans, sectionSpansField, type SectionSpan } from './sectionSpans'
-import { runCommand } from './testing'
+import { applyEdits as applyEditsWith, change, placeOf, runCommand, type StateEdit } from './testing'
 
 const SEPARATOR = `\n${SECTION_SEP}\n`
 const DOC = ['Ask this now', 'An answer\nof two lines', 'More', 'The last answer'].join(SEPARATOR)
@@ -48,27 +48,9 @@ function expectTrueSpans(state: EditorState, name: string): void {
   expect(spans, name).toStrictEqual(spansOf(spansState(state.doc, state.field(sectionsField))))
 }
 
-function find(state: EditorState, text: string): number {
-  const index = state.doc.toString().indexOf(text)
-  expect(index, `"${text}" in the doc`).toBeGreaterThanOrEqual(0)
-  return index
-}
-
-type Edit = [name: string, apply: (state: EditorState) => EditorState]
-
-function change(name: string, spec: (state: EditorState) => TransactionSpec): Edit {
-  return [name, (state) => state.update(spec(state)).state]
-}
-
 /** Applies `edits` one after the other; after each, the spans are true. */
-function applyEdits(start: EditorState, edits: Edit[]): EditorState {
-  let state = start
-  expectTrueSpans(state, 'the start')
-  for (const [name, apply] of edits) {
-    state = apply(state)
-    expectTrueSpans(state, name)
-  }
-  return state
+function applyEdits(start: EditorState, edits: StateEdit[]): EditorState {
+  return applyEditsWith(start, edits, expectTrueSpans)
 }
 
 /** For each section after a change: the index of the section before the
@@ -97,29 +79,29 @@ describe('the spans of the sections of a state', () => {
   it('has the spans of a new state of the same doc after each change', () => {
     const end = applyEdits(spansState(), [
       change('a token at the doc end', (state) => ({ changes: { from: state.doc.length, insert: ' and a token' } })),
-      change('a key in the middle', (state) => ({ changes: { from: find(state, 'of two'), insert: 'x' } })),
+      change('a key in the middle', (state) => ({ changes: { from: placeOf(state, 'of two'), insert: 'x' } })),
       change('a key at the doc start', () => ({ changes: { from: 0, insert: 'x' } })),
-      change('a delete in a section', (state) => ({ changes: { from: find(state, 'More'), to: find(state, 'More') + 2 } })),
+      change('a delete in a section', (state) => ({ changes: { from: placeOf(state, 'More'), to: placeOf(state, 'More') + 2 } })),
       change('two changes in one section', (state) => ({
-        changes: [{ from: find(state, 'An'), insert: 'Not ' }, { from: find(state, 'lines'), to: find(state, 'lines') + 5, insert: 'words' }],
+        changes: [{ from: placeOf(state, 'An'), insert: 'Not ' }, { from: placeOf(state, 'lines'), to: placeOf(state, 'lines') + 5, insert: 'words' }],
       })),
       change('two changes in two sections', (state) => ({
-        changes: [{ from: find(state, 'Ask'), insert: 'We ' }, { from: find(state, 'last'), to: find(state, 'last') + 4, insert: 'final' }],
+        changes: [{ from: placeOf(state, 'Ask'), insert: 'We ' }, { from: placeOf(state, 'last'), to: placeOf(state, 'last') + 4, insert: 'final' }],
       })),
       change('a split', (state) => ({
-        changes: { from: find(state, 'of two'), insert: SEPARATOR },
+        changes: { from: placeOf(state, 'of two'), insert: SEPARATOR },
         effects: splitSectionEffect.of({ afterIndex: 1, newId: 'u3' }),
       })),
       change('a merge', (state) => ({
-        changes: { from: find(state, 'of two') - SEPARATOR.length, to: find(state, 'of two') },
+        changes: { from: placeOf(state, 'of two') - SEPARATOR.length, to: placeOf(state, 'of two') },
         effects: mergeSectionEffect.of({ removeIndex: 2 }),
         annotations: isolateHistory.of('full'),
       })),
       ['an undo of the merge', (state) => runCommand(state, undo).state],
       ['a redo of the merge', (state) => runCommand(state, redo).state],
-      change('a paste with two separators', (state) => ({ changes: { from: find(state, 'now'), insert: `one${SEPARATOR}two${SEPARATOR}three ` } })),
-      change('a delete over a separator', (state) => ({ changes: { from: find(state, 'words'), to: find(state, 'words') + 'words'.length + SEPARATOR.length + 1 } })),
-      change('a separator in place of a separator', (state) => ({ changes: { from: find(state, SECTION_SEP), to: find(state, SECTION_SEP) + 1, insert: `x${SECTION_SEP}y` } })),
+      change('a paste with two separators', (state) => ({ changes: { from: placeOf(state, 'now'), insert: `one${SEPARATOR}two${SEPARATOR}three ` } })),
+      change('a delete over a separator', (state) => ({ changes: { from: placeOf(state, 'words'), to: placeOf(state, 'words') + 'words'.length + SEPARATOR.length + 1 } })),
+      change('a separator in place of a separator', (state) => ({ changes: { from: placeOf(state, SECTION_SEP), to: placeOf(state, SECTION_SEP) + 1, insert: `x${SECTION_SEP}y` } })),
       change('a role toggle', () => ({ effects: toggleSectionRoleEffect.of({ id: 'a2' }) })),
       change('a key after the role toggle', (state) => ({ changes: { from: state.doc.length, insert: '!' } })),
     ])
@@ -128,7 +110,7 @@ describe('the spans of the sections of a state', () => {
   })
 
   it('follows the line breaks that frame a separator', () => {
-    const first = (state: EditorState): number => find(state, SECTION_SEP)
+    const first = (state: EditorState): number => placeOf(state, SECTION_SEP)
 
     applyEdits(spansState(), [
       change('no line break after a separator', (state) => ({ changes: { from: first(state) + 1, to: first(state) + 2 } })),
@@ -212,7 +194,7 @@ describe('the keys of the sections after a change', () => {
   it('gives a new key only to the section that a change is in', () => {
     const start = spansState()
 
-    const middle = start.update({ changes: { from: find(start, 'of two'), insert: 'x' } }).state
+    const middle = start.update({ changes: { from: placeOf(start, 'of two'), insert: 'x' } }).state
     const end = start.update({ changes: { from: start.doc.length, insert: ' token' } }).state
     const two = start.update({ changes: [{ from: 0, insert: 'x' }, { from: start.doc.length, insert: 'x' }] }).state
 
@@ -231,7 +213,7 @@ describe('the keys of the sections after a change', () => {
 
   it('gives the text next to a separator to the section that it is in', () => {
     const start = spansState()
-    const separator = find(start, SECTION_SEP)
+    const separator = placeOf(start, SECTION_SEP)
 
     const before = start.update({ changes: { from: separator, insert: 'x' } }).state
     const after = start.update({ changes: { from: separator + 1, insert: 'x' } }).state
@@ -244,15 +226,15 @@ describe('the keys of the sections after a change', () => {
     const start = spansState()
 
     const split = start.update({
-      changes: { from: find(start, 'of two'), insert: SEPARATOR },
+      changes: { from: placeOf(start, 'of two'), insert: SEPARATOR },
       effects: splitSectionEffect.of({ afterIndex: 1, newId: 'u3' }),
     }).state
     const merged = start.update({
-      changes: { from: find(start, 'More') - SEPARATOR.length, to: find(start, 'More') },
+      changes: { from: placeOf(start, 'More') - SEPARATOR.length, to: placeOf(start, 'More') },
       effects: mergeSectionEffect.of({ removeIndex: 2 }),
     }).state
     const pasted = start.update({
-      changes: { from: find(start, 'More'), insert: `one${SEPARATOR}two${SEPARATOR}` },
+      changes: { from: placeOf(start, 'More'), insert: `one${SEPARATOR}two${SEPARATOR}` },
       effects: [splitSectionEffect.of({ afterIndex: 2, newId: 'n1' }), splitSectionEffect.of({ afterIndex: 3, newId: 'n2' })],
     }).state
 
@@ -267,7 +249,7 @@ describe('the keys of the sections after a change', () => {
     // A separator with no effect for its model: the new model goes to the
     // end of the list, so each section after the separator gets the model
     // of the section before it.
-    const pasted = start.update({ changes: { from: find(start, 'of two'), insert: SEPARATOR } }).state
+    const pasted = start.update({ changes: { from: placeOf(start, 'of two'), insert: SEPARATOR } }).state
 
     expect(spansOf(pasted).map(({ key }) => [key.text, key.role])).toStrictEqual([
       ['Ask this now', 'user'],
@@ -320,7 +302,7 @@ describe('the sections of a state for their readers', () => {
 
   it('reads the whole doc of a state with no spans field, with new keys on each call', () => {
     const state = spansState(DOC, MODELS, false)
-    const edited = state.update({ changes: { from: find(state, 'More'), insert: `x${SEPARATOR}` } }).state
+    const edited = state.update({ changes: { from: placeOf(state, 'More'), insert: `x${SEPARATOR}` } }).state
 
     expect(state.field(sectionSpansField, false)).toBeUndefined()
     expect(sectionSpans(state)).toStrictEqual(spansOf(spansState()))
@@ -349,7 +331,7 @@ describe('a read that is kept by key', () => {
 
     const first = lengths(start)
     const again = lengths(start)
-    const edited = lengths(start.update({ changes: { from: find(start, 'More'), insert: 'x' } }).state)
+    const edited = lengths(start.update({ changes: { from: placeOf(start, 'More'), insert: 'x' } }).state)
 
     expect(first).toStrictEqual([12, 22, 4, 15])
     expect(again).toStrictEqual(first)

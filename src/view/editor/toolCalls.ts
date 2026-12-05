@@ -3,7 +3,7 @@ import { StateEffect, StateField, type EditorState, type Extension } from '@code
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { createApp, h, shallowRef, type App, type ShallowRef } from 'vue'
 import type { BridgedCalls, BridgedCallStatus } from '../../model/chat/bridgedCalls'
-import { findJobResults, type HiddenAsset } from '../../model/chat/hiddenAssets'
+import { findJobResults, type ChipSection, type HiddenAsset } from '../../model/chat/hiddenAssets'
 import type { MediaTagData } from '../../model/chat/mediaTags'
 import { parseModelRefKey } from '../../model/chat/modelRef'
 import type { ShownPicture } from '../../model/chat/shownPictures'
@@ -28,9 +28,9 @@ import { modelDisplayNames, streamingSectionField } from '../thread/modelChip'
 import AssetList from './AssetList.vue'
 import { compactionBlockEnd } from './compactionBlock'
 import type { AssetPlace } from './drawnAssets'
-import { eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineStarts, type HiddenDocAsset } from './hiddenAssets'
+import { chipSections, eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineStarts, type HiddenDocAsset } from './hiddenAssets'
 import { createImage, updateImageModel } from './images'
-import { agentSectionTexts, assetModelsChanged, chipBlocks, lineBlocks, sectionRolesChanged } from './lineBlocks'
+import { assetModelsChanged, lineBlocks, sectionRolesChanged } from './lineBlocks'
 import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, updatePlayer } from './media'
 import type { DocRange } from './pendingRanges'
@@ -346,15 +346,54 @@ function addSectionSpacing(spacing: ChipSpacing, text: string, offset: number, c
   if (last && hasTextBelow(text, last)) spacing.contentBelow.push(offset + last.from)
 }
 
+// What the chip of a call takes from its section alone: the same for each
+// state that has the section (`ChipSection`).
+interface CallParts {
+  /** `RenderedToolCall.summary`. */
+  summary: string
+  /** `RenderedToolCall.source`. */
+  source: string
+  /** `IntermediateCall.jobIds`. */
+  jobIds: readonly string[]
+  /** Whether the call asks to hide what its job makes
+   *  (`isIntermediateCall`), for a call that can be intermediate: its
+   *  block runs, or it started a job. */
+  asksToHide: boolean
+}
+
+const callPartsBySection = new WeakMap<ChipSection, readonly CallParts[]>()
+
+// The `CallParts` of each block of `section`. Kept by the object of the
+// section, so that a doc change reads only the calls of the sections that
+// it changed.
+function sectionCallParts(section: ChipSection): readonly CallParts[] {
+  let parts = callPartsBySection.get(section)
+  if (!parts) {
+    const summaries = toolCallSummaries(section.blocks)
+    parts = section.blocks.map((block, index) => {
+      const jobIds = blockJobStarts(block).map((start) => start.id)
+      return {
+        summary: summaries[index],
+        source: section.text.slice(block.from, block.to),
+        jobIds,
+        asksToHide: (block.status === 'running' || jobIds.length > 0) && isIntermediateCall(block.name, block.arguments),
+      }
+    })
+    callPartsBySection.set(section, parts)
+  }
+  return parts
+}
+
+const NO_HIDDEN_ASSETS: readonly HiddenDocAsset[] = []
+
 /** What the chip of `call` shows as an intermediate call, or null
- *  (`IntermediateCall`). `ofCalls` are the hidden assets of the doc that
- *  chips of calls own, `result` the result of the job that the call
- *  itself started (`findJobResults`), and `names` the names of the
- *  models. */
-function intermediateCall(call: ToolBlock, state: ToolCallState, ofCalls: readonly HiddenDocAsset[], result: JobResult | null, names: ModelDisplayNames): IntermediateCall | null {
-  const jobIds = blockJobStarts(call).map((start) => start.id)
-  const assets = ofCalls.filter((asset) => ownedBy(asset, { kind: 'call', callId: call.id, jobIds }))
-  const asked = (state === 'running' || jobIds.length > 0) && isIntermediateCall(call.name, call.arguments)
+ *  (`IntermediateCall`). `parts` are the `CallParts` of the call,
+ *  `ofCall` the hidden assets of the doc whose owner names the call,
+ *  `result` the result of the job that the call itself started
+ *  (`findJobResults`), and `names` the names of the models. */
+function intermediateCall(call: ToolBlock, state: ToolCallState, { jobIds, asksToHide }: CallParts, ofCall: readonly HiddenDocAsset[], result: JobResult | null, names: ModelDisplayNames): IntermediateCall | null {
+  const assets = ofCall.filter((asset) => ownedBy(asset, { kind: 'call', callId: call.id, jobIds }))
+  const asked = (state === 'running' || jobIds.length > 0) && asksToHide
   if (assets.length === 0 && !asked) return null
   const text = result?.status === 'finished' && assets.length === 0 ? jobOwnText(result.text) : ''
   return {
@@ -377,35 +416,48 @@ function intermediateCall(call: ToolBlock, state: ToolCallState, ofCalls: readon
  *  only in the section that the active tab's stream writes into. `hidden`
  *  are the hidden assets of the doc, with doc offsets. A chip gets the
  *  hidden assets that it owns, and the result of its job, from any later
- *  agent section too (`intermediateCall`). */
+ *  agent section too (`intermediateCall`).
+ *
+ *  This runs on every doc change. What a section alone tells is kept
+ *  (`chipSections`, `sectionCallParts`, `findJobResults`), so a change
+ *  reads only the text of its own section again. The parts that need more
+ *  than one section, or the place of a section in the doc, are made again
+ *  for each chip. */
 function findRenderedToolCalls(state: EditorState, streamingSectionId: string | null, hidden: readonly HiddenDocAsset[], blockEnd: number, names: ModelDisplayNames): { calls: RenderedToolCall[], spacing: ChipSpacing } {
   const calls: RenderedToolCall[] = []
   const spacing: ChipSpacing = { gapLines: [], contentAbove: [], contentBelow: [] }
-  if (!state.doc.toString().includes('<dez:tool')) return { calls, spacing }
-  const agentTexts = agentSectionTexts(state).map((sectionText) => ({
-    ...sectionText,
-    chips: chipBlocks(sectionText.text).filter((block) => sectionText.from + block.from >= blockEnd),
-  }))
-  const results = findJobResults(agentTexts.map(({ section, text, chips }) => ({ role: section.role, text, blocks: chips })))
-  const ofCalls = hidden.filter((asset) => asset.owner.kind === 'job')
+  const sections = chipSections(state)
+  // Most docs have no chip. A user section has no blocks.
+  if (!sections.some(({ chipSection }) => chipSection.blocks.length > 0)) return { calls, spacing }
+  const results = findJobResults(sections.map(({ chipSection }) => chipSection))
+  // The hidden assets that chips of calls own, in doc order, by the id of
+  // the call that their owner names.
+  const ofCalls = new Map<string, HiddenDocAsset[]>()
+  for (const asset of hidden) {
+    if (asset.owner.kind !== 'job') continue
+    const ofCall = ofCalls.get(asset.owner.callId)
+    if (ofCall) ofCall.push(asset)
+    else ofCalls.set(asset.owner.callId, [asset])
+  }
   // The index in `hidden` of the first asset that no section so far read.
   // `hidden` and the sections are in doc order, so one sweep over `hidden`
   // gives each section its own hidden assets.
   let nextHidden = 0
-  agentTexts.forEach(({ section, from, text, chips }, sectionIndex) => {
+  sections.forEach(({ section, from, text, chipSection }, sectionIndex) => {
+    const chips = chipSection.blocks
     // A section with no chip has no call and no spacing.
     if (chips.length === 0) return
-    const summaries = toolCallSummaries(chips)
+    const parts = sectionCallParts(chipSection)
     chips.forEach((block, index) => {
       const state = toolCallState(block, section.id === streamingSectionId)
       calls.push({
         ...block,
         from: from + block.from,
         to: from + block.to,
-        source: text.slice(block.from, block.to),
+        source: parts[index].source,
         state,
-        intermediate: intermediateCall(block, state, ofCalls, results[sectionIndex][index], names),
-        summary: summaries[index],
+        intermediate: intermediateCall(block, state, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, results[sectionIndex][index], names),
+        summary: parts[index].summary,
       })
     })
     // Spaces stand for the text of the compaction block, which is out of
@@ -415,10 +467,10 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
     // there; the writers of an asset always put a blank line on one side.
     // The text is built from its parts in one pass: a copy of the whole
     // text for each hidden asset is slow in a long reply.
-    const parts: string[] = []
-    // The end of the part of `text` that `parts` holds.
+    const textParts: string[] = []
+    // The end of the part of `text` that `textParts` holds.
     let at = Math.max(0, blockEnd - from)
-    if (at > 0) parts.push(' '.repeat(at))
+    if (at > 0) textParts.push(' '.repeat(at))
     for (; nextHidden < hidden.length && hidden[nextHidden].to <= from + text.length; nextHidden++) {
       const end = hidden[nextHidden].to - from
       // The asset is before the section (in a user section, or in an
@@ -426,10 +478,10 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
       // the spaces of the block.
       if (end <= at) continue
       const start = Math.max(at, hidden[nextHidden].from - from)
-      parts.push(text.slice(at, start), ' '.repeat(end - start))
+      textParts.push(text.slice(at, start), ' '.repeat(end - start))
       at = end
     }
-    addSectionSpacing(spacing, at === 0 ? text : `${parts.join('')}${text.slice(at)}`, from, chips)
+    addSectionSpacing(spacing, at === 0 ? text : `${textParts.join('')}${text.slice(at)}`, from, chips)
   })
   return { calls, spacing }
 }

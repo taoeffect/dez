@@ -11,7 +11,7 @@ import { STOPPED_TOOL_RESULT } from '../../model/streams/toolRound'
 import type { ToolArguments } from '../../model/tools/types'
 import { PILL_OPEN, SECTION_SEP, sectionsField, setSectionsEffect, setSectionThinkingEffect } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from '../thread/modelChip'
-import { PLAYER, RED, createState as createThreadState, drawnWidgets, withSectionModels } from './testing'
+import { PLAYER, RED, applyEdits, conversationEdits, createState as createThreadState, drawnDecorations, drawnWidgets, longConversation, sameAsNewState, withSectionModels } from './testing'
 import { intermediateLabel, intermediateSymbols, markdownToolCalls, renderedToolCalls, toolCallLabel, toolCallSummaries, type IntermediateCall } from './toolCalls'
 
 function block(id: string, status: ToolBlockStatus = 'success', result = 'ok'): string {
@@ -113,6 +113,19 @@ describe('renderedToolCalls', () => {
     const typed = thought.update({ changes: { from: 0, insert: 'x' } }).state
     expect(renderedToolCalls(typed)).not.toBe(calls)
     expect(renderedToolCalls(typed)[0].from).toBe(calls[0].from + 1)
+  })
+
+  // The field reads again only the sections that a change gave a new
+  // text or a new role, and takes the rest from what it kept. A chip of a
+  // section can still change with a change of another section: the
+  // result of its job, the assets of its job.
+  it.each([
+    ['a long conversation', false],
+    ['a compacted conversation', true],
+  ])('has, after each edit of %s, the calls of a new state, and draws what a new state draws', (_name, compacted) => {
+    const { texts, roles } = longConversation({ jobs: 2, compacted })
+
+    applyEdits(createThreadState(texts, roles), conversationEdits(compacted), sameAsNewState((state) => ({ calls: renderedToolCalls(state), drawn: drawnDecorations(state) })))
   })
 
   // CodeMirror keeps the chip DOM while the widget's `eq` holds: the time

@@ -43,15 +43,26 @@ export type HiddenAssetOwner =
   | { kind: 'job', jobId: string, callId: string }
   | { kind: 'compaction' }
 
-/** One hidden asset of a section. `from` and `to` are the offsets of its
- *  reference or tag in the section text. */
-export type HiddenAsset = { owner: HiddenAssetOwner, from: number, to: number } & (
+// The text of an image or a clip in a section: `from` and `to` are the
+// offsets of its reference or tag in the section text.
+type AssetText = { from: number, to: number } & (
   | { kind: 'image', image: ImageReference }
   | { kind: 'clip', tag: MediaTag }
 )
 
+/** One hidden asset of a section. `from` and `to` are the offsets of its
+ *  reference or tag in the section text. */
+export type HiddenAsset = AssetText & { owner: HiddenAssetOwner }
+
 /** A section of a conversation, as the rule of the jobs reads it
- *  (`findHiddenAssets`, `findJobResults`). */
+ *  (`findHiddenAssets`, `findJobResults`).
+ *
+ *  The functions of this module keep what they read from one section
+ *  alone by the object of that section (`bySection`). A caller that gives
+ *  the same object again while a section stays as it is (the editor does)
+ *  pays only for the sections that changed. So never change a section
+ *  object after a call, and never change an array that a function of this
+ *  module gave: it can be a kept one. */
 export interface ChipSection {
   role: Role
   /** The text of the section; the offsets of the assets are in it. */
@@ -63,42 +74,78 @@ export interface ChipSection {
   blocks: readonly ToolBlock[]
 }
 
-/** Where a block is: the index of its section, and its index in the
- *  `blocks` of that section. */
-interface BlockPlace {
-  section: number
-  block: number
+/** A section as `findKeptAssets` reads it. */
+interface TextSection {
+  role: Role
+  text: string
 }
 
-// For each of `sections`, the index in its `blocks` of each block that
-// started a job (`blockJobStarts`), by job id, in text order. None for a
-// user section.
-function jobStarts(sections: readonly ChipSection[]): Map<string, number[]>[] {
-  return sections.map(({ role, blocks }) => {
-    const starts = new Map<string, number[]>()
-    if (role !== 'agent') return starts
-    blocks.forEach((block, index) => {
-      for (const { id } of blockJobStarts(block)) {
-        const found = starts.get(id)
-        if (found) found.push(index)
-        else starts.set(id, [index])
-      }
-    })
-    return starts
-  })
-}
-
-// The block whose chip owns what the job `jobId` gave at `from` in the
-// text of the agent section `index` (`findHiddenAssets` tells the rule);
-// null for none. `starts` are the `jobStarts` of `sections`.
-function owningStart(sections: readonly ChipSection[], starts: readonly ReadonlyMap<string, readonly number[]>[], index: number, from: number, jobId: string): BlockPlace | null {
-  const own = starts[index].get(jobId)
-  if (own) return { section: index, block: own.findLast((block) => sections[index].blocks[block].from < from) ?? own[0] }
-  for (let earlier = index - 1; earlier >= 0; earlier--) {
-    const found = starts[earlier].get(jobId)
-    if (found) return { section: earlier, block: found[found.length - 1] }
+// `read` with a memory by section object: it runs one time for an object,
+// and its value is kept as long as the object lives. So `read` takes its
+// value from the section alone, and never gives `undefined`.
+function bySection<Section extends object, Value>(read: (section: Section) => Value): (section: Section) => Value {
+  const values = new WeakMap<Section, Value>()
+  return (section) => {
+    let value = values.get(section)
+    if (value === undefined) {
+      value = read(section)
+      values.set(section, value)
+    }
+    return value
   }
-  return null
+}
+
+const NO_ASSETS: readonly HiddenAsset[] = []
+const NO_STARTS: ReadonlyMap<string, readonly number[]> = new Map()
+
+// The index in the `blocks` of a section of each block that started a job
+// (`blockJobStarts`), by job id, in text order. None for a user section.
+const jobStartsOf = bySection(({ role, blocks }: ChipSection): ReadonlyMap<string, readonly number[]> => {
+  if (role !== 'agent' || blocks.length === 0) return NO_STARTS
+  const starts = new Map<string, number[]>()
+  blocks.forEach((block, index) => {
+    for (const { id } of blockJobStarts(block)) {
+      const found = starts.get(id)
+      if (found) found.push(index)
+      else starts.set(id, [index])
+    }
+  })
+  return starts
+})
+
+// The call id of the block of `section` whose chip owns what the job
+// `jobId` gave at `from` in the text of that same section: the nearest
+// block before `from` that started the job, else the first one after it
+// (rule 1 of `findHiddenAssets`). Null when no block of the section
+// started the job: an earlier section can then own it (`earlierStarts`).
+function ownStartId(section: ChipSection, jobId: string, from: number): string | null {
+  const own = jobStartsOf(section).get(jobId)
+  return own ? section.blocks[own.findLast((block) => section.blocks[block].from < from) ?? own[0]].id : null
+}
+
+// The call id of the last block of `section` that started the job `jobId`
+// (rule 2 of `findHiddenAssets`). The section has such a block.
+function lastStartId(section: ChipSection, jobId: string): string {
+  const started = jobStartsOf(section).get(jobId) ?? []
+  return section.blocks[started[started.length - 1]].id
+}
+
+// A function that gives the index of the nearest section before the
+// section `index` of `sections` that has a block that started the job
+// `jobId`; `undefined` for none. It reads each section one time, in
+// order, so the calls must come with an `index` that never goes down.
+// A conversation of many replies has few jobs that a later reply took
+// over, and a search back from each of them reads all the sections again.
+function earlierStarts(sections: readonly ChipSection[]): (index: number, jobId: string) => number | undefined {
+  // The last of the first `read` sections that started each job.
+  const last = new Map<string, number>()
+  let read = 0
+  return (index, jobId) => {
+    for (; read < index; read++) {
+      for (const id of jobStartsOf(sections[read]).keys()) last.set(id, read)
+    }
+    return last.get(jobId)
+  }
 }
 
 // Blank text before and after the range, up to the line breaks.
@@ -107,6 +154,48 @@ function isAloneOnItsLine(text: string, from: number, to: number): boolean {
   const lineEnd = text.indexOf('\n', to)
   return text.slice(lineStart, from).trim() === '' && text.slice(to, lineEnd < 0 ? text.length : lineEnd).trim() === ''
 }
+
+// What the rule of the hidden assets reads from one section alone.
+interface MarkedAssets {
+  /** The assets of the section with the hidden mark of a job, at a place
+   *  where a chip can hide one, in text order. `owner` is the chip of a
+   *  block of the section itself; null when no block of the section
+   *  started the job, so that only an earlier section can own the asset. */
+  assets: readonly { asset: AssetText, jobId: string, owner: HiddenAssetOwner | null }[]
+  /** The hidden assets of the section, when the section alone tells them
+   *  (each asset has its owner in the section); else null. */
+  hidden: readonly HiddenAsset[] | null
+}
+
+const NOTHING_MARKED: MarkedAssets = { assets: [], hidden: NO_ASSETS }
+
+const markedAssetsOf = bySection((section: ChipSection): MarkedAssets => {
+  const { role, text, blocks } = section
+  // Most sections have none.
+  if (role !== 'agent' || !text.includes(`${IMAGE_HIDDEN_KEY}=`)) return NOTHING_MARKED
+  const inBlock = (from: number) => blocks.some((block) => from >= block.from && from < block.to)
+  const marked: { asset: AssetText, jobId: string }[] = []
+  for (const image of findImageReferences(text, 'agent')) {
+    const jobId = image.metadata.find((item) => item.key === IMAGE_HIDDEN_KEY)?.value
+    if (jobId === undefined || inBlock(image.from) || !isAloneOnItsLine(text, image.from, image.to)) continue
+    marked.push({ jobId, asset: { kind: 'image', from: image.from, to: image.to, image } })
+  }
+  for (const tag of findMediaTags(text, 'agent')) {
+    const jobId = tag.other.find((attribute) => attribute.name === MEDIA_HIDDEN_ATTRIBUTE)?.value
+    if (jobId === undefined || inBlock(tag.from)) continue
+    marked.push({ jobId, asset: { kind: 'clip', from: tag.from, to: tag.to, tag } })
+  }
+  if (marked.length === 0) return NOTHING_MARKED
+  marked.sort((a, b) => a.asset.from - b.asset.from)
+  const hidden: HiddenAsset[] = []
+  const assets = marked.map(({ asset, jobId }) => {
+    const callId = ownStartId(section, jobId, asset.from)
+    const owner: HiddenAssetOwner | null = callId === null ? null : { kind: 'job', jobId, callId }
+    if (owner) hidden.push({ ...asset, owner })
+    return { asset, jobId, owner }
+  })
+  return { assets, hidden: hidden.length === assets.length ? hidden : null }
+})
 
 /** The assets that the chip of a call hides: for each of `sections` (a
  *  whole conversation, in order), its hidden assets in order, with offsets
@@ -134,43 +223,30 @@ function isAloneOnItsLine(text: string, from: number, to: number): boolean {
  *  writer puts it: the editor hides whole lines, and other text on the
  *  line must stay in view. A media tag is always a whole line. A reference
  *  in the result of a block is a part of that block. */
-export function findHiddenAssets(sections: readonly ChipSection[]): HiddenAsset[][] {
-  const hidden: HiddenAsset[][] = sections.map(() => [])
-  // Most sections have none, and the editor asks on every doc change.
-  const marked = sections.map(({ role, text }) => role === 'agent' && text.includes(`${IMAGE_HIDDEN_KEY}=`))
-  if (!marked.includes(true)) return hidden
-  const starts = jobStarts(sections)
-  sections.forEach(({ text, blocks }, index) => {
-    if (!marked[index]) return
-    const ownerOf = (jobId: string, from: number): HiddenAssetOwner | null => {
-      const start = owningStart(sections, starts, index, from, jobId)
-      return start && { kind: 'job', jobId, callId: sections[start.section].blocks[start.block].id }
+export function findHiddenAssets(sections: readonly ChipSection[]): readonly (readonly HiddenAsset[])[] {
+  const earlierStart = earlierStarts(sections)
+  return sections.map((section, index) => {
+    const { assets, hidden } = markedAssetsOf(section)
+    if (hidden) return hidden
+    const owned: HiddenAsset[] = []
+    for (const { asset, jobId, owner } of assets) {
+      if (owner) {
+        owned.push({ ...asset, owner })
+        continue
+      }
+      const earlier = earlierStart(index, jobId)
+      if (earlier !== undefined) owned.push({ ...asset, owner: { kind: 'job', jobId, callId: lastStartId(sections[earlier], jobId) } })
     }
-    const inBlock = (from: number) => blocks.some((block) => from >= block.from && from < block.to)
-    const assets: HiddenAsset[] = []
-    for (const image of findImageReferences(text, 'agent')) {
-      const jobId = image.metadata.find((item) => item.key === IMAGE_HIDDEN_KEY)?.value
-      if (jobId === undefined || inBlock(image.from) || !isAloneOnItsLine(text, image.from, image.to)) continue
-      const owner = ownerOf(jobId, image.from)
-      if (owner) assets.push({ kind: 'image', owner, from: image.from, to: image.to, image })
-    }
-    for (const tag of findMediaTags(text, 'agent')) {
-      const jobId = tag.other.find((attribute) => attribute.name === MEDIA_HIDDEN_ATTRIBUTE)?.value
-      if (jobId === undefined || inBlock(tag.from)) continue
-      const owner = ownerOf(jobId, tag.from)
-      if (owner) assets.push({ kind: 'clip', owner, from: tag.from, to: tag.to, tag })
-    }
-    hidden[index] = assets.sort((a, b) => a.from - b.from)
+    return owned
   })
-  return hidden
 }
 
 // The assets with the kept mark in the text of a user section that holds
 // the carried assets of the user (the oldest layout), in order: an image
 // alone on its line, as in `findHiddenAssets`, and each clip.
-function keptUserAssets(text: string): HiddenAsset[] {
+const keptUserAssetsOf = bySection(({ text }: TextSection): readonly HiddenAsset[] => {
   // The mark of an image is `kept=…`, and the one of a clip `kept="…"`.
-  if (!text.includes(`${IMAGE_KEPT_KEY}=`)) return []
+  if (!text.includes(`${IMAGE_KEPT_KEY}=`)) return NO_ASSETS
   const owner: HiddenAssetOwner = { kind: 'compaction' }
   const assets: HiddenAsset[] = []
   for (const image of findImageReferences(text, 'user')) {
@@ -181,7 +257,7 @@ function keptUserAssets(text: string): HiddenAsset[] {
     if (isKeptClip(tag)) assets.push({ kind: 'clip', owner, from: tag.from, to: tag.to, tag })
   }
   return assets.sort((a, b) => a.from - b.from)
-}
+})
 
 // Every asset of the text of a compaction section before `to`, the end of
 // its block, in order: the block shows only as its chips, so no asset in
@@ -194,6 +270,13 @@ function blockAssetsOf(text: string, to: number, rule: LinkedPathRule): HiddenAs
   for (const tag of findMediaTags(text.slice(0, to), rule)) assets.push({ kind: 'clip', owner, from: tag.from, to: tag.to, tag })
   return assets.sort((a, b) => a.from - b.from)
 }
+
+// The assets of the compaction block of a first section
+// (`blockAssetsOf`); null for a section with no valid block.
+const compactionBlockAssetsOf = bySection(({ role, text }: TextSection): readonly HiddenAsset[] | null => {
+  const block = role === 'agent' ? readCompactionBlock(text) : null
+  return block && blockAssetsOf(text, block.to, blockLinkedRule(block))
+})
 
 /** Whether a section with this role and text, at a place after the first
  *  section, ends the run of the sections that the assets chip of the
@@ -220,19 +303,53 @@ export function endsKeptAssets({ role, text }: { role: Role, text: string }): bo
  *  the compaction message of a request. At any other place a marked
  *  asset shows as any other asset: in a kept message of the user of that
  *  layout, the mark only tells a request to send no pixels. */
-export function findKeptAssets(sections: readonly { role: Role, text: string }[]): HiddenAsset[][] {
-  const kept: HiddenAsset[][] = sections.map(() => [])
-  const first = sections[0]
-  const block = first?.role === 'agent' ? readCompactionBlock(first.text) : null
-  if (!block) return kept
-  kept[0] = blockAssetsOf(first.text, block.to, blockLinkedRule(block))
+export function findKeptAssets(sections: readonly TextSection[]): readonly (readonly HiddenAsset[])[] {
+  const kept: (readonly HiddenAsset[])[] = sections.map(() => NO_ASSETS)
+  const ofBlock = sections.length > 0 ? compactionBlockAssetsOf(sections[0]) : null
+  if (!ofBlock) return kept
+  kept[0] = ofBlock
   for (let index = 1; index < sections.length; index++) {
     const section = sections[index]
     if (endsKeptAssets(section)) break
-    if (section.role === 'user' && isCarriedUserAssets(section.text)) kept[index] = keptUserAssets(section.text)
+    if (section.role === 'user' && isCarriedUserAssets(section.text)) kept[index] = keptUserAssetsOf(section)
   }
   return kept
 }
+
+// What the rule of the job results reads from one section alone.
+interface WaitResults {
+  /** For each block of the section: the result that a `jobs_wait` block
+   *  of the section itself gave for the job that the block started; null
+   *  for none. */
+  own: readonly (JobResult | null)[]
+  /** The results that the `jobs_wait` blocks of the section gave for the
+   *  jobs that no block of the section started, in order: the jobs that
+   *  its reply took over, whose blocks are in an earlier section. */
+  taken: readonly JobResult[]
+}
+
+const NO_RESULTS: readonly JobResult[] = []
+
+const waitResultsOf = bySection((section: ChipSection): WaitResults => {
+  const { role, blocks } = section
+  const own: (JobResult | null)[] = blocks.map(() => null)
+  if (role !== 'agent') return { own, taken: NO_RESULTS }
+  const taken: JobResult[] = []
+  for (const wait of blocks) {
+    if (wait.name !== JOBS_WAIT_TOOL.name || wait.status !== 'success') continue
+    for (const result of jobsWaitResults(wait.result)) {
+      const callId = ownStartId(section, result.id, wait.from)
+      if (callId === null) {
+        taken.push(result)
+        continue
+      }
+      for (const block of jobStartsOf(section).get(result.id) ?? []) {
+        if (blocks[block].id === callId) own[block] ??= result
+      }
+    }
+  }
+  return { own, taken }
+})
 
 /** The result of the job that each block of `sections` (a whole
  *  conversation, in order) started: for each section, one entry for each
@@ -248,24 +365,30 @@ export function findKeptAssets(sections: readonly { role: Role, text: string }[]
  *  result of one of them. Null for a block that started no job, and for a
  *  job with no result (it still runs, its replies ended first, it was
  *  cancelled, or the `jobs_wait` block is gone). */
-export function findJobResults(sections: readonly ChipSection[]): (JobResult | null)[][] {
-  const results: (JobResult | null)[][] = sections.map(({ blocks }) => blocks.map(() => null))
-  const gaveResults = (block: ToolBlock) => block.name === JOBS_WAIT_TOOL.name && block.status === 'success'
-  // Most conversations have none, and the editor asks on every doc change.
-  if (!sections.some(({ role, blocks }) => role === 'agent' && blocks.some(gaveResults))) return results
-  const starts = jobStarts(sections)
-  sections.forEach(({ role, blocks }, index) => {
-    if (role !== 'agent') return
-    for (const wait of blocks) {
-      if (!gaveResults(wait)) continue
-      for (const result of jobsWaitResults(wait.result)) {
-        const start = owningStart(sections, starts, index, wait.from, result.id)
-        if (!start) continue
-        const startBlocks = sections[start.section].blocks
-        const callId = startBlocks[start.block].id
-        for (const block of starts[start.section].get(result.id) ?? []) {
-          if (startBlocks[block].id === callId) results[start.section][block] ??= result
+export function findJobResults(sections: readonly ChipSection[]): readonly (readonly (JobResult | null)[])[] {
+  const results = sections.map((section) => waitResultsOf(section).own)
+  const earlierStart = earlierStarts(sections)
+  // The entries of `results` that this call made, by section: a kept
+  // entry (`WaitResults.own`) must stay as it is, so the first result that
+  // a later section gives for a section goes into a copy.
+  const copies = new Map<number, (JobResult | null)[]>()
+  // The results that a section itself gives are in `results` already, so
+  // they count before those of a later section, as the first one counts.
+  sections.forEach((section, index) => {
+    for (const result of waitResultsOf(section).taken) {
+      const earlier = earlierStart(index, result.id)
+      if (earlier === undefined) continue
+      const { blocks } = sections[earlier]
+      const callId = lastStartId(sections[earlier], result.id)
+      for (const block of jobStartsOf(sections[earlier]).get(result.id) ?? []) {
+        if (blocks[block].id !== callId || results[earlier][block] !== null) continue
+        let copy = copies.get(earlier)
+        if (!copy) {
+          copy = results[earlier].slice()
+          copies.set(earlier, copy)
+          results[earlier] = copy
         }
+        copy[block] = result
       }
     }
   })
