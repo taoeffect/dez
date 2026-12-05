@@ -22,6 +22,7 @@ import { focusKeepingScroll } from './focus'
 import { postToAppFrame } from '../apps/appFrame'
 import { focusedAppFrame } from '../apps/appFrameHost'
 import { dropFilePaths } from './imageInsert'
+import { streamWriteMarks } from './streamWrites'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { findShortcut, keyEventInit, type Shortcut, type ShortcutIdOfScope } from '../../model/shortcuts'
 
@@ -175,11 +176,14 @@ export default sbp('sbp/selectors/register', {
    *  nothing and returns false when another tab is visible; the store
    *  already has the token. The token goes at the doc end, so `sectionId`
    *  is not used: at stream start the streaming agent section is the last
-   *  section (`dez.model/tabs/startReply`). */
+   *  section (`dez.model/tabs/startReply`). The write has the mark of a
+   *  stream write, so the editor does not write its doc back to the store
+   *  while that section is the last one (streamWrites.ts). */
   'dez.editor/appendTokenIfVisible' (tabId: string, _sectionId: string, token: string): boolean {
     if (!activeView || activeViewTabId !== tabId) return false
     dispatchStreamChange(activeView, tabId, {
       changes: { from: activeView.state.doc.length, insert: token },
+      annotations: streamWriteMarks(token),
     })
     return true
   },
@@ -194,7 +198,12 @@ export default sbp('sbp/selectors/register', {
    *  its own copy. */
   'dez.editor/replaceStreamTailIfVisible' (tabId: string, _sectionId: string, tail: string, text: string): boolean {
     if (!activeView || activeViewTabId !== tabId) return false
-    const from = activeView.state.doc.toString().lastIndexOf(tail)
+    // Most of the time the blocks are the doc end: only a doc that ends
+    // with other text is copied and searched as a whole.
+    const doc = activeView.state.doc
+    const endFrom = doc.length - tail.length
+    const atEnd = endFrom >= 0 && doc.sliceString(endFrom) === tail
+    const from = atEnd ? endFrom : doc.toString().lastIndexOf(tail)
     if (from < 0) return false
     // The change leaves out the start and the end that `tail` and `text`
     // share. When one call of a group ends, the stream writes the whole
@@ -208,6 +217,12 @@ export default sbp('sbp/selectors/register', {
     while (end < shorter - start && tail[tail.length - 1 - end] === text[text.length - 1 - end]) end++
     dispatchStreamChange(activeView, tabId, {
       changes: { from: from + start, to: from + tail.length - end, insert: text.slice(start, text.length - end) },
+      // At the doc end, the store replaced the same copy: the end of its
+      // streaming section. After text of the user, the last copy in the
+      // doc can be another one than the last copy in the text nodes of the
+      // store's section (a prompt pill is no text node), so that write has
+      // no mark, and the editor writes its doc back.
+      annotations: atEnd ? streamWriteMarks(tail, text) : [],
     })
     return true
   },
@@ -215,9 +230,9 @@ export default sbp('sbp/selectors/register', {
   /** Shows the new thinking of a streaming section in the registered view
    *  of `tabId`, or removes it when `thinking` is absent. Does nothing and
    *  returns false when another tab is visible. The store holds thinking
-   *  separately: the editor writes sections back to the store only on doc
-   *  changes, and this changes no doc text. Not an undo step: an undo must
-   *  not remove thinking that the stream still writes. */
+   *  separately: this changes no doc text, so the editor does not write
+   *  its sections back to the store. Not an undo step: an undo must not
+   *  remove thinking that the stream still writes. */
   'dez.editor/setSectionThinkingIfVisible' (tabId: string, sectionId: string, thinking?: SectionThinking): boolean {
     if (!activeView || activeViewTabId !== tabId) return false
     dispatchStreamChange(activeView, tabId, {

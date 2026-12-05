@@ -1266,14 +1266,15 @@ export default sbp('sbp/selectors/register', {
   // The editor watches this string and copies store section metadata into its
   // `sectionsField` when it changes. The model key is part of it, so a stamp
   // on a reused empty agent section (same id and role) still reaches the
-  // editor before the first token; else the editor's write-back on every
-  // token (`replaceSections`) would erase the stamp. For the same reason it
-  // marks whether a section has thinking and a replay, and how many request
-  // rounds its thinking has: a reused section loses its old thinking, and
-  // the editor must lose it too. The thinking text is left out, so a
-  // streamed thinking token does not trigger this sync. The duration is part
-  // of it as well: it is stamped after the last token and dropped from a
-  // reused section.
+  // editor before the first token; else the editor's next write-back
+  // (`replaceSections`: a user edit, a blur, or a token that is not a marked
+  // stream write, view/editor/streamWrites.ts) would erase the stamp. For
+  // the same reason it marks whether a section has thinking and a replay,
+  // and how many request rounds its thinking has: a reused section loses its
+  // old thinking, and the editor must lose it too. The thinking text is left
+  // out, so a streamed thinking token does not trigger this sync. The
+  // duration is part of it as well: it is stamped after the last token and
+  // dropped from a reused section.
   'dez.model/thread/sectionsIdentity' (): string {
     return useTabStore().activeTab.sections
       .map((section) => {

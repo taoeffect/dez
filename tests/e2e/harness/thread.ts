@@ -301,6 +301,32 @@ export async function editorDoc (browser: E2EBrowser): Promise<string> {
   })
 }
 
+/**
+ * Starts the count of the write-backs of the editor: the calls of
+ * `dez.model/tabs/replaceSections`, with which the editor puts its whole
+ * doc into the store. An SBP filter counts each call and lets it run (only
+ * a filter that returns false stops a call). Call it once per app start.
+ */
+export async function countWriteBacks (browser: E2EBrowser): Promise<void> {
+  await browser.execute(() => {
+    const sbp = Reflect.get(window, 'sbp') as (selector: string, ...args: unknown[]) => unknown
+    Reflect.set(window, '__e2eWriteBacks', 0)
+    sbp('sbp/filters/selector/add', 'dez.model/tabs/replaceSections', () => {
+      Reflect.set(window, '__e2eWriteBacks', (Reflect.get(window, '__e2eWriteBacks') as number) + 1)
+    })
+  })
+}
+
+/** The count of the write-backs since `countWriteBacks` or the last call of
+ *  this function, which starts the count again at 0. */
+export async function takeWriteBacks (browser: E2EBrowser): Promise<number> {
+  return browser.execute(() => {
+    const count = Reflect.get(window, '__e2eWriteBacks') as number
+    Reflect.set(window, '__e2eWriteBacks', 0)
+    return count
+  })
+}
+
 /** Sets the active editor's main selection to `anchor`…`head` (a caret
  *  when `head` is left out) with a selection transaction, as code does. */
 export async function setCaret (browser: E2EBrowser, anchor: number, head = anchor): Promise<void> {

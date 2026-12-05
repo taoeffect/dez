@@ -72,11 +72,12 @@ export const PILL_NL = '\u{E003}'
  *  (id), role, the AI model that wrote the section (`model`, absent when
  *  unknown), its thinking (`thinking`, never doc text), and its reply
  *  duration (`durationMs`). The editor writes this field back to the store
- *  on every doc change (`syncDocToStore`), so a section field missing here is
- *  lost there. A new per-section field must also go in
- *  `initialSectionModels`, `docToSections`, `sectionModelsEqual`
+ *  on every doc change that the store does not hold yet (`syncDocToStore`;
+ *  a stream write is the exception, view/editor/streamWrites.ts), so a
+ *  section field missing here is lost there. A new per-section field must
+ *  also go in `initialSectionModels`, `docToSections`, `sectionModelsEqual`
  *  (ThreadEditor.vue) and `dez.model/thread/sectionsIdentity`, or the store
- *  loses it on the first streamed token. */
+ *  loses it on the first edit of the user. */
 export interface SectionModel {
   id: string
   role: Role

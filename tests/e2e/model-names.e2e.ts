@@ -404,9 +404,9 @@ describe('model names', () => {
       { index: 3, role: 'agent', chip: expectedChip(BETA, PROVIDER.name, { switchedFrom: `${ALPHA.name} (${PROVIDER.name})` }) },
       { index: 4, role: 'user', chip: null },
     ])
-    // The editor writes its section data back to the store on every token,
-    // so this also shows that the model stamped at stream start survived the
-    // stream.
+    // The editor writes its section data back to the store on each edit of
+    // the user (here, the second message), so this also shows that the model
+    // stamped at stream start reached the editor and survived the edits.
     await waitForValue(browser, 'saved pills', activeTabPillLines, [
       '<dez:pill type="user"/>',
       `<dez:pill type="agent" model="${ALPHA.key}" duration-ms="#"/>`,

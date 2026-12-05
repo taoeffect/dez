@@ -62,6 +62,7 @@ import { compactionChip, openCompactionChips, type CompactionChipsOpen } from '.
 import { deleteLineBlockBackward, deleteLineBlockForward, joinsLineBlock } from '../editor/lineBlocks'
 import { revealHiddenLineBackward, revealHiddenLineForward } from '../editor/hiddenAssets'
 import { deleteLines, duplicateLines, outsideAtoms, viewAtoms } from '../editor/lineCommands'
+import { storeHoldsChanges } from '../editor/streamWrites'
 import { filePasteAndDrop } from '../editor/imageInsert'
 import { markdownLinks } from '../editor/links'
 import { mentionChips } from '../editor/mentions'
@@ -485,18 +486,25 @@ function sectionModelsEqual(left: ReturnType<typeof initialSectionModels>, right
 // tab switch, that is a tab whose doc the view does not hold.
 function syncDocToStore(persist = false) {
   if (!view || !viewTabId) return
-  const tab = sbp('dez.model/tab', viewTabId)
-  if (!tab) return
   const doc = view.state.doc.toString()
   const models = view.state.field(sectionsField)
-  const fallbackModels = initialSectionModels(tab.sections)
-  const reconciledModels = reconcileSectionModelsToDoc(models, doc, fallbackModels)
+  let reconciledModels = reconcileSectionModelsToDoc(models, doc)
+  // Only a section whose model the editor made itself (`generated`: its
+  // separator came with no model, as in pasted text) can take the model
+  // that the store has at its place. `dez.model/tab` copies the whole tab,
+  // and this runs for each key of the user, so only such a doc reads it.
+  if (reconciledModels.some((model) => model.generated)) {
+    const tab = sbp('dez.model/tab', viewTabId)
+    if (!tab) return
+    reconciledModels = reconcileSectionModelsToDoc(models, doc, initialSectionModels(tab.sections))
+  }
   if (!sectionModelsEqual(models, reconciledModels)) {
     view.dispatch({ effects: setSectionsEffect.of(reconciledModels) })
   }
   const meta = view.state.field(pillsField)
   const sections = docToSections(doc, reconciledModels, meta)
-  sbp('dez.model/tabs/replaceSections', viewTabId, sections)
+  // False for a tab that is gone: it gets no save.
+  if (!sbp('dez.model/tabs/replaceSections', viewTabId, sections)) return
   if (persist) schedulePersistTab(viewTabId)
 }
 
@@ -927,7 +935,11 @@ function buildState(carried?: CarriedState): EditorState {
           // view's own tab: the active tab can be another one for a tick
           // after a switch.
           if (viewTabId) applyCostChanges(viewTabId, update.transactions)
-          syncDocToStore(true)
+          // The store has the text of a stream write already: each token
+          // then needs only the save, not a copy of the whole doc
+          // (streamWrites.ts).
+          if (!storeHoldsChanges(update.transactions)) syncDocToStore(true)
+          else if (viewTabId) schedulePersistTab(viewTabId)
         }
         if (update.docChanged || update.selectionSet || update.focusChanged) {
           updatePromptAutocomplete(update.view)
