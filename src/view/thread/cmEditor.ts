@@ -418,10 +418,13 @@ export function docToSections(
   })
 }
 
-/** Count `\u001E` occurrences in a text (used for reconciliation). */
-function countSeparators(doc: string): number {
+/** Count `\u001E` occurrences in a doc (used for reconciliation). A `Text`
+ *  is read part by part in place, with no copy of the whole doc. */
+function countSeparators(doc: string | Text): number {
   let n = 0
-  for (let i = 0; i < doc.length; i++) if (doc.charCodeAt(i) === 0x1e) n++
+  for (const part of typeof doc === 'string' ? [doc] : doc) {
+    for (let i = part.indexOf(SECTION_SEP); i >= 0; i = part.indexOf(SECTION_SEP, i + 1)) n++
+  }
   return n
 }
 
@@ -548,7 +551,7 @@ const restoreSectionModelsEffect = StateEffect.define<RestoredSectionModel[]>({
 
 export function reconcileSectionModelsToDoc(
   models: SectionModel[],
-  doc: string,
+  doc: string | Text,
   fallbackModels: SectionModel[] = [],
 ): SectionModel[] {
   const expected = countSeparators(doc) + 1
@@ -564,7 +567,7 @@ export function reconcileSectionModelsToDoc(
       reconciled.push({ id: crypto.randomUUID(), role: 'user', generated: true })
     }
   }
-  return normalizeSectionModels(reconciled, firstSectionRole(doc))
+  return normalizeSectionModels(reconciled, firstSectionRole(typeof doc === 'string' ? doc : doc.line(1).text))
 }
 
 /** The models of `doc` for its write-back into the store (`syncDocToStore`,
@@ -623,7 +626,7 @@ function withRestoredSectionModels(models: SectionModel[], tr: Transaction): Sec
 
 export const sectionsField = StateField.define<SectionModel[]>({
   // One model for each section of the doc, as `update` keeps it.
-  create: (state) => reconcileSectionModelsToDoc([], state.doc.toString()),
+  create: (state) => reconcileSectionModelsToDoc([], state.doc),
   update(value, tr: Transaction) {
     let next = value
     let sectionModelsManagedByEffect = false
@@ -687,7 +690,7 @@ export const sectionsField = StateField.define<SectionModel[]>({
         }
         next = withRestoredSectionModels(next, tr)
       }
-      next = reconcileSectionModelsToDoc(next, tr.newDoc.toString())
+      next = reconcileSectionModelsToDoc(next, tr.newDoc)
     }
     return normalizeSectionModels(next, firstSectionRole(tr.newDoc.line(1).text))
   },
