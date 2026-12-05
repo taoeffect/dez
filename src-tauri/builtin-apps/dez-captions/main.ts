@@ -22,7 +22,7 @@
 // again with {"words_file": "/work/captions/<id>-words.json"} to skip steps 1-3 (free).
 //
 // Limit: a run of an app makes at most 200 Dez tool calls, and the transcription takes about
-// one for each chunk. A sound with more chunks than one run can transcribe (140 at parallel 8)
+// one for each chunk. A sound with more chunks than one run can transcribe (137 at parallel 8)
 // fails before the first paid call: cut a longer clip into parts with video ffmpeg. Near that
 // cap, a run skips the retries of failed chunks; a new run on the clip transcribes only those.
 //
@@ -413,10 +413,12 @@ function fontPath(dez: any, spec: unknown): string {
 const BATCH = 20
 // The most Dez tool calls of one run of an app (APP_RUN_MAX_TOOL_CALLS, src/model/tools/appsTool.ts).
 const MAX_TOOL_CALLS = 200
-// The calls that the guard of main keeps for the retries of failed chunks, the checks of the
-// fallback models, and the waits for open jobs. A retry round that does not fit in the calls
-// that are left is skipped (main).
-const SPARE_CALLS = 20
+// The calls that the guard of main keeps for retries: one retry round of a whole failed batch (a
+// model_invoke call for each chunk and a wait for each group of `parallel`), so that a short burst
+// of errors (HTTP 503/429) on any one batch gets its second try, also at the most chunks of a run.
+// More retry rounds, the checks of the fallback models, and the waits for open jobs use what is
+// left; a retry round that does not fit in the calls that are left is skipped (main).
+const spareCalls = (parallel: number) => BATCH + Math.ceil(BATCH / parallel)
 
 /** The tool calls of the transcription of `count` chunks, as main makes them: for each BATCH of
  *  chunks one ffmpeg job and its wait, and for each group of `parallel` chunks their model_invoke
@@ -584,7 +586,7 @@ export default async function main(p: Record<string, any>, dez: any) {
       // with the bridge's refusal and no video. Refuse it before the first paid call, with a
       // text that tells the fix.
       let most = 0
-      while (callsMade + transcriptionCalls(most + 1, o.parallel) + endCalls + SPARE_CALLS <= MAX_TOOL_CALLS) most++
+      while (callsMade + transcriptionCalls(most + 1, o.parallel) + endCalls + spareCalls(o.parallel) <= MAX_TOOL_CALLS) most++
       if (need.length > most) {
         throw new RangeError(`${APP}: the sound of @${input.id} has ${need.length} speech chunks to transcribe, and one run transcribes at most ${most} (a run of an app makes at most ${MAX_TOOL_CALLS} tool calls, about one for each chunk). No transcription ran. `
           + `Cut the clip with video ffmpeg into parts of at most about ${Math.floor((dur * most) / chunks.length)} s (cut at a pause), run ${APP} on each part, then join the captioned parts.`)
