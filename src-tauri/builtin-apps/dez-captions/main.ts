@@ -90,7 +90,7 @@
 //   words_only     false; true = stop after writing the words JSON (no video)
 //   output         name of the output file (default <id>-captioned.mp4)
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { f32Samples, workFile } from 'dez-media'
 
 const APP = 'dez-captions'
@@ -523,7 +523,10 @@ export default async function main(p: Record<string, any>, dez: any) {
     maxChunk: p.max_chunk ?? 6, lineHeight: p.line_height ?? 1.25, baselineFix: p.baseline_fix ?? 0,
     parallel: Math.max(1, Math.min(20, p.parallel ?? DEFAULTS[router]?.parallel ?? 8)),
   }
-  fontPath(dez, o.font) // a wrong font fails here, before the paid transcription
+  // a wrong or missing font fails here, before the paid transcription (a shipped font is a file)
+  if (!(await stat(fontPath(dez, o.font)).then((s) => s.isFile(), () => false))) {
+    throw new RangeError(`${APP}: the font ${JSON.stringify(o.font)} is no file in /work/: give a font file that is there (such as "/work/data-1.ttf") or the file name of a shipped font (such as "Montserrat-Black.otf").`)
+  }
   const dir = `${dez.workFolder}/captions`
   await mkdir(dir, { recursive: true })
   const log: string[] = []
