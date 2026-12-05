@@ -29,7 +29,7 @@
 // fails before the first paid call: cut a longer clip into parts with video ffmpeg. Near that
 // cap, a run skips the retries of failed chunks; a new run on the clip transcribes only those.
 //
-// REQUIRED parameter
+// REQUIRED parameter (but for a run on a words_file, which calls no model and needs no router)
 //   router         the provider (router) whose models the run calls: "venice", "apimart",
 //                  "openrouter", or "trustedrouter" (or another provider id, with stt_model given).
 //                  HOW A MODEL CHOOSES IT: if the user named a router/provider, use that one.
@@ -493,22 +493,22 @@ export default async function main(p: Record<string, any>, dez: any) {
   const input = dez.inputs[0]
   if (!input || input.kind !== 'video') throw new RangeError(`${APP} needs one video clip in inputs, as "@a".`)
 
-  // ---- router (required)
+  // ---- router (required, but for a run on a words file)
+  // A run on a words file calls no model: the file gives the words and their keyword marks
+  // ("key"), so it skips auto_keywords, and needs no router (given or set up) and no model id
   const router = typeof p.router === 'string' ? p.router.trim().toLowerCase() : ''
-  if (!router) {
+  if (!router && !p.words_file) {
     const have = await availableRouters(dez)
     if (!have.length) throw new RangeError(NO_ROUTER)
     throw new RangeError(`${APP}: the parameter "router" is required. Use the router the user named; else the provider that you run on, if it is one of ${ROUTER_ORDER.join(', ')}; else the first available in that order. Available to this user: ${have.join(', ')}. Example: {"router": "${have[0]}"}`)
   }
-  // A run on a words file calls no model: the file gives the words and their keyword marks
-  // ("key"), so it skips auto_keywords and needs no router that is set up
   const pickKeywords = Boolean(p.auto_keywords) && !p.words_file
   if (!p.words_file && !(await routerAvailable(dez, router))) {
     const have = await availableRouters(dez)
     if (!have.length) throw new RangeError(NO_ROUTER)
     throw new RangeError(`${APP}: router "${router}" is not set up for this user (no models). Available routers: ${have.join(', ')}. Run again with one of them, e.g. {"router": "${have[0]}"}.`)
   }
-  const sttModel = resolveModel(router, p.stt_model, DEFAULTS[router]?.stt, 'speech-to-text model')
+  const sttModel = p.words_file ? '' : resolveModel(router, p.stt_model, DEFAULTS[router]?.stt, 'speech-to-text model')
   const keywordModel = pickKeywords ? resolveModel(router, p.keyword_model, DEFAULTS[router]?.keywords, 'keyword model') : ''
   if (!p.words_file) await checkModel(dez, sttModel, 'speech-to-text model', router)
   if (pickKeywords) await checkModel(dez, keywordModel, 'keyword model', router)
