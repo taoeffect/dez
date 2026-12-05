@@ -21,7 +21,8 @@
 //
 // Limit: a run of an app makes at most 200 Dez tool calls, and the transcription takes about
 // one for each chunk. A sound with more chunks than one run can transcribe (140 at parallel 8)
-// fails before the first paid call: cut a longer clip into parts with video ffmpeg.
+// fails before the first paid call: cut a longer clip into parts with video ffmpeg. Near that
+// cap, a run skips the retries of failed chunks; a new run on the clip transcribes only those.
 //
 // REQUIRED parameter
 //   router         the provider (router) whose models the run calls: "venice", "apimart",
@@ -411,7 +412,8 @@ const BATCH = 20
 // The most Dez tool calls of one run of an app (APP_RUN_MAX_TOOL_CALLS, src/model/tools/appsTool.ts).
 const MAX_TOOL_CALLS = 200
 // The calls that the guard of main keeps for the retries of failed chunks, the checks of the
-// fallback models, and the waits for open jobs.
+// fallback models, and the waits for open jobs. A retry round that does not fit in the calls
+// that are left is skipped (main).
 const SPARE_CALLS = 20
 
 /** The tool calls of the transcription of `count` chunks, as main makes them: for each BATCH of
@@ -470,6 +472,11 @@ function lineBreak(texts: string[], lineChars: number) {
 // ---------------------------------------------------------------- main
 
 export default async function main(p: Record<string, any>, dez: any) {
+  // The tool calls that the run made: each dez.sbp call counts toward the cap of the run
+  // (MAX_TOOL_CALLS), also a call that Dez refuses
+  let callsMade = 0
+  const sbp = dez.sbp
+  dez = { ...dez, sbp: (selector: string, args?: unknown) => { callsMade++; return sbp(selector, args) } }
   for (const k of Object.keys(p)) if (!KNOWN.includes(k)) throw new RangeError(`${APP}: unknown parameter "${k}". Known: ${KNOWN.join(', ')}`)
   const input = dez.inputs[0]
   if (!input || input.kind !== 'video') throw new RangeError(`${APP} needs one video clip in inputs, as "@a".`)
@@ -563,15 +570,15 @@ export default async function main(p: Record<string, any>, dez: any) {
     // the chunks that this run transcribes: every chunk, or those that failed in an earlier run
     const need = chunks.map((_, i) => i).filter((i) => !transcripts[i])
     if (need.length < chunks.length) log.push(need.length ? `Used the cached transcripts of ${chunks.length - need.length} chunks; this run transcribes the ${need.length} that failed before.` : 'Used the cached transcripts of the chunks.')
+    // the calls after the transcription: with auto_keywords the keyword job and its wait; the
+    // burn and its wait
+    const endCalls = (o.autoKeywords ? 2 : 0) + (p.words_only ? 0 : 2)
     if (need.length) {
       // The run writes the chunk cache only after the whole transcription, so a run that reaches
       // the cap of tool calls loses its paid work, and a new run pays again and stops at the same
-      // place. Refuse such a sound before the first paid call. The other calls of a run:
-      // model_list, model_info, asset_info; with auto_keywords a second model_info, the keyword
-      // job, and its wait; the burn and its wait.
-      const otherCalls = 3 + (o.autoKeywords ? 3 : 0) + (p.words_only ? 0 : 2)
+      // place. Refuse such a sound before the first paid call.
       let most = 0
-      while (otherCalls + transcriptionCalls(most + 1, o.parallel) + SPARE_CALLS <= MAX_TOOL_CALLS) most++
+      while (callsMade + transcriptionCalls(most + 1, o.parallel) + endCalls + SPARE_CALLS <= MAX_TOOL_CALLS) most++
       if (need.length > most) {
         throw new RangeError(`${APP}: the sound of @${input.id} has ${need.length} speech chunks to transcribe, and one run transcribes at most ${most} (a run of an app makes at most ${MAX_TOOL_CALLS} tool calls, about one for each chunk). No transcription ran. `
           + `Cut the clip with video ffmpeg into parts of at most about ${Math.floor((dur * most) / chunks.length)} s (cut at a pause), run ${APP} on each part, then join the captioned parts.`)
@@ -591,6 +598,8 @@ export default async function main(p: Record<string, any>, dez: any) {
       return usable.get(model)
     }
     const usedFallback = new Set<string>()
+    // the models that ran, for the error of a failed first batch
+    const tried = new Set<string>()
     let lastError = ''
     for (let b = 0; b < need.length; b += BATCH) {
       const idx = need.slice(b, b + BATCH)
@@ -608,10 +617,20 @@ export default async function main(p: Record<string, any>, dez: any) {
       }
       // attempts: the model, the model again, then each fallback of the router
       let todo = [...idx]
+      // the calls that the later batches and the end of the run need
+      const laterCalls = transcriptionCalls(need.length - b - idx.length, o.parallel) + endCalls
       for (const [round, model] of attempts.entries()) {
         if (!todo.length) break
-        if (model !== o.sttModel && !(await fallbackUsable(model))) continue
-        if (round > 0) await new Promise((r) => setTimeout(r, 3000 * round)) // back off before a retry
+        if (round > 0) {
+          // A call past the cap ends the run before it writes the chunk cache, so a retry round
+          // (with the check of a fallback) that does not fit in the calls left is skipped: its
+          // chunks stay failed, and a new run transcribes only those.
+          const cost = (model === o.sttModel || usable.has(model) ? 0 : 1) + todo.length + Math.ceil(todo.length / o.parallel)
+          if (callsMade + cost + laterCalls > MAX_TOOL_CALLS) { log.push(`No retry for ${todo.length} failed chunks: the run is near the most tool calls of one run (${MAX_TOOL_CALLS}).`); break }
+          if (model !== o.sttModel && !(await fallbackUsable(model))) continue
+          await new Promise((r) => setTimeout(r, 3000 * round)) // back off before a retry
+        }
+        tried.add(model)
         const failed: number[] = []
         // at most `parallel` requests at a time: some routers throttle bursts (HTTP 503/429)
         for (let g = 0; g < todo.length; g += o.parallel) {
@@ -625,10 +644,10 @@ export default async function main(p: Record<string, any>, dez: any) {
         }
         todo = failed
       }
-      for (const i of todo) log.push(`Chunk ${i} (${cuts[i][0].toFixed(1)}-${cuts[i][1].toFixed(1)} s): every model failed (${lastError}); no words there.`)
+      for (const i of todo) log.push(`Chunk ${i} (${cuts[i][0].toFixed(1)}-${cuts[i][1].toFixed(1)} s): the transcription failed (${lastError}); no words there.`)
       // a whole failed first batch of a first run: the router is down, so stop before paying for
       // more chunks; a run with cached chunks makes its video with the gaps
-      if (todo.length === idx.length && b === 0 && need.length === chunks.length) throw new Error(`${APP}: transcription failed on ${router} with ${attempts.filter((m, k) => attempts.indexOf(m) === k && usable.get(m) !== false).join(', ')}: ${lastError}. Try again later, or another router.`)
+      if (todo.length === idx.length && b === 0 && need.length === chunks.length) throw new Error(`${APP}: transcription failed on ${router} with ${[...tried].join(', ')}: ${lastError}. Try again later, or another router.`)
       for (const i of idx) transcripts[i] = texts[i] ?? null
     }
     chunks.forEach((_, i) => words.push(...chunkWords(i, transcripts[i] ?? { text: '' })))
