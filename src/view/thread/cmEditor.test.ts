@@ -34,6 +34,7 @@ import {
   serializeSelectionAsMarkdown,
   serializeSelectionForClipboard,
   setPillsEffect,
+  setSectionsEffect,
   setSectionThinkingEffect,
   splitSectionEffect,
   strictMultiCursorBackspace,
@@ -150,6 +151,61 @@ describe('CodeMirror section role reconciliation', () => {
         (candidate) => candidate.role,
       ),
     ).toEqual(['user', 'user'])
+  })
+})
+
+// `sectionsField` reads the doc text only for a change of the separators,
+// so its value must agree with the doc at each other time too.
+describe('section models through doc changes', () => {
+  const MODELS: SectionModel[] = [{ id: 's1', role: 'user' }, { id: 's2', role: 'agent' }, { id: 's3', role: 'user' }]
+  const DOC = ['hello', 'answer', 'next'].join(`\n${SECTION_SEP}\n`)
+
+  function modeledState(): EditorState {
+    return EditorState.create({ doc: DOC, extensions: [sectionsField.init(() => MODELS)] })
+  }
+
+  it('gives a state with no given models one model for each section of its doc', () => {
+    const state = EditorState.create({ doc: DOC, extensions: [sectionsField] })
+
+    expect(state.field(sectionsField).map((model) => model.role)).toEqual(['user', 'user', 'user'])
+    expect(new Set(state.field(sectionsField).map((model) => model.id)).size).toBe(3)
+  })
+
+  it('keeps the same models, as the same object, through changes with no separator', () => {
+    const state = modeledState()
+    const typed = state.update({ changes: { from: 2, to: 4, insert: 'y' }, userEvent: 'input.type' }).state
+    const streamed = typed.update({ changes: { from: typed.doc.length, insert: ' token\nmore' } }).state
+
+    expect(streamed.field(sectionsField)).toBe(state.field(sectionsField))
+  })
+
+  it('adds a model for a separator that a change inserts with no effect', () => {
+    const state = modeledState()
+    const next = state.update({ changes: { from: state.doc.length, insert: `\n${SECTION_SEP}\nlast` } }).state
+
+    expect(next.field(sectionsField)).toStrictEqual([...MODELS, { id: expect.any(String), role: 'user', generated: true }])
+  })
+
+  // One update of a stream can hold the text and the thinking of a reply.
+  it('takes the thinking of a section in the transaction that adds text', () => {
+    const thinking: SectionThinking = { text: 'plan the answer' }
+    const next = modeledState().update({
+      changes: { from: DOC.length, insert: ' more' },
+      effects: setSectionThinkingEffect.of({ sectionId: 's2', thinking }),
+    }).state
+
+    expect(next.field(sectionsField)).toStrictEqual([MODELS[0], { ...MODELS[1], thinking }, MODELS[2]])
+  })
+
+  it('takes the models of the store with the separators of its new sections', () => {
+    const models: SectionModel[] = [...MODELS, { id: 's4', role: 'agent' }, { id: 's5', role: 'user' }]
+    // The transaction of `syncViewStructureToStoreSections` (ThreadEditor.vue).
+    const next = modeledState().update({
+      changes: { from: DOC.length, insert: `\n${SECTION_SEP}\n`.repeat(2) },
+      effects: setSectionsEffect.of(models),
+    }).state
+
+    expect(next.field(sectionsField)).toStrictEqual(models)
   })
 })
 

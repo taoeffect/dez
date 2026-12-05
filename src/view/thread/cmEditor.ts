@@ -3,7 +3,7 @@ import { invertedEffects } from '@codemirror/commands'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type KeyBinding, type ViewUpdate } from '@codemirror/view'
-import { ChangeSet, EditorSelection, EditorState, MapMode, StateEffect, StateField, findClusterBreak, type Extension, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { ChangeSet, EditorSelection, EditorState, MapMode, StateEffect, StateField, findClusterBreak, type Extension, type Text, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { tags as t } from '@lezer/highlight'
 import type { MarkdownConfig } from '@lezer/markdown'
 import type { ContentNode, ModelRef, Role, Section, SectionThinking } from '../../model/chat/types'
@@ -456,6 +456,25 @@ export function deletedSeparators(tr: Transaction): DeletedSeparator[] {
   return deleted
 }
 
+/** Whether `text` holds a separator from `from` up to `to`. It reads the
+ *  parts of `text` in place, with no copy of the range. */
+function hasSeparator(text: Text, from = 0, to = text.length): boolean {
+  for (const part of text.iterRange(from, to)) {
+    if (part.includes(SECTION_SEP)) return true
+  }
+  return false
+}
+
+/** Whether a change of `tr` deletes or inserts a separator. Any other doc
+ *  change leaves the count of the sections as it is. */
+function changesSeparators(tr: Transaction): boolean {
+  let changed = false
+  tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    changed ||= hasSeparator(inserted) || hasSeparator(tr.startState.doc, fromA, toA)
+  })
+  return changed
+}
+
 /* ──────────────────────────  Effects  ────────────────────────── */
 
 export const splitSectionEffect = StateEffect.define<{
@@ -574,7 +593,8 @@ function withRestoredSectionModels(models: SectionModel[], tr: Transaction): Sec
 }
 
 export const sectionsField = StateField.define<SectionModel[]>({
-  create: (state) => [{ id: crypto.randomUUID(), role: firstSectionRole(state.doc.line(1).text) }],
+  // One model for each section of the doc, as `update` keeps it.
+  create: (state) => reconcileSectionModelsToDoc([], state.doc.toString()),
   update(value, tr: Transaction) {
     let next = value
     let sectionModelsManagedByEffect = false
@@ -620,7 +640,13 @@ export const sectionsField = StateField.define<SectionModel[]>({
         }
       }
     }
-    if (tr.docChanged) {
+    // Most doc changes delete and insert no separator (each key press, each
+    // token of a stream): the sections stay the same ones, so the models
+    // need no work and no read of the doc text, and the value stays the
+    // same object for its readers. For this, the value must have one model
+    // for each section of the doc from the start: `create` gives that, and
+    // an `init` must give it too.
+    if (tr.docChanged && (sectionModelsManagedByEffect || changesSeparators(tr))) {
       if (!sectionModelsManagedByEffect) {
         const removed = deletedSeparators(tr).map((separator) => separator.index).sort((a, b) => b - a)
         if (removed.length > 0) {

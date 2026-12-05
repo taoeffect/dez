@@ -851,7 +851,10 @@ function buildState(carried?: CarriedState): EditorState {
   const state = EditorState.create({
     doc: buildInitialDoc(sections),
     extensions: [
-      sectionsField.init(() => models),
+      // One model for each section of the doc, as `sectionsField` needs. A
+      // text of the store can hold a separator char (a model can write
+      // one): the doc then has a section more than the store.
+      sectionsField.init((state) => reconcileSectionModelsToDoc(models, state.doc.toString())),
       modelDisplayNamesField.init(() => modelDisplayNames.value),
       streamingSectionField.init(() => activeTabStreamingSectionId.value),
       liveTimesSource.of(() => sbp('dez.model/streams/liveTimes', stateTabId) as LiveTimes | null),

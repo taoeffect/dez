@@ -43,13 +43,25 @@ const DEZ_LINE = /(?<![^\n])<\/?dez:/g
 
 // The code ranges of the texts that were read last, by text. The same text
 // is read many times: by each reader of a request, and by each part of the
-// editor on each doc change, where most sections did not change. The oldest
-// entry goes first when the cache is full. The char limit bounds the memory;
-// the entry limit is far above the runs of a long conversation, as a scan in
-// text order over more entries than the cache holds gets no hit.
+// editor on each doc change, where most sections did not change. The entry
+// that was read least recently goes first when the cache is full: a read
+// moves its entry to the end of the map. So the texts of a reply that
+// streams (a new text for each token, which no later read takes) go
+// before the texts of the sections that each doc change reads again. The
+// char limit bounds the memory; the entry limit is far above the runs of a
+// long conversation, as a scan in text order over more entries than the
+// cache holds gets no hit.
 const CACHE_ENTRIES = 8192
 const CACHE_CHARS = 4_000_000
-const cache = new Map<string, readonly CodeRange[]>()
+
+/** An entry of the cache. `key` is its key in the map: the cache's own
+ *  copy of the text (`ownCopy`). */
+interface CacheEntry {
+  key: string
+  ranges: readonly CodeRange[]
+}
+
+const cache = new Map<string, CacheEntry>()
 let cacheChars = 0
 
 // A copy of `text` with a buffer of its own. A slice of a larger string (a
@@ -77,14 +89,21 @@ function parsedCodeRanges(text: string): readonly CodeRange[] {
 function documentCodeRanges(text: string): readonly CodeRange[] {
   if (!CODE_SIGN.test(text)) return NO_CODE
   const cached = cache.get(text)
-  if (cached) return cached
+  if (cached) {
+    // To the end of the map. The key stays the cache's own copy: `text`
+    // can be a slice of a doc (`ownCopy`).
+    cache.delete(cached.key)
+    cache.set(cached.key, cached)
+    return cached.ranges
+  }
   const ranges = parsedCodeRanges(text)
-  cache.set(ownCopy(text), ranges)
+  const key = ownCopy(text)
+  cache.set(key, { key, ranges })
   cacheChars += text.length
-  for (const key of cache.keys()) {
+  for (const oldest of cache.keys()) {
     if (cache.size <= CACHE_ENTRIES && cacheChars <= CACHE_CHARS) break
-    cache.delete(key)
-    cacheChars -= key.length
+    cache.delete(oldest)
+    cacheChars -= oldest.length
   }
   return ranges
 }

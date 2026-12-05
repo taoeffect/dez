@@ -9,7 +9,7 @@ import type { Role } from '../../model/chat/types'
 import type { AppCardFacts } from '../../model/tools/appShow'
 import { PILL_OPEN, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
 import { editsAgentText } from './agentTextEdits'
-import { appRuns, carriedAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, showAppDeleted, stopAppEffect, type CarriedAppRun } from './apps'
+import { appRuns, carriedAppRuns, changesReachAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, showAppDeleted, stopAppEffect, type CarriedAppRun } from './apps'
 import { createState, joinSections } from './testing'
 
 // The line rules of the cards have their tests in `lineBlocks.test.ts`.
@@ -140,6 +140,51 @@ describe('appRuns', () => {
     const joined = state.update({ changes: { from: from - 1, to: to + 1, insert: '\n' } }).state
     expect(renderedApps(joined).map((app) => app.from)).toStrictEqual([from])
     expect(appRuns(joined)).toStrictEqual([])
+  })
+})
+
+describe('changesReachAppRuns (the doc changes that can move the frame of an app that runs)', () => {
+  const TEXTS = ['ask', `${TIMER}\n${NOTES}\nThe end of the reply.`, 'next']
+  const ROLES: Role[] = ['user', 'agent', 'user']
+
+  /** Whether an insert at `at` reaches the runs of `state`. */
+  function insertReaches(state: EditorState, at: number): boolean {
+    return changesReachAppRuns(state, state.update({ changes: { from: at, insert: 'x' } }).changes)
+  }
+
+  it('is false for each change while no app runs', () => {
+    expect(insertReaches(createState(TEXTS, ROLES), 0)).toBe(false)
+  })
+
+  it('is true up to the end of the tag of the run, and false after it', () => {
+    const state = started(createState(TEXTS, ROLES), 0)
+    const timer = renderedApps(state)[0]
+
+    expect(insertReaches(state, 0)).toBe(true)
+    expect(insertReaches(state, timer.from + 3)).toBe(true)
+    // An insert at the end of the tag is on the line of the card.
+    expect(insertReaches(state, timer.to)).toBe(true)
+    expect(insertReaches(state, timer.to + 1)).toBe(false)
+    expect(insertReaches(state, state.doc.length)).toBe(false)
+  })
+
+  it('takes a delete by its start', () => {
+    const state = started(createState(TEXTS, ROLES), 0)
+    const timer = renderedApps(state)[0]
+    const deleted = (from: number, to: number) => state.update({ changes: { from, to } }).changes
+
+    expect(changesReachAppRuns(state, deleted(timer.to + 1, state.doc.length))).toBe(false)
+    // The line break after the tag: the next line joins the line of the card.
+    expect(changesReachAppRuns(state, deleted(timer.to, timer.to + 1))).toBe(true)
+  })
+
+  it('follows the last run of the doc, whatever the order of the starts', () => {
+    const state = started(createState(TEXTS, ROLES), 1, 0)
+    const [timer, notes] = renderedApps(state)
+
+    expect(insertReaches(state, timer.to + 1)).toBe(true)
+    expect(insertReaches(state, notes.to)).toBe(true)
+    expect(insertReaches(state, notes.to + 1)).toBe(false)
   })
 })
 

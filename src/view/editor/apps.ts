@@ -484,12 +484,39 @@ export function syncAppFrames(view: EditorView): void {
   placeAppFrames(view, appRuns(view.state), FRAME_ACTIONS)
 }
 
+/** Whether a change of `changes` can move the frame of an app that runs
+ *  in `state`, the state before the change: it starts at or before the
+ *  end of the tag of the last run of the doc. A change after that end
+ *  changes no text at a frame or above one. */
+export function changesReachAppRuns(state: EditorState, changes: ChangeDesc): boolean {
+  const runs = appRuns(state)
+  if (runs.length === 0) return false
+  let lastFrom = 0
+  for (const run of runs) lastFrom = Math.max(lastFrom, run.from)
+  // A run is at a tag (`movedRuns`); with none, each change counts.
+  const end = renderedApps(state).find((app) => app.from === lastFrom)?.to ?? state.doc.length
+  return changes.touchesRange(0, end) !== false
+}
+
 // The frames follow the runs, and their places follow the layout of the
 // text. The listener runs after the editor changed its DOM, so the place
 // of a frame is right in the same frame of the screen as the text.
+//
+// To place the frames is to read the layout right after the editor wrote
+// the DOM, which makes the webview lay out the page at once. So a doc
+// change that can move no frame does not place them: a change below the
+// apps that run, as each token of a stream is. `geometryChanged` is true
+// for each doc change, so it tells nothing about one: a doc change counts
+// by its place, and by the height and the viewport flags. When a line
+// above a frame then turns out to have another height (a chip that a
+// change below it gives another text), the editor's measure finds it
+// before the next paint, and gives an update with no doc change, which
+// places the frames.
 const appFramesSync = EditorView.updateListener.of((update) => {
   const runsChanged = appRuns(update.state) !== appRuns(update.startState)
-  if (runsChanged || update.docChanged || update.geometryChanged || update.heightChanged || update.viewportChanged) syncAppFrames(update.view)
+  const canMoveFrames = (): boolean => update.heightChanged || update.viewportChanged
+    || (update.docChanged ? changesReachAppRuns(update.startState, update.changes) : update.geometryChanged)
+  if (runsChanged || canMoveFrames()) syncAppFrames(update.view)
 })
 
 /** App cards for the thread editor (`buildState()` in `ThreadEditor.vue`),

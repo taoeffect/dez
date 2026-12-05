@@ -64,6 +64,27 @@ describe('codeRanges', () => {
     }
   })
 
+  // A reply that streams gives the cache a new text for each token, and
+  // each token reads the sections before the reply again. The cache holds
+  // 8192 texts: the two halves are more than that, and each half is less.
+  it('keeps a text that is read again while new texts fill the cache', () => {
+    const kept = 'A section with `code` that each doc change reads.'
+    const readNewTexts = (from: number, to: number) => {
+      for (let index = from; index < to; index++) codeRanges(`The reply has \`${index}\` tokens.`, 'user')
+    }
+    codeRanges(kept, 'user')
+    readNewTexts(0, 5000)
+    codeRanges(kept, 'user')
+    readNewTexts(5000, 10000)
+    const parse = vi.spyOn(parser, 'parse')
+    try {
+      codeRanges(kept, 'user')
+      expect(parse).not.toHaveBeenCalled()
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
   // `codeRanges` parses only a text with a code sign (a backtick, `~~~`, a
   // tab, or 4 spaces in a row). These samples have code with as little of a
   // sign as there can be, or no code, and the parser must agree.

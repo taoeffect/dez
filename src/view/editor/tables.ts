@@ -740,6 +740,10 @@ const tableAwareSelectionLayer = layer({
   mount: (dom) => dom.classList.add('cm-selectionLayer'),
   update: (update) => update.docChanged || update.selectionSet || update.viewportChanged,
   markers(view) {
+    // A caret draws nothing. This runs for each doc change, caret move, and
+    // scroll, so it must not come to the layout reads below without a
+    // range to draw.
+    if (view.state.selection.ranges.every((range) => range.empty)) return []
     const { cells, wrappers } = view.state.field(tableDecorationsField)
     // Marker coordinates are relative to the scroller's content origin, as
     // in CM's (internal) `getBase`. The editor text is always left to right.

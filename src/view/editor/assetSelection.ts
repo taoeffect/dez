@@ -29,6 +29,11 @@ function selectionHolds(selection: EditorSelection, asset: DocRange): boolean {
   return selection.ranges.some((range) => !range.empty && range.from <= asset.from && range.to >= asset.to)
 }
 
+/** Whether `selection` has a range that is no caret. */
+function holdsRange(selection: EditorSelection): boolean {
+  return selection.ranges.some((range) => !range.empty)
+}
+
 /** The range of `ranges` (in doc order) that starts at `from`, if any. */
 function rangeStartingAt(ranges: readonly DocRange[], from: number): DocRange | undefined {
   let low = 0
@@ -49,11 +54,17 @@ type DrawnAsset = [root: HTMLElement, selected: boolean]
 
 /** The drawn asset widgets of `view`. CM draws only the lines near the
  *  view, so this reads the drawn roots and finds each one's range by its
- *  start. */
+ *  start. A selection with no range holds no asset: this then gives only
+ *  the roots that have the mark, with no search of their ranges. */
 function drawnAssets(view: EditorView): DrawnAsset[] {
   const { state } = view
+  const hasRange = holdsRange(state.selection)
   const drawn: DrawnAsset[] = []
   for (const { rootClass, ranges } of state.facet(assetKinds)) {
+    if (!hasRange) {
+      for (const root of view.contentDOM.querySelectorAll<HTMLElement>(`.${rootClass}[${SELECTED_ATTRIBUTE}]`)) drawn.push([root, false])
+      continue
+    }
     const assets = ranges(state)
     if (assets.length === 0) continue
     for (const root of view.contentDOM.querySelectorAll<HTMLElement>(`.${rootClass}`)) {
@@ -79,14 +90,28 @@ const markRequest = { read: drawnAssets, write: markSelected }
  *  (a new player stops its clip: `MediaWidget.updateDOM`, media.ts). The
  *  work is a measure request, which CM runs after it brought the DOM up to
  *  date (a redrawn line has new roots) and before the next paint, in the
- *  frame in which the selection layer draws. It runs after every update: a
- *  new root can come with a doc change, a scroll, or a redraw for other
- *  decorations. CM ignores DOM changes inside a widget, so the attribute
- *  starts no update. */
+ *  frame in which the selection layer draws. While the selection has a
+ *  range, it runs after every update: a new root can come with a doc
+ *  change, a scroll, or a redraw for other decorations. When the selection
+ *  has no range any more, one last run takes the marks away. After it, no
+ *  root has the mark, and no update asks for a measure: a caret move, a
+ *  key press, or a token of a stream reads nothing of the DOM here. CM
+ *  ignores DOM changes inside a widget, so the attribute starts no
+ *  update. */
 const selectedAssetMarker = ViewPlugin.define((view) => {
-  view.requestMeasure(markRequest)
+  // Whether a root can have the mark: the selection had a range at the
+  // last request. The request reads the selection again when it runs, so
+  // it is right for the newest state, whatever state asked for it.
+  let canBeMarked = false
+  const request = (state: EditorState): void => {
+    const hasRange = holdsRange(state.selection)
+    if (!hasRange && !canBeMarked) return
+    canBeMarked = hasRange
+    view.requestMeasure(markRequest)
+  }
+  request(view.state)
   return {
-    update: (update) => update.view.requestMeasure(markRequest),
+    update: (update) => request(update.state),
   }
 })
 
