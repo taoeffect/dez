@@ -18,8 +18,8 @@ import { activeConversationId, countWriteBacks, docPos, editorDoc, newTab, setCa
 // - an edit of the user gets one, also while the reply streams, and the
 //   tokens after it get none again;
 // - after the user starts a new message after the reply (Shift+Enter),
-//   the tokens go to the doc end, into that message, and each one gets a
-//   write-back: the doc is the truth;
+//   the tokens go to the doc end, into that message, and the tokens of
+//   each frame get a write-back: the doc is the truth;
 // - a token that the doc does not hold as it came (a carriage return) gets
 //   one too;
 // - a key or the end of the reply before the frame of a token loses no

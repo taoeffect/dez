@@ -135,7 +135,8 @@ describe('the model label of a player', () => {
 
 // CodeMirror draws the lines near the view by the heights that it has for
 // the lines. With one text line for each player that it has not drawn, it
-// draws a screen of text lines of players, which all load their clips.
+// draws a screen of text lines of players, and throws most of them away
+// after it measured the first ones.
 describe('the height of a player that was not drawn yet', () => {
   const players = createThreadState([`${tag('audio', 'a')}\n${tag('video', 'b')}`], ['user'])
 

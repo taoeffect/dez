@@ -68,7 +68,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
       -> chat rounds: dez.provider/streamChat -> dez.http/stream
            -> dez.native/streamHttp -> Rust http_bridge::stream_http
          -> openaiSse.ts / anthropicSse.ts split the stream (tokens, thinking, tool calls, usage, images, audio)
-         -> tokens go to the store, and to the editor if the tab is visible (dez.editor/*)
+         -> tokens go to the store at once, and to the editor if the tab is visible, in one update a frame (dez.editor/*)
          -> a round that ends with tool calls runs them (dez.controller/tools/run), then sends the next round
          -> slow tool work runs as jobs of the tab (controller/jobs.ts)
          -> a conversation near a limit of its model is compacted before a chat request (compactIfDue); the reply goes on after the notes, in the first section
@@ -86,6 +86,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/liveTimes.ts`: the live parts of a reply that runs (the times of its pill and of its slow tool calls, the jobs that a `jobs_wait` call waits on), drawn by one ticker.
 - `view/thread/editorMeasure.ts`: forced CodeMirror re-measures.
 - `view/editor/selectors.ts`: `dez.editor/*`, the active-editor bridge (stream patching, scroll follow, Copy Markdown, the rebuild after a compaction, the cards of a deleted app).
+- `view/editor/streamWrites.ts`: the stream writes of the visible tab: one editor update a frame (`StreamBatch`), and no write-back of a text that the store holds (`storeHoldsChanges`).
 - `view/editor/find.ts`, `findState.ts`, `findHistory.ts`, `view/thread/FindDropdown.vue`: find and replace.
 - `view/editor/tables.ts`, `links.ts`, `mentions.ts`: GFM tables, markdown links, and `@id` mentions, shown in place.
 - `view/editor/pressClicks.ts`: the one click rule of a clickable mark (a link, a mention chip).
@@ -96,13 +97,14 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/viewPlace.ts`: read and show the view place (scroll and caret) of the active tab, which the next start of Dez shows again.
 - `view/editor/images.ts`, `imageInsert.ts`, `pendingRanges.ts`: images shown in place of their references; image and clip paste and drop.
 - `view/editor/imageZoom.ts`, `coverBox.ts`: the image zoom (the magnifier of an image's toolbar shows the image over the conversation view), and the box that it and the expanded view of an app cover.
-- `view/editor/media.ts`, `view/media/`: `<dez:audio>` and `<dez:video>` tags shown as players (`MediaPlayer.vue`, video.js parts in Dez's own skin); `clipVolume.ts`, `model/clipVolume.ts`: the one remembered volume of each clip kind, and its saved value.
+- `view/editor/media.ts`, `view/media/`: `<dez:audio>` and `<dez:video>` tags shown as players (`MediaPlayer.vue`, video.js parts in Dez's own skin); `clipVolume.ts`, `model/clipVolume.ts`: the one remembered volume of each clip kind, and its saved value; `clipReads.ts`: the turns of the clip file reads.
 - `view/editor/apps.ts`: `<dez:app>` tags shown as app cards (a poster with Run, the size, a trash), the apps that run in the editor, and the delete of an app.
 - `view/apps/`: `appFrame.ts` (the frame of one app, and its messages), `appFrameHost.ts` (the frames of the apps that run, each over its card, with its bar, the expanded view, and fullscreen), `hiddenAppFrame.ts` (`dez.ui/runAppFrame`: the frame of one `apps invoke` run of a UI app, which the user does not see), `appFacts.ts` (the facts of an app for its card and its bar), `appIcon.ts`.
 - `view/fullscreen.ts`, `view/panels.ts`, `view/focusBack.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and the Escape that closes the top one; the focus that goes back when the prompt or History closes.
 - `view/editor/toolCalls.ts`: `<dez:tool>` blocks shown as chips, each with a panel.
 - `view/editor/hiddenAssets.ts`, `compactionChip.ts`, `AssetList.vue`: the hidden assets of a chip, the two compaction chips (assets, summary) with their panels, and the long list of kept assets.
 - `view/editor/lineBlocks.ts`, `compaction.ts`, `compactionBlock.ts`, `lineCommands.ts`: the edit rules of whole-line blocks (chips, players, app cards, the compaction block).
+- `view/editor/sectionSpans.ts`: the place and the key of each section of the doc (`sectionSpansField`); the editor fields keep what they read of a section by its key.
 - `view/editor/agentTextEdits.ts`: whether a user edit changed the text of a reply (the edited mark of a tab).
 - `view/editor/costReset.ts`: Select All, then a delete, sets the cost numbers of the tab back to those of a new tab, as one undo step.
 - `view/editor/assetSelection.ts`, `view/assetFacts.ts`, `view/assetIcons.ts`: the selected look, the facts text, and the symbol of an asset.
@@ -163,7 +165,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`, and `AppsSettings.vue`: Settings › Apps, the list of the apps with Open Folder and the trash).
 - `view/tabs/TabBar.vue`: tabs (activity colors, drag to reorder).
 - `view/modelLabel.ts`: model display names and tooltip text. `view/theme.ts`: theme and editor font size.
-- `utils/`: one place for each shared rule: `byteSize.ts`, `countText.ts`, `seriesText.ts`, `durationText.ts`, `oneLineCut.ts`, `textCut.ts`, `formatName.ts`, `homePath.ts`, `errorText.ts`, `abort.ts`, `dezLinks.ts`, `regExpSource.ts`, `freshness.ts`.
+- `utils/`: one place for each shared rule: `byteSize.ts`, `countText.ts`, `seriesText.ts`, `durationText.ts`, `oneLineCut.ts`, `textCut.ts`, `formatName.ts`, `homePath.ts`, `errorText.ts`, `abort.ts`, `dezLinks.ts`, `regExpSource.ts`, `freshness.ts`, `sameItems.ts`.
 
 ### SBP
 
@@ -279,19 +281,24 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **First section is `user`, or the compaction section** of a compacted conversation: the compaction block, then the reply that ran at the compaction. Its role follows its text and never toggles (`firstSectionRole`, `src/model/chat/compaction.ts`).
 - **A role pill belongs to the section after it**, so separator index math is easy to get off by one (`cmEditor.ts`).
 - **`model`, `thinking`, and `durationMs` are agent-only**: show, save, or send them only when `role === 'agent'`, and copy them only when set (`src/model/chat/types.ts`).
-- **Per-section fields flow through the editor**: the editor writes sections back to the store on every doc change; a new field must follow `SectionModel` in `cmEditor.ts`.
+- **Per-section fields flow through the editor**: the editor writes sections back to the store on each doc change that the store does not hold yet; a new field must follow `SectionModel` in `cmEditor.ts`.
 - **Section models are not doc text**: undo and redo put back the role and data of the sections they re-insert (`sectionsField`, `cmEditor.ts`).
 - **Only a user edit has a `userEvent`**: a new user edit path must set one; a new program write must not (`view/editor/agentTextEdits.ts`, `costReset.ts`).
 - **The editor holds the old tab for a tick after a switch**: write the view back only to `viewTabId`, and never give it another tab's section models (`ThreadEditor.vue`).
 - **A compaction swaps the sections under the editor**: `dez.model/tabs/compact` and `dez.editor/rebuildIfVisible` run in the same tick (`compactIfDue`), and it cannot be undone. No delete key next to the block deletes it or joins text to it (`src/view/editor/compaction.ts`).
 - **Each section is its own markdown text, and each tool block one block with no markdown** (`sectionSeparatorMarkdown`, `toolBlockMarkdown`, `cmEditor.ts`); code fences and HTML blocks still run into the next sections.
-- **Thinking has two copies during a stream** (store and visible editor); see `dez.editor/setSectionThinkingIfVisible`.
+- **Thinking has two copies during a stream** (store and visible editor), and the editor's copy can be a frame behind; see `dez.editor/setSectionThinkingIfVisible`.
 - **Never change the stored thinking**: replays send it back, and the prompt cache needs the same bytes. The panel shows `readableThinking` (`src/model/chat/thinking.ts`).
-- **Agent pill DOM changes in place**: see `RoleSeparatorWidget.eq` and `pillThinkingUpdater` in `cmEditor.ts`.
+- **Agent pill DOM changes in place**: see `RoleSeparatorWidget.eq` and `pillThinkingUpdater` in `cmEditor.ts`. A change of a section model builds the role pills again only when `samePillParts` tells a difference: a new part of a model that a pill shows must join it.
 - **Live times tick in place** (`view/editor/liveTimes.ts`): no editor state and no widget `eq` holds a live time.
-- **Streams patch only the visible editor**: the store gets every token; the editor only when its tab is active (`dez.editor/appendTokenIfVisible`).
-- **Stream scroll follow**: never add code that scrolls an editor view up (`src/view/editor/selectors.ts`).
+- **Streams patch only the visible editor**: the store gets every token at once; the editor only when its tab is active, in one update a frame (`dez.editor/appendTokenIfVisible`; `StreamBatch`, `view/editor/streamWrites.ts`).
+- **The doc of the view can be a frame behind the store during a stream**: code that reads the doc for the store, or that writes at the doc end, calls `flushStreamWrites` first; code that gives the view a new doc from the store calls `dropStreamWrites`, never a flush (`src/view/editor/selectors.ts`).
+- **A stream write gets no write-back** (`storeHoldsChanges`, `view/editor/streamWrites.ts`): a program write gets the stream mark only when the store got the same text first.
+- **Stream scroll follow**: never add code that scrolls an editor view up; the frame that puts the stream text into the doc also scrolls (`requestStreamFrame`, `src/view/editor/selectors.ts`).
 - **Chip spacing is view only** (`ChipSpacing`, `view/editor/toolCalls.ts`): never change the text of a reply for its look, as the rounds of a reply are read from it.
+- **A chip is compared by the text of its block and its state** (`sameCall`, `view/editor/toolCalls.ts`): a part of a call that the chip draws from another source must join the compare.
+- **The editor fields read one section at a time, and keep the result by the key of the section** (`sectionSpansField`, `sectionMemo`, `view/editor/sectionSpans.ts`): a kept value comes from the key alone, with offsets in the section text; a rule that needs another section is a pass over the kept values. A new field that reads `sectionTexts` has `sectionSpansField` in its extension list.
+- **Never change a section object, or an array, that a memo by section got or gave** (`ChipSection`, `src/model/chat/hiddenAssets.ts`; `MentionSection`, `src/model/chat/assetMentions.ts`).
 - **The apps that run are a part of the editor state**: code that gives the view a new state carries them over (`carriedAppRuns`) and calls `syncAppFrames` (`view/editor/apps.ts`). A tab switch stops them.
 - **The frame of an app is never in a widget**: CodeMirror makes each widget again, and a frame that moves in the DOM loads again. The host puts it over the card (`view/apps/appFrameHost.ts`).
 - **An app that covers the conversation is a modal** for the app keys (`isAppExpanded`, `view/apps/appFrameHost.ts`), and Escape closes a panel of Dez before it (`closeTopPanel`, `view/panels.ts`).
@@ -352,6 +359,8 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **A local video that WebKit cannot play plays from a copy of the bundled ffmpeg** (Dez's PNG-in-MOV clips on macOS), in memory only; the facts, the menu, and the trash keep the clip's own file (`dez.controller/media/playCopy`, `MediaPlayer.vue`).
 - **A new editor state makes new players**: a stream end or a tab switch stops a clip that plays (`view/editor/media.ts`).
 - **A removed media element frees nothing by itself**: a media element that Vue can remove needs `v-release-on-remove` (`view/media/releaseMedia.ts`).
+- **A player loads its clip only near the view of its scroll box**, one time (`near`, `MediaPlayer.vue`): a new caller of `createPlayer` (`view/editor/media.ts`) gives the scroll box, or `null` for a place with a rule of its own. The file reads take turns (`view/media/clipReads.ts`).
+- **A clip or an image that is not drawn has the height of a drawn one** (`fallbackPlayerHeight`, `view/editor/media.ts`; `ImageWidget.estimatedHeight`), so CodeMirror draws only the ones near the view. The numbers of the player height are in `cmEditor.ts` (`MEDIA_BAR_HEIGHT_PX` and the constants after it) and in the CSS of `MediaPlayer.vue`: change both.
 - **A clip's volume is what its controls set, not what its element reads back**: WebKitGTK reads back the sound server's late reports (`followClipVolume`, `view/media/clipVolume.ts`).
 - **A fullscreen player or app hides Dez's layers**: code that shows a prompt or a toast for one calls `leaveFullscreen` first (`view/fullscreen.ts`).
 - **File drops differ by platform**: Tauri's native drop on Linux, HTML5 drops on macOS (`dez.controller/images/watchFileDrops`, `droppedFilePaths`); a drop copies or links its file.
@@ -382,6 +391,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **Saved window position units differ by platform**: logical points on macOS, physical px elsewhere (`src/controller/window.ts`).
 - **Wayland windows have no place**: GTK's Wayland backend cannot read or set the window position (`src/controller/window.ts`). The AppImage is on Wayland too in a Wayland session: its GTK hook does not force X11 (tauri-bundler 2.10 or newer).
 - **Long lists draw only the rows in view** (`virtua`; `ModelPicker.vue`, the kept assets list `AssetList.vue`): a far row has no DOM, and a far kept clip has no player unless it plays.
+- **`dez.model/tabs/list` copies every section of every tab**: no view reads it. The tab bar reads `dez.model/tabs/summaries`, which reads no section, so a token of a stream does not draw the bar again.
 - **Vite port is fixed**: `1420` with `strictPort: true`.
 - **`@tauri-apps/plugin-store` is unused**: app files use Dez's own Rust file I/O.
 - **Secrets wrapper is not a vault**: `src/utils/secret.ts`; never log provider headers, native HTTP payloads, or diagnostics without sanitization.
@@ -430,6 +440,7 @@ Brief comments are encouraged above functions that do anything non-trivial expla
 
 - Unit tests: Vitest with colocated `*.test.ts` files; `npm test` also runs `scripts/*.test.js`. Rust unit tests are in the `src-tauri/src/*.rs` files.
 - Shared unit test helpers are in a `testing.ts` module next to their tests; never copy one into a test file.
+- An editor field that keeps values from state to state has a test that compares its value after a list of edits with that of a new state of the same doc (`applyEdits`, `sameAsNewState`, `conversationEdits`, `longConversation`; `src/view/editor/testing.ts`).
 - Unit tests of the shipped JavaScript: `tests/dez-media/` checks dez-media against what NumPy gives (`numpy.json`; run `numpyOracle.py` again after a change of an input), `tests/builtin-apps/` runs the built-in apps with the `dez` object of `testing.ts`, and `tests/wanim/` checks the text of the patched Wanim. `npm run build` type-checks the three, and the files of dez-media and of the built-in apps.
 - A module that the editor modules import must not register a selector that a unit test of them registers as a stub: SBP keeps the first registration, and the test hangs (`src/view/confirm/request.ts`).
 - Run `npm run build` at the end of a task step with frontend changes (it type-checks), not after every edit.
@@ -447,6 +458,8 @@ Brief comments are encouraged above functions that do anything non-trivial expla
 - E2E specs that restart the app use `MockProviderApp.relaunch()`, after a wait for `model_cache.json` with `readModelCache` (`tests/e2e/harness/fixtures.ts`).
 - E2E seeds turn the reply-end alerts off (`quietAppState`); alert specs use the fake notification server (`tests/e2e/harness/notificationServer.ts`).
 - E2E clips must be in a format that the CI GStreamer packages decode (VP9 in webm or mp4, wav, Opus in WebM; `.github/workflows/e2e.yml`), except the clips of the tests of a clip that the computer cannot play (`NOT_A_CLIP`, `magicYuvClip`; `tests/e2e/harness/media.ts`).
+- E2E stream writes: `tests/e2e/stream-edits.e2e.ts` types while a reply streams, and counts the write-backs of the editor. `holdFrames` and `releaseFrames` (`tests/e2e/harness/dom.ts`) hold the frames of the page; a harness helper that waits for a frame hangs between the two.
+- E2E many assets: `tests/e2e/many-assets.e2e.ts` opens a conversation with many clips and images (how many are drawn, the heights of the ones that are not, the load of a clip near the view). CodeMirror draws only the lines near the view, and a player far from it has no source: a spec brings an asset into view before it reads it (`scrollEditorBy`, `tests/e2e/harness/thread.ts`).
 - E2E bundled tools: the specs run the real ffmpeg, ffprobe, and Deno of the debug build (`tests/e2e/bundled-tools.e2e.ts`, `tests/e2e/video-tool.e2e.ts`, `tests/e2e/js-eval.e2e.ts`, and the sandbox audit of Deno, `tests/e2e/js-eval-sandbox.e2e.ts`). The audit of the OS rule alone is Rust tests (`mod runs`, `src-tauri/src/bundled_tools.rs`). A spec reads the files that the app made with the same ffmpeg and ffprobe (`tests/e2e/harness/programs.ts`).
 - E2E `apps` tool: `tests/e2e/apps-tool.e2e.ts` runs the file subcommands on the real file commands of the backend, with links in the folder of an app, and `show`; `tests/e2e/apps-invoke.e2e.ts` runs script apps in the real Deno (with the built-in apps, skia-canvas, a scene of Wanim, and decoded inputs) and UI apps in the hidden frame. The unit tests use the in-memory files of `fakeAppFiles` (`src/controller/testing.ts`).
 - E2E scenes of Wanim against Manim: `tests/e2e/explainer-frames.e2e.ts` renders JavaScript ports of two Manim CE scenes (`tests/e2e/fixtures/explainer/`) and compares chosen frames with frames of Manim.

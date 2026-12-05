@@ -268,9 +268,12 @@ const player = ref<HTMLElement | null>(null)
 // the lines of about 1000 px around its view. Without this rule, each drawn
 // player reads the whole file of its clip into memory, or asks for its URL,
 // and holds a decoder: also the many players that a fast scroll only
-// passes. A player far from the view has the same box as a player that
-// loads (the aspect ratio and the bar are CSS), so a late load moves no
-// text.
+// passes. A player far from the view has the box of a player whose clip
+// plays (the aspect ratio and the bar are CSS), so the load of such a clip
+// moves no text in a line that is wide enough for it. The card of a clip
+// that does not play has another height, and so has a video in a narrow
+// line, whose size comes with its metadata: the text after it then moves
+// (`createPlayer`, src/view/editor/media.ts, tells the editor).
 const near = ref(props.scroller === null)
 let nearWatch: IntersectionObserver | null = null
 onMounted(() => {

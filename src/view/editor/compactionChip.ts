@@ -79,9 +79,11 @@ export type CompactionChipsOpen = Readonly<Record<CompactionChipPart, boolean>>
 const CLOSED: CompactionChipsOpen = { assets: false, summary: false }
 
 /** The last block text that `notesParts` read, and the parts of its notes.
- *  Each doc change (a token of a reply) reads the chips again, and the
- *  block stays the same. The key is the whole block, as the rule of its
- *  linked paths is in its tag. */
+ *  The chips are read again for a new state, after a change in a section
+ *  that they read (`readsSameSections`), for a new model label, and for
+ *  the preview box of a kept asset (assetPreview.ts), and the block mostly
+ *  stays the same. The key is the whole block, as the rule of its linked
+ *  paths is in its tag. */
 let lastNotes: { blockText: string, parts: ReturnType<typeof compactionNotesParts> } | null = null
 
 function notesParts(blockText: string, block: CompactionBlock): ReturnType<typeof compactionNotesParts> {

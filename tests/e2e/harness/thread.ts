@@ -340,10 +340,11 @@ export async function takeWriteBacks (browser: E2EBrowser): Promise<number> {
  * Starts the count of the images and the players that the page draws: each
  * root element of an image (`.dez-image`) or of a player (`.dez-media`)
  * that comes into the document, once. CodeMirror draws only the lines near
- * the view, and each player that it draws is a Vue app that loads its
- * clip, so the count tells the cost of an open or of a scroll. An element
- * that leaves the document in the task that brought it in counts too: its
- * player was made. Call it once per app start.
+ * the view, and each player that it draws is a Vue app, so the count tells
+ * the cost of an open or of a scroll. A drawn player loads its clip only
+ * near the view (`MediaPlayer.vue`). An element that leaves the document
+ * in the task that brought it in counts too: its player was made. Call it
+ * once per app start.
  */
 export async function countDrawnAssets (browser: E2EBrowser): Promise<void> {
   await browser.execute(() => {

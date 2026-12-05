@@ -318,7 +318,8 @@ export default sbp('sbp/selectors/register', {
    *  the place of the tab's sections (`dez.model/tabs/compact`). The
    *  editor rebuilds before this selector returns. A later rebuild would
    *  be too late: the view would hold the old doc with the new sections of
-   *  the store, and its next doc change would write the old text back.
+   *  the store, and its next write-back (a user edit, a blur, a tab
+   *  switch) would put the old text back.
    *
    *  The follow of the stream stays as it is, and the event tells it to
    *  the editor, as at the end of a stream. The stream writes that wait

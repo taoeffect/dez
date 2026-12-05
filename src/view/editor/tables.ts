@@ -19,12 +19,14 @@ export type TableAlignment = 'left' | 'center' | 'right' | null
 export type TableRowKind = 'header' | 'delimiter' | 'body'
 
 export interface TableCell {
-  /** Doc range. The cells of a row cover its line from end to end, so no
-   *  row character is outside a cell. */
+  /** Range in the text that was read: a doc, or the text of one section.
+   *  The cells of a row cover its line from end to end, so no row
+   *  character is outside a cell. */
   from: number
   to: number
-  /** Doc positions of the pipes in this cell that split cells: the leading
-   *  pipe, the pipe that starts the cell, and the trailing pipe. */
+  /** Positions, in the same text, of the pipes in this cell that split
+   *  cells: the leading pipe, the pipe that starts the cell, and the
+   *  trailing pipe. */
   pipes: number[]
 }
 
@@ -427,7 +429,8 @@ interface DocRange {
 export interface CellShape {
   /** Whether a pipe opens the cell. */
   opened: boolean
-  /** Doc position of the pipe that closes the row, if this cell has it. */
+  /** Position of the pipe that closes the row, if this cell has it, in the
+   *  text of the offsets of the cell (`TableCell`). */
   closingPipe: number | null
   /** The text without the padding around it. In a cell with no text, the
    *  empty range after the opening pipe (or at the cell start). */

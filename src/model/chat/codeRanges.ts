@@ -43,14 +43,17 @@ const DEZ_LINE = /(?<![^\n])<\/?dez:/g
 
 // The code ranges of the texts that were read last, by text. The same text
 // is read many times: by each reader of a request, and by each part of the
-// editor on each doc change, where most sections did not change. The entry
-// that was read least recently goes first when the cache is full: a read
-// moves its entry to the end of the map. So the texts of a reply that
-// streams (a new text for each token, which no later read takes) go
-// before the texts of the sections that each doc change reads again. The
-// char limit bounds the memory; the entry limit is far above the runs of a
-// long conversation, as a scan in text order over more entries than the
-// cache holds gets no hit.
+// editor for a section with a new key (src/view/editor/sectionSpans.ts):
+// each section of a new state (a tab switch, the end of a reply), and the
+// sections that a doc change changed. A token of a reply that streams
+// gives a new text only of the last run of its section: the runs before
+// it (see `codeRanges`) are the same texts. The entry that was read least
+// recently goes first when the cache is full: a read moves its entry to
+// the end of the map. So the texts of the run that streams (a new text
+// for each token, which no later read takes) go before the texts that a
+// request or a new state reads again. The char limit bounds the memory;
+// the entry limit is far above the runs of a long conversation, as a scan
+// in text order over more entries than the cache holds gets no hit.
 const CACHE_ENTRIES = 8192
 const CACHE_CHARS = 4_000_000
 

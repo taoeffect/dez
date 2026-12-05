@@ -48,9 +48,10 @@ describe('codeRanges', () => {
     expect(codeTexts(`\`\`\`\nx ${TAG}\ny`, 'agent')).toStrictEqual([`\`\`\`\nx ${TAG}\ny`])
   })
 
-  // The editor reads the whole doc again on each key press, in the same
-  // order. A reply with many tool calls has thousands of runs with code,
-  // and each one that the cache dropped is parsed again.
+  // A request, and a new state of the editor (a tab switch, the end of a
+  // reply), read each section again, in the same order. A reply with many
+  // tool calls has thousands of runs with code, and each one that the
+  // cache dropped is parsed again.
   it('parses no run of a long reply again on the next read', () => {
     const block = (index: number) => `I run \`ffprobe\` (${index}).\n<dez:tool id="c${index}" name="video">\n{\n    "index": ${index}\n}\n</dez:tool>\n`
     const text = Array.from({ length: 1000 }, (_, index) => block(index)).join('')
@@ -64,11 +65,12 @@ describe('codeRanges', () => {
     }
   })
 
-  // A reply that streams gives the cache a new text for each token, and
-  // each token reads the sections before the reply again. The cache holds
-  // 8192 texts: the two halves are more than that, and each half is less.
+  // A reply that streams gives the cache a new text for each token, and a
+  // request or a new state of the editor reads the sections before the
+  // reply again between those texts. The cache holds 8192 texts: the two
+  // halves are more than that, and each half is less.
   it('keeps a text that is read again while new texts fill the cache', () => {
-    const kept = 'A section with `code` that each doc change reads.'
+    const kept = 'A section with `code` that each request reads.'
     const readNewTexts = (from: number, to: number) => {
       for (let index = from; index < to; index++) codeRanges(`The reply has \`${index}\` tokens.`, 'user')
     }

@@ -1103,8 +1103,9 @@ async function compactIfDue(args: StreamStartArgs, reply: ReplyRuntime, jobs: Ta
     finalizeStream(tabId, cancelStreamSession(tabId))
     return REPLY_ENDED
   }
-  // In the tick of the swap: an editor that still holds the old doc writes
-  // the old text back into the tab at its next doc change.
+  // In the tick of the swap: an editor that still holds the old doc puts
+  // the old text back into the tab at its next write-back (a user edit, a
+  // blur, a tab switch).
   sbp('dez.editor/rebuildIfVisible', tabId)
   // The reply text is empty again, so its text state starts new.
   reply.escaper = new ModelTextEscaper()

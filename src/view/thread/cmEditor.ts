@@ -909,7 +909,9 @@ function buildSeparatorDecorations(state: EditorState): RoleSeparators {
 
 /** Whether the pills of the sections `a` and `b` show the same parts of
  *  their models. Thinking is not such a part: `pillThinkingUpdater` draws
- *  it, so a thinking token builds no pill again. */
+ *  it, so a thinking token builds no pill again. A new part of a model
+ *  that a pill shows must be compared here, or the pill keeps its old
+ *  value. */
 function samePillParts(a: readonly SectionModel[], b: readonly SectionModel[]): boolean {
   if (a === b) return true
   if (a.length !== b.length) return false
@@ -946,8 +948,8 @@ function changesPillLine(tr: Transaction, tagPill: boolean): boolean {
 
 // The role pills of the state. Most doc changes (each key press, each
 // token of a stream) only move the pills: the set is then mapped through
-// the change, with no read of the doc text. It is built again only when a
-// pill can show something else, or can come or go.
+// the change, with no scan of the doc. It is built again only when a pill
+// can show something else, or can come or go.
 const roleSeparatorsField = StateField.define<RoleSeparators>({
   create: buildSeparatorDecorations,
   update(value, tr) {

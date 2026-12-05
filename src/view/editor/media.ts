@@ -94,7 +94,7 @@ function heightKey({ kind, src }: MediaTagData): string {
  *
  *  The card of a clip that does not play is lower than a video. CM then
  *  draws too few lines at first, and draws the rest after it measured
- *  those (the observer of `mountPlayer` asks for the measure). */
+ *  those (the observer of `createPlayer` asks for the measure). */
 function fallbackPlayerHeight(kind: MediaTagData['kind']): number {
   const picture = kind === 'video' ? IMAGE_MAX_HEIGHT_PX : 0
   return editorSizePx(picture + MEDIA_BAR_HEIGHT_PX + 2 * MEDIA_PADDING_PX) + 2 * MEDIA_CARD_BORDER_PX
