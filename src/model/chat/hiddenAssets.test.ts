@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { jobsWaitText } from '../tools/jobs'
 import { CARRIED_USER_ASSETS_LABEL, compactionBlockText, compactionTagText } from './compaction'
-import { findHiddenAssets, findJobResults, findKeptAssets, type ChipSection, type HiddenAssetOwner } from './hiddenAssets'
+import { endsKeptAssets, findHiddenAssets, findJobResults, findKeptAssets, type ChipSection, type HiddenAssetOwner } from './hiddenAssets'
 import { findImageReferences, imageIdChange, imageMarkdown, IMAGE_TOOL_KEY } from './images'
 import { findMediaTags, mediaTagText, mediaTagTextWithKeptMark, savedMediaTag, unsavedMediaTag } from './mediaTags'
 import { bridgedInvoke, evalBlock, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock as invoke, waitBlock as wait } from './testing'
@@ -189,6 +189,23 @@ describe('findKeptAssets', () => {
     ]
 
     expect(kept(sections)).toStrictEqual([[], [], [linked]])
+  })
+
+  // The editor keeps its chips while the sections before this end stay,
+  // so the two must end the run at the same section.
+  it('ends the run at the first agent section with text, by the rule that the editor reads', () => {
+    const ends = (role: 'user' | 'agent', text: string) => endsKeptAssets({ role, text })
+    const sections = [
+      { role: 'agent' as const, text: TAG },
+      { role: 'user' as const, text: `${CARRIED_USER_ASSETS_LABEL}\n${linked}` },
+      { role: 'agent' as const, text: '\n\u00A0\t' },
+      { role: 'user' as const, text: `${CARRIED_USER_ASSETS_LABEL}\n${keptImage}` },
+      { role: 'agent' as const, text: '\n.' },
+      { role: 'user' as const, text: `${CARRIED_USER_ASSETS_LABEL}\n${linked}` },
+    ]
+
+    expect(kept(sections)).toStrictEqual([[], [linked], [], [keptImage], [], []])
+    expect([ends('agent', 'A reply.'), ends('agent', '\n.'), ends('agent', '\n\u00A0\t'), ends('agent', ''), ends('user', 'Ask.'), ends('user', '')]).toStrictEqual([true, true, false, false, false, false])
   })
 
   // The block shows only as its chips, so no asset in it can show.

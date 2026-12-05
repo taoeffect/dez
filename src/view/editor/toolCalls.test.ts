@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { compactionBlockText } from '../../model/chat/compaction'
 import { bridgedInvoke, evalBlock, HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, invokeBlock, waitBlock } from '../../model/chat/testing'
 import type { Role } from '../../model/chat/types'
-import { toolBlockText, type ToolBlockStatus } from '../../model/chat/toolBlocks'
+import { toolBlockText, type ToolBlockData, type ToolBlockStatus } from '../../model/chat/toolBlocks'
 import { displayNames } from '../../model/providers/testing'
 import { jobStartedText, jobsWaitText, type JobResultStatus } from '../../model/tools/jobs'
 import { STOPPED_TOOL_RESULT } from '../../model/streams/toolRound'
 import type { ToolArguments } from '../../model/tools/types'
 import { PILL_OPEN, SECTION_SEP, sectionsField, setSectionsEffect, setSectionThinkingEffect } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from '../thread/modelChip'
-import { PLAYER, RED, createState as createThreadState, withSectionModels } from './testing'
+import { PLAYER, RED, createState as createThreadState, drawnWidgets, withSectionModels } from './testing'
 import { intermediateLabel, intermediateSymbols, markdownToolCalls, renderedToolCalls, toolCallLabel, toolCallSummaries, type IntermediateCall } from './toolCalls'
 
 function block(id: string, status: ToolBlockStatus = 'success', result = 'ok'): string {
@@ -40,6 +40,18 @@ function createState(texts: string[], roles: Role[], streaming: string | null = 
 /** The id, state, and source of each call that the editor shows. */
 function shown(state: EditorState): [string, string, string][] {
   return renderedToolCalls(state).map((call) => [call.id, call.state, state.sliceDoc(call.from, call.to)])
+}
+
+/** The widget of each chip that `state` draws, in doc order. */
+function chipWidgets(state: EditorState): WidgetType[] {
+  return drawnWidgets(state).filter((widget) => 'call' in widget)
+}
+
+/** The names of the states of `changed` whose first chip CodeMirror would
+ *  not draw again in place of the first chip of `base`: each has a
+ *  difference that the compare of two chips does not see. */
+function notDrawnAgain(base: EditorState, changed: Record<string, EditorState>): string[] {
+  return Object.entries(changed).filter(([, state]) => chipWidgets(state)[0].eq(chipWidgets(base)[0])).map(([name]) => name)
 }
 
 describe('renderedToolCalls', () => {
@@ -107,15 +119,6 @@ describe('renderedToolCalls', () => {
   // that the final block of a slow call gets must draw a new chip.
   it('keeps the time of a block on its call, and draws a new chip when it changes, but not on an edit before it', () => {
     const timed = (durationMs?: number) => toolBlockText({ id: 'a', name: 'model_list', status: 'success', arguments: { filter: 'gemini' }, result: 'ok', ...(durationMs === undefined ? {} : { durationMs }) })
-    const chipWidgets = (state: EditorState) => state.facet(EditorView.decorations).flatMap((source) => {
-      const widgets: WidgetType[] = []
-      if (typeof source === 'function') return widgets
-      for (const cursor = source.iter(); cursor.value; cursor.next()) {
-        const widget = cursor.value.spec.widget as WidgetType | undefined
-        if (widget) widgets.push(widget)
-      }
-      return widgets
-    })
     const state = createState(['ask', timed()], ['user', 'agent'])
     const stamped = state.update({ changes: { from: state.doc.length - timed().length, to: state.doc.length, insert: timed(2500) } }).state
     const typed = stamped.update({ changes: { from: 0, insert: 'x' } }).state
@@ -124,6 +127,75 @@ describe('renderedToolCalls', () => {
     expect(renderedToolCalls(stamped)[0].durationMs).toBe(2500)
     expect(chipWidgets(stamped)[0].eq(chipWidgets(state)[0])).toBe(false)
     expect(chipWidgets(typed)[0].eq(chipWidgets(stamped)[0])).toBe(true)
+  })
+})
+
+// CodeMirror keeps the DOM of a chip while `eq` of its widget holds, and
+// asks on each doc change: a part that the compare does not read stays
+// stale on the screen.
+describe('the compare of two chips (ToolCallWidget.eq)', () => {
+  const PICTURE = { file: 'f1.png', label: 'asset_view: the image @b.', width: 64, height: 48, bytes: 300 }
+  const BASE: ToolBlockData = { id: 'a', name: 'model_list', status: 'success', arguments: { filter: 'gemini' }, result: 'ok', durationMs: 1200, pictures: [PICTURE], bridged: { calls: [bridgedInvoke('j-aaaa')], more: 0 } }
+
+  /** A state whose one agent section is `text`, after a user section. */
+  function reply(text: string, streaming = false): EditorState {
+    return createState(['ask', text], ['user', 'agent'], streaming ? 's1' : null)
+  }
+
+  it('draws a new chip for a change of each part that the block gives the call', () => {
+    const changed: Record<string, ToolBlockData> = {
+      'the id': { ...BASE, id: 'b' },
+      'the name': { ...BASE, name: 'model_invoke' },
+      'the status': { ...BASE, status: 'error' },
+      'an argument': { ...BASE, arguments: { filter: 'claude' } },
+      'a new argument': { ...BASE, arguments: { filter: 'gemini', type: 'image' } },
+      'the result': { ...BASE, result: 'ok.' },
+      'the time': { ...BASE, durationMs: 1300 },
+      'no time': { ...BASE, durationMs: undefined },
+      'the file of a picture': { ...BASE, pictures: [{ ...PICTURE, file: 'f2.png' }] },
+      'the label of a picture': { ...BASE, pictures: [{ ...PICTURE, label: 'asset_view: the image @c.' }] },
+      'one more picture': { ...BASE, pictures: [PICTURE, { ...PICTURE, file: 'f2.png' }] },
+      'no picture': { ...BASE, pictures: [] },
+      'a tool call of the code': { ...BASE, bridged: { calls: [bridgedInvoke('j-aaaa', 1, 'A dog')], more: 0 } },
+      'one more tool call of the code': { ...BASE, bridged: { calls: [bridgedInvoke('j-aaaa'), bridgedInvoke('j-bbbb', 2)], more: 0 } },
+      'the count of the tool calls that the block left out': { ...BASE, bridged: { calls: [bridgedInvoke('j-aaaa')], more: 2 } },
+    }
+    const states = Object.fromEntries(Object.entries(changed).map(([name, data]) => [name, reply(toolBlockText(data))]))
+
+    expect(notDrawnAgain(reply(toolBlockText(BASE)), states)).toStrictEqual([])
+  })
+
+  it('draws a new chip when the reply of a running call ends', () => {
+    const state = reply(block('a', 'running'), true)
+    const ended = state.update({ effects: setStreamingSectionEffect.of(null) }).state
+
+    expect(renderedToolCalls(ended)[0].state).toBe('interrupted')
+    expect(notDrawnAgain(state, { ended })).toStrictEqual([])
+  })
+
+  // The summary of a call tells it apart from the other calls of its
+  // tool, so a new call can change the summary of an old one.
+  it('draws a new chip when another call of the section changes its summary', () => {
+    const prompt = (end: string) => toolBlockText({ id: end, name: 'model_list', status: 'success', arguments: { filter: `The very long shared start of a filter ${end}` }, result: 'ok' })
+    const state = reply(prompt('one'))
+    const two = state.update({ changes: { from: state.doc.length, insert: `\n${prompt('two')}` } }).state
+
+    expect(renderedToolCalls(two)[0].summary).not.toBe(renderedToolCalls(state)[0].summary)
+    expect(notDrawnAgain(state, { two })).toStrictEqual([])
+  })
+
+  it('keeps the chip of a call for a change that leaves each part of it: a new state, text before it, text after it, and a call after it', () => {
+    const text = toolBlockText(BASE)
+    const state = reply(text)
+    const kept = {
+      'a new state of the same doc': reply(text),
+      'text before the chip': state.update({ changes: { from: 0, insert: 'more ' } }).state,
+      'text after the chip': state.update({ changes: { from: state.doc.length, insert: '\nDone.' } }).state,
+      'a call after the chip': state.update({ changes: { from: state.doc.length, insert: `\n${block('b')}` } }).state,
+      'a chip that moves to a later section': createState(['ask', 'A reply.', 'more', text], ['user', 'agent', 'user', 'agent']),
+    }
+
+    expect(notDrawnAgain(state, kept)).toStrictEqual(Object.keys(kept))
   })
 })
 
@@ -282,6 +354,41 @@ describe('the intermediate data of a call (RenderedToolCall.intermediate)', () =
     expect(labels(state)).toStrictEqual(['paint', null])
     expect(labels(named)).toStrictEqual(['Paint Pro', null])
   })
+
+  // The chip shows the count and the types of the hidden assets, and its
+  // open panel the assets and the text.
+  it('draws a new chip for a change of each part of the intermediate data, and keeps it for a change of none', () => {
+    const clip = hiddenClip('j-aaaa')
+    const image = hiddenImage('j-aaaa', 'b', { providerId: 'studio', modelId: 'paint' })
+    const made = (lines: string[]) => createThreadState(['ask', [INVOKE, ...lines].join('\n')], ['user', 'agent'])
+    const base = made(['', clip, '', image])
+    const changed = {
+      'no asset': made([]),
+      'one asset less': made(['', clip]),
+      'one asset more': made(['', clip, '', image, '', hiddenImage('j-aaaa', 'd')]),
+      'the other order': made(['', image, '', clip]),
+      'the file of the image': made(['', clip, '', image.replace('one.png', 'two.png')]),
+      'the id of the image': made(['', clip, '', hiddenImage('j-aaaa', 'd', { providerId: 'studio', modelId: 'paint' })]),
+      'the model of the image': made(['', clip, '', hiddenImage('j-aaaa', 'b', { providerId: 'studio', modelId: 'draw' })]),
+      'the name of the model of the image': base.update({ effects: setModelDisplayNamesEffect.of(displayNames({ 'studio/paint': 'Paint Pro' })) }).state,
+      'the file of the clip': made(['', clip.replace('one.wav', 'two.wav'), '', image]),
+      'the web address of the clip': made(['', clip.replace('clips.example/one.wav', 'clips.example/two.wav'), '', image]),
+      'the expiry of the clip': made(['', clip.replace('2026-11-14', '2026-11-15'), '', image]),
+      'the id of the clip': made(['', hiddenClip('j-aaaa', 'd'), '', image]),
+      'the kind of the clip': made(['', hiddenClip('j-aaaa', 'c', 'video'), '', image]),
+    }
+    const text = (status: JobResultStatus, result: string) => made([waited(status, result)])
+    const results = {
+      'the text of the job': text('finished', 'The cat is red.'),
+      'the status of the job': text('failed', 'The cat is blue.'),
+      'no result of the job': made([]),
+    }
+
+    expect(notDrawnAgain(base, changed)).toStrictEqual([])
+    expect(notDrawnAgain(text('finished', 'The cat is blue.'), results)).toStrictEqual([])
+    expect(notDrawnAgain(text('failed', 'No answer.'), { 'the other status with no text': text('timed out', 'No answer.') })).toStrictEqual([])
+    expect(notDrawnAgain(base, { 'a new state': made(['', clip, '', image]), 'text after the assets': made(['', clip, '', image, '', 'Done.']) })).toStrictEqual(['a new state', 'text after the assets'])
+  })
 })
 
 describe('the spacing of the chip lines', () => {
@@ -411,6 +518,24 @@ describe('the spacing of the chip lines', () => {
 
     expect(compacted([block('a'), 'Done.'])).toEqual([...blockRows, 'chip a', SPACE, 'Done.', SECTION_SEP, 'ask'])
     expect(compacted(['Working.', block('a'), 'Done.'])).toEqual([...blockRows, 'Working.', SPACE, 'chip a', SPACE, 'Done.', SECTION_SEP, 'ask'])
+  })
+
+  // Each agent section takes its own hidden assets from the list of the
+  // whole doc, which is in doc order.
+  it('reads for each agent section only its own hidden assets, past a section with a hidden asset and no chip', () => {
+    const first = [invokeBlock('j-aaaa'), '', hiddenImage('j-aaaa'), 'Done.']
+    const later = [hiddenImage('j-aaaa', 'd'), '', 'More of the first job.']
+    const second = ['Wait.', invokeBlock('j-bbbb', { number: 2 }), '', hiddenClip('j-bbbb', 'e'), '', block('b'), hiddenImage('j-bbbb', 'f'), 'End.']
+    const state = createState(['ask', first.join('\n'), 'more', later.join('\n'), 'go on', second.join('\n')], ['user', 'agent', 'user', 'agent', 'user', 'agent'])
+
+    expect(rows(state)).toEqual([
+      'ask', SECTION_SEP,
+      'chip call_1', '', COLLAPSED, 'Done.', SECTION_SEP,
+      'more', SECTION_SEP,
+      COLLAPSED, COLLAPSED, 'More of the first job.', SECTION_SEP,
+      'go on', SECTION_SEP,
+      'Wait.', SPACE, 'chip call_2', COLLAPSED, COLLAPSED, COLLAPSED, 'chip b', COLLAPSED, 'End.',
+    ])
   })
 })
 

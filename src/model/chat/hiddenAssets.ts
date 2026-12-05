@@ -195,6 +195,16 @@ function blockAssetsOf(text: string, to: number, rule: LinkedPathRule): HiddenAs
   return assets.sort((a, b) => a.from - b.from)
 }
 
+/** Whether a section with this role and text, at a place after the first
+ *  section, ends the run of the sections that the assets chip of the
+ *  compaction reads (`findKeptAssets`): the first agent section with text
+ *  after the compaction section. The editor keeps its chips while no
+ *  section of that run changes (compactionChip.ts), so it reads the end
+ *  of the run from this rule. */
+export function endsKeptAssets({ role, text }: { role: Role, text: string }): boolean {
+  return role === 'agent' && /\S/.test(text)
+}
+
 /** The assets that the assets chip of the compaction shows: for each of
  *  `sections` (a whole conversation, in order; `text` is the whole text of
  *  a section), its kept assets in order, with offsets in its text.
@@ -205,8 +215,9 @@ function blockAssetsOf(text: string, to: number, rule: LinkedPathRule): HiddenAs
  *  block is hidden, with or without the kept mark (`blockAssetsOf`). In
  *  the user sections right after it (the oldest layout), an asset with the
  *  kept mark is hidden only in a section of the carried assets of the user
- *  (`isCarriedUserAssets`). A blank section ends that run as little as it
- *  ends the compaction message of a request. At any other place a marked
+ *  (`isCarriedUserAssets`). The first agent section with text ends that
+ *  run (`endsKeptAssets`); a blank section ends it as little as it ends
+ *  the compaction message of a request. At any other place a marked
  *  asset shows as any other asset: in a kept message of the user of that
  *  layout, the mark only tells a request to send no pixels. */
 export function findKeptAssets(sections: readonly { role: Role, text: string }[]): HiddenAsset[][] {
@@ -216,10 +227,9 @@ export function findKeptAssets(sections: readonly { role: Role, text: string }[]
   if (!block) return kept
   kept[0] = blockAssetsOf(first.text, block.to, blockLinkedRule(block))
   for (let index = 1; index < sections.length; index++) {
-    const { role, text } = sections[index]
-    if (text.trim() === '') continue
-    if (role === 'agent') break
-    if (isCarriedUserAssets(text)) kept[index] = keptUserAssets(text)
+    const section = sections[index]
+    if (endsKeptAssets(section)) break
+    if (section.role === 'user' && isCarriedUserAssets(section.text)) kept[index] = keptUserAssets(section.text)
   }
   return kept
 }

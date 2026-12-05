@@ -2,14 +2,17 @@ import { StateEffect, StateField, type EditorState, type Extension } from '@code
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { blockLinkedRule, readCompactionBlock, type CompactionBlock } from '../../model/chat/compaction'
 import { compactionNotesParts } from '../../model/chat/compactionNotes'
+import { endsKeptAssets } from '../../model/chat/hiddenAssets'
 import { linkedPathCounts } from '../../model/chat/images'
 import type { ShownPicture } from '../../model/chat/shownPictures'
 import { countOf } from '../../utils/countText'
+import { sameItems } from '../../utils/sameItems'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
 import { compactionBlockRange } from './compactionBlock'
 import { hiddenAssets, hiddenAssetsOfChips } from './hiddenAssets'
-import { assetModelsChanged, sectionRolesChanged } from './lineBlocks'
+import { assetModelsChanged } from './lineBlocks'
+import { sectionSpans, type SectionSpan } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
 import {
   CHIP_CLASS,
@@ -26,6 +29,7 @@ import {
   panelAsset,
   renderHiddenPart,
   renderOpenState,
+  samePanelAsset,
   showLongListRow,
   span,
   type PanelAsset,
@@ -252,21 +256,28 @@ function createChipRoot(view: EditorView, part: CompactionChipPart, data: Compac
   return root
 }
 
+function samePicture(a: ShownPicture, b: ShownPicture): boolean {
+  return a.file === b.file && a.label === b.label && a.width === b.width && a.height === b.height && a.bytes === b.bytes
+}
+
 // The parts of the data that a drawn widget cannot take in place.
 function sameShape(a: CompactionChipData, b: CompactionChipData): boolean {
-  return a.count === b.count && JSON.stringify(a.pictures) === JSON.stringify(b.pictures) && PARTS.every((part) => hasPanel(part, a) === hasPanel(part, b))
+  return a.count === b.count && PARTS.every((part) => hasPanel(part, a) === hasPanel(part, b)) && sameItems(a.pictures, b.pictures, samePicture)
 }
 
 class CompactionChipsWidget extends WidgetType {
   constructor(readonly data: CompactionChipData) {
     super()
   }
-  // The data holds no doc offsets, and its fields keep one order.
+  // Every part that `toDOM` draws must be compared here, or CM keeps stale
+  // DOM. The data holds no doc offsets. The compare reads the fields, with
+  // the assets last, and stops at the first difference: a conversation
+  // can keep some hundred assets.
   eq(other: WidgetType): boolean {
     if (!(other instanceof CompactionChipsWidget)) return false
     const { data } = other
     return sameShape(data, this.data) && data.dropped === this.data.dropped && data.assetsText === this.data.assetsText
-      && data.summary === this.data.summary && JSON.stringify(data.assets) === JSON.stringify(this.data.assets)
+      && data.summary === this.data.summary && sameItems(data.assets, this.data.assets, samePanelAsset)
   }
   toDOM(view: EditorView): HTMLElement {
     const root = document.createElement('div')
@@ -328,13 +339,37 @@ function buildCompactionChips(state: EditorState): DecorationSet {
   return Decoration.set(block.to > tagLine.to ? [chips, hiddenBlockLines.range(tagLine.to + 1, block.to)] : [chips])
 }
 
+/** Whether the chips read the same text in the two states whose section
+ *  spans are `before` and `after`. The chips read the first section, and
+ *  each section after it up to the first agent section with text
+ *  (`findKeptAssets`). A section keeps its key object only while no
+ *  change is in it and its role stays (sectionSpans.ts). So when each of
+ *  those sections has the key that it had, the doc is the same from its
+ *  start to the end of the last one: the chips have the same data, at the
+ *  same places. */
+function readsSameSections(before: readonly SectionSpan[], after: readonly SectionSpan[]): boolean {
+  if (before === after) return true
+  for (let index = 0; ; index++) {
+    const a: SectionSpan | undefined = before[index]
+    const b: SectionSpan | undefined = after[index]
+    // The first section is the compaction section: it never ends the run.
+    const aEnds = !a || (index > 0 && endsKeptAssets(a.key))
+    const bEnds = !b || (index > 0 && endsKeptAssets(b.key))
+    if (aEnds || bEnds) return aEnds && bEnds
+    if (a.key !== b.key) return false
+  }
+}
+
 /** The chips, as a block after the tag line, which shows as the pill of
  *  the section, and the other lines of the block out of view. Block
- *  decorations must come from a state field. A new model label of a kept
- *  asset (`assetModelsChanged`) goes into the panel of the assets chip. */
+ *  decorations must come from a state field. The value stays while the
+ *  sections that the chips read stay (`readsSameSections`): a token of a
+ *  later reply, or a key in a later message, builds no chips again. A new
+ *  model label of a kept asset (`assetModelsChanged`) goes into the panel
+ *  of the assets chip. */
 const compactionChipField = StateField.define<DecorationSet>({
   create: buildCompactionChips,
-  update: (value, tr) => tr.docChanged || sectionRolesChanged(tr) || assetModelsChanged(tr) ? buildCompactionChips(tr.state) : value,
+  update: (value, tr) => !readsSameSections(sectionSpans(tr.startState), sectionSpans(tr.state)) || assetModelsChanged(tr) ? buildCompactionChips(tr.state) : value,
   provide: (field) => EditorView.decorations.from(field),
 })
 

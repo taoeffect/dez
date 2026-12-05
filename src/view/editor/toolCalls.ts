@@ -19,9 +19,10 @@ import { awaitedJobsText, isIntermediateCall, toolDefinition } from '../../model
 import type { ToolArguments, ToolArgumentValue } from '../../model/tools/types'
 import { countOf } from '../../utils/countText'
 import { longDuration } from '../../utils/durationText'
+import { sameItems } from '../../utils/sameItems'
 import { assetIcon } from '../assetIcons'
 import { assetModelLabel } from '../assetModelLabel'
-import { modelLabel, type ModelFacts } from '../modelLabel'
+import { modelLabel, sameModelFacts, type ModelFacts } from '../modelLabel'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames, streamingSectionField } from '../thread/modelChip'
 import AssetList from './AssetList.vue'
@@ -31,7 +32,7 @@ import { eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineStarts, type Hidd
 import { createImage, updateImageModel } from './images'
 import { agentSectionTexts, assetModelsChanged, chipBlocks, lineBlocks, sectionRolesChanged } from './lineBlocks'
 import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
-import { createPlayer, destroyPlayer, isInSelectableTooltip, updatePlayer } from './media'
+import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, updatePlayer } from './media'
 import type { DocRange } from './pendingRanges'
 import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
@@ -95,6 +96,16 @@ export function panelAsset(asset: HiddenDocAsset, linkedSrc: boolean, names: Mod
   return { kind: 'clip', tag: { kind, id, type, src, url, expires, other }, linkedSrc, model }
 }
 
+/** Whether a panel draws `a` and `b` as the same asset in the same way:
+ *  every field of an image (`ImageWidget.eq`), and for a clip what its
+ *  player shows (`samePlayerFacts`, the rule of a player in the text). The
+ *  `other` attributes of a clip tag are not compared: no part of the view
+ *  reads them, and the model mark among them is in `model`. */
+export function samePanelAsset(a: PanelAsset, b: PanelAsset): boolean {
+  if (a.kind === 'image') return b.kind === 'image' && a.path === b.path && a.id === b.id && a.linked === b.linked && sameModelFacts(a.model, b.model)
+  return b.kind === 'clip' && samePlayerFacts(a, b)
+}
+
 /** What the chip of an intermediate call shows on top of the parts of
  *  every chip. A call is intermediate when it asks to hide what its job
  *  makes (`isIntermediateCall`: `is_intermediate` of `model_invoke`, of
@@ -130,6 +141,10 @@ export interface IntermediateCall {
  *  offsets. */
 export interface RenderedToolCall extends ToolBlock {
   state: ToolCallState
+  /** The doc text of the block. Each other part that the block gives the
+   *  call is read from this text alone (`readBlock`, toolBlocks.ts), so
+   *  two calls with the same source have the same parts (`sameCall`). */
+  source: string
   /** Null for a call that is not intermediate. */
   intermediate: IntermediateCall | null
   /** The chip's short form of the arguments (`toolCallSummaries`). */
@@ -373,15 +388,21 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
   }))
   const results = findJobResults(agentTexts.map(({ section, text, chips }) => ({ role: section.role, text, blocks: chips })))
   const ofCalls = hidden.filter((asset) => asset.owner.kind === 'job')
+  // The index in `hidden` of the first asset that no section so far read.
+  // `hidden` and the sections are in doc order, so one sweep over `hidden`
+  // gives each section its own hidden assets.
+  let nextHidden = 0
   agentTexts.forEach(({ section, from, text, chips }, sectionIndex) => {
+    // A section with no chip has no call and no spacing.
+    if (chips.length === 0) return
     const summaries = toolCallSummaries(chips)
-    const sectionHidden = hidden.filter((asset) => asset.from >= from && asset.to <= from + text.length)
     chips.forEach((block, index) => {
       const state = toolCallState(block, section.id === streamingSectionId)
       calls.push({
         ...block,
         from: from + block.from,
         to: from + block.to,
+        source: text.slice(block.from, block.to),
         state,
         intermediate: intermediateCall(block, state, ofCalls, results[sectionIndex][index], names),
         summary: summaries[index],
@@ -392,9 +413,23 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
     // their lines count as blank lines (`ChipSpacing`). A chip with only a
     // hidden asset between it and text, and no blank line, gets no space
     // there; the writers of an asset always put a blank line on one side.
-    let spaced = from < blockEnd ? `${' '.repeat(blockEnd - from)}${text.slice(blockEnd - from)}` : text
-    for (const asset of sectionHidden) spaced = `${spaced.slice(0, asset.from - from)}${' '.repeat(asset.to - asset.from)}${spaced.slice(asset.to - from)}`
-    addSectionSpacing(spacing, spaced, from, chips)
+    // The text is built from its parts in one pass: a copy of the whole
+    // text for each hidden asset is slow in a long reply.
+    const parts: string[] = []
+    // The end of the part of `text` that `parts` holds.
+    let at = Math.max(0, blockEnd - from)
+    if (at > 0) parts.push(' '.repeat(at))
+    for (; nextHidden < hidden.length && hidden[nextHidden].to <= from + text.length; nextHidden++) {
+      const end = hidden[nextHidden].to - from
+      // The asset is before the section (in a user section, or in an
+      // agent section with no chip), or in the compaction block, under
+      // the spaces of the block.
+      if (end <= at) continue
+      const start = Math.max(at, hidden[nextHidden].from - from)
+      parts.push(text.slice(at, start), ' '.repeat(end - start))
+      at = end
+    }
+    addSectionSpacing(spacing, at === 0 ? text : `${parts.join('')}${text.slice(at)}`, from, chips)
   })
   return { calls, spacing }
 }
@@ -1081,12 +1116,19 @@ function renderCallOpenState(view: EditorView, root: HTMLElement, call: Rendered
 
 // Every part of a call that the chip draws, but its intermediate data and
 // its summary, and the live time of a call that runs (`liveTimes.ts`).
-// Arguments keep their definition order, so equal ones give equal JSON,
-// and so do the pictures and the tool calls of the code of two reads of
-// one block.
+// The block gives each of those parts but the state, and all of them are
+// read from its text (`RenderedToolCall.source`): the id, the name, the
+// arguments, the result, the time, the pictures, and the tool calls of
+// the code. So one text compare stands for them all.
 function sameCall(a: RenderedToolCall, b: RenderedToolCall): boolean {
-  return a.id === b.id && a.name === b.name && a.state === b.state && a.result === b.result && a.durationMs === b.durationMs && JSON.stringify(a.arguments) === JSON.stringify(b.arguments)
-    && JSON.stringify(a.pictures) === JSON.stringify(b.pictures) && JSON.stringify(a.bridged) === JSON.stringify(b.bridged)
+  return a.state === b.state && a.source === b.source
+}
+
+// Whether two chips show the same intermediate data, field by field. The
+// data holds no doc offsets.
+function sameIntermediate(a: IntermediateCall | null, b: IntermediateCall | null): boolean {
+  if (!a || !b) return a === b
+  return a.text === b.text && a.status === b.status && sameItems(a.jobIds, b.jobIds, (id, other) => id === other) && sameItems(a.assets, b.assets, samePanelAsset)
 }
 
 /** A chip and, while open, its panel. The open state is not part of the
@@ -1099,9 +1141,11 @@ class ToolCallWidget extends WidgetType {
   }
   // Every part that `toDOM` draws must be compared here, or CM keeps stale
   // DOM. Doc offsets are left out: a stream token before a chip moves it.
-  // The intermediate data holds none, and its fields keep one order.
+  // CM asks for each chip on each doc change, so the compare makes no
+  // text of a call: it reads the fields, and stops at the first
+  // difference.
   eq(other: WidgetType): boolean {
-    return other instanceof ToolCallWidget && sameCall(this.call, other.call) && this.call.summary === other.call.summary && JSON.stringify(this.call.intermediate) === JSON.stringify(other.call.intermediate)
+    return other instanceof ToolCallWidget && sameCall(this.call, other.call) && this.call.summary === other.call.summary && sameIntermediate(this.call.intermediate, other.call.intermediate)
   }
   toDOM(view: EditorView): HTMLElement {
     const root = span(ROOT_CLASS)
