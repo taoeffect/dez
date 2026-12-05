@@ -158,10 +158,11 @@ function isAloneOnItsLine(text: string, from: number, to: number): boolean {
 // What the rule of the hidden assets reads from one section alone.
 interface MarkedAssets {
   /** The assets of the section with the hidden mark of a job, at a place
-   *  where a chip can hide one, in text order. `owner` is the chip of a
-   *  block of the section itself; null when no block of the section
-   *  started the job, so that only an earlier section can own the asset. */
-  assets: readonly { asset: AssetText, jobId: string, owner: HiddenAssetOwner | null }[]
+   *  where a chip can hide one, in text order. `own` is the hidden asset
+   *  with the chip of a block of the section itself as its owner; null
+   *  when no block of the section started the job, so that only an
+   *  earlier section can own the asset. */
+  assets: readonly { asset: AssetText, jobId: string, own: HiddenAsset | null }[]
   /** The hidden assets of the section, when the section alone tells them
    *  (each asset has its owner in the section); else null. */
   hidden: readonly HiddenAsset[] | null
@@ -190,9 +191,9 @@ const markedAssetsOf = bySection((section: ChipSection): MarkedAssets => {
   const hidden: HiddenAsset[] = []
   const assets = marked.map(({ asset, jobId }) => {
     const callId = ownStartId(section, jobId, asset.from)
-    const owner: HiddenAssetOwner | null = callId === null ? null : { kind: 'job', jobId, callId }
-    if (owner) hidden.push({ ...asset, owner })
-    return { asset, jobId, owner }
+    const own: HiddenAsset | null = callId === null ? null : { ...asset, owner: { kind: 'job', jobId, callId } }
+    if (own) hidden.push(own)
+    return { asset, jobId, own }
   })
   return { assets, hidden: hidden.length === assets.length ? hidden : null }
 })
@@ -229,9 +230,9 @@ export function findHiddenAssets(sections: readonly ChipSection[]): readonly (re
     const { assets, hidden } = markedAssetsOf(section)
     if (hidden) return hidden
     const owned: HiddenAsset[] = []
-    for (const { asset, jobId, owner } of assets) {
-      if (owner) {
-        owned.push({ ...asset, owner })
+    for (const { asset, jobId, own } of assets) {
+      if (own) {
+        owned.push(own)
         continue
       }
       const earlier = earlierStart(index, jobId)

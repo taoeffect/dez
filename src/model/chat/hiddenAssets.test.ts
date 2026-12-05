@@ -120,6 +120,15 @@ describe('findHiddenAssets in a conversation (the chip that owns an asset)', () 
       .toStrictEqual([[], [], [['j-aaaa call_1', image]]])
   })
 
+  it('gives each asset of a section with assets of its own chip and of the chip of an earlier reply its owner, in text order', () => {
+    const own = hiddenImage('j-bbbb', 'e')
+    expect(foundIn([
+      ['agent', invoke('j-aaaa')],
+      ['user', 'Go on.'],
+      ['agent', `${clip}\n\n${invoke('j-bbbb', { id: 'call_2' })}\n\n${own}\n\n${image}`],
+    ])).toStrictEqual([[], [], [['j-aaaa call_1', clip], ['j-bbbb call_2', own], ['j-aaaa call_1', image]]])
+  })
+
   it('gives an asset of a section with two chips of its job to the nearest one before it, else to the first one after it', () => {
     const [first, second, third] = ['b', 'c', 'd'].map((id) => hiddenImage('j-aaaa', id))
     const text = `${first}\n\n${invoke('j-aaaa')}\n\n${second}\n\n${invoke('j-aaaa', { id: 'call_2' })}\n\n${third}`
