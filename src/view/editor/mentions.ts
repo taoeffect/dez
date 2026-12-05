@@ -2,7 +2,6 @@ import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import { namedMentions, type AssetKind, type MentionSection } from '../../model/chat/assetMentions'
 import { plainLiveText, type PlainLiveText } from '../../model/chat/content'
-import { sectionsField } from '../thread/cmEditor'
 import { assetJumps, jumpToAsset, mentionTarget } from './assetJump'
 import { assetPreview } from './assetPreview'
 import { compactionBlockEnd } from './compactionBlock'
@@ -70,9 +69,8 @@ const plainSection = sectionMemo(({ text, role }): PlainSection => {
  *  inside it, which a request reads as one word (`@` at the end of a
  *  pill's body and the id right after the pill): one mark cannot go over
  *  the marker's hidden range. A state with no `sectionsField` has no
- *  roles, so it has no chips. */
+ *  sections (`sectionTexts`), so it has no chips. */
 function findShownMentions(state: EditorState): ShownMention[] {
-  if (!state.field(sectionsField, false)) return []
   const texts = sectionTexts(state)
   const plain = texts.map(({ key }) => plainSection(key))
   const named = namedMentions(plain.map(({ section }) => section))
