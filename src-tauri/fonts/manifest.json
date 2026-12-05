@@ -281,6 +281,36 @@
       "licenseUrl": "https://raw.githubusercontent.com/dharmatype/Bebas-Neue/686d14af640c17af3691c597778f121d840d9051/OFL.txt",
       "size": 61400,
       "sha256": "08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73"
+    },
+    "Montserrat-ExtraBold.otf": {
+      "family": "Montserrat ExtraBold",
+      "style": "Regular",
+      "weight": 800,
+      "display": true,
+      "scripts": "Latin, Cyrillic (a wide, heavy geometric title face)",
+      "repository": "https://github.com/JulietaUla/Montserrat",
+      "release": "v9.000",
+      "url": "https://raw.githubusercontent.com/JulietaUla/Montserrat/f1f4e9b630b6ac52f1c55c572b29d2a5c3535139/fonts/otf/Montserrat-ExtraBold.otf",
+      "license": "OFL-1.1",
+      "licenseFile": "Montserrat-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/JulietaUla/Montserrat/f1f4e9b630b6ac52f1c55c572b29d2a5c3535139/OFL.txt",
+      "size": 325756,
+      "sha256": "1d701c2f3edf277eed83e4cc2e78908b0ef1a53c5420f02d1db7f2da2bc33d32"
+    },
+    "Montserrat-Black.otf": {
+      "family": "Montserrat Black",
+      "style": "Regular",
+      "weight": 900,
+      "display": true,
+      "scripts": "Latin, Cyrillic (a wide, heavy geometric title face)",
+      "repository": "https://github.com/JulietaUla/Montserrat",
+      "release": "v9.000",
+      "url": "https://raw.githubusercontent.com/JulietaUla/Montserrat/f1f4e9b630b6ac52f1c55c572b29d2a5c3535139/fonts/otf/Montserrat-Black.otf",
+      "license": "OFL-1.1",
+      "licenseFile": "Montserrat-OFL.txt",
+      "licenseUrl": "https://raw.githubusercontent.com/JulietaUla/Montserrat/f1f4e9b630b6ac52f1c55c572b29d2a5c3535139/OFL.txt",
+      "size": 303080,
+      "sha256": "b8c0e2f47868a9f3f7b67470ff16de6783a2e1989747fbf83d9a7165c2f5fa8c"
     }
   }
 }

@@ -28,11 +28,12 @@ import { endedReply, newTab, submit } from './harness/thread'
 //   animation (a caption cross-fade, a move). The measure is the mean
 //   difference of the gray pixels at 320 × 180.
 //
-// The fonts differ: Noto Sans Mono and Montserrat of the reference are not
-// shipped, so the port draws with JetBrains Mono and Noto Sans Bold. No
-// frame is the same as that of Manim, so each frame has its own limit: its
-// difference in the first green run (Linux arm64), plus about 1. A frame
-// with only the background is 3 to 12 over each limit.
+// The fonts differ: Noto Sans Mono and Montserrat Bold of the reference are
+// not shipped (Dez ships only the ExtraBold and Black faces of Montserrat),
+// so the port draws with JetBrains Mono and Noto Sans Bold. No frame is the
+// same as that of Manim, so each frame has its own limit: its difference in
+// the first green run (Linux arm64), plus about 1. A frame with only the
+// background is 3 to 12 over each limit.
 //
 // The reference frames were taken once from the clips of Manim (local
 // only: `primes/build/videos/v1_paraboloid/720p30/<scene>.mp4`, 1280 × 720

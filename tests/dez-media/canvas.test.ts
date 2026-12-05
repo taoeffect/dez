@@ -21,7 +21,7 @@ describe('dez-media useShippedFonts', () => {
     const posters = [...new Set(DEZ_FONTS.filter(({ display }) => display).map(({ family }) => `"${family}"`))]
     const texts = [...new Set(DEZ_FONTS.filter(({ display }) => !display).map(({ family }) => `"${family}"`))]
 
-    expect(posters).toStrictEqual(['"Anton"', '"Bebas Neue"'])
+    expect(posters).toStrictEqual(['"Anton"', '"Bebas Neue"', '"Montserrat ExtraBold"', '"Montserrat Black"'])
     expect(families).toStrictEqual(texts)
     expect(families[0]).toBe('"Noto Sans"')
     const registered = use.mock.calls.map(([family]) => `"${family}"`)

@@ -43,11 +43,12 @@ export default async function main(parameters, dez) {
   draws no text before `useShippedFonts(dez.fonts)` of `dez-media/canvas`. It gives the shipped families as one list
   for `ctx.font`, which draws each script that the fonts cover. One family of `dez.fonts` alone draws only its own
   scripts.
-- The list leaves out the poster fonts (`display: true` in `dez.fonts`: Anton, Bebas Neue). A text draws with one
-  only when it names it first: ``ctx.font = `96px "Bebas Neue", ${families}` ``.
-- Each entry of `dez.fonts` has the `family` and the `weight` of its face. A light, condensed, or black
-  face has a family of its own: ``ctx.font = `48px "Noto Sans Light", ${families}` ``. `bold` takes the bold face of
-  a family that has one.
+- The list leaves out the poster fonts (`display: true` in `dez.fonts`: Anton, Bebas Neue, Montserrat ExtraBold,
+  Montserrat Black). A text draws with one only when it names it first:
+  ``ctx.font = `96px "Bebas Neue", ${families}` ``.
+- Each entry of `dez.fonts` has the `family` and the `weight` of its face. A light, condensed, extra-bold, or black
+  face has a family of its own: ``ctx.font = `48px "Noto Sans Light", ${families}` ``, `"Montserrat Black"`. `bold`
+  takes the bold face of a family that has one.
 - A font file that the user added is in the work folder, as `/work/data-1.ttf`. Load it with `FontLibrary` of
   `skia-canvas` (``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)``), and name it first:
   ``ctx.font = `48px "My Font", ${families}` ``. Its own family name does not matter: the first argument is the

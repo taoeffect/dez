@@ -366,10 +366,11 @@ describe('appRunDescription', () => {
     // The light and the black faces have the style "Regular": the weight
     // comes from the font file.
     const facts = new Map(fonts.map(({ file, weight, display }) => [file, { weight, display }]))
-    expect(['NotoSans-Light.ttf', 'NotoSerifCJKjp-Black.otf', 'Anton-Regular.ttf'].map((file) => facts.get(file))).toStrictEqual([
+    expect(['NotoSans-Light.ttf', 'NotoSerifCJKjp-Black.otf', 'Anton-Regular.ttf', 'Montserrat-Black.otf'].map((file) => facts.get(file))).toStrictEqual([
       { weight: 300, display: undefined },
       { weight: 900, display: undefined },
       { weight: 400, display: true },
+      { weight: 900, display: true },
     ])
   })
 

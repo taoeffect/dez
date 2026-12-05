@@ -28,8 +28,9 @@ export interface ShippedFont {
   family: string
   /** Its CSS weight: `usWeightClass` of its OS/2 table. */
   weight: number
-  /** Set for a poster font (Anton, Bebas Neue), which no fallback list of
-   *  text holds: a text draws with it only when it names it first. */
+  /** Set for a poster font (Anton, Bebas Neue, Montserrat ExtraBold,
+   *  Montserrat Black), which no fallback list of text holds: a text draws
+   *  with it only when it names it first. */
   display?: true
   /** The scripts that it draws. */
   scripts: string

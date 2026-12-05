@@ -53,8 +53,8 @@ const FONTS_HINT = 'renderScene takes `fonts` as a list of font files, which Wan
  * option of a `Text`, or `<span font_family="…">`) first, then each family
  * of the chain in its order, and in a family the face with the nearest
  * weight (`{ weight: W.BOLD }`, `<b>`): the first face that has a character
- * draws it. The poster fonts (Anton, Bebas Neue) draw only text that names
- * them.
+ * draws it. The poster fonts (Anton, Bebas Neue, Montserrat ExtraBold,
+ * Montserrat Black) draw only text that names them.
  *
  * @param {new (...args: any[]) => Scene} SceneClass
  * @param {{ outputFolder: string, fonts: readonly ShippedFont[] }} dez the `dez` object of the run

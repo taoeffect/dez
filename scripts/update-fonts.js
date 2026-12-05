@@ -219,6 +219,24 @@ export const FONT_SOURCES = [
     },
     'fonts/BebasNeue(2018)ByDhamraType/ttf',
     ['BebasNeue-Regular.ttf']
+  ),
+  // The CFF (OTF) files of Montserrat: its TTF files are hinted and larger,
+  // and hints help only small text on a screen. Each reader of the fonts
+  // (FreeType in drawtext, libass, skia-canvas, and opentype.js in Wanim)
+  // reads CFF outlines, as for the CJK fonts.
+  releaseFonts(
+    {
+      repository: 'JulietaUla/Montserrat',
+      release: 'v9.000',
+      commit: 'f1f4e9b630b6ac52f1c55c572b29d2a5c3535139',
+      scripts: 'Latin, Cyrillic (a wide, heavy geometric title face)',
+      license: 'OFL-1.1',
+      licensePath: 'OFL.txt',
+      licenseFile: 'Montserrat-OFL.txt',
+      display: true
+    },
+    'fonts/otf',
+    ['Montserrat-ExtraBold.otf', 'Montserrat-Black.otf']
   )
 ];
 

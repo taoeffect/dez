@@ -12,7 +12,8 @@ import { Canvas, FontLibrary } from 'skia-canvas'
 
 /**
  * A font that Dez ships, as `dez.fonts` of a Deno run lists it. `display`
- * marks a poster font (Anton, Bebas Neue).
+ * marks a poster font (Anton, Bebas Neue, Montserrat ExtraBold, Montserrat
+ * Black).
  * @typedef {{ file: string, family: string, weight: number, display?: true, scripts: string, path: string }} ShippedFont
  */
 

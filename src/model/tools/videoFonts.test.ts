@@ -42,8 +42,10 @@ describe('fontsArgument', () => {
   // A poster font is no part of a fallback list, but ffmpeg draws with it
   // as with any other shipped font.
   it('takes a poster font that Dez ships', () => {
-    expect(fonts('Anton-Regular.ttf BebasNeue-Regular.ttf')).toStrictEqual(['Anton-Regular.ttf', 'BebasNeue-Regular.ttf'].map(shipped))
+    const posters = ['Anton-Regular.ttf', 'BebasNeue-Regular.ttf', 'Montserrat-Black.otf']
+    expect(fonts(posters.join(' '))).toStrictEqual(posters.map(shipped))
     expect(fontProblem(['drawtext=fontfile=fonts/Anton-Regular.ttf:text=Hi'], ['Anton-Regular.ttf'])).toBeNull()
+    expect(fontProblem(['drawtext=fontfile=fonts/Montserrat-Black.otf:text=Hi'], ['Montserrat-Black.otf'])).toBeNull()
   })
 
   it('takes the font files of /work by their paths, with the shipped fonts, each once', () => {

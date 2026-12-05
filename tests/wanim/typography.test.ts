@@ -76,6 +76,19 @@ describe('Text faces', () => {
     expect(height(box(new Text('Hamburg', { font: 'Bebas Neue' })))).toBeLessThan(height(box(regular)) * 0.8)
   })
 
+  // Montserrat has no Greek: the chain draws each letter that the named
+  // face lacks, with the face of the first fallback family (Noto Sans).
+  it('draws a heavy title face that the text names, and the letters that it lacks with the chain', () => {
+    const title = new Text('Hamburg α', { font: 'Montserrat Black' })
+    const latin = new Text('Hamburg', { font: 'Montserrat Black' })
+    expect(width(latin)).toBeGreaterThan(width(new Text('Hamburg', { weight: BOLD })) * 1.05)
+
+    const alpha = box(title.submobjects.at(-1)!)
+    const [notoAlpha] = new Text('α').submobjects.map(box)
+    expect(alpha.right - alpha.left).toBeCloseTo(notoAlpha.right - notoAlpha.left, 3)
+    expect(height(alpha)).toBeCloseTo(height(notoAlpha), 3)
+  })
+
   // Two copies of one glyph are one advance apart: in a monospaced face, the
   // advance of an i is that of an m.
   it('draws <tt> with the monospaced face', () => {

@@ -50,8 +50,8 @@ a script app of many scenes.
 - Text draws with the fonts that Dez ships (`dez.fonts`, Noto Sans first). A `Text` takes the family that it names
   first (`new W.Text("Hi", { font: "Noto Sans Light" })`, `<span font_family="JetBrains Mono">`), then each family
   in the order of `dez.fonts`, and in a family the face of the nearest weight (`{ weight: W.BOLD }`, `<b>`): the
-  first face that has a character draws it. The poster fonts (Anton, Bebas Neue) draw only text that names them, as
-  `{ font: "Bebas Neue" }`. `<tt>` draws with JetBrains Mono.
+  first face that has a character draws it. The poster fonts (Anton, Bebas Neue, Montserrat ExtraBold, Montserrat
+  Black) draw only text that names them, as `{ font: "Montserrat Black" }`. `<tt>` draws with JetBrains Mono.
 - `<sub>`, `<sup>`, `<big>`, and `<small>` of a `MarkupText` draw at the size and on the line that Manim gives.
 - MathJax draws a `MathTex` or a `Tex` as paths. A character that MathJax has no path for (`\text{café}`, `✔`,
   `\mathbb{1}`) draws with the fonts of a `Text`. `MathTex` sets its formula in display style, as `align*` of LaTeX
