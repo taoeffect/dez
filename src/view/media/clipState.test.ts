@@ -137,13 +137,13 @@ describe('problemCard', () => {
   const OPEN_HINT = 'Its file is still there. Open the file with another app.'
 
   it('tells only that a gone clip is no longer available, saved or not', () => {
-    expect(problemCard('gone', { type: 'video/webm', file: null, path: null })).toStrictEqual(GONE)
-    expect(problemCard('gone', { type: 'video/webm', file: 'saved', path: '~/v.webm' })).toStrictEqual(GONE)
-    expect(problemCard('gone', { type: 'video/webm', file: 'linked', path: '~/v.webm' })).toStrictEqual(GONE)
+    expect(problemCard('gone', { type: 'video/webm', file: null })).toStrictEqual(GONE)
+    expect(problemCard('gone', { type: 'video/webm', file: { kind: 'saved', path: '~/v.webm' } })).toStrictEqual(GONE)
+    expect(problemCard('gone', { type: 'video/webm', file: { kind: 'linked', path: '~/v.webm' } })).toStrictEqual(GONE)
   })
 
   it('names the format of a clip that cannot play, and tells to save it', () => {
-    expect(problemCard('cannot-play', { type: 'video/webm', file: null, path: null })).toStrictEqual({
+    expect(problemCard('cannot-play', { type: 'video/webm', file: null })).toStrictEqual({
       text: CANNOT_PLAY,
       hint: SAVE_HINT,
       file: null,
@@ -152,13 +152,13 @@ describe('problemCard', () => {
 
   it('names no format when the tag gives none', () => {
     const text = 'This computer cannot play the format of this clip.'
-    expect(problemCard('cannot-play', { type: null, file: null, path: null }).text).toBe(text)
-    expect(problemCard('cannot-play', { type: ' ', file: null, path: null }).text).toBe(text)
+    expect(problemCard('cannot-play', { type: null, file: null }).text).toBe(text)
+    expect(problemCard('cannot-play', { type: ' ', file: null }).text).toBe(text)
   })
 
   it('names the saved file of a clip that cannot play', () => {
     const path = '~/.config/dez/assets/generated/video/9f3c.webm'
-    expect(problemCard('cannot-play', { type: 'video/webm', file: 'saved', path })).toStrictEqual({
+    expect(problemCard('cannot-play', { type: 'video/webm', file: { kind: 'saved', path } })).toStrictEqual({
       text: CANNOT_PLAY,
       hint: OPEN_HINT,
       file: 'Saved file: ~/.config/dez/assets/generated/video/9f3c.webm',
@@ -166,7 +166,7 @@ describe('problemCard', () => {
   })
 
   it('names the linked file of a clip that cannot play, and does not tell to save it', () => {
-    expect(problemCard('cannot-play', { type: 'video/webm', file: 'linked', path: '~/Videos/a.webm' })).toStrictEqual({
+    expect(problemCard('cannot-play', { type: 'video/webm', file: { kind: 'linked', path: '~/Videos/a.webm' } })).toStrictEqual({
       text: CANNOT_PLAY,
       hint: OPEN_HINT,
       file: 'File: ~/Videos/a.webm',

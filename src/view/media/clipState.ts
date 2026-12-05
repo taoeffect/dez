@@ -122,13 +122,12 @@ export interface ProblemCard {
 }
 
 /** The card of a clip with `problem`. `type` is the media type of the
- *  clip's tag (null: not known). `file` tells that the clip's source is its
- *  saved file or a linked file (null: neither), and `path` is the path of
- *  that file as the user reads it (`~` for the home folder; null with no
- *  such file). */
+ *  clip's tag (null: not known). `file` is the clip's saved file or linked
+ *  file, with its path as the user reads it (`~` for the home folder); null
+ *  when the clip's source is neither. */
 export function problemCard(
   problem: ClipProblem,
-  clip: { type: string | null, file: 'saved' | 'linked' | null, path: string | null },
+  clip: { type: string | null, file: { kind: 'saved' | 'linked', path: string } | null },
 ): ProblemCard {
   if (problem === 'gone') return { text: 'This clip is no longer available.', hint: null, file: null }
   const type = clip.type?.trim() ?? ''
@@ -136,8 +135,8 @@ export function problemCard(
   if (clip.file === null) {
     return { text, hint: 'Its file is still there. Save the clip to keep the file, then open the file with another app.', file: null }
   }
-  const label = clip.file === 'saved' ? 'Saved file' : 'File'
-  return { text, hint: 'Its file is still there. Open the file with another app.', file: clip.path === null ? null : `${label}: ${clip.path}` }
+  const label = clip.file.kind === 'saved' ? 'Saved file' : 'File'
+  return { text, hint: 'Its file is still there. Open the file with another app.', file: `${label}: ${clip.file.path}` }
 }
 
 /** The clip's file on this computer, which the context menu of its player

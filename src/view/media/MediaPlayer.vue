@@ -489,8 +489,9 @@ const filePath = computed(() => {
 // The text of the card that shows in place of a clip that does not play.
 const card = computed(() => {
   if (unavailable.value === null) return null
-  const file = saved.value ? 'saved' : linked.value ? 'linked' : null
-  return problemCard(unavailable.value, { type: props.type, file, path: file === null ? null : filePath.value })
+  const kind = saved.value ? 'saved' : linked.value ? 'linked' : null
+  const path = kind === null ? null : filePath.value
+  return problemCard(unavailable.value, { type: props.type, file: kind === null || path === null ? null : { kind, path } })
 })
 
 // The clock goes away as soon as a Save starts, and comes back if it fails.
