@@ -3,7 +3,7 @@ import type { EditorState, TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { plainLiveText } from '../../model/chat/content'
 import { mentionedAssets, mentionPastePlan, type MentionedAsset, type MentionPastePlan } from '../../model/chat/mentionPaste'
-import { clipboardPasteTransaction, scanPills, sectionsField } from '../thread/cmEditor'
+import { clipboardPasteTransaction, scanPills } from '../thread/cmEditor'
 import { syncDomSelection } from './focus'
 import { lineBlockRanges, sectionTexts } from './lineBlocks'
 import { shownMentions } from './mentions'
@@ -39,7 +39,7 @@ export function recordCopy(state: EditorState, text: string, conversationId: str
   const ranges = state.selection.ranges.filter((range) => !range.empty)
   const mentions = shownMentions(state).filter((mention) => ranges.some((range) => range.from <= mention.from && mention.to <= range.to))
   if (mentions.length === 0) return
-  const texts = sectionTexts(state.doc.toString(), state.field(sectionsField))
+  const texts = sectionTexts(state)
   // The sections as `shownMentions` reads them: as a request does.
   const sections = texts.map(({ section, text }) => ({ role: section.role, text: plainLiveText(text).text }))
   const copied = mentions.map(({ from, id }) => ({ section: texts.findLastIndex((text) => text.from <= from), id }))
@@ -77,9 +77,8 @@ function planPaste(state: EditorState, text: string, record: CopyRecord): { past
     ranges.push({ from, to })
   })
   if (ranges.length !== 1) return { paste, plan: null }
-  const doc = pasted.newDoc.toString()
-  const sections = sectionTexts(doc, pasted.state.field(sectionsField)).map(({ section, from, text }) => ({ role: section.role, from, text }))
-  return { paste, plan: mentionPastePlan({ doc, sections, pasted: ranges[0] }, record.assets) }
+  const sections = sectionTexts(pasted.state).map(({ section, from, text }) => ({ role: section.role, from, text }))
+  return { paste, plan: mentionPastePlan({ doc: pasted.newDoc.toString(), sections, pasted: ranges[0] }, record.assets) }
 }
 
 /** The question of the prompt for `plan`. */

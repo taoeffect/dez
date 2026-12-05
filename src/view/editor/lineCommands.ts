@@ -1,7 +1,7 @@
 import { EditorSelection, type EditorState, type RangeSet, type RangeValue, type SelectionRange, type Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { findToolBlocks } from '../../model/chat/toolBlocks'
-import { SECTION_SEP, pillsField, scanPills, sectionsField, setPillsEffect, type PillLocation, type PillMetadata } from '../thread/cmEditor'
+import { SECTION_SEP, pillsField, scanPills, setPillsEffect, type PillLocation, type PillMetadata } from '../thread/cmEditor'
 import { linesRemovalRange } from './images'
 import { agentSectionTexts, lineBlockRanges } from './lineBlocks'
 import type { DocRange } from './pendingRanges'
@@ -89,8 +89,8 @@ function wholeLineSpans(state: EditorState, pills: readonly PillLocation[]): Lin
 /** Whether a span holds a tool block of an agent section, shown as a chip
  *  or not. Its id is the provider's call id, and two tool calls with one id
  *  break the next request. */
-function holdsToolBlock(state: EditorState, docText: string, spans: readonly LineSpan[]): boolean {
-  const toolBlocks = agentSectionTexts(docText, state.field(sectionsField))
+function holdsToolBlock(state: EditorState, spans: readonly LineSpan[]): boolean {
+  const toolBlocks = agentSectionTexts(state)
     .flatMap(({ from, text }) => findToolBlocks(text).map((block) => ({ from: from + block.from, to: from + block.to })))
   return spans.some((span) => toolBlocks.some((block) => block.from <= span.to && block.to >= span.from))
 }
@@ -184,10 +184,9 @@ function textWithNewPillIds(
  *  agent section (`holdsToolBlock`). */
 export function duplicateLines(view: EditorView): boolean {
   const { state } = view
-  const text = state.doc.toString()
-  const pills = scanPills(text)
+  const pills = scanPills(state.doc.toString())
   const spans = wholeLineSpans(state, pills)
-  if (!spans || holdsToolBlock(state, text, spans)) return true
+  if (!spans || holdsToolBlock(state, spans)) return true
   const copiedMeta = new Map<string, PillMetadata>()
   const changes = state.changes(spans.map((span) => ({
     from: span.from,

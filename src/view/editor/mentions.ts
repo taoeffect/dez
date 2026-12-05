@@ -8,6 +8,7 @@ import { assetPreview } from './assetPreview'
 import { compactionBlockEnd } from './compactionBlock'
 import { sectionRolesChanged, sectionTexts } from './lineBlocks'
 import { pressClicks } from './pressClicks'
+import { sectionSpansField } from './sectionSpans'
 
 // An `@id` mention (src/model/chat/imageMentions.ts) that names an image or
 // a clip of the conversation shows as a chip: a small rounded fill behind
@@ -56,11 +57,9 @@ const chip = Decoration.mark({ class: 'dez-mention' })
  *  the marker's hidden range. A state with no `sectionsField` has no
  *  roles, so it has no chips. */
 function findShownMentions(state: EditorState): ShownMention[] {
-  const sections = state.field(sectionsField, false)
-  if (!sections) return []
-  const doc = state.doc.toString()
-  if (!doc.includes('@')) return []
-  const texts = sectionTexts(doc, sections)
+  if (!state.field(sectionsField, false)) return []
+  if (!state.doc.toString().includes('@')) return []
+  const texts = sectionTexts(state)
   const plain = texts.map(({ text }) => plainLiveText(text))
   const named = namedMentions(texts.map(({ section }, index) => ({ role: section.role, text: plain[index].text })))
   return texts.flatMap(({ from }, index) => named[index].flatMap((mention): ShownMention[] => {
@@ -130,5 +129,5 @@ const mentionClicks = pressClicks(
  *  `ThreadEditor.vue`), with their preview boxes and their clicks. The
  *  state needs `sectionsField`. The CSS is in `dezTheme`. */
 export function mentionChips(): Extension {
-  return [mentionDecorationsField, assetPreview(), mentionClicks, assetJumps()]
+  return [sectionSpansField, mentionDecorationsField, assetPreview(), mentionClicks, assetJumps()]
 }

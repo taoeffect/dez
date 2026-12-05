@@ -22,7 +22,6 @@ import { longDuration } from '../../utils/durationText'
 import { assetIcon } from '../assetIcons'
 import { assetModelLabel } from '../assetModelLabel'
 import { modelLabel, type ModelFacts } from '../modelLabel'
-import { sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames, streamingSectionField } from '../thread/modelChip'
 import AssetList from './AssetList.vue'
@@ -34,6 +33,7 @@ import { agentSectionTexts, assetModelsChanged, chipBlocks, lineBlocks, sectionR
 import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, updatePlayer } from './media'
 import type { DocRange } from './pendingRanges'
+import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
 
 // The editor shows each `<dez:tool>` block of an agent section
@@ -363,11 +363,11 @@ function intermediateCall(call: ToolBlock, state: ToolCallState, ofCalls: readon
  *  are the hidden assets of the doc, with doc offsets. A chip gets the
  *  hidden assets that it owns, and the result of its job, from any later
  *  agent section too (`intermediateCall`). */
-function findRenderedToolCalls(doc: string, sections: readonly SectionModel[], streamingSectionId: string | null, hidden: readonly HiddenDocAsset[], blockEnd: number, names: ModelDisplayNames): { calls: RenderedToolCall[], spacing: ChipSpacing } {
+function findRenderedToolCalls(state: EditorState, streamingSectionId: string | null, hidden: readonly HiddenDocAsset[], blockEnd: number, names: ModelDisplayNames): { calls: RenderedToolCall[], spacing: ChipSpacing } {
   const calls: RenderedToolCall[] = []
   const spacing: ChipSpacing = { gapLines: [], contentAbove: [], contentBelow: [] }
-  if (!doc.includes('<dez:tool')) return { calls, spacing }
-  const agentTexts = agentSectionTexts(doc, sections).map((sectionText) => ({
+  if (!state.doc.toString().includes('<dez:tool')) return { calls, spacing }
+  const agentTexts = agentSectionTexts(state).map((sectionText) => ({
     ...sectionText,
     chips: chipBlocks(sectionText.text).filter((block) => sectionText.from + block.from >= blockEnd),
   }))
@@ -1151,7 +1151,7 @@ const spaceAboveChip = Decoration.line({ class: 'dez-tool-call-line--after-conte
 const spaceBelowChip = Decoration.line({ class: 'dez-tool-call-line--before-content' })
 
 function buildToolCallDecorations(state: EditorState): ToolCallDecorations {
-  const { calls, spacing } = findRenderedToolCalls(state.doc.toString(), state.field(sectionsField, false) ?? [], state.field(streamingSectionField, false) ?? null, hiddenAssets(state), compactionBlockEnd(state.doc), modelDisplayNames(state))
+  const { calls, spacing } = findRenderedToolCalls(state, state.field(streamingSectionField, false) ?? null, hiddenAssets(state), compactionBlockEnd(state.doc), modelDisplayNames(state))
   // A blank line between two chips can also be a line that goes out of
   // view with a hidden asset.
   const noHeightLines = [...new Set([...spacing.gapLines, ...hiddenLineStarts(state)])].sort((a, b) => a - b)
@@ -1242,6 +1242,7 @@ const toolCallOpenUpdater = ViewPlugin.define(() => ({
  *  and `streamingSectionField`. */
 export function markdownToolCalls(openCalls?: ReadonlySet<string>): Extension {
   return [
+    sectionSpansField,
     hiddenAssetsOfChips(),
     toolCallDecorationsField,
     openCalls ? toolCallsOpenField.init(() => openCalls) : toolCallsOpenField,

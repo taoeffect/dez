@@ -8,10 +8,11 @@ import { IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY } from '../../model/chat/images'
 import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_KEPT_ATTRIBUTE } from '../../model/chat/mediaTags'
 import type { ModelRef } from '../../model/chat/types'
 import { ASSET_NAMES, type JobAssetKind } from '../../model/tools/jobs'
-import { SECTION_SEP, sectionsField } from '../thread/cmEditor'
+import { SECTION_SEP } from '../thread/cmEditor'
 import { compactionBlockEnd } from './compactionBlock'
 import { chipBlocks, sectionModelsChanged, sectionRolesChanged, sectionTexts } from './lineBlocks'
 import type { DocRange } from './pendingRanges'
+import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
 import { tableRowStarts } from './tables'
 
@@ -132,7 +133,7 @@ function findHiddenAssetsInDoc(state: EditorState): HiddenAssetsInDoc {
   const blockEnd = compactionBlockEnd(state.doc)
   // Most docs have none, and this runs on every doc change.
   if (blockEnd === 0 && !HIDING_MARKS.some((mark) => doc.includes(`${mark}=`))) return NOTHING_HIDDEN
-  const texts = sectionTexts(doc, state.field(sectionsField, false) ?? [])
+  const texts = sectionTexts(state)
   const kept = findKeptAssets(texts.map(({ section, text }) => ({ role: section.role, text })))
   // A call in the compaction block shows no chip (toolCalls.ts): the
   // assets chip of the compaction shows its assets.
@@ -275,8 +276,9 @@ export function revealHiddenLineForward(view: EditorView): boolean {
   return revealHiddenLine(view, true)
 }
 
-/** The field of the hidden assets. `markdownToolCalls()` and
- *  `compactionChip()` include it: with no chips, nothing is hidden. */
+/** The field of the hidden assets, with the field of the sections that it
+ *  reads. `markdownToolCalls()` and `compactionChip()` include it: with no
+ *  chips, nothing is hidden. */
 export function hiddenAssetsOfChips(): Extension {
-  return hiddenAssetsField
+  return [sectionSpansField, hiddenAssetsField]
 }

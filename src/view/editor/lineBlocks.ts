@@ -8,6 +8,7 @@ import { SECTION_SEP, sectionsField, type SectionModel } from '../thread/cmEdito
 import { modelDisplayNamesField } from '../thread/modelChip'
 import { linesRemovalRange } from './images'
 import type { DocRange } from './pendingRanges'
+import { sectionSpans, type SectionKey } from './sectionSpans'
 
 // A line block is a tag that the editor shows as one widget in place of its
 // source lines: a tool call chip of an agent section (`toolCalls.ts`), a
@@ -17,36 +18,39 @@ import type { DocRange } from './pendingRanges'
 // turns it back into its source. The rules here keep text off those lines,
 // for every kind of block.
 
-/** The text of a section and where it starts in the doc. */
+/** The text of a section, and its range in the doc (`from` to `to`). `key`
+ *  tells whether a reader read this text before (`SectionKey`,
+ *  sectionSpans.ts). */
 export interface SectionText {
   section: SectionModel
+  key: SectionKey
   from: number
+  to: number
   text: string
 }
 
-/** The text of each section of `doc`, in section order. A section's text
- *  is the text between the line breaks that frame the separators
- *  (`sectionsToDoc` in cmEditor.ts); `sectionsField` counts every separator
- *  char, so the text before separator `i` is the text of `sections[i]`.
- *  Blocks are read from one section at a time: a tag never runs from one
- *  section into the next. */
-export function sectionTexts(doc: string, sections: readonly SectionModel[]): SectionText[] {
+/** The text of each section of `state`, in section order, from the spans
+ *  of the sections (`sectionSpans`): a call reads no text of the doc.
+ *  `sectionsField` counts every separator char, so span `i` is the text of
+ *  its model `i`. Blocks are read from one section at a time: a tag never
+ *  runs from one section into the next. A state with no `sectionsField`
+ *  has no sections. */
+export function sectionTexts(state: EditorState): SectionText[] {
+  const sections = state.field(sectionsField, false)
+  if (!sections) return []
   const texts: SectionText[] = []
-  let from = 0
-  for (let index = 0; ; index++) {
-    const separator = doc.indexOf(SECTION_SEP, from)
-    const to = separator < 0 ? doc.length : doc[separator - 1] === '\n' ? separator - 1 : separator
+  sectionSpans(state).forEach(({ key, from, to }, index) => {
     const section = sections[index]
-    if (section) texts.push({ section, from, text: doc.slice(from, Math.max(from, to)) })
-    if (separator < 0) return texts
-    from = doc[separator + 1] === '\n' ? separator + 2 : separator + 1
-  }
+    if (section) texts.push({ section, key, from, to, text: key.text })
+  })
+  return texts
 }
 
-/** The text of each agent section of `doc` (`sectionTexts`), for the blocks
- *  of agent sections only: a tool call in a user section is plain text. */
-export function agentSectionTexts(doc: string, sections: readonly SectionModel[]): SectionText[] {
-  return sectionTexts(doc, sections).filter(({ section }) => section.role === 'agent')
+/** The text of each agent section of `state` (`sectionTexts`), for the
+ *  blocks of agent sections only: a tool call in a user section is plain
+ *  text. */
+export function agentSectionTexts(state: EditorState): SectionText[] {
+  return sectionTexts(state).filter(({ section }) => section.role === 'agent')
 }
 
 /** The tool blocks of an agent section's `text` that the editor shows as
@@ -65,19 +69,18 @@ export interface ShownSectionTag<Tag extends DocRange> extends DocRange {
   section: SectionModel
 }
 
-/** The tags that `find` finds in the sections of `doc` that the editor
+/** The tags that `find` finds in the sections of `state` that the editor
  *  shows as widgets, in doc order. Each section is read on its own
  *  (`sectionTexts`). Left as text: a line that `find` does not take, a tag
  *  that holds a sentinel (a prompt pill), whose widgets and atomic ranges
  *  must stay the only ones there, and a tag in Markdown code of the
  *  section's plain text (`plainLiveText`), which a request reads. */
 export function shownSectionTags<Tag extends DocRange>(
-  doc: string,
-  sections: readonly SectionModel[],
+  state: EditorState,
   find: (text: string, role: Role, options?: { inCode?: boolean }) => Tag[],
 ): Array<ShownSectionTag<Tag>> {
   const shown: Array<ShownSectionTag<Tag>> = []
-  for (const { section, from, text } of sectionTexts(doc, sections)) {
+  for (const { section, from, text } of sectionTexts(state)) {
     const tags = find(text, section.role, { inCode: true }).filter((tag) => !SENTINEL_CHAR.test(text.slice(tag.from, tag.to)))
     if (tags.length === 0) continue
     const plain = plainLiveText(text)

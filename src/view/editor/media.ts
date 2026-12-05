@@ -9,7 +9,7 @@ import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { leaveFullscreen } from '../fullscreen'
 import MediaPlayer from '../media/MediaPlayer.vue'
 import { expiryNotice } from '../media/clipState'
-import { IMAGE_MAX_HEIGHT_PX, MEDIA_BAR_HEIGHT_PX, MEDIA_CARD_BORDER_PX, MEDIA_PADDING_PX, editorSizePx, sectionsField, type SectionModel } from '../thread/cmEditor'
+import { IMAGE_MAX_HEIGHT_PX, MEDIA_BAR_HEIGHT_PX, MEDIA_CARD_BORDER_PX, MEDIA_PADDING_PX, editorSizePx, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
 import { selectedAssetLook } from './assetSelection'
@@ -20,6 +20,7 @@ import { HiddenAssetWidget, hiddenAssetOwnerKinds } from './hiddenAssets'
 import { linesRemovalRange } from './images'
 import { assetModelsChanged, lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
 import { followShownRange, pendingRanges } from './pendingRanges'
+import { sectionSpansField } from './sectionSpans'
 
 // The audio and video clips of every section (media tags,
 // src/model/chat/mediaTags.ts), each shown as a player in place of its tag:
@@ -320,13 +321,14 @@ class MediaWidget extends WidgetType {
 /** The tags that the editor shows as players (`shownSectionTags`), in doc
  *  order, each with the section that holds it (for `assetModel`) and
  *  whether a linked `src` counts there. */
-function findRenderedMedia(doc: string, sections: readonly SectionModel[]): MediaInSection[] {
+function findRenderedMedia(state: EditorState): MediaInSection[] {
+  const doc = state.doc.toString()
   if (!MEDIA_TAG_NAMES.some((name) => doc.includes(`<${name}`))) return []
-  return shownSectionTags(doc, sections, findMediaTags).map(({ tag, section, from, to }) => ({ tag: { ...tag, from, to, linkedSrc: section.role === 'user' }, section }))
+  return shownSectionTags(state, findMediaTags).map(({ tag, section, from, to }) => ({ tag: { ...tag, from, to, linkedSrc: section.role === 'user' }, section }))
 }
 
 function buildMediaDecorations(state: EditorState): MediaDecorations {
-  const rendered = findRenderedMedia(state.doc.toString(), state.field(sectionsField, false) ?? [])
+  const rendered = findRenderedMedia(state)
   // A clip of the compaction block gets no widget: the block is out of
   // view as a whole, and its clips play in the panel of the assets chip.
   const blockEnd = compactionBlockEnd(state.doc)
@@ -542,5 +544,5 @@ export async function deleteSavedClip(view: EditorView, root: HTMLElement, place
  *  (`assetSelection.ts`). The widget's CSS is in `dezTheme`, and the
  *  player's in `MediaPlayer.vue`. The state needs `sectionsField`. */
 export function markdownMedia(): Extension {
-  return [mediaDecorationsField, lineBlocks(mediaBlocks), pendingRanges(), selectedAssetLook(ROOT_CLASS, mediaBlocks)]
+  return [sectionSpansField, mediaDecorationsField, lineBlocks(mediaBlocks), pendingRanges(), selectedAssetLook(ROOT_CLASS, mediaBlocks)]
 }

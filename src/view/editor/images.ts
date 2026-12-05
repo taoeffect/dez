@@ -23,6 +23,7 @@ import { HiddenAssetWidget, hiddenAssetLines, hiddenAssetOwnerKinds } from './hi
 import { closeImageZoom, hideIfZoomed, openImageZoom, placeImageZoom, zoomedImage } from './imageZoom'
 import { assetModelsChanged, sectionRolesChanged, sectionTexts } from './lineBlocks'
 import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
+import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon, trashIcon } from './svgIcon'
 import { tableRowStarts } from './tables'
 
@@ -462,8 +463,7 @@ function findRenderedImages(state: EditorState): RenderedImage[] {
   const { doc } = state
   const docText = doc.toString()
   if (!docText.includes('![')) return []
-  const sections = state.field(sectionsField, false)
-  const texts = sections ? sectionTexts(docText, sections) : [{ section: { role: 'agent' as const }, from: 0, text: docText }]
+  const texts = state.field(sectionsField, false) ? sectionTexts(state) : [{ section: { role: 'agent' as const }, from: 0, text: docText }]
   const images: RenderedImage[] = []
   for (const { section, from, text } of texts) {
     if (!text.includes('![')) continue
@@ -852,5 +852,5 @@ const imageZoomFollow = ViewPlugin.fromClass(ImageZoomFollow)
  *  selected (`assetSelection.ts`). The zoom of an image follows its
  *  reference (`ImageZoomFollow`). The CSS is in `dezTheme`. */
 export function markdownImages(): Extension {
-  return [imageDecorationsField, pendingRanges(), imageTooltipField, imageTooltipHover, imageZoomFollow, selectedAssetLook('dez-image', renderedImages)]
+  return [sectionSpansField, imageDecorationsField, pendingRanges(), imageTooltipField, imageTooltipHover, imageZoomFollow, selectedAssetLook('dez-image', renderedImages)]
 }

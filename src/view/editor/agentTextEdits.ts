@@ -4,9 +4,7 @@ import { agentSectionTexts } from './lineBlocks'
 
 // The text of each agent section of `state`, by section id.
 function agentTexts(state: EditorState): Map<string, string> {
-  const sections = state.field(sectionsField, false) ?? []
-  if (!sections.some((section) => section.role === 'agent')) return new Map()
-  return new Map(agentSectionTexts(state.doc.toString(), sections).map(({ section, text }) => [section.id, text]))
+  return new Map(agentSectionTexts(state).map(({ section, text }) => [section.id, text]))
 }
 
 /** Whether `tr` is a change of a reply by the user, for the edited flag of

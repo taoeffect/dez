@@ -467,8 +467,9 @@ function holdsChar(text: Text, char: string, from = 0, to = text.length): boolea
 }
 
 /** Whether a change of `tr` deletes or inserts a separator. Any other doc
- *  change leaves the count of the sections as it is. */
-function changesSeparators(tr: Transaction): boolean {
+ *  change leaves the count of the sections as it is, and each of its
+ *  changes is in one section (sectionSpans.ts). */
+export function changesSeparators(tr: Transaction): boolean {
   let changed = false
   tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
     changed ||= holdsChar(inserted, SECTION_SEP) || holdsChar(tr.startState.doc, SECTION_SEP, fromA, toA)

@@ -9,7 +9,7 @@ import { appDeleteQuestion, appSizeLabel, knownAppFacts, readAppFacts, setAppDel
 import { FRAME_PLACE_ATTRIBUTE, placeAppFrames, type AppFrameActions, type AppRun } from '../apps/appFrameHost'
 import { appIcon } from '../apps/appIcon'
 import { leaveFullscreen } from '../fullscreen'
-import { APP_BOX_HEIGHT_PX, APP_CARD_PADDING_PX, docToSections, editorSizePx, pillsField, sectionsField, type SectionModel } from '../thread/cmEditor'
+import { APP_BOX_HEIGHT_PX, APP_CARD_PADDING_PX, docToSections, editorSizePx, pillsField, sectionsField } from '../thread/cmEditor'
 import { selectedAssetLook } from './assetSelection'
 import { compactionBlockEnd } from './compactionBlock'
 import { syncDomSelection } from './focus'
@@ -17,6 +17,7 @@ import { insertSavedFile } from './imageInsert'
 import { linesRemovalRange } from './images'
 import { lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
 import { followShownRange, pendingRanges } from './pendingRanges'
+import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon, trashIcon, type IconShapes } from './svgIcon'
 
 // The apps that Dez shows in a conversation (app tags,
@@ -240,13 +241,13 @@ class AppWidget extends WidgetType {
 /** The tags that the editor shows as cards (`shownSectionTags`), in doc
  *  order, as doc ranges. A tag before `blockEnd`, the end of the
  *  compaction block, stays out: the block is out of view as a whole. */
-function findRenderedApps(doc: string, sections: readonly SectionModel[], blockEnd: number): AppTag[] {
-  if (!doc.includes(`<${APP_TAG_NAME}`)) return []
-  return shownSectionTags(doc, sections, findAppTags).filter(({ from }) => from >= blockEnd).map(({ tag, from, to }) => ({ name: tag.name, from, to }))
+function findRenderedApps(state: EditorState, blockEnd: number): AppTag[] {
+  if (!state.doc.toString().includes(`<${APP_TAG_NAME}`)) return []
+  return shownSectionTags(state, findAppTags).filter(({ from }) => from >= blockEnd).map(({ tag, from, to }) => ({ name: tag.name, from, to }))
 }
 
 function appsOf(state: EditorState): AppTag[] {
-  return findRenderedApps(state.doc.toString(), state.field(sectionsField, false) ?? [], compactionBlockEnd(state.doc))
+  return findRenderedApps(state, compactionBlockEnd(state.doc))
 }
 
 function appsState(apps: readonly AppTag[], runs: readonly AppRun[]): AppsState {
@@ -529,6 +530,7 @@ const appFramesSync = EditorView.updateListener.of((update) => {
  *  `sectionsField`. */
 export function markdownApps(carried: readonly CarriedAppRun[] = []): Extension {
   return [
+    sectionSpansField,
     carried.length === 0 ? appsField : appsField.init((state) => {
       const apps = appsOf(state)
       return appsState(apps, restoredRuns(apps, carried))

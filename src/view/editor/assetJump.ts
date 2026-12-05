@@ -1,7 +1,6 @@
 import { MapMode, type EditorState, type Extension, type StateEffect } from '@codemirror/state'
 import { EditorView, closeHoverTooltips, type ViewUpdate } from '@codemirror/view'
 import type { HiddenAsset } from '../../model/chat/hiddenAssets'
-import { sectionsField } from '../thread/cmEditor'
 import { compactionBlockEnd } from './compactionBlock'
 import { openCompactionChips, showKeptAssetRow, toggleCompactionChipEffect } from './compactionChip'
 import { ASSET_FLASH_MS, drawnAssetAt, flashDrawnAsset } from './drawnAssets'
@@ -52,11 +51,9 @@ export interface AssetTarget {
  *  is drawn only in the assets panel of the compaction, and a hidden asset
  *  only in the panel of its chip (`hiddenAssets`). */
 export function mentionTarget(state: EditorState, mention: Pick<ShownMention, 'from' | 'id' | 'kind'>): AssetTarget | null {
-  const sections = state.field(sectionsField, false)
-  if (!sections) return null
-  const section = sectionTexts(state.doc.toString(), sections).find(({ from, text }) => from <= mention.from && mention.from <= from + text.length)
+  const section = sectionTexts(state).find(({ from, to }) => from <= mention.from && mention.from <= to)
   if (!section) return null
-  const sectionEnd = section.from + section.text.length
+  const sectionEnd = section.to
   const hidden = hiddenAssets(state)
   const hiddenStarts = new Set(hidden.map(({ from }) => from))
   const blockEnd = compactionBlockEnd(state.doc)
