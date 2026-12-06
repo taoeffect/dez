@@ -3,7 +3,7 @@ import type { EditorState, TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { plainLiveText } from '../../model/chat/content'
 import { mentionedAssets, mentionPastePlan, type MentionedAsset, type MentionPastePlan } from '../../model/chat/mentionPaste'
-import { clipboardPasteTransaction, scanPills } from '../thread/cmEditor'
+import { clipboardPasteTransaction, promptPillRanges } from '../thread/cmEditor'
 import { syncDomSelection } from './focus'
 import { lineBlockRanges, sectionTexts } from './lineBlocks'
 import { shownMentions } from './mentions'
@@ -47,42 +47,83 @@ export function recordCopy(state: EditorState, text: string, conversationId: str
   if (assets.size > 0) lastCopy = { text, conversationId, assets }
 }
 
-/** Whether a paste at the selection of `state` can bring the assets of its
- *  mentions: one selection range, not in the body of a prompt pill (a
- *  paste there is plain text), and not on a line that starts inside a
- *  block of many lines (a tool call chip, the compaction block) or inside
- *  an expanded prompt pill, whose body has real line breaks: the copies go
- *  in at the start of the line, and would split the block or change the
- *  prompt's text. */
-function pasteFits(state: EditorState): boolean {
-  if (state.selection.ranges.length !== 1) return false
-  const { from, to } = state.selection.main
-  const lineStart = state.doc.lineAt(from).from
-  const pills = scanPills(state.doc.toString())
-  if (pills.some((pill) => (pill.bodyFrom <= from && to <= pill.bodyTo) || (pill.from < lineStart && lineStart < pill.to))) return false
-  return !lineBlockRanges(state).some((block) => block.from < lineStart && lineStart <= block.to)
+/** Where the copies of the assets of a paste go. */
+interface CopiesPlace {
+  /** The offset in the doc: the start of a line, at or before the paste. */
+  at: number
+  /** Whether a prompt pill holds the paste or the start of its line. The
+   *  copies are then before that prompt, and the question says so. */
+  beforePrompt: boolean
+}
+
+/** The place of the copies for a paste at the selection of `state`: the
+ *  start of the line where the paste starts. A place inside a prompt pill
+ *  (a later line of an expanded pill, whose body has real line breaks)
+ *  moves to the start of the line where that pill starts: a copy in the
+ *  body would change the text of the prompt, and a collapsed pill hides
+ *  its body. So a paste in the body of an expanded pill brings its assets
+ *  too, on the lines before the pill. Null when the paste cannot bring the
+ *  assets of its mentions: more than one selection range, or a place
+ *  inside a block of many lines (a tool call chip, the compaction block),
+ *  which the copies would split. */
+function copiesPlace(state: EditorState): CopiesPlace | null {
+  if (state.selection.ranges.length !== 1) return null
+  const { doc } = state
+  const { from } = state.selection.main
+  let at = doc.lineAt(from).from
+  let beforePrompt = false
+  // From the last pill to the first: two expanded pills can share a line,
+  // and the place that the later one gives is then inside the earlier one.
+  const pills = promptPillRanges(state)
+  for (let index = pills.length - 1; index >= 0; index--) {
+    const pill = pills[index]
+    if (pill.from < at && at < pill.to) {
+      at = doc.lineAt(pill.from).from
+      beforePrompt = true
+    } else if (pill.from < from && from < pill.to) {
+      beforePrompt = true
+    }
+  }
+  return lineBlockRanges(state).some((block) => block.from < at && at <= block.to) ? null : { at, beforePrompt }
+}
+
+/** A paste as `planPaste` reads it. */
+interface PlannedPaste {
+  /** The plain paste. */
+  paste: TransactionSpec
+  /** What the mentions of the paste change after it; null when the plain
+   *  paste is all. */
+  plan: MentionPastePlan | null
+  /** `CopiesPlace.beforePrompt` of the copies of `plan`. */
+  beforePrompt: boolean
 }
 
 /** The plain paste of `text` at the selection of `state`, and the plan of
- *  its mentions for the assets of `record` (null: the plain paste is all).
- *  The plan reads the doc of the plain paste with no transaction filter:
- *  the `pastedMediaIds` filter (imageInsert.ts) must not give the pasted
- *  assets their new ids before the plan reads them. */
-function planPaste(state: EditorState, text: string, record: CopyRecord): { paste: TransactionSpec, plan: MentionPastePlan | null } {
+ *  its mentions for the assets of `record`. The plan reads the doc of the
+ *  plain paste with no transaction filter: the `pastedMediaIds` filter
+ *  (imageInsert.ts) must not give the pasted assets their new ids before
+ *  the plan reads them. */
+function planPaste(state: EditorState, text: string, record: CopyRecord): PlannedPaste {
   const paste = clipboardPasteTransaction(state, text)
-  if (!pasteFits(state)) return { paste, plan: null }
+  const plainPaste = { paste, plan: null, beforePrompt: false }
+  const place = copiesPlace(state)
+  if (place === null) return plainPaste
   const pasted = state.update(paste, { filter: false })
   const ranges: DocRange[] = []
   pasted.changes.iterChangedRanges((_fromA, _toA, from, to) => {
     ranges.push({ from, to })
   })
-  if (ranges.length !== 1) return { paste, plan: null }
+  if (ranges.length !== 1) return plainPaste
   const sections = sectionTexts(pasted.state).map(({ section, from, text }) => ({ role: section.role, from, text }))
-  return { paste, plan: mentionPastePlan({ doc: pasted.newDoc.toString(), sections, pasted: ranges[0] }, record.assets) }
+  // The place of the copies is before the paste, so it is the same offset
+  // in the doc of the plain paste.
+  const plan = mentionPastePlan({ doc: pasted.newDoc.toString(), sections, pasted: ranges[0], copiesAt: place.at }, record.assets)
+  return { paste, plan, beforePrompt: place.beforePrompt }
 }
 
-/** The question of the prompt for `plan`. */
-function promptMessage({ copies, idChanges }: MentionPastePlan): string {
+/** The question of the prompt for `plan`. With `beforePrompt`, the copies
+ *  go before a prompt pill (`CopiesPlace.beforePrompt`). */
+function promptMessage({ copies, idChanges }: MentionPastePlan, beforePrompt: boolean): string {
   const asNo = 'Choose No to paste the text as it is.'
   if (copies.length === 0) {
     return `This conversation has the assets that the pasted text names, under other ids. Change the names in the text to these ids? ${asNo}`
@@ -90,7 +131,8 @@ function promptMessage({ copies, idChanges }: MentionPastePlan): string {
   const one = copies.length === 1
   const what = one ? 'an asset' : `${copies.length} assets`
   const ids = idChanges.size > 0 ? ', and change the names in the text to fit this conversation' : ''
-  return `The pasted text names ${what} of another conversation. Add ${one ? 'it' : 'them'} at the top of the paste${ids}? ${asNo}`
+  const where = beforePrompt ? 'before the prompt' : 'at the top of the paste'
+  return `The pasted text names ${what} of another conversation. Add ${one ? 'it' : 'them'} ${where}${ids}? ${asNo}`
 }
 
 function showNotPastedToast(): void {
@@ -114,13 +156,13 @@ function showNotPastedToast(): void {
 export function pasteMentions(view: EditorView, text: string, conversationId: string | null): boolean {
   const record = lastCopy
   if (record === null || record.text !== text || conversationId === null || record.conversationId === conversationId) return false
-  const { plan } = planPaste(view.state, text, record)
+  const { plan, beforePrompt } = planPaste(view.state, text, record)
   if (plan === null) return false
   const { from, to } = view.state.selection.main
   const replacedText = view.state.sliceDoc(from, to)
   const rangeId = addPendingRange(view, { from, to })
   void (async () => {
-    const confirmed = await sbp('dez.ui/confirm', { message: promptMessage(plan) }) as boolean
+    const confirmed = await sbp('dez.ui/confirm', { message: promptMessage(plan, beforePrompt) }) as boolean
     const pending = pendingRange(view.state, rangeId)
     if (!pending) {
       showNotPastedToast()

@@ -35,6 +35,9 @@ function clip(id: string, fields: Partial<MediaTagData> = {}): string {
 const SEPARATOR = '\n\u001E\n'
 /** The paste place in a section text of a test. */
 const PASTE_PLACE = '‸'
+/** The place of the copies in a section text of a test, before the
+ *  `PASTE_PLACE`. With none, it is the start of the line of the paste. */
+const COPIES_PLACE = '⌃'
 
 /** The record of a copy of every mention of `sections`. */
 function copyRecord(sections: readonly MentionSection[]): Map<string, MentionedAsset> {
@@ -42,18 +45,25 @@ function copyRecord(sections: readonly MentionSection[]): Map<string, MentionedA
 }
 
 /** The editor doc of `sections` after a plain paste of `pasted` at the
- *  `PASTE_PLACE` of their texts. */
+ *  `PASTE_PLACE` of their texts, with the place of the copies at their
+ *  `COPIES_PLACE`. */
 function pastedDoc(sections: readonly MentionSection[], pasted: string): PastedDoc {
   let from = 0
   let pasteAt = -1
-  const docSections = sections.map(({ role, text }) => {
+  let copiesAt = -1
+  const docSections = sections.map(({ role, text: marked }) => {
+    const copiesPlace = marked.indexOf(COPIES_PLACE)
+    if (copiesPlace >= 0) copiesAt = from + copiesPlace
+    const text = marked.replace(COPIES_PLACE, '')
     const place = text.indexOf(PASTE_PLACE)
     if (place >= 0) pasteAt = from + place
     const section = { role, from, text: text.replace(PASTE_PLACE, pasted) }
     from += section.text.length + SEPARATOR.length
     return section
   })
-  return { doc: docSections.map(({ text }) => text).join(SEPARATOR), sections: docSections, pasted: { from: pasteAt, to: pasteAt + pasted.length } }
+  const doc = docSections.map(({ text }) => text).join(SEPARATOR)
+  if (copiesAt < 0) copiesAt = pasteAt === 0 ? 0 : doc.lastIndexOf('\n', pasteAt - 1) + 1
+  return { doc, sections: docSections, pasted: { from: pasteAt, to: pasteAt + pasted.length }, copiesAt }
 }
 
 /** The section texts of `sections` after a paste of `pasted` at their
@@ -145,6 +155,16 @@ describe('mentionPastePlan', () => {
   it('pastes a copy of a missing image at the start of the line of the paste, with its own id when no asset has it', () => {
     expect(paste(source, [{ role: 'user', text: `${idImage(CAT, 'b')}\nLook: ${PASTE_PLACE} now` }], 'Edit @a'))
       .toEqual([`${idImage(CAT, 'b')}\n${idImage(DUCK, 'a')}\nLook: Edit @a now`])
+  })
+
+  it('puts the copies at the place that the editor gives, lines before the paste, with the ids of the pasted assets after theirs', () => {
+    expect(paste(source, [{ role: 'user', text: `${idImage(CAT, 'a')}\n${COPIES_PLACE}first line\nsecond line: ${PASTE_PLACE}` }], `Edit @a and ${imageMarkdown(FOX)}`))
+      .toEqual([`${idImage(CAT, 'a')}\n${idImage(DUCK, 'b')}\nfirst line\nsecond line: Edit @b and ${idImage(FOX, 'c')}`])
+  })
+
+  it('keeps the copies in the section of the paste', () => {
+    expect(paste(source, [{ role: 'user', text: `${COPIES_PLACE}Hi` }, { role: 'user', text: `Look: ${PASTE_PLACE}` }], 'Edit @a'))
+      .toEqual(['Hi', `${idImage(DUCK, 'a')}\nLook: Edit @a`])
   })
 
   it('gives a copy the id after the highest one of the conversation when an image or a clip has its id', () => {

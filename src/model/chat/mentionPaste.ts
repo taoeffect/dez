@@ -42,11 +42,14 @@ import type { Role } from './types'
 //   a `src`) is present: its mentions get its id there, and no copy goes
 //   in.
 // - Any other asset is missing: a copy of its reference or tag goes in, on
-//   a line of its own at the start of the line where the paste starts, in
-//   the order of the first mention of each asset. So each mention comes
-//   after its asset, in the same section. The copy names the same file:
-//   Dez copies no file. It leaves out the marks that tie an asset to its
-//   own conversation (tool, made by, hidden, kept), and keeps the rest.
+//   a line of its own before the pasted text, in the order of the first
+//   mention of each asset. The editor gives the place
+//   (`PastedDoc.copiesAt`): the start of the line where the paste starts,
+//   or of the line where a prompt pill of that place starts. So each
+//   mention comes after its asset, in the same section, and no copy goes
+//   into the text of a prompt. The copy names the same file: Dez copies no
+//   file. It leaves out the marks that tie an asset to its own conversation
+//   (tool, made by, hidden, kept), and keeps the rest.
 // - A copy takes the id of the same asset elsewhere in the conversation,
 //   else its own id when no asset has it, else a new id (mediaIds.ts). A
 //   pasted mention that the plan does not change keeps its id, so no copy
@@ -119,6 +122,9 @@ export interface PastedDoc {
   sections: readonly PastedDocSection[]
   /** The range of `doc` that the paste inserted. */
   pasted: TextRange
+  /** The place of the copies in `doc`: the start of a line, at or before
+   *  `pasted.from`. */
+  copiesAt: number
 }
 
 /** What a paste of mentions changes in the doc after the plain paste. */
@@ -223,7 +229,7 @@ function presentId(named: ReadonlyMap<string, NamedAsset>, sourceId: string, ass
  *  assets that the copy's mentions name (`mentionedAssets`). Null when the
  *  paste is the plain paste: no copy goes in, and no mention changes. See
  *  the top of this file for the rules. */
-export function mentionPastePlan({ doc, sections, pasted }: PastedDoc, record: ReadonlyMap<string, MentionedAsset>): MentionPastePlan | null {
+export function mentionPastePlan({ doc, sections, pasted, copiesAt: lineStart }: PastedDoc, record: ReadonlyMap<string, MentionedAsset>): MentionPastePlan | null {
   const pastedRanges = [pasted]
   const isPasted = (range: TextRange) => inRanges(range, pastedRanges)
   const assets = findAssets(doc)
@@ -277,7 +283,9 @@ export function mentionPastePlan({ doc, sections, pasted }: PastedDoc, record: R
   }
   if (copies.length === 0 && idChanges.size === 0) return null
 
-  const lineStart = pasted.from === 0 ? 0 : doc.lastIndexOf('\n', pasted.from - 1) + 1
+  // The copies stay in the section of the paste. An edit can delete the
+  // line break after a separator: the first line of the section is then
+  // on the line of the separator, which starts before the section.
   const copiesAt = Math.max(lineStart, place.from)
   const copyLines = copies.map(({ asset }, index) => copyText(asset, copyIds[index]))
   // The new ids of the pasted assets, read with the copies in place (see the
