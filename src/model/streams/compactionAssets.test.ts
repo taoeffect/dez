@@ -492,6 +492,26 @@ describe('middleMessageStarts', () => {
     expect(start).toMatch(/^(word )+word…$/)
   })
 
+  // The labeled message is `x…x [image @ab] more words.`, and the cut
+  // keeps its first 159 characters: the pad moves the label over the cut.
+  it.each([
+    ['a whole label', 147, `${'x'.repeat(147)} [image @ab]…`],
+    ['a label with no ]', 148, `${'x'.repeat(148)}…`],
+    ['a label with a part of its id', 149, `${'x'.repeat(149)}…`],
+    ['a label with no letter of its id', 150, `${'x'.repeat(150)}…`],
+  ])('keeps only a whole id label at the cut: %s', (_case, pad, start) => {
+    const sections = [user('u0', 'Make a fox.'), reply('r0', 'ok'), user('u1', `${'x'.repeat(pad)} ${idImage(LINKED, 'ab')} more words.`), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')]
+
+    expect(middleMessageStarts(compactionScope(sections, 'r'))).toStrictEqual([start])
+  })
+
+  it('drops the id label of a clip that the cut splits', () => {
+    const clip = mediaTagText({ kind: 'video', id: 'ab', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, other: [] })
+    const sections = [user('u0', 'Make a fox.'), reply('r0', 'ok'), user('u1', `${'x'.repeat(149)}\n${clip}\nmore words.`), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')]
+
+    expect(middleMessageStarts(compactionScope(sections, 'r'))).toStrictEqual([`${'x'.repeat(149)}…`])
+  })
+
   // Each path crosses character 160 of its message, where the cut falls.
   it.each([
     ['a bare stored path', `${'word '.repeat(28)}/home/alice/.config/dez/assets/images/0123.png`, `${'word '.repeat(28)}image`],

@@ -81,4 +81,12 @@ describe('conversation summaries', () => {
     expect(conversationPreview(sections)).toBe(`Notes of the work. [image @b] Typed after it. ask ${tag} answer`)
     expect(conversationPreview([section('user', [textNode(`${tag}\nask`)])])).toBe(`${tag} ask`)
   })
+
+  // The preview keeps 160 characters: the cut falls in `@ab`, after `@a`.
+  it('drops an id label of the notes that the cut of the preview splits', () => {
+    const notes = `${'x'.repeat(150)}\n${idImage(HIDDEN_IMAGE_PATH, 'ab', true)}`
+    const sections = [section('agent', [textNode(compactionBlockText({ count: 1, lastId: 'ab', pictures: [] }, notes))])]
+
+    expect(conversationPreview(sections)).toBe(`${'x'.repeat(150)}…`)
+  })
 })

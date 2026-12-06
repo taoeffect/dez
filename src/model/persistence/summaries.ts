@@ -1,4 +1,4 @@
-import { compactionTextForPeople, withAssetLabels } from '../chat/compactionNotes'
+import { compactionTextForPeople, CUT_ID_LABEL_AT_END, withAssetLabels } from '../chat/compactionNotes'
 import { labelImageReferences } from '../chat/images'
 import { cloneModelRef } from '../chat/modelRef'
 import { labelToolBlocks } from '../chat/toolBlocks'
@@ -43,7 +43,7 @@ export function conversationPreview(sections: SectionData[]): string {
   const normalized = text.split(/\s+/).filter(Boolean).join(' ')
   const maxPreviewChars = 160
   if ([...normalized].length > maxPreviewChars) {
-    return [...normalized].slice(0, maxPreviewChars).join('') + '…'
+    return `${[...normalized].slice(0, maxPreviewChars).join('')}…`.replace(CUT_ID_LABEL_AT_END, '…')
   }
   return normalized
 }

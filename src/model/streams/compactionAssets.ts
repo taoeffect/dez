@@ -3,7 +3,7 @@ import { appTagLabel } from '../chat/appTags'
 import { assetTextPieces } from '../chat/assetMentions'
 import type { AssetPlace } from '../chat/assetOrigins'
 import { blockLinkedRule, compactionMessageEnd, isCarriedUserAssets, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { ASSET_ID_LABELS, notesAssetLines, notesCellText, notesFinalReply, notesMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
+import { ASSET_ID_LABELS, CUT_ID_LABEL_AT_END, notesAssetLines, notesCellText, notesFinalReply, notesMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
 import { sectionIsEmpty, sectionPlainText } from '../chat/content'
 import { findHiddenAssets } from '../chat/hiddenAssets'
 import { findAssetMentions } from '../chat/imageMentions'
@@ -210,9 +210,11 @@ const MESSAGE_START_LENGTH = 160
  *
  *  The path scrub runs before the cut: it finds a path by its end, so it
  *  would not see the part of a path before a cut, and the provider would
- *  get the user's name and folders. */
+ *  get the user's name and folders. A label that the cut splits goes
+ *  (`CUT_ID_LABEL_AT_END`): the model could copy the rest of its id, the
+ *  id of another asset, into the notes, and Dez would keep that asset. */
 export function middleMessageStarts(scope: CompactionScope): string[] {
-  return scope.middle.map(({ text, rule }) => oneLineCut(withoutStoredFilePaths(withAssetLabels(text, rule, ASSET_ID_LABELS)), MESSAGE_START_LENGTH))
+  return scope.middle.map(({ text, rule }) => oneLineCut(withoutStoredFilePaths(withAssetLabels(text, rule, ASSET_ID_LABELS)), MESSAGE_START_LENGTH).replace(CUT_ID_LABEL_AT_END, '…'))
 }
 
 /** The asset lines of the notes of the compaction section of `sections`,

@@ -697,6 +697,14 @@ export const ASSET_ID_LABELS: AssetLabels = {
   clip: (kind, id) => `[${kind} @${id}]`,
 }
 
+/** An id label of `ASSET_ID_LABELS` that a cut (`…`) ends between its `@`
+ *  and its `]`, with the space before it, at the end of a text. What stays
+ *  of the id can be the id of another asset (`@a` of `@ab`), and a reader
+ *  cannot tell a whole id with no `]` from a cut one. So a text cut to a
+ *  length drops such a label (`middleMessageStarts`, the History preview
+ *  of a compacted conversation). */
+export const CUT_ID_LABEL_AT_END = new RegExp(`\\s*\\[(?:image|video|audio) @(?:${IMAGE_ID_SOURCE})?…$`)
+
 /** `text`, whose linked paths count by `rule`, with a label in place of
  *  each image reference, clip tag, and app tag, for a text that people
  *  read: the notes for people, the list of messages of a compaction, the
