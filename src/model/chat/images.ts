@@ -225,11 +225,6 @@ export type ImageTextPiece =
   | { kind: 'text'; text: string }
   | { kind: 'image'; path: string; id: string | null; source: string }
 
-/** What stands for an image reference in a text for people: one text for
- *  each reference, or the text that a function gives for the id of the
- *  reference (null for a reference with no id). */
-export type ImageLabel = string | ((id: string | null) => string)
-
 /** The items of a metadata text that `IMAGE_REFERENCE` matched, with the
  *  escapes removed. Null when a key comes twice, or when the id is not
  *  `IMAGE_ID`: the reference then stays plain text, as it does with any
@@ -403,12 +398,10 @@ export function splitImageReferences(text: string, rule: LinkedPathRule): ImageT
 }
 
 /** A text whose linked paths count by `rule`, with each image reference
- *  replaced by `label`. */
-export function labelImageReferences(text: string, rule: LinkedPathRule, label: ImageLabel = IMAGE_LABEL): string {
-  return splitImageReferences(text, rule).map((piece) => {
-    if (piece.kind === 'text') return piece.text
-    return typeof label === 'string' ? label : label(piece.id)
-  }).join('')
+ *  replaced by the text that `label` gives for its id (null for a
+ *  reference with no id). */
+export function labelImageReferences(text: string, rule: LinkedPathRule, label: (id: string | null) => string = () => IMAGE_LABEL): string {
+  return splitImageReferences(text, rule).map((piece) => (piece.kind === 'text' ? piece.text : label(piece.id))).join('')
 }
 
 /** True for an image type that Dez stores as it is. */

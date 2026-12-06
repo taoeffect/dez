@@ -37,6 +37,8 @@ export function clearConversationSearchCache(): void {
   cache.clear()
 }
 
+const SPACE_LABEL = () => ' '
+
 // Search text for one node: prompt pills contribute their visible name plus
 // their body, both of which read as conversation content in the UI. Image
 // references are left out (a space keeps the words around one apart): their
@@ -53,8 +55,8 @@ export function clearConversationSearchCache(): void {
 // exception: they never come here (`readableTexts`), and go into the
 // search text as the chips show them, labels included.
 function nodeSearchText(node: ContentNodeData, role: Role): string {
-  if (node.kind !== 'text') return `${node.name} ${labelImageReferences(node.body, role, ' ')}`
-  return withAssetLabels(role === 'agent' ? labelToolBlocks(node.text, ' ') : node.text, role, { image: ' ', clip: ' ', app: (name) => name })
+  if (node.kind !== 'text') return `${node.name} ${labelImageReferences(node.body, role, SPACE_LABEL)}`
+  return withAssetLabels(role === 'agent' ? labelToolBlocks(node.text, ' ') : node.text, role, { image: SPACE_LABEL, clip: SPACE_LABEL, app: (name) => name })
 }
 
 // Flatten a conversation into one searchable line. Whitespace is collapsed

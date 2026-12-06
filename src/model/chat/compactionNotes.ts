@@ -7,8 +7,8 @@ import { labelAppTags } from './appTags'
 import { openFenceCloser } from './codeRanges'
 import { AGENT_MESSAGE_TAG_NAME, blockLinkedRule, COMPACTION_TAG_NAME, readCompactionBlock, USER_MESSAGE_TAG_NAME } from './compaction'
 import type { ConversationCost } from './conversationCost'
-import { IMAGE_ID_SOURCE, IMAGE_LABEL, labelImageReferences, type ImageLabel, type LinkedPathRule } from './images'
-import { labelMediaTags, type MediaTagLabel } from './mediaTags'
+import { IMAGE_ID_SOURCE, IMAGE_LABEL, labelImageReferences, type LinkedPathRule } from './images'
+import { labelMediaTags, type MediaTagKind } from './mediaTags'
 import { notesTableRows, notesTableText, templateStatement, textsStatement, type NotesRow, type NotesTable } from './notesTable'
 import { tagEscape } from './tagEscape'
 import { escapedModelText, unescapedModelText } from './toolBlocks'
@@ -679,8 +679,8 @@ export function notesAppLines(notes: string): Map<string, NotesApp> {
 /** The labels of `withAssetLabels`. A missing one is the label of its
  *  kind: `IMAGE_LABEL`, `MEDIA_TAG_LABELS`, `appTagLabel`. */
 export interface AssetLabels {
-  image?: ImageLabel
-  clip?: MediaTagLabel
+  image?: (id: string | null) => string
+  clip?: (kind: MediaTagKind, id: string) => string
   app?: (name: string) => string
 }
 

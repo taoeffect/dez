@@ -341,7 +341,7 @@ describe('labelMediaTags', () => {
   })
 
   it('puts a given label in place of each tag', () => {
-    expect(labelMediaTags(text, 'agent', ' ')).toBe('Done.\n \n \nEnd')
+    expect(labelMediaTags(text, 'agent', () => ' ')).toBe('Done.\n \n \nEnd')
   })
 })
 

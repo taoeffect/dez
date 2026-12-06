@@ -321,8 +321,8 @@ describe('labelImageReferences', () => {
   })
 
   it('uses a given label as plain text', () => {
-    expect(labelImageReferences(`a ![](${PNG}) b`, 'agent', '$&')).toBe('a $& b')
-    expect(labelImageReferences(`a ![](${PNG}) b`, 'agent', '')).toBe('a  b')
+    expect(labelImageReferences(`a ![](${PNG}) b`, 'agent', () => '$&')).toBe('a $& b')
+    expect(labelImageReferences(`a ![](${PNG}) b`, 'agent', () => '')).toBe('a  b')
   })
 })
 
