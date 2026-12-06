@@ -384,7 +384,7 @@ describe('compactConversation', () => {
     it('are listed in the instruction by number, each as its start, with a label in place of an image', async () => {
       await compactConversation(compactionInput({ sections }))
 
-      expect(instruction()).toContain('m1: "Make it longer."\nm2: "Thanks, it looks like [image]"')
+      expect(instruction()).toContain('m1: "Make it longer."\nm2: "Thanks, it looks like [image @d]"')
       expect(instruction()).not.toContain(APP_DIR)
     })
 

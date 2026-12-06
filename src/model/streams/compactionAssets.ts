@@ -3,7 +3,7 @@ import { appTagLabel } from '../chat/appTags'
 import { assetTextPieces } from '../chat/assetMentions'
 import type { AssetPlace } from '../chat/assetOrigins'
 import { blockLinkedRule, compactionMessageEnd, isCarriedUserAssets, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { notesAssetLines, notesCellText, notesFinalReply, notesMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
+import { ASSET_ID_LABELS, notesAssetLines, notesCellText, notesFinalReply, notesMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
 import { sectionIsEmpty, sectionPlainText } from '../chat/content'
 import { findHiddenAssets } from '../chat/hiddenAssets'
 import { findAssetMentions } from '../chat/imageMentions'
@@ -205,13 +205,14 @@ const MESSAGE_START_LENGTH = 160
 /** The start of each middle message of `scope`, in order, as the list of
  *  the instruction shows it (`CompactionInstruction.middleMessages`): on
  *  one line, and each image reference, clip tag, and app tag as its label
- *  (`withAssetLabels`), as the notes for people show them.
+ *  (`ASSET_ID_LABELS`), as the notes for people show them, so that the
+ *  model can tie a message to the assets that it names by `@id`.
  *
  *  The path scrub runs before the cut: it finds a path by its end, so it
  *  would not see the part of a path before a cut, and the provider would
  *  get the user's name and folders. */
 export function middleMessageStarts(scope: CompactionScope): string[] {
-  return scope.middle.map(({ text, rule }) => oneLineCut(withoutStoredFilePaths(withAssetLabels(text, rule)), MESSAGE_START_LENGTH))
+  return scope.middle.map(({ text, rule }) => oneLineCut(withoutStoredFilePaths(withAssetLabels(text, rule, ASSET_ID_LABELS)), MESSAGE_START_LENGTH))
 }
 
 /** The asset lines of the notes of the compaction section of `sections`,

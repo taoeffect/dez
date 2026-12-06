@@ -7,8 +7,8 @@ import { labelAppTags } from './appTags'
 import { openFenceCloser } from './codeRanges'
 import { AGENT_MESSAGE_TAG_NAME, blockLinkedRule, COMPACTION_TAG_NAME, readCompactionBlock, USER_MESSAGE_TAG_NAME } from './compaction'
 import type { ConversationCost } from './conversationCost'
-import { IMAGE_ID_SOURCE, labelImageReferences, type LinkedPathRule } from './images'
-import { labelMediaTags } from './mediaTags'
+import { IMAGE_ID_SOURCE, IMAGE_LABEL, labelImageReferences, type ImageLabel, type LinkedPathRule } from './images'
+import { labelMediaTags, type MediaTagLabel } from './mediaTags'
 import { notesTableRows, notesTableText, templateStatement, textsStatement, type NotesRow, type NotesTable } from './notesTable'
 import { tagEscape } from './tagEscape'
 import { escapedModelText, unescapedModelText } from './toolBlocks'
@@ -120,6 +120,8 @@ import type { Role } from './types'
 //   text. A request sends a user part as a message of the user
 //   (streams/messages.ts), and a request and a text for people show each
 //   part in a code fence (`messageFence`) in place of its two tag lines.
+//   A text for people names each image and clip of a part by its id
+//   (`ASSET_ID_LABELS`), as the requirements of the model do.
 //   A reader of the lines of Dez skips the parts, so a line of a message
 //   is never a line of Dez.
 // - The requirements and decisions are the text part of the answer of
@@ -677,9 +679,22 @@ export function notesAppLines(notes: string): Map<string, NotesApp> {
 /** The labels of `withAssetLabels`. A missing one is the label of its
  *  kind: `IMAGE_LABEL`, `MEDIA_TAG_LABELS`, `appTagLabel`. */
 export interface AssetLabels {
-  image?: string
-  clip?: string
+  image?: ImageLabel
+  clip?: MediaTagLabel
   app?: (name: string) => string
+}
+
+/** The labels of the notes for people (`compactionNotesForPeople`) and of
+ *  the list of middle messages of a compaction instruction: each image and
+ *  clip as its kind and its id, `[image @a]`, `[video @b]`, `[audio @c]`.
+ *  The requirements of the model and the reply part of the notes name the
+ *  assets by `@id`, and with these labels a reader can tie a kept message
+ *  to them. An image reference with no id is `[image]`. The tab title,
+ *  the History preview, and the search of other sections keep the short
+ *  labels: there an id is only noise. */
+export const ASSET_ID_LABELS: AssetLabels = {
+  image: (id) => (id === null ? IMAGE_LABEL : `[image @${id}]`),
+  clip: (kind, id) => `[${kind} @${id}]`,
 }
 
 /** `text`, whose linked paths count by `rule`, with a label in place of
@@ -699,17 +714,18 @@ export function withAssetLabels(text: string, rule: LinkedPathRule, labels: Asse
 /** The notes `notes` (`CompactionBlock.notes`, or a part of them), whose
  *  linked paths count by `rule` (`blockLinkedRule`), as a text for people
  *  to read: each image reference, media tag, and app tag as its label
- *  (`[image]`, `[video]`, `[app <name>]`), so no file path, the text of
- *  the model with its escape removed, and each message part as the text of
- *  its message in a code fence (`messageFence`). The chips of a
- *  compaction, Copy Markdown, Save As Markdown, the History preview, and
- *  the search show the notes in this form.
+ *  (`ASSET_ID_LABELS`: `[image @a]`, `[video @b]`, `[app <name>]`), so no
+ *  file path, the text of the model with its escape removed, and each
+ *  message part as the text of its message in a code fence
+ *  (`messageFence`). The chips of a compaction, Copy Markdown, Save As
+ *  Markdown, the History preview, and the search show the notes in this
+ *  form.
  *
  *  The labels go in first, while the text of the model still has its
  *  escape: with the escape removed first, a tag that a model wrote would
  *  read as a tag of Dez. */
 export function compactionNotesForPeople(notes: string, rule: LinkedPathRule): string {
-  const labeled = (text: string) => withAssetLabels(text, rule)
+  const labeled = (text: string) => withAssetLabels(text, rule, ASSET_ID_LABELS)
   const pieces: string[] = []
   let from = 0
   for (const part of notesMessageParts(notes)) {

@@ -148,7 +148,8 @@ export const IMAGE_ID_SOURCE = '[a-z]+'
 const IMAGE_ID = new RegExp(`^${IMAGE_ID_SOURCE}$`)
 
 /** The text that stands for a whole image reference in tab titles and
- *  history previews. */
+ *  history previews. The notes of a compaction for people add the id
+ *  (`ASSET_ID_LABELS`, compactionNotes.ts). */
 export const IMAGE_LABEL = '[image]'
 
 /** One `key=value` item of a reference's metadata, with no escapes. */
@@ -218,11 +219,16 @@ export interface ImageReference {
   metadata: readonly ImageMetadataItem[]
 }
 
-/** A run of a text: plain text, or one image reference with its text
- *  (`source`) as it is in the text. */
+/** A run of a text: plain text, or one image reference with its id and its
+ *  text (`source`) as it is in the text. */
 export type ImageTextPiece =
   | { kind: 'text'; text: string }
-  | { kind: 'image'; path: string; source: string }
+  | { kind: 'image'; path: string; id: string | null; source: string }
+
+/** What stands for an image reference in a text for people: one text for
+ *  each reference, or the text that a function gives for the id of the
+ *  reference (null for a reference with no id). */
+export type ImageLabel = string | ((id: string | null) => string)
 
 /** The items of a metadata text that `IMAGE_REFERENCE` matched, with the
  *  escapes removed. Null when a key comes twice, or when the id is not
@@ -387,9 +393,9 @@ export function imageReferenceTextWithKeptMark(reference: Pick<ImageReference, '
 export function splitImageReferences(text: string, rule: LinkedPathRule): ImageTextPiece[] {
   const pieces: ImageTextPiece[] = []
   let start = 0
-  for (const { from, to, path } of findImageReferences(text, rule)) {
+  for (const { from, to, path, id } of findImageReferences(text, rule)) {
     if (from > start) pieces.push({ kind: 'text', text: text.slice(start, from) })
-    pieces.push({ kind: 'image', path, source: text.slice(from, to) })
+    pieces.push({ kind: 'image', path, id, source: text.slice(from, to) })
     start = to
   }
   if (start < text.length) pieces.push({ kind: 'text', text: text.slice(start) })
@@ -398,8 +404,11 @@ export function splitImageReferences(text: string, rule: LinkedPathRule): ImageT
 
 /** A text whose linked paths count by `rule`, with each image reference
  *  replaced by `label`. */
-export function labelImageReferences(text: string, rule: LinkedPathRule, label = IMAGE_LABEL): string {
-  return splitImageReferences(text, rule).map((piece) => (piece.kind === 'text' ? piece.text : label)).join('')
+export function labelImageReferences(text: string, rule: LinkedPathRule, label: ImageLabel = IMAGE_LABEL): string {
+  return splitImageReferences(text, rule).map((piece) => {
+    if (piece.kind === 'text') return piece.text
+    return typeof label === 'string' ? label : label(piece.id)
+  }).join('')
 }
 
 /** True for an image type that Dez stores as it is. */

@@ -720,8 +720,9 @@ describe('a compacted conversation', () => {
   it('shows the assets of the block and the kept assets only in the panel of the assets chip, with the pictures of the tag, and the notes in the panel of the summary chip', async () => {
     const thread = await openCompacted('compacted-kept-look', await keptConversation())
     const counts = ['4 kept', '1 picture']
-    // The notes for people: each asset as its label, with no file path.
-    const summary = ['The user wants a film of a fox.', '[image]', 'The fox is red.', '[image]', 'The film of the fox:', '[video]', 'The fox sleeps.'].join('\n')
+    // The notes for people: each asset as its label and its id, with no
+    // file path.
+    const summary = ['The user wants a film of a fox.', '[image @b]', 'The fox is red.', '[image @d]', 'The film of the fox:', '[video @c]', 'The fox sleeps.'].join('\n')
     // Whether each player that the editor draws is in the panel of the
     // assets chip.
     const playersInPanel = async (): Promise<boolean[]> => browser.execute(() => Array.from(
@@ -1404,6 +1405,7 @@ describe('a compacted conversation', () => {
     // reply, and the title still tells the first message.
     await waitForThread(browser, [{ role: 'agent', text: `${notes.block}\n${replyText('the film')}` }, { role: 'user', text: '' }])
     await waitForValue(browser, 'pills after the reply', pillRoles, [{ index: 0, role: 'agent' }, { index: 1, role: 'user' }])
+    // The tab title keeps the short label; the notes add the id.
     expect(await activeTabTitle(browser)).toBe('Film [image] and [image]')
 
     // The summary chip shows the two messages, and the assets chip shows
@@ -1412,7 +1414,7 @@ describe('a compacted conversation', () => {
     await pressToolChip(browser, 1)
     await waitForValue(browser, 'messages in the summary panel', async () => {
       const shown = await chipNotes('summary')
-      return shown !== null && shown.includes('Film [image] and [image]') && shown.includes('Go on.')
+      return shown !== null && shown.includes('Film [image @a] and [image @b]') && shown.includes('Go on.')
     }, true)
     await pressToolChip(browser, 0)
     await waitForValue(browser, 'images in the assets panel', () => shownImages(browser), [LINKED_USER_IMAGE, MESSAGE_IMAGE])
@@ -1440,10 +1442,9 @@ describe('a compacted conversation', () => {
     await submit(browser, 'Now the end part.')
     const compaction = await takeRequest(setup, CHAT_PATH)
     // The instruction lists the start of each middle message, after the
-    // form of a line ("m1: keep|drop").
-    const start = 'm1: "For the middle part use my screenshot, not the renders: '
+    // form of a line ("m1: keep|drop"), with the id of its image.
     const list = String(requestMessages(compaction).at(-1)?.content).split('\n').filter((line) => /^m\d+: "/.test(line))
-    expect(list.map((line) => line.slice(0, start.length))).toStrictEqual([start, 'm2: "ok"'])
+    expect(list).toStrictEqual(['m1: "For the middle part use my screenshot, not the renders: [image @a]"', 'm2: "ok"'])
     sendChatText(compaction.reply, '## Requirements and decisions\nThe film has three parts.\n\n## Middle messages\nm1: keep\nm2: drop\n\n## Assets\n@b: drop - The user rejected the renders.\n')
 
     // The next request quotes the first, the kept middle, and the final

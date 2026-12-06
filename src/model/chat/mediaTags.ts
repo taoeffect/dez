@@ -366,17 +366,28 @@ export function mediaTagsForRequest(text: string): string {
 }
 
 /** The text that stands for a clip of each kind in history previews and
- *  Markdown text. */
+ *  Markdown text. The notes of a compaction for people add the id
+ *  (`ASSET_ID_LABELS`, compactionNotes.ts). */
 export const MEDIA_TAG_LABELS: Readonly<Record<MediaTagKind, string>> = {
   audio: '[audio]',
   video: '[video]',
 }
 
+/** What stands for a media tag in a text for people: one text for each
+ *  tag, or the text that a function gives for the kind and the id of the
+ *  tag. */
+export type MediaTagLabel = string | ((kind: MediaTagKind, id: string) => string)
+
 /** A text whose linked paths count by `rule`, with each media tag replaced
  *  by `label`, or by the label of its kind when there is none. A tag in
  *  code stays as its text. */
-export function labelMediaTags(text: string, rule: LinkedPathRule, label?: string): string {
-  return splitMediaTags(text, rule).map((piece) => (piece.kind === 'text' ? piece.text : label ?? MEDIA_TAG_LABELS[piece.tag.kind])).join('')
+export function labelMediaTags(text: string, rule: LinkedPathRule, label?: MediaTagLabel): string {
+  return splitMediaTags(text, rule).map((piece) => {
+    if (piece.kind === 'text') return piece.text
+    const { kind, id } = piece.tag
+    if (label === undefined) return MEDIA_TAG_LABELS[kind]
+    return typeof label === 'string' ? label : label(kind, id)
+  }).join('')
 }
 
 // `target` as the destination of a Markdown link. CommonMark takes a plain

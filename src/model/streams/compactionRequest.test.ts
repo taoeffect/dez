@@ -217,7 +217,7 @@ describe('compactionInstruction', () => {
     const text = instruction({ middleMessages: middleMessageStarts(compactionScope(sections, 'r')) })
 
     expect(listed(text)).toStrictEqual([
-      'm1: "For the middle part use my screenshot [image] and my clip [video] not the renders."',
+      'm1: "For the middle part use my screenshot [image @e] and my clip [video @c] not the renders."',
       'm2: "ok"',
     ])
     expect(holdsStoredFilePath(text)).toBe(false)

@@ -78,7 +78,7 @@ describe('conversation summaries', () => {
     ]
 
     expect(messageCount(sections)).toBe(3)
-    expect(conversationPreview(sections)).toBe(`Notes of the work. [image] Typed after it. ask ${tag} answer`)
+    expect(conversationPreview(sections)).toBe(`Notes of the work. [image @b] Typed after it. ask ${tag} answer`)
     expect(conversationPreview([section('user', [textNode(`${tag}\nask`)])])).toBe(`${tag} ask`)
   })
 })

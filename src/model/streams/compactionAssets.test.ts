@@ -462,7 +462,7 @@ describe('keptMiddleMessages', () => {
 })
 
 describe('middleMessageStarts', () => {
-  it('gives the start of each middle message on one line, with a label in place of each image, clip, and app', () => {
+  it('gives the start of each middle message on one line, with a label and the id in place of each image and clip, and a label in place of each app', () => {
     const screen = mediaTagText({ kind: 'video', id: 'd', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, other: [] })
     const sections = [
       user('u0', 'Make a film.'),
@@ -475,13 +475,13 @@ describe('middleMessageStarts', () => {
       reply('r', ''),
     ]
 
-    expect(middleMessageStarts(compactionScope(sections, 'r'))).toStrictEqual(['For the middle part use [image] and [video] not the renders.', 'Why is this empty? [app notes]'])
+    expect(middleMessageStarts(compactionScope(sections, 'r'))).toStrictEqual(['For the middle part use [image @e] and [video @d] not the renders.', 'Why is this empty? [app notes]'])
   })
 
   it('labels an image of a message part by the linked paths of the tag', () => {
     const scope = compactionScope([partsCompaction(), reply('r', 'A fox.'), user('u2', 'Now a wolf.'), reply('r2', '')], 'r2')
 
-    expect(middleMessageStarts(scope)).toStrictEqual(['Make it run like this: [image]'])
+    expect(middleMessageStarts(scope)).toStrictEqual(['Make it run like this: [image @e]'])
   })
 
   it('cuts a long message at 160 characters, with … as its last char', () => {

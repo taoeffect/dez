@@ -734,21 +734,22 @@ describe('the notes for people', () => {
   const MODEL_TAG = '<dez:audio id="z" type="audio/wav"/>'
   const text = compactionNotesText(notesData({ requirements: `Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`, assets: [FRAME, THEME] }))
 
-  it('gives a label in place of each asset of Dez, and the text of the model as it wrote it', () => {
+  it('gives a label with its id in place of each asset of Dez, and the text of the model as it wrote it', () => {
     const people = compactionNotesForPeople(text, 'agent')
 
     expect(people).not.toContain(HIDDEN_IMAGE_PATH)
-    expect(people.split('\n').filter((line) => line === '[image]' || line === '[audio]')).toStrictEqual(['[image]', '[audio]'])
+    expect(people.split('\n').filter((line) => /^\[(?:image|audio)\b/.test(line))).toStrictEqual(['[image @c]', '[audio @d]'])
     expect(people).toContain(`Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`)
   })
 
   it('gives each message part as the text of its message in a code fence, with a label for each asset, each app, and each linked image that the rule lists', () => {
     const linked = '/home/u/Pictures/fox.png'
+    const film = mediaTagText({ kind: 'video', id: 'e', type: 'video/mp4', src: '/home/u/.config/dez/assets/video/e.mp4', url: null, expires: null, other: [] })
     const message = `Draw this: ${idImage(linked, 'a')}\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`
     const withMessages = compactionNotesText(notesData({
       firstMessage: message,
-      middleMessages: [`Also ${idImage(linked, 'a')} here.\n<dez:app name="notes" open="1"/>`],
-      finalMessage: `And ${idImage(linked, 'a')} again.`,
+      middleMessages: [`Also ${idImage(linked, 'a')} here.\n${film}\n<dez:app name="notes" open="1"/>`],
+      finalMessage: `And ${idImage(linked, 'a')} again, and ![](${linked}) with no id.`,
     }))
     const people = compactionNotesForPeople(withMessages, new Set([linked]))
 
@@ -757,18 +758,27 @@ describe('the notes for people', () => {
       '',
       FIRST_MESSAGE,
       '',
-      fenced(`Draw this: [image]\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`),
+      fenced(`Draw this: [image @a]\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`),
       '',
       MIDDLE_MESSAGES,
       '',
-      fenced('Also [image] here.\n[app notes]'),
+      fenced('Also [image @a] here.\n[video @e]\n[app notes]'),
       '',
       FINAL_MESSAGE,
       '',
-      fenced('And [image] again.'),
+      fenced('And [image @a] again, and [image] with no id.'),
     ].join('\n'))).toBe(true)
     expect(people).not.toContain(linked)
+    expect(people).not.toContain('e.mp4')
     expect(people).not.toContain('dez:user-message')
+  })
+
+  it('keeps an image reference in Markdown code of a message as its text', () => {
+    const linked = '/home/u/Pictures/fox.png'
+    const message = `Not \`${idImage(linked, 'a')}\` but ${idImage(linked, 'b')}.`
+    const people = compactionNotesForPeople(compactionNotesText(notesData({ firstMessage: 'Make a fox.', finalMessage: message })), new Set([linked]))
+
+    expect(people.endsWith(fenced(`Not \`${idImage(linked, 'a')}\` but [image @b].`))).toBe(true)
   })
 
   it('draws the fence of each message longer than the longest run of backticks in it, so that no run closes it', () => {

@@ -94,7 +94,7 @@ describe('compactionChipData', () => {
     const notes = ['## Summary', 'Did a thing with @k.', '', '## Assets of the conversation', `The picture @k. ${keptImage('k')}`, '', '## Next steps', 'Go on.']
     const data = compactionChipData(compactedState(notes, []))
 
-    expect(data?.assetsText).toBe('The picture @k. [image]')
+    expect(data?.assetsText).toBe('The picture @k. [image @k]')
     expect(data?.summary).toBe('## Summary\nDid a thing with @k.\n\n## Next steps\nGo on.')
   })
 
@@ -112,7 +112,7 @@ describe('compactionChipData', () => {
     const tag = compactionTagText({ count: 2, lastId: 'z', pictures: [] }).replace(/>$/, '/>')
     const state = createState([`${tag}\nNotes.\n\n${keptImage('k')}`, 'Ask.'], ['agent', 'user'])
 
-    expect(compactionChipData(state)).toStrictEqual({ count: 2, dropped: null, assets: [{ kind: 'image', path: expect.any(String), id: 'k', linked: false, model: null }], pictures: [], assetsText: '', summary: 'Notes.\n\n[image]' })
+    expect(compactionChipData(state)).toStrictEqual({ count: 2, dropped: null, assets: [{ kind: 'image', path: expect.any(String), id: 'k', linked: false, model: null }], pictures: [], assetsText: '', summary: 'Notes.\n\n[image @k]' })
   })
 
   it('gives null for a doc with no compaction tag, and after a change takes the tag away', () => {
@@ -293,7 +293,7 @@ describe('the chips of a state after a change', () => {
     const untagged = state.update({ changes: { from: 0, insert: 'x' } }).state
 
     expect(imageIds(state)).toStrictEqual(['k', 'u'])
-    expect(chipsWidget(noted)?.data.summary).toBe('More Notes.\n\n[image]')
+    expect(chipsWidget(noted)?.data.summary).toBe('More Notes.\n\n[image @k]')
     expect(imageIds(carried)).toStrictEqual(['k', 'v', 'u'])
     expect(imageIds(dropped)).toStrictEqual(['k'])
     expect(chipsWidget(untagged)).toBeUndefined()

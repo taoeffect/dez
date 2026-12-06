@@ -1065,7 +1065,7 @@ describe('conversation Markdown export', () => {
       '',
       '## Assets of the conversation',
       '',
-      '[video]',
+      '[video @c]',
       '@c | video | MP4 | from the user | - | The duck.',
       '',
       'Typed after it.',

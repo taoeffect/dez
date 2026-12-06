@@ -237,7 +237,7 @@ describe('linked references', () => {
 
     expect(splitImageReferences(text, 'user')).toEqual([
       { kind: 'text', text: 'a ' },
-      { kind: 'image', path: LINKED, source: reference },
+      { kind: 'image', path: LINKED, id: null, source: reference },
       { kind: 'text', text: ' b' },
     ])
     expect(labelImageReferences(text, 'user')).toBe('a [image] b')
@@ -291,8 +291,8 @@ describe('storedImageFile', () => {
 describe('splitImageReferences', () => {
   it('gives text and image pieces in order, with no empty text pieces', () => {
     expect(splitImageReferences(`![id=a](${PNG})![](${JPG}) What is this?\n`, 'agent')).toEqual([
-      { kind: 'image', path: PNG, source: `![id=a](${PNG})` },
-      { kind: 'image', path: JPG, source: `![](${JPG})` },
+      { kind: 'image', path: PNG, id: 'a', source: `![id=a](${PNG})` },
+      { kind: 'image', path: JPG, id: null, source: `![](${JPG})` },
       { kind: 'text', text: ' What is this?\n' },
     ])
   })
@@ -300,9 +300,9 @@ describe('splitImageReferences', () => {
   it('keeps whitespace-only text between images', () => {
     expect(splitImageReferences(`a\n![](${PNG})\n\n![](${JPG})`, 'agent')).toEqual([
       { kind: 'text', text: 'a\n' },
-      { kind: 'image', path: PNG, source: `![](${PNG})` },
+      { kind: 'image', path: PNG, id: null, source: `![](${PNG})` },
       { kind: 'text', text: '\n\n' },
-      { kind: 'image', path: JPG, source: `![](${JPG})` },
+      { kind: 'image', path: JPG, id: null, source: `![](${JPG})` },
     ])
   })
 
