@@ -1167,7 +1167,7 @@ export default sbp('sbp/selectors/register', {
         const record = openJobs.get(tabData.conversationId)
         const tab = tabFromConversation(conversation, {
           id: tabData.id,
-          title: tabData.title || conversation.title || NEW_TAB_TITLE,
+          title: tabData.title || conversation.title,
           conversationId: tabData.conversationId,
           activeModel: tabData.activeModel ?? conversation.activeModel ?? null,
           createdAt: tabData.createdAt || conversation.created_at || Date.now(),
