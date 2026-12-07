@@ -162,7 +162,7 @@ describe('renderedLinks', () => {
     expect(shownTexts(createState(doc))).toEqual(['two\nlines'])
   })
 
-  it('leaves links on table row lines as source', () => {
+  it('leaves links with markup on table row lines as source', () => {
     const doc = lines(
       '| [a](https://a.example) | Note |',
       '| --- | --- |',
@@ -172,6 +172,22 @@ describe('renderedLinks', () => {
       'After the table: [e](https://e.example)',
     )
     expect(shownTexts(createState(doc))).toEqual(['e'])
+  })
+
+  // A bare URL hides no markup, so its mark adds no table cell.
+  it('renders a bare URL in a table cell, also in a row whose links with markup stay source', () => {
+    const doc = lines(
+      '| Source | https://a.example/head |',
+      '| --- | --- |',
+      '| Docs | https://b.example/docs |',
+      '| [c](https://c.example) | https://d.example and <https://e.example> |',
+    )
+    const bare = (source: string) => ({ source, text: source, url: source })
+    expect(shown(createState(doc))).toEqual([
+      bare('https://a.example/head'),
+      bare('https://b.example/docs'),
+      bare('https://d.example'),
+    ])
   })
 
   it('leaves links on a line with a section separator or a prompt pill as source', () => {

@@ -76,18 +76,22 @@ function bareUrl(state: EditorState, node: SyntaxNode): MarkdownLink {
 /** Whether the lines of `link` let it render. Not, so left as source text:
  *  - a link on a line with a sentinel (a section separator or a pill
  *    marker), whose widgets and atomic ranges must stay the only ones
- *    there;
+ *    there. A bare URL too: GFM's URL path does not stop at a sentinel
+ *    char, so a URL that touches a pill marker holds the marker;
  *  - a link that touches a rendered image (`renderedImages`), as in
  *    `[![id=a](/…/x.png)](https://…)`: the image widget is atomic and the
  *    link markup is not;
- *  - a link on a table row line: a replace decoration there becomes an
- *    extra table cell (see `tableDecorationsField` in `tables.ts`). */
+ *  - a link with markup on a table row line: a replace decoration there
+ *    becomes an extra table cell (see `tableDecorationsField` in
+ *    `tables.ts`). A bare URL hides no markup, and its mark nests in the
+ *    outer mark of its cell, so it renders there. */
 function linesLetLinkRender(state: EditorState, link: MarkdownLink): boolean {
   const { doc } = state
   const firstLine = doc.lineAt(link.from)
   const lastLine = doc.lineAt(link.to)
   if (SENTINEL_CHAR.test(doc.sliceString(firstLine.from, lastLine.to))) return false
   if (renderedImages(state).some((image) => image.from <= link.to && image.to >= link.from)) return false
+  if (link.from === link.textFrom && link.textTo === link.to) return true
   const rowStarts = tableRowStarts(state)
   for (let line = firstLine.number; line <= lastLine.number; line++) {
     if (rowStarts.has(doc.line(line).from)) return false

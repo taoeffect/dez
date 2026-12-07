@@ -33,15 +33,18 @@ const BARE_SOURCE = 'Bare https://example.com/bare, then www.example.com.'
 // Links whose destination Dez does not open (a `file:` URL, and a Dez image
 // reference that lost its `!`) and a link in a code span stay source.
 const RAW_SOURCE = 'Raw [file](file:///etc/hosts), [id=a](/tmp/pic.png), and `[code](https://example.com/code)`.'
-// A table row line never shows a link: hiding its markup would add a cell.
+// A table row line never shows a link with markup: hiding its markup would
+// add a cell. A bare URL hides nothing, so it is a link in its cell.
 const TABLE_ROW = '| Ex | [row link](https://example.net/row) |'
-const TEXT = ['Links fixture.', '', READ_SOURCE, MAIL_SOURCE, BARE_SOURCE, RAW_SOURCE, '', '| Site | Link |', '|------|------|', TABLE_ROW].join('\n')
+const TABLE_URL = 'https://example.net/cell'
+const TABLE_URL_ROW = `| Cell | ${TABLE_URL} |`
+const TEXT = ['Links fixture.', '', READ_SOURCE, MAIL_SOURCE, BARE_SOURCE, RAW_SOURCE, '', '| Site | Link |', '|------|------|', TABLE_ROW, TABLE_URL_ROW].join('\n')
 
 const REPLY_SOURCE = 'Reply with [a reply link](https://example.com/reply).'
 const REPLY_SHOWN = 'Reply with a reply link.'
 
 // The text of every rendered link in TEXT and the reply, in doc order.
-const RENDERED = ['the docs', 'https://example.org/a', 'ann@example.com', 'support', 'https://example.com/bare', 'www.example.com', 'a reply link']
+const RENDERED = ['the docs', 'https://example.org/a', 'ann@example.com', 'support', 'https://example.com/bare', 'www.example.com', TABLE_URL, 'a reply link']
 
 // CodeMirror opens a hover tooltip 300 ms after the pointer stops on its
 // target (`hoverTime`). A check that no tooltip opens waits well past that.
@@ -175,12 +178,21 @@ describe('markdown links', () => {
     expect(await shownLine('Mail')).toBe(MAIL_SHOWN)
     expect(await shownLine('Raw')).toBe(RAW_SOURCE)
     expect(await shownLine('Reply')).toBe(REPLY_SHOWN)
-    // The table renders, and its row keeps the link source.
-    const row = await browser.execute((wanted: string) => {
-      const line = Array.from(document.querySelectorAll('.cm-content .cm-line')).find((el) => el.textContent === wanted)
-      return { inTable: Boolean(line?.closest('.dez-table')), links: line?.querySelectorAll('.dez-link').length ?? -1 }
-    }, TABLE_ROW)
-    expect(row).toEqual({ inTable: true, links: 0 })
+    // The table renders. Its first row keeps the link source, and the bare
+    // URL of its second row is a link in its cell. Each row line holds only
+    // its two cells: any other node in it would be an extra cell.
+    const rows = await browser.execute((wanted: string[]) => wanted.map((text) => {
+      const line = Array.from(document.querySelectorAll('.cm-content .cm-line')).find((el) => el.textContent === text)
+      return {
+        inTable: Boolean(line?.closest('.dez-table')),
+        nodes: Array.from(line?.childNodes ?? []).map((node) => node instanceof Element && node.classList.contains('dez-table-cell') ? 'cell' : node.nodeName),
+        links: Array.from(line?.querySelectorAll('.dez-table-cell .dez-link') ?? []).map((link) => link.textContent ?? ''),
+      }
+    }), [TABLE_ROW, TABLE_URL_ROW])
+    expect(rows).toEqual([
+      { inTable: true, nodes: ['cell', 'cell'], links: [] },
+      { inTable: true, nodes: ['cell', 'cell'], links: [TABLE_URL] },
+    ])
     // The doc keeps every link's source.
     expect(await docPos(browser, TEXT)).toBeGreaterThanOrEqual(0)
     expect(await docPos(browser, REPLY_SOURCE)).toBeGreaterThan(0)
@@ -239,6 +251,14 @@ describe('markdown links', () => {
     expect((await tooltip())?.bottom).toBeLessThanOrEqual(docs.top + 1)
     await movePointer(browser, await offTextPoint())
     await waitForValue(browser, 'tooltip after the pointer left', tooltip, null)
+
+    // A bare URL in a table cell gets a tooltip too.
+    const cellUrl = await linkBox(TABLE_URL)
+    await movePointer(browser, cellUrl)
+    await waitForValue(browser, 'tooltip on the bare URL of a table cell', tooltipText, TABLE_URL)
+    expect((await tooltip())?.bottom).toBeLessThanOrEqual(cellUrl.top + 1)
+    await movePointer(browser, await offTextPoint())
+    await waitForValue(browser, 'tooltip after the pointer left the table', tooltip, null)
 
     // An email autolink opens as `mailto:`, so its tooltip says so.
     await movePointer(browser, await linkBox('ann@example.com'))
@@ -301,14 +321,14 @@ describe('markdown links', () => {
     expect(await focusedArea(browser)).toBe('body')
   })
 
-  it('shows a bare URL as a link in the color of the other links, and opens it on a click', async () => {
+  it('shows a bare URL as a link in the color of the other links, also in a table cell, and opens it on a click', async () => {
     await openFixture()
     await setCaret(browser, 3)
     expect(await shownLine('Bare')).toBe(BARE_SOURCE)
 
     // The color of the innermost element under the middle of each link: the
     // color that its text is drawn in.
-    const linkTexts = ['the docs', 'https://example.org/a', 'https://example.com/bare', 'www.example.com']
+    const linkTexts = ['the docs', 'https://example.org/a', 'https://example.com/bare', 'www.example.com', TABLE_URL]
     const colors: string[] = []
     for (const text of linkTexts) {
       const { x, y } = await linkBox(text)
@@ -322,7 +342,8 @@ describe('markdown links', () => {
 
     await pointerClickAt(browser, await linkBox('https://example.com/bare'))
     await pointerClickAt(browser, await linkBox('www.example.com'))
-    await waitForValue(browser, 'opened URLs', () => openedUrls(browser), ['https://example.com/bare', 'http://www.example.com'])
+    await pointerClickAt(browser, await linkBox(TABLE_URL))
+    await waitForValue(browser, 'opened URLs', () => openedUrls(browser), ['https://example.com/bare', 'http://www.example.com', TABLE_URL])
     expect(await editorCaret(browser)).toBe(3)
     expect(await focusedArea(browser)).toBe('editor')
   })

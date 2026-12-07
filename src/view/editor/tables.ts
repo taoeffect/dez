@@ -340,8 +340,8 @@ function docTables(state: EditorState): DocTables {
   return tables
 }
 
-/** Which lines of the doc of `state` are table row lines. Images and
- *  links leave these lines as source (see `tableDecorationsField`). */
+/** Which lines of the doc of `state` are table row lines. Images, and links
+ *  with markup, leave these lines as source (see `tableDecorationsField`). */
 export function tableRowStarts(state: EditorState): TableRowStarts {
   return docTables(state).rowStarts
 }
