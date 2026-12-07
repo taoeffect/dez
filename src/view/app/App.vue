@@ -64,10 +64,16 @@ onUnmounted(() => {
   /* The green of the Dez logo (`#68b030`), for the active tab (TabBar.vue),
      the AGENT pill, and the shimmer of a running tool chip (dezTheme in
      cmEditor.ts). The logo green has too little contrast for text on the
-     light background, so each theme has a shade of the same hue that is
-     4.5:1 or more on its background: darker in the light theme, brighter in
-     the dark one. */
-  --color-brand: #457218;
+     light background, so `--color-brand` is a shade of it that is 4.5:1 or
+     more on the background of each theme: darker in the light theme (at the
+     hue of the logo's darker tones, so that it does not read olive), and
+     brighter in the dark one. `--color-brand-bright` is for the parts that
+     hold no resting text (the active tab fill, the glow ring, and the
+     shimmer highlight): the logo green itself in the light theme, where the
+     dark shade gives only a dull gray tint, and the same green as
+     `--color-brand` in the dark theme. */
+  --color-brand: #397613;
+  --color-brand-bright: #68b030;
   /* Tab bar backgrounds (TabBar.vue): a tab whose reply streams (busy), a
      tab whose reply ended in the background (done), and one whose reply
      ended in the background with an error toast (error). Done is blue, so
@@ -128,6 +134,7 @@ onUnmounted(() => {
     --color-error-fill: #da3633;
     --color-success: #3fb950;
     --color-brand: #80c639;
+    --color-brand-bright: #80c639;
     --color-tab-busy: #5b4716;
     --color-tab-done: #203a5e;
     --color-tab-error: #5e2a2d;
@@ -159,6 +166,7 @@ onUnmounted(() => {
   --color-error-fill: #da3633;
   --color-success: #3fb950;
   --color-brand: #80c639;
+  --color-brand-bright: #80c639;
   --color-tab-busy: #5b4716;
   --color-tab-done: #203a5e;
   --color-tab-error: #5e2a2d;

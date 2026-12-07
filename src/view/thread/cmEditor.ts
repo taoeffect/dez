@@ -1935,8 +1935,8 @@ export const dezTheme = EditorView.theme({
   // The agent pill is in the green of the Dez logo (`--color-brand`,
   // App.vue); the User pill stays muted.
   '.dez-role-separator[data-role="agent"] .dez-role-separator__label': {
-    color: 'var(--color-brand, #457218)',
-    borderColor: 'var(--color-brand, #457218)',
+    color: 'var(--color-brand, #397613)',
+    borderColor: 'var(--color-brand, #397613)',
   },
   // Agent pill with a model (`addModelToPill` in modelChip.ts): one pill
   // holds the role word, a thin divider, the model name, and the provider
@@ -1976,7 +1976,7 @@ export const dezTheme = EditorView.theme({
     width: '1px',
     height: editorSize(11),
     marginRight: editorSize(2),
-    background: 'var(--color-brand, #457218)',
+    background: 'var(--color-brand, #397613)',
     opacity: '0.45',
   },
   '.dez-role-separator__switch': {
@@ -1984,7 +1984,7 @@ export const dezTheme = EditorView.theme({
     flex: 'none',
     width: editorSize(12),
     height: editorSize(12),
-    color: 'var(--color-brand, #457218)',
+    color: 'var(--color-brand, #397613)',
   },
   '.dez-role-separator__model-name': {
     minWidth: '0',
@@ -2196,8 +2196,10 @@ export const dezTheme = EditorView.theme({
   '@media (prefers-reduced-motion: no-preference)': {
     // "Generating" state of the pill whose response is streaming
     // (`data-streaming`): a soft ring around the pill breathes in and out,
-    // and a highlight sweeps across the model name, both in the agent
-    // green. The ring is a pseudo-element that animates only its opacity.
+    // and a highlight sweeps across the model name, both in the bright
+    // agent green (`--color-brand-bright`: in the light theme, the darker
+    // text green gives a dull ring and a sweep that hardly shows on black
+    // text). The ring is a pseudo-element that animates only its opacity.
     // The name shimmer is a gradient clipped to the text: twice the name's
     // width, so each loop is one sweep plus a pause. Streamed text tokens
     // keep the widget (`eq`), and `pillThinkingUpdater` changes the thinking
@@ -2219,7 +2221,7 @@ export const dezTheme = EditorView.theme({
       bottom: '-1px',
       left: '-1px',
       borderRadius: 'inherit',
-      boxShadow: '0 0 0 3px var(--color-brand, #457218)',
+      boxShadow: '0 0 0 3px var(--color-brand-bright, #68b030)',
       opacity: '0',
       pointerEvents: 'none',
       animation: 'dez-role-pill-glow 1.8s ease-in-out infinite',
@@ -2227,7 +2229,7 @@ export const dezTheme = EditorView.theme({
     '.dez-role-separator__label[data-streaming] .dez-role-separator__model-name, .dez-tool-call[data-state="running"] .dez-tool-call__chip:not([data-phase]) .dez-tool-call__name': {
       color: 'transparent',
       backgroundImage:
-        'linear-gradient(90deg, var(--color-text) 40%, var(--color-brand, #457218) 50%, var(--color-text) 60%)',
+        'linear-gradient(90deg, var(--color-text) 40%, var(--color-brand-bright, #68b030) 50%, var(--color-text) 60%)',
       backgroundSize: '200% 100%',
       WebkitBackgroundClip: 'text',
       backgroundClip: 'text',
