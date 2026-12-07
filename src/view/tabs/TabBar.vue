@@ -410,7 +410,7 @@ watch(
   background: rgba(128, 128, 128, 0.1);
 }
 
-/* The active tab has a fill and a ring of the accent color, so that it is
+/* The active tab has a fill and a ring of the brand green, so that it is
    easy to tell from the tabs next to it. A reply activity color takes the
    place of the fill (the rules below win by their order), and the ring
    still marks the tab. The fill is opaque, because the dragged tab, which
@@ -421,8 +421,8 @@ watch(
 .tab.tab--active,
 .tab.tab--active:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-bg));
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  background: color-mix(in srgb, var(--color-brand) 22%, var(--color-bg));
+  box-shadow: inset 0 0 0 1px var(--color-brand);
 }
 
 /* Reply activity colors (dez.model/tabs/activity). A tab in the background

@@ -61,11 +61,18 @@ onUnmounted(() => {
   /* A thing that went well: the "Saved" state of a clip's Save control
      (MediaPlayer.vue). As text it is 4.5:1 or more on the background. */
   --color-success: #1a7f37;
+  /* The green of the Dez logo (`#68b030`), for the active tab (TabBar.vue).
+     The logo green has too little contrast for text on the light
+     background, so each theme has a shade of the same hue that is 4.5:1 or
+     more on its background: darker in the light theme, brighter in the
+     dark one. */
+  --color-brand: #457218;
   /* Tab bar backgrounds (TabBar.vue): a tab whose reply streams (busy), a
      tab whose reply ended in the background (done), and one whose reply
-     ended in the background with an error toast (error). */
+     ended in the background with an error toast (error). Done is blue, so
+     that it is not taken for the green of the active tab. */
   --color-tab-busy: #f7dc9b;
-  --color-tab-done: #c2e5c4;
+  --color-tab-done: #cddcf7;
   --color-tab-error: #f5c6c3;
   /* The image overlay toolbar (dezTheme in cmEditor.ts): a dark glass
      surface with white text in both themes, so that it reads on any image,
@@ -119,8 +126,9 @@ onUnmounted(() => {
     --color-error-border: #6b3236;
     --color-error-fill: #da3633;
     --color-success: #3fb950;
+    --color-brand: #80c639;
     --color-tab-busy: #5b4716;
-    --color-tab-done: #234d2e;
+    --color-tab-done: #203a5e;
     --color-tab-error: #5e2a2d;
     --color-image-toolbar: rgba(40, 40, 46, 0.8);
     --color-image-toolbar-border: rgba(255, 255, 255, 0.14);
@@ -149,8 +157,9 @@ onUnmounted(() => {
   --color-error-border: #6b3236;
   --color-error-fill: #da3633;
   --color-success: #3fb950;
+  --color-brand: #80c639;
   --color-tab-busy: #5b4716;
-  --color-tab-done: #234d2e;
+  --color-tab-done: #203a5e;
   --color-tab-error: #5e2a2d;
   --color-image-toolbar: rgba(40, 40, 46, 0.8);
   --color-image-toolbar-border: rgba(255, 255, 255, 0.14);
