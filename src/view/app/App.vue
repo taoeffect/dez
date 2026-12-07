@@ -76,10 +76,13 @@ onUnmounted(() => {
   --color-brand-bright: #68b030;
   /* Tab bar backgrounds (TabBar.vue): a tab whose reply streams (busy), a
      tab whose reply ended in the background (done), and one whose reply
-     ended in the background with an error toast (error). Done is blue, so
-     that it is not taken for the green of the active tab. */
+     ended in the background with an error toast (error). Done is a sky
+     blue (hue about 198), so that it is not taken for the green of the
+     active tab, nor for the blue tint at the accent's hue that the active
+     tab had before it was green. The title of a done tab, at its 0.6
+     opacity, is 4.5:1 or more on the done fill in both themes. */
   --color-tab-busy: #f7dc9b;
-  --color-tab-done: #cddcf7;
+  --color-tab-done: #bfe6f7;
   --color-tab-error: #f5c6c3;
   /* The image overlay toolbar (dezTheme in cmEditor.ts): a dark glass
      surface with white text in both themes, so that it reads on any image,
@@ -136,7 +139,7 @@ onUnmounted(() => {
     --color-brand: #80c639;
     --color-brand-bright: #80c639;
     --color-tab-busy: #5b4716;
-    --color-tab-done: #203a5e;
+    --color-tab-done: #124459;
     --color-tab-error: #5e2a2d;
     --color-image-toolbar: rgba(40, 40, 46, 0.8);
     --color-image-toolbar-border: rgba(255, 255, 255, 0.14);
@@ -168,7 +171,7 @@ onUnmounted(() => {
   --color-brand: #80c639;
   --color-brand-bright: #80c639;
   --color-tab-busy: #5b4716;
-  --color-tab-done: #203a5e;
+  --color-tab-done: #124459;
   --color-tab-error: #5e2a2d;
   --color-image-toolbar: rgba(40, 40, 46, 0.8);
   --color-image-toolbar-border: rgba(255, 255, 255, 0.14);
