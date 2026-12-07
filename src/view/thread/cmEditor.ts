@@ -2300,14 +2300,8 @@ export const dezTheme = EditorView.theme({
     opacity: '0.8',
   },
   // An open pill shows only its caret, then its body as editable text. The
-  // body (a mark, so the fill is behind each line of it) keeps the fill of
-  // the pill, so that the user sees where the prompt ends and their own
-  // text starts. The fill stays neutral, as a long body under a green wash
-  // would be heavy, and it is translucent, so that a selection shows
-  // through it. The body has no rounded corners: other marks in it split
-  // its span, and each piece would round its own corners. The box of the
-  // caret has no fill at rest: it is shorter than the body's line of text,
-  // so the two fills would make a step.
+  // body has no fill: it is text of the doc, on the doc's own background.
+  // The box of the caret has no fill at rest either.
   '.dez-prompt-pill[data-expanded="1"]': {
     padding: `0 ${editorSize(2)}`,
     margin: '0',
@@ -2320,7 +2314,6 @@ export const dezTheme = EditorView.theme({
   },
   '.dez-prompt-body': {
     color: 'var(--color-text)',
-    background: 'var(--color-bg-subtle, rgba(127,127,127,0.08))',
   },
   // The hover of a pill, open or closed, as the tool chips darken theirs:
   // a translucent tint of the logo green. A gray as strong as the chip's
