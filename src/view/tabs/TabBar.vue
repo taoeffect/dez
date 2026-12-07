@@ -412,14 +412,14 @@ watch(
 
 /* The active tab has a fill and a ring of the brand green, so that it is
    easy to tell from the tabs next to it. The fill is a tint of the bright
-   brand green, which keeps the fresh green of the logo, and the ring is the
-   darker shade, which stands out from the fill. A reply activity color
-   takes the place of the fill (the rules below win by their order), and
-   the ring still marks the tab. The fill is opaque, because the dragged
-   tab, which is the active one, passes over its neighbors. The strip clips
-   an outer shadow, so the ring is inset. `.tab:hover` has the same
-   specificity as `.tab.tab--active`, so the `:hover` selector keeps the
-   look on a hover whatever the rule order. */
+   brand green, which keeps the fresh green of the logo, and the ring is
+   `--color-brand` at full strength, which stands out from the fill. A
+   reply activity color takes the place of the fill (the rules below win
+   by their order), and the ring still marks the tab. The fill is opaque,
+   because the dragged tab, which is the active one, passes over its
+   neighbors. The strip clips an outer shadow, so the ring is inset.
+   `.tab:hover` has the same specificity as `.tab.tab--active`, so the
+   `:hover` selector keeps the look on a hover whatever the rule order. */
 .tab.tab--active,
 .tab.tab--active:hover {
   opacity: 1;
