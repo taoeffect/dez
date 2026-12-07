@@ -63,6 +63,7 @@ import {
   scrollEditorToEnd,
   scrollEditorToTop,
   setCaret,
+  settleEditorAtTop,
   submit,
   threadSections,
 } from './harness/thread'
@@ -344,9 +345,10 @@ describe('apps in a conversation', () => {
 
   // Clicks the button of the page of `board`, which saves `BOARD_PNG`. The
   // card is at the start of the conversation, and a reply can have moved
-  // the view.
+  // the view, and so can the caret of an edit right before the click
+  // (`settleEditorAtTop`).
   async function clickBoardSave (): Promise<void> {
-    await scrollEditorToTop(browser)
+    await settleEditorAtTop(browser)
     await pointerClickAt(browser, await runningAppPoint(browser, 'board', '#save'))
   }
 

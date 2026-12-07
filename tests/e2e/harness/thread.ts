@@ -259,6 +259,27 @@ export async function scrollEditorToTop (browser: E2EBrowser): Promise<void> {
   })
 }
 
+/** Scrolls the thread editor to its top, and again until the view stays
+ *  there for two frames: for a spec that clicks at a place of the view
+ *  right after an edit. CodeMirror scrolls the caret of an edit into view
+ *  in its next measure (a later edit keeps that scroll), and the scroll
+ *  event of the spec's own scroll can run that measure. With slow frames
+ *  (software GL, as on CI), that measure can come after a scroll of the
+ *  spec, and the view is back at the caret when the spec clicks. */
+export async function settleEditorAtTop (browser: E2EBrowser): Promise<void> {
+  // Scrolls to the top, and gives the scroll position two frames later.
+  const topAfterFrames = async (): Promise<number> => browser.execute(() => new Promise<number>((resolve, reject) => {
+    const scroller = document.querySelector('.cm-scroller')
+    if (!scroller) {
+      reject(new Error('settleEditorAtTop: .cm-scroller not found'))
+      return
+    }
+    scroller.scrollTop = 0
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(scroller.scrollTop)))
+  }))
+  await waitForValue(browser, 'the editor at its top', topAfterFrames, 0)
+}
+
 /** Scrolls the thread editor to its end, where CM draws the last lines. */
 export async function scrollEditorToEnd (browser: E2EBrowser): Promise<void> {
   await browser.execute(() => {
