@@ -2293,23 +2293,44 @@ export const dezTheme = EditorView.theme({
     fontSize: editorSize(12),
     lineHeight: '1.4',
     verticalAlign: 'baseline',
+    transition: 'background-color 0.12s ease',
   },
   '.dez-prompt-pill__caret': {
     fontSize: editorSize(9),
     opacity: '0.8',
   },
+  // An open pill shows only its caret, then its body as editable text. The
+  // body (a mark, so the fill is behind each line of it) keeps the fill of
+  // the pill, so that the user sees where the prompt ends and their own
+  // text starts. The fill stays neutral, as a long body under a green wash
+  // would be heavy, and it is translucent, so that a selection shows
+  // through it. The body has no rounded corners: other marks in it split
+  // its span, and each piece would round its own corners. The box of the
+  // caret has no fill at rest: it is shorter than the body's line of text,
+  // so the two fills would make a step.
   '.dez-prompt-pill[data-expanded="1"]': {
     padding: `0 ${editorSize(2)}`,
     margin: '0',
     border: 'none',
     background: 'transparent',
-    borderRadius: '0',
+    borderRadius: editorSize(3),
   },
   '.dez-prompt-pill[data-expanded="1"] .dez-prompt-pill__name': {
     display: 'none',
   },
   '.dez-prompt-body': {
     color: 'var(--color-text)',
+    background: 'var(--color-bg-subtle, rgba(127,127,127,0.08))',
+  },
+  // The hover of a pill, open or closed, as the tool chips darken theirs:
+  // a translucent tint of the logo green. A gray as strong as the chip's
+  // would drop the light pill text under 4.5:1; this tint keeps it above.
+  // After the open rule, which it must override.
+  '.dez-prompt-pill:hover': {
+    background: 'color-mix(in srgb, var(--color-brand-bright, #68b030) 14%, transparent)',
+  },
+  '.dez-prompt-pill:hover .dez-prompt-pill__caret': {
+    opacity: '1',
   },
   // Images (src/view/editor/images.ts). The widget's root is an inline-block
   // as big as its image, so that the overlay can sit over the image. Its

@@ -69,10 +69,10 @@ onUnmounted(() => {
      more on the background of each theme: darker in the light theme (at
      the hue of the logo's darker tones, so that it does not read olive),
      and brighter in the dark one. `--color-brand-bright` is for the parts
-     that hold no resting text (the active tab fill, the glow ring, and the
-     shimmer highlight): the logo green itself in the light theme, where the
-     dark shade gives only a dull gray tint, and the same green as
-     `--color-brand` in the dark theme. */
+     that hold no resting text (the active tab fill, the glow ring, the
+     shimmer highlight, and the hover tint of a prompt pill): the logo green
+     itself in the light theme, where the dark shade gives only a dull gray
+     tint, and the same green as `--color-brand` in the dark theme. */
   --color-brand: #397613;
   --color-brand-bright: #68b030;
   /* Tab bar backgrounds (TabBar.vue): a tab whose reply streams (busy), a
