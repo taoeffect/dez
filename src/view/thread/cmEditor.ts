@@ -1720,8 +1720,10 @@ export const dezHighlightStyle = HighlightStyle.define([
   { tag: t.list, color: 'var(--color-text)' },
   { tag: t.strong, fontWeight: '600' },
   { tag: t.emphasis, fontStyle: 'italic' },
-  { tag: t.link, color: 'var(--color-link, #4a9eff)', textDecoration: 'underline' },
-  { tag: t.url, color: 'var(--color-link, #4a9eff)' },
+  // Links are in the green of the Dez logo (`--color-brand`), as is the
+  // agent pill; `--color-link` stays blue for the other controls.
+  { tag: t.link, color: 'var(--color-brand, #397613)', textDecoration: 'underline' },
+  { tag: t.url, color: 'var(--color-brand, #397613)' },
   { tag: t.monospace, fontFamily: 'inherit', color: 'var(--color-code, #c792ea)' },
   { tag: t.strikethrough, textDecoration: 'line-through' },
   { tag: t.meta, color: 'var(--color-muted, #888)' },
@@ -3427,11 +3429,12 @@ export const dezTheme = EditorView.theme({
     border: '0',
     background: '#fff',
   },
-  // Rendered links (src/view/editor/links.ts): only the link text shows. An
-  // autolink's address has the `t.url` style of `dezHighlightStyle`, which
-  // has no underline, so the underline is set here too.
+  // Rendered links (src/view/editor/links.ts): only the link text shows, in
+  // the link green of `dezHighlightStyle`. An autolink's address has the
+  // `t.url` style there, which has no underline, so the underline is set
+  // here too.
   '.dez-link': {
-    color: 'var(--color-link, #4a9eff)',
+    color: 'var(--color-brand, #397613)',
     textDecoration: 'underline',
     cursor: 'pointer',
   },

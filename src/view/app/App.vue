@@ -62,15 +62,16 @@ onUnmounted(() => {
      (MediaPlayer.vue). As text it is 4.5:1 or more on the background. */
   --color-success: #1a7f37;
   /* The green of the Dez logo (`#68b030`), for the active tab (TabBar.vue),
-     the AGENT pill, and the shimmer of a running tool chip (dezTheme in
-     cmEditor.ts). The logo green has too little contrast for text on the
-     light background, so `--color-brand` is a shade of it that is 4.5:1 or
-     more on the background of each theme: darker in the light theme (at the
-     hue of the logo's darker tones, so that it does not read olive), and
-     brighter in the dark one. `--color-brand-bright` is for the parts that
-     hold no resting text (the active tab fill, the glow ring, and the
-     shimmer highlight): the logo green itself in the light theme, where the
-     dark shade gives only a dull gray tint, and the same green as
+     the AGENT pill, the shimmer of a running tool chip, and the links of the
+     editor (dezTheme and dezHighlightStyle in cmEditor.ts). The logo green
+     has too little contrast for text on the light background, so
+     `--color-brand` is a shade of it that is 4.5:1 or more on the
+     background of each theme: darker in the light theme (at the hue of the
+     logo's darker tones, so that it does not read olive), and brighter in
+     the dark one. `--color-brand-bright` is for the parts that hold no
+     resting text (the active tab fill, the glow ring, and the shimmer
+     highlight): the logo green itself in the light theme, where the dark
+     shade gives only a dull gray tint, and the same green as
      `--color-brand` in the dark theme. */
   --color-brand: #397613;
   --color-brand-bright: #68b030;

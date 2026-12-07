@@ -125,7 +125,7 @@ describe('markdown styles', () => {
         probe.style.color = `var(${variable})`
         return getComputedStyle(probe).color
       }
-      const colors = { text: resolve('--color-text'), muted: resolve('--color-muted'), link: resolve('--color-link'), code: resolve('--color-code') }
+      const colors = { text: resolve('--color-text'), muted: resolve('--color-muted'), link: resolve('--color-brand'), code: resolve('--color-code') }
       probe.remove()
       return colors
     })
