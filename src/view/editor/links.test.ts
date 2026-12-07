@@ -53,6 +53,29 @@ describe('renderedLinks', () => {
     ])
   })
 
+  it('renders bare URLs as their whole source, with the end rules of GFM', () => {
+    const doc = 'See https://example.com/a, (https://example.com/b_(c)), http://example.com/d. Or www.example.com/e! ' +
+      'Mail mailto:me@example.com.'
+    const bare = (source: string, url = source) => ({ source, text: source, url })
+    expect(shown(createState(doc))).toEqual([
+      bare('https://example.com/a'),
+      bare('https://example.com/b_(c)'),
+      bare('http://example.com/d'),
+      bare('www.example.com/e', 'http://www.example.com/e'),
+      bare('mailto:me@example.com'),
+    ])
+  })
+
+  it('leaves bare addresses with no scheme or another scheme, and URLs in a word, in code, or on a Dez tag line, as text', () => {
+    const doc = lines(
+      'Mail me@example.com, use react@18.2.0 and icon@2x.png, chat xmpp:me@example.com, get ftp://example.org,',
+      'see xhttps://a.example and `https://b.example`.',
+      '<dez:video id="b" type="video/mp4" src="https://cdn.example/v.mp4" url="https://cdn.example/v.mp4"/>',
+      'After the clip: https://c.example',
+    )
+    expect(shownTexts(createState(doc))).toEqual(['https://c.example'])
+  })
+
   it('opens the destination as CommonMark reads it', () => {
     const state = createState(String.raw`See [a](<https://example.com/a b>) and [b](https://example.com/a\_b) and <https://example.com/a\_b>.`)
     expect(shown(state).map((link) => link.url)).toEqual([
@@ -97,7 +120,8 @@ describe('renderedLinks', () => {
   it('renders no link of a tool result, also none that runs from a result into the reply', () => {
     const block = toolBlockText({ id: 'call_1', name: 'apps', status: 'success', arguments: { command: 'read' }, result: 'See [a](https://a.example) and [b' })
     const doc = lines(block, 'reply](https://b.example) and [c](https://c.example).')
-    expect(shownTexts(createState(doc))).toEqual(['c'])
+    // The destination of the cut link is a bare URL of the reply.
+    expect(shownTexts(createState(doc))).toEqual(['https://b.example', 'c'])
   })
 
   it('shows the source of a link that a selection touches, also at its two ends', () => {
@@ -211,6 +235,19 @@ describe('renderedLinkAt', () => {
     const state = createState(doc)
     expect(urlAt(state, between, -1)).toBe('https://a.example')
     expect(urlAt(state, between, 1)).toBe('https://b.example')
+  })
+
+  it('finds a bare URL under the pointer at the edges of its text, and none while the caret is at its end', () => {
+    const doc = 'See https://a.example now.'
+    const from = doc.indexOf('https')
+    const to = from + 'https://a.example'.length
+    const state = createState(doc, doc.length)
+    expect(urlAt(state, from, 1)).toBe('https://a.example')
+    expect(urlAt(state, from, -1)).toBeNull()
+    expect(urlAt(state, to, -1)).toBe('https://a.example')
+    expect(urlAt(state, to, 1)).toBeNull()
+    // A URL that the user types is text until the caret leaves it.
+    expect(urlAt(createState(doc, to), to, -1)).toBeNull()
   })
 
   it('finds no link where the source shows', () => {

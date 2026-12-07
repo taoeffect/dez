@@ -5,7 +5,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type KeyBinding, type ViewUpdate } from '@codemirror/view'
 import { ChangeSet, EditorSelection, EditorState, MapMode, StateEffect, StateField, findClusterBreak, type Extension, type Range, type Text, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { tags as t } from '@lezer/highlight'
-import type { MarkdownConfig } from '@lezer/markdown'
+import { Autolink, type MarkdownConfig } from '@lezer/markdown'
 import type { ContentNode, ModelRef, Role, Section, SectionThinking } from '../../model/chat/types'
 import { contentCompactionBlock, firstSectionRole } from '../../model/chat/compaction'
 import { compactionTextForPeople } from '../../model/chat/compactionNotes'
@@ -3430,9 +3430,9 @@ export const dezTheme = EditorView.theme({
     background: '#fff',
   },
   // Rendered links (src/view/editor/links.ts): only the link text shows, in
-  // the link green of `dezHighlightStyle`. An autolink's address has the
-  // `t.url` style there, which has no underline, so the underline is set
-  // here too.
+  // the link green of `dezHighlightStyle`. The address of an autolink or of
+  // a bare URL has the `t.url` style there, which has no underline, so the
+  // underline is set here too.
   '.dez-link': {
     color: 'var(--color-brand, #397613)',
     textDecoration: 'underline',
@@ -3693,6 +3693,39 @@ const toolBlockMarkdown: MarkdownConfig = {
   }],
 }
 
+// The starts of a bare URL that the editor shows as a link. Sticky: it is
+// tested at each char of the inline text, and fails at its first char there
+// for almost all of them.
+const BARE_URL_START = /https?:\/\/|www\.|mailto:/y
+// The start of a Dez tag line (a clip, an app, a tool block).
+const DEZ_TAG_LINE_START = '<dez:'
+// GFM's autolink parser (`@lezer/markdown`), whose end rules (trailing
+// punctuation, unmatched parens) a bare URL follows.
+const [gfmAutolink] = Autolink.parseInline ?? []
+
+// A bare URL (`https://…`, `http://…`, `www.…`, `mailto:…`) is a `URL` node,
+// which `t.url` colors and `links.ts` shows and opens as a link. Not every
+// GFM autolink:
+// - no bare email address: GFM's rule also takes a package version
+//   (`react@18.2.0`) or a file name (`icon@2x.png`), which models often
+//   write;
+// - no `xmpp:`, which Dez does not open (`OPENABLE_URL`, links.ts);
+// - none on a Dez tag line: lezer takes `<dez:video …/>` for no HTML tag
+//   (the `:`), so the `src="https://…"` of a clip shown as a player would be
+//   a link under it.
+const bareUrlMarkdown: MarkdownConfig = {
+  parseInline: [{
+    name: 'BareUrl',
+    parse(cx, next, pos) {
+      const at = pos - cx.offset
+      BARE_URL_START.lastIndex = at
+      if (!BARE_URL_START.test(cx.text)) return -1
+      if (cx.text.startsWith(DEZ_TAG_LINE_START, cx.text.lastIndexOf('\n', at - 1) + 1)) return -1
+      return gfmAutolink.parse(cx, next, pos)
+    },
+  }],
+}
+
 export function dezLanguageSupport(): Extension {
-  return [markdown({ extensions: [sectionSeparatorMarkdown, toolBlockMarkdown] }), syntaxHighlighting(dezHighlightStyle)]
+  return [markdown({ extensions: [sectionSeparatorMarkdown, toolBlockMarkdown, bareUrlMarkdown] }), syntaxHighlighting(dezHighlightStyle)]
 }

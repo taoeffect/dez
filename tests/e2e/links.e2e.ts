@@ -10,11 +10,11 @@ import { docPos, docPosPoint, editorCaret, focusEditor, focusedArea, setCaret } 
 // Markdown links in the thread editor, driven through the real app.
 //
 // A link that Dez can open (`http`, `https`, `mailto`, `tel`) shows only its
-// text, as a link; its markup is hidden but stays in the doc. A caret or a
-// selection that touches the link shows all its source again. Hovering a
-// rendered link shows its full URL in a tooltip, and a plain click opens
-// it with `dez.controller/openUrl` and leaves the caret and the focus where
-// they are.
+// text, as a link; its markup is hidden but stays in the doc. A bare URL is
+// a link too, with no markup. A caret or a selection that touches the link
+// shows all its source again. Hovering a rendered link shows its full URL
+// in a tooltip, and a plain click opens it with `dez.controller/openUrl` and
+// leaves the caret and the focus where they are.
 //
 // The spec stops every `dez.controller/openUrl` call (`stopOpenUrl`), so no
 // real browser opens.
@@ -27,18 +27,21 @@ const READ_SOURCE = `Read ${DOCS_LINK} and <https://example.org/a> now.`
 const READ_SHOWN = 'Read the docs and https://example.org/a now.'
 const MAIL_SOURCE = 'Mail <ann@example.com> or call [support](tel:+15551234).'
 const MAIL_SHOWN = 'Mail ann@example.com or call support.'
+// Bare URLs, the second with no scheme and a trailing period that GFM
+// leaves out of it.
+const BARE_SOURCE = 'Bare https://example.com/bare, then www.example.com.'
 // Links whose destination Dez does not open (a `file:` URL, and a Dez image
 // reference that lost its `!`) and a link in a code span stay source.
 const RAW_SOURCE = 'Raw [file](file:///etc/hosts), [id=a](/tmp/pic.png), and `[code](https://example.com/code)`.'
 // A table row line never shows a link: hiding its markup would add a cell.
 const TABLE_ROW = '| Ex | [row link](https://example.net/row) |'
-const TEXT = ['Links fixture.', '', READ_SOURCE, MAIL_SOURCE, RAW_SOURCE, '', '| Site | Link |', '|------|------|', TABLE_ROW].join('\n')
+const TEXT = ['Links fixture.', '', READ_SOURCE, MAIL_SOURCE, BARE_SOURCE, RAW_SOURCE, '', '| Site | Link |', '|------|------|', TABLE_ROW].join('\n')
 
 const REPLY_SOURCE = 'Reply with [a reply link](https://example.com/reply).'
 const REPLY_SHOWN = 'Reply with a reply link.'
 
 // The text of every rendered link in TEXT and the reply, in doc order.
-const RENDERED = ['the docs', 'https://example.org/a', 'ann@example.com', 'support', 'a reply link']
+const RENDERED = ['the docs', 'https://example.org/a', 'ann@example.com', 'support', 'https://example.com/bare', 'www.example.com', 'a reply link']
 
 // CodeMirror opens a hover tooltip 300 ms after the pointer stops on its
 // target (`hoverTime`). A check that no tooltip opens waits well past that.
@@ -296,6 +299,32 @@ describe('markdown links', () => {
     await pointerClickAt(browser, await linkBox('the docs'))
     await waitForValue(browser, 'opened URLs after a click with no focus', async () => (await openedUrls(browser)).length, 6)
     expect(await focusedArea(browser)).toBe('body')
+  })
+
+  it('shows a bare URL as a link in the color of the other links, and opens it on a click', async () => {
+    await openFixture()
+    await setCaret(browser, 3)
+    expect(await shownLine('Bare')).toBe(BARE_SOURCE)
+
+    // The color of the innermost element under the middle of each link: the
+    // color that its text is drawn in.
+    const linkTexts = ['the docs', 'https://example.org/a', 'https://example.com/bare', 'www.example.com']
+    const colors: string[] = []
+    for (const text of linkTexts) {
+      const { x, y } = await linkBox(text)
+      colors.push(await browser.execute((px: number, py: number) => {
+        const element = document.elementFromPoint(px, py)
+        if (!element) throw new Error('link color: no element under the link')
+        return getComputedStyle(element).color
+      }, x, y))
+    }
+    expect(colors).toEqual(linkTexts.map(() => colors[0]))
+
+    await pointerClickAt(browser, await linkBox('https://example.com/bare'))
+    await pointerClickAt(browser, await linkBox('www.example.com'))
+    await waitForValue(browser, 'opened URLs', () => openedUrls(browser), ['https://example.com/bare', 'http://www.example.com'])
+    expect(await editorCaret(browser)).toBe(3)
+    expect(await focusedArea(browser)).toBe('editor')
   })
 
   it('leaves a Shift+click on a link to the editor, which selects into the link and shows its source', async () => {

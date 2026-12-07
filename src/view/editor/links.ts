@@ -1,6 +1,6 @@
 import sbp from '@sbp/sbp'
 import { syntaxTree } from '@codemirror/language'
-import type { EditorState, Extension } from '@codemirror/state'
+import type { EditorState, Extension, Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, hoverTooltip, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { SENTINEL_CHAR } from '../../model/chat/content'
@@ -15,8 +15,8 @@ export interface MarkdownLink {
   from: number
   to: number
   /** Doc range of the text that the rendered link shows: the link text, or
-   *  the address of an autolink. The source before and after it is
-   *  hidden. */
+   *  the address of an autolink or of a bare URL. The source before and
+   *  after it is hidden; a bare URL has none. */
   textFrom: number
   textTo: number
   /** The destination that opens. */
@@ -66,6 +66,13 @@ function autolink(state: EditorState, node: SyntaxNode): MarkdownLink | null {
   return { from: node.from, to: node.to, textFrom: url.from, textTo: url.to, url: URI_SCHEME.test(address) ? withLowerCaseScheme(address) : `mailto:${address}` }
 }
 
+/** A bare URL (`bareUrlMarkdown` in cmEditor.ts), all of whose source shows.
+ *  A `www.` address opens over `http://`, as GFM reads it. */
+function bareUrl(state: EditorState, node: SyntaxNode): MarkdownLink {
+  const address = state.sliceDoc(node.from, node.to)
+  return { from: node.from, to: node.to, textFrom: node.from, textTo: node.to, url: address.startsWith('www.') ? `http://${address}` : address }
+}
+
 /** Whether the lines of `link` let it render. Not, so left as source text:
  *  - a link on a line with a sentinel (a section separator or a pill
  *    marker), whose widgets and atomic ranges must stay the only ones
@@ -89,20 +96,25 @@ function linesLetLinkRender(state: EditorState, link: MarkdownLink): boolean {
 }
 
 /** The links in `from`–`to` that the editor can render, rendered or not:
- *  inline links and autolinks from the markdown syntax tree, so links in
- *  code and image descriptions never count, and a Dez image reference with
- *  no `!` (`[id=a](/…/x.png)`) is a link to a path, which does not open. Also
- *  left as source text: a link with no text to show, and a link whose
- *  hidden markup crosses a line break (a view plugin cannot replace one). */
+ *  inline links, autolinks, and bare URLs from the markdown syntax tree, so
+ *  links in code and image descriptions never count, and a Dez image
+ *  reference with no `!` (`[id=a](/…/x.png)`) is a link to a path, which
+ *  does not open. The URL of a link reference definition (`[ref]: url`) is
+ *  no bare URL. Also left as source text: a link with no text to show, and
+ *  a link whose hidden markup crosses a line break (a view plugin cannot
+ *  replace one). */
 function findRenderableLinks(state: EditorState, from: number, to: number): MarkdownLink[] {
   const links: MarkdownLink[] = []
   syntaxTree(state).iterate({
     from,
     to,
     enter: (node) => {
-      if (node.name === 'Image') return false
-      if (node.name !== 'Link' && node.name !== 'Autolink') return
-      const link = node.name === 'Link' ? inlineLink(state, node.node) : autolink(state, node.node)
+      if (node.name === 'Image' || node.name === 'LinkReference') return false
+      const link = node.name === 'Link' ? inlineLink(state, node.node)
+        : node.name === 'Autolink' ? autolink(state, node.node)
+        : node.name === 'URL' ? bareUrl(state, node.node)
+        : undefined
+      if (link === undefined) return
       if (
         link &&
         OPENABLE_URL.test(link.url) &&
@@ -151,19 +163,22 @@ const linkText = Decoration.mark({ class: 'dez-link' })
 
 function buildLinkDecorations(view: EditorView): DecorationSet {
   const { from, to } = view.viewport
-  return Decoration.set(renderedLinks(view.state, from, to).flatMap((link) => [
-    hiddenMarkup.range(link.from, link.textFrom),
-    linkText.range(link.textFrom, link.textTo),
-    hiddenMarkup.range(link.textTo, link.to),
-  ]))
+  const ranges: Range<Decoration>[] = []
+  for (const link of renderedLinks(view.state, from, to)) {
+    // A bare URL has no markup to hide.
+    if (link.from < link.textFrom) ranges.push(hiddenMarkup.range(link.from, link.textFrom))
+    ranges.push(linkText.range(link.textFrom, link.textTo))
+    if (link.textTo < link.to) ranges.push(hiddenMarkup.range(link.textTo, link.to))
+  }
+  return Decoration.set(ranges)
 }
 
 /** Each rendered link (`renderedLinks`) shows only its text, as a link; its
- *  markup (`[`, `](url "title")`, or `<` and `>`) is hidden. Unlike images
- *  and tables, the result depends on the selection and the syntax tree, so
- *  this is a view plugin over the viewport, rebuilt on each change of
- *  either. The hidden ranges are not atomic: a caret that touches a link
- *  shows its source. */
+ *  markup (`[`, `](url "title")`, or `<` and `>`; a bare URL has none) is
+ *  hidden. Unlike images and tables, the result depends on the selection
+ *  and the syntax tree, so this is a view plugin over the viewport, rebuilt
+ *  on each change of either. The hidden ranges are not atomic: a caret that
+ *  touches a link shows its source. */
 const linkRenderer = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet

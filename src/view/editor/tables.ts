@@ -140,9 +140,9 @@ function cellAlignment(cellText: string): TableAlignment {
 
 /** Find the GFM tables in the lines of a text (`lines`, in order): a live
  *  editor doc, or the text of one of its sections. They come in text
- *  order, with offsets in that text. The editor's
- *  markdown language (`dezLanguageSupport` in `cmEditor.ts`) has no GFM, so
- *  its syntax tree has no tables; this scan finds them. The rules follow
+ *  order, with offsets in that text. The editor's markdown language
+ *  (`dezLanguageSupport` in `cmEditor.ts`) has no GFM tables, so its
+ *  syntax tree has none; this scan finds them. The rules follow
  *  `@lezer/markdown`'s GFM `Table` extension, with these differences, because
  *  the app's syntax tree is one CommonMark doc over all sections:
  *  - each section is a separate doc: a `SECTION_SEP` line ends a table and
