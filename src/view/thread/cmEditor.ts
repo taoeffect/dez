@@ -1720,8 +1720,9 @@ export const dezHighlightStyle = HighlightStyle.define([
   { tag: t.list, color: 'var(--color-text)' },
   { tag: t.strong, fontWeight: '600' },
   { tag: t.emphasis, fontStyle: 'italic' },
-  // Links are in the green of the Dez logo (`--color-brand`), as is the
-  // agent pill; `--color-link` stays blue for the other controls.
+  // Links are in the green of the Dez logo (`--color-brand`), as are the
+  // agent pill and the prompt pill; `--color-link` stays blue for the
+  // other controls.
   { tag: t.link, color: 'var(--color-brand, #397613)', textDecoration: 'underline' },
   { tag: t.url, color: 'var(--color-brand, #397613)' },
   { tag: t.monospace, fontFamily: 'inherit', color: 'var(--color-code, #c792ea)' },
@@ -2272,6 +2273,10 @@ export const dezTheme = EditorView.theme({
     '25%, 60%': { boxShadow: `inset 0 0 0 ${editorSize(4)} var(--color-mention-ring, rgb(212, 154, 17))` },
     '100%': { boxShadow: `inset 0 0 0 ${editorSize(4)} transparent` },
   },
+  // The prompt pill is in the green of the Dez logo (`--color-brand`,
+  // App.vue), as are the agent pill and the links. Its border and fill
+  // stay neutral, so that it does not read as a role pill in the user's
+  // text.
   '.dez-prompt-pill': {
     display: 'inline-flex',
     alignItems: 'center',
@@ -2281,7 +2286,7 @@ export const dezTheme = EditorView.theme({
     borderRadius: '999px',
     border: '1px solid var(--color-border, #333)',
     background: 'var(--color-bg-subtle, rgba(127,127,127,0.08))',
-    color: 'var(--color-link, #4a9eff)',
+    color: 'var(--color-brand, #397613)',
     cursor: 'pointer',
     userSelect: 'none',
     fontFamily: UI_FONT_FAMILY,
