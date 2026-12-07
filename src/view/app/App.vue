@@ -61,11 +61,12 @@ onUnmounted(() => {
   /* A thing that went well: the "Saved" state of a clip's Save control
      (MediaPlayer.vue). As text it is 4.5:1 or more on the background. */
   --color-success: #1a7f37;
-  /* The green of the Dez logo (`#68b030`), for the active tab (TabBar.vue).
-     The logo green has too little contrast for text on the light
-     background, so each theme has a shade of the same hue that is 4.5:1 or
-     more on its background: darker in the light theme, brighter in the
-     dark one. */
+  /* The green of the Dez logo (`#68b030`), for the active tab (TabBar.vue),
+     the AGENT pill, and the shimmer of a running tool chip (dezTheme in
+     cmEditor.ts). The logo green has too little contrast for text on the
+     light background, so each theme has a shade of the same hue that is
+     4.5:1 or more on its background: darker in the light theme, brighter in
+     the dark one. */
   --color-brand: #457218;
   /* Tab bar backgrounds (TabBar.vue): a tab whose reply streams (busy), a
      tab whose reply ended in the background (done), and one whose reply

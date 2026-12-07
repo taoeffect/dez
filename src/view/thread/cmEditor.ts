@@ -1932,13 +1932,15 @@ export const dezTheme = EditorView.theme({
   '.dez-role-separator__label:has(> .dez-role-separator__disclosure)': {
     cursor: 'pointer',
   },
+  // The agent pill is in the green of the Dez logo (`--color-brand`,
+  // App.vue); the User pill stays muted.
   '.dez-role-separator[data-role="agent"] .dez-role-separator__label': {
-    color: 'var(--color-link, #4a9eff)',
-    borderColor: 'var(--color-link, #4a9eff)',
+    color: 'var(--color-brand, #457218)',
+    borderColor: 'var(--color-brand, #457218)',
   },
   // Agent pill with a model (`addModelToPill` in modelChip.ts): one pill
   // holds the role word, a thin divider, the model name, and the provider
-  // name, in the agent accent for every model. The model part has a smaller
+  // name, in the agent green for every model. The model part has a smaller
   // line height than the role word, so the pill keeps the height and
   // baseline of the other role pills, and a separator does not move when a
   // stream stamps a model on it. The separator row is uppercase and
@@ -1974,7 +1976,7 @@ export const dezTheme = EditorView.theme({
     width: '1px',
     height: editorSize(11),
     marginRight: editorSize(2),
-    background: 'var(--color-link, #4a9eff)',
+    background: 'var(--color-brand, #457218)',
     opacity: '0.45',
   },
   '.dez-role-separator__switch': {
@@ -1982,7 +1984,7 @@ export const dezTheme = EditorView.theme({
     flex: 'none',
     width: editorSize(12),
     height: editorSize(12),
-    color: 'var(--color-link, #4a9eff)',
+    color: 'var(--color-brand, #457218)',
   },
   '.dez-role-separator__model-name': {
     minWidth: '0',
@@ -2195,7 +2197,7 @@ export const dezTheme = EditorView.theme({
     // "Generating" state of the pill whose response is streaming
     // (`data-streaming`): a soft ring around the pill breathes in and out,
     // and a highlight sweeps across the model name, both in the agent
-    // accent. The ring is a pseudo-element that animates only its opacity.
+    // green. The ring is a pseudo-element that animates only its opacity.
     // The name shimmer is a gradient clipped to the text: twice the name's
     // width, so each loop is one sweep plus a pause. Streamed text tokens
     // keep the widget (`eq`), and `pillThinkingUpdater` changes the thinking
@@ -2203,7 +2205,9 @@ export const dezTheme = EditorView.theme({
     // stream ends. The left-slot spinner turns here too, and so do the
     // spinner and the name shimmer of the chip of a call that runs; the
     // chip of a call that waits for its turn in its group (`data-phase`,
-    // toolCalls.ts) stays still.
+    // toolCalls.ts) stays still. The chip shares the green shimmer: during
+    // a tool round it runs a few lines under the streaming pill, and one
+    // reply that works shows one color.
     '.dez-role-separator__spinner, .dez-tool-call__chip:not([data-phase]) > .dez-tool-call__spinner': {
       animation: 'dez-role-pill-spin 0.9s linear infinite',
     },
@@ -2215,7 +2219,7 @@ export const dezTheme = EditorView.theme({
       bottom: '-1px',
       left: '-1px',
       borderRadius: 'inherit',
-      boxShadow: '0 0 0 3px var(--color-link, #4a9eff)',
+      boxShadow: '0 0 0 3px var(--color-brand, #457218)',
       opacity: '0',
       pointerEvents: 'none',
       animation: 'dez-role-pill-glow 1.8s ease-in-out infinite',
@@ -2223,7 +2227,7 @@ export const dezTheme = EditorView.theme({
     '.dez-role-separator__label[data-streaming] .dez-role-separator__model-name, .dez-tool-call[data-state="running"] .dez-tool-call__chip:not([data-phase]) .dez-tool-call__name': {
       color: 'transparent',
       backgroundImage:
-        'linear-gradient(90deg, var(--color-text) 40%, var(--color-link, #4a9eff) 50%, var(--color-text) 60%)',
+        'linear-gradient(90deg, var(--color-text) 40%, var(--color-brand, #457218) 50%, var(--color-text) 60%)',
       backgroundSize: '200% 100%',
       WebkitBackgroundClip: 'text',
       backgroundClip: 'text',
