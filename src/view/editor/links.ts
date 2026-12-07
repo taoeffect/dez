@@ -66,11 +66,46 @@ function autolink(state: EditorState, node: SyntaxNode): MarkdownLink | null {
   return { from: node.from, to: node.to, textFrom: url.from, textTo: url.to, url: URI_SCHEME.test(address) ? withLowerCaseScheme(address) : `mailto:${address}` }
 }
 
-/** A bare URL (`bareUrlMarkdown` in cmEditor.ts), all of whose source shows.
- *  A `www.` address opens over `http://`, as GFM reads it. */
+/** The chars that GitHub's parser cuts from the end of a bare URL, as many
+ *  as there are (`gfmAddressLength`). */
+const GFM_TRAILING_PUNCTUATION = '?!.,:*_~"\''
+
+/** The length of the address of a bare URL by GitHub's end rule
+ *  (cmark-gfm `autolink_delim`): no trailing `?!.,:*_~"'`, and no trailing
+ *  `)` without a `(`. lezer's rule (`bareUrlMarkdown` in cmEditor.ts) keeps
+ *  a trailing quote, and so also what is before the quote, as in
+ *  `"https://example.com/docs".`. It cut the rest already, so only an
+ *  address that ends in a quote gets shorter here. The cut chars keep the
+ *  URL color of the syntax tree.
+ *  https://github.com/github/cmark-gfm/blob/master/extensions/autolink.c */
+function gfmAddressLength(address: string): number {
+  let unmatchedClosers = 0
+  for (const char of address) {
+    if (char === ')') unmatchedClosers++
+    else if (char === '(') unmatchedClosers--
+  }
+  let end = address.length
+  for (;;) {
+    const last = address[end - 1]
+    if (GFM_TRAILING_PUNCTUATION.includes(last)) {
+      end--
+    } else if (last === ')' && unmatchedClosers > 0) {
+      end--
+      unmatchedClosers--
+    } else {
+      return end
+    }
+  }
+}
+
+/** A bare URL (`bareUrlMarkdown` in cmEditor.ts), all of whose source shows,
+ *  up to the end that GitHub gives it (`gfmAddressLength`). A `www.`
+ *  address opens over `http://`, as GFM reads it. */
 function bareUrl(state: EditorState, node: SyntaxNode): MarkdownLink {
-  const address = state.sliceDoc(node.from, node.to)
-  return { from: node.from, to: node.to, textFrom: node.from, textTo: node.to, url: address.startsWith('www.') ? `http://${address}` : address }
+  const source = state.sliceDoc(node.from, node.to)
+  const address = source.slice(0, gfmAddressLength(source))
+  const to = node.from + address.length
+  return { from: node.from, to, textFrom: node.from, textTo: to, url: address.startsWith('www.') ? `http://${address}` : address }
 }
 
 /** Whether the lines of `link` let it render. Not, so left as source text:

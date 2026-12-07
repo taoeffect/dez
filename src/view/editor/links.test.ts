@@ -66,6 +66,22 @@ describe('renderedLinks', () => {
     ])
   })
 
+  // lezer's GFM rule keeps a trailing quote in the URL node; GitHub's
+  // parser cuts it, with the punctuation and the unmatched `)` before it.
+  it('ends a bare URL in quotes before its closing quote, as GitHub does', () => {
+    const doc = `Visit "https://example.com/docs". And 'https://example.com/a'. Or "www.example.com/b," and ` +
+      `"(https://example.com/c)". Keep https://example.com/it's_here and "https://example.com/d"!`
+    const bare = (source: string, url = source) => ({ source, text: source, url })
+    expect(shown(createState(doc))).toEqual([
+      bare('https://example.com/docs'),
+      bare('https://example.com/a'),
+      bare('www.example.com/b', 'http://www.example.com/b'),
+      bare('https://example.com/c'),
+      bare(`https://example.com/it's_here`),
+      bare('https://example.com/d'),
+    ])
+  })
+
   it('leaves bare addresses with no scheme or another scheme, and URLs in a word, in code, or on a Dez tag line, as text', () => {
     const doc = lines(
       'Mail me@example.com, use react@18.2.0 and icon@2x.png, chat xmpp:me@example.com, get ftp://example.org,',
