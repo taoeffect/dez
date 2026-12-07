@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import type { ContextSize } from '../chat/contextSize'
 import { compactionBlockText, type Compactions } from '../chat/compaction'
 import { compactionNotesText } from '../chat/compactionNotes'
-import { sectionPlainText } from '../chat/content'
+import { promptNode, sectionPlainText } from '../chat/content'
 import { notesData } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import type { ActiveModel, ContentNode, ModelRef, Section, SectionThinking, Tab, ThinkingReplay } from '../chat/types'
@@ -174,6 +174,30 @@ describe('dez.model/tabs/openConversation', () => {
     expect(activeId()).toBe('t1')
 
     expect(tabs().map((tab) => tab.id)).toEqual(['t1', 't2', 't3'])
+  })
+
+  // A Dez before the pill rule of the tab title saved "New Tab" for a
+  // conversation whose first message is a prompt pill alone.
+  it('builds the title of a conversation saved as New Tab again, and keeps any other saved title', async () => {
+    const pillOnly = (id: string, title: string): ConversationData => ({
+      id,
+      title,
+      sections: [
+        { role: 'user', nodes: [{ kind: 'prompt', id: 'p1', promptId: null, name: 'say-hi', body: 'this is just a test, say hi' }] },
+        { role: 'agent', nodes: [{ kind: 'text', text: 'Hi!' }] },
+      ],
+      activeModel: null,
+      created_at: 1000,
+    })
+    diskConversations.set('conv-old', pillOnly('conv-old', 'New Tab'))
+    diskConversations.set('conv-named', pillOnly('conv-named', 'Greeting test'))
+    diskConversations.set('conv-restored', pillOnly('conv-restored', 'New Tab'))
+
+    expect((await openConversation('conv-old'))?.title).toBe('[say-hi] this is just a test, …')
+    expect((await openConversation('conv-named'))?.title).toBe('Greeting test')
+
+    await sbp('dez.model/appState/restore', { tabs: [{ id: 't1', title: 'New Tab', conversationId: 'conv-restored', activeModel: null, createdAt: 1000 }] })
+    expect(tabs().find((tab) => tab.id === 't1')?.title).toBe('[say-hi] this is just a test, …')
   })
 })
 
@@ -900,14 +924,14 @@ describe('dez.model/tabs/compact', () => {
     expect(tabNow(tab.id).sections).toStrictEqual([...compacted(), typed])
   })
 
-  // The notes hold each prompt pill of the first message as its body, and
-  // the title text has no body: a title from the notes would change at the
-  // compaction. The user cannot edit the notes, so the title stays, also
-  // after a later message.
+  // The notes hold each prompt pill of the first message as its body, with
+  // no name: a title from the notes would change at the compaction. The
+  // user cannot edit the notes, so the title stays, also after a later
+  // message.
   it.each([
     { holds: 'text and a prompt pill', start: 'Please do this: ', body: 'Review the code for faults.', title: 'Please do this:' },
-    { holds: 'only a prompt pill', start: '', body: 'Review the code for faults.', title: 'Now the tests.' },
-    { holds: 'only a prompt pill with no body', start: '', body: '', title: 'Now the tests.' },
+    { holds: 'only a prompt pill', start: '', body: 'Review the code for faults.', title: '[Review] Review the code for f…' },
+    { holds: 'only a prompt pill with no body', start: '', body: '', title: '[Review]' },
   ])('keeps the title of the tab when the first message holds $holds', ({ start, body, title }) => {
     const tab = tabWithText('x')
     const first: Section = {
@@ -1159,6 +1183,59 @@ describe('tab titles', () => {
     expect(titleFor('')).toBe('New Tab')
     expect(titleFor('hi')).toBe('hi')
     expect(titleFor(' \n ')).toBe('New Tab')
+  })
+
+  describe('of a message that starts with a prompt pill', () => {
+    function pill (name: string, body: string, expanded = false): ContentNode {
+      return promptNode({ promptId: null, name, body, expanded })
+    }
+
+    function text (value: string): ContentNode {
+      return { kind: 'text', text: value }
+    }
+
+    // The title of a conversation of these user messages, each with a reply.
+    function titleOfMessages (...messages: ContentNode[][]): string {
+      sbp('dez.model/tabs/replaceSections', activeId(), messages.flatMap((content, index): Section[] => [
+        { id: `u${index}`, role: 'user', content },
+        { id: `a${index}`, role: 'agent', content: [text('A long reply')] },
+      ]))
+      return activeTab().title
+    }
+
+    it('shows the name of the pill and the start of its body, also when the pill is the whole message', () => {
+      expect(titleOfMessages([pill('say-hi', 'this is just a test, say hi')])).toBe('[say-hi] this is just a test, …')
+      // The reported bug: the title came from a later message, or was New Tab.
+      expect(titleOfMessages([pill('say-hi', 'hi')], [text('Another question')])).toBe('[say-hi] hi')
+    })
+
+    it('adds the text after the pill, and nothing of a later pill', () => {
+      expect(titleOfMessages([pill('fix', 'Fix the bug'), text(' in parser.ts, it fails')])).toBe('[fix] Fix the bug in parser.ts…')
+      expect(titleOfMessages([pill('a', 'Hi'), text(' and '), pill('b', 'hidden'), text('more')])).toBe('[a] Hi and more')
+    })
+
+    it('skips blank text before the pill and blank space at the start of its body', () => {
+      expect(titleOfMessages([text(' \n '), pill('say-hi', ' \n hi')])).toBe('[say-hi] hi')
+    })
+
+    it('keeps the rule of a message with text before its first pill: the pill adds nothing', () => {
+      expect(titleOfMessages([text('Use '), pill('code-review', 'Review it'), text('on the patch')])).toBe('Use on the patch')
+    })
+
+    it('shows only the name for an empty body, and [prompt] for an empty name', () => {
+      expect(titleOfMessages([pill('name', ' \n ')])).toBe('[name]')
+      expect(titleOfMessages([pill('', 'Summarize this')])).toBe('[prompt] Summarize this')
+    })
+
+    it('shows an image reference of the body as [image], never its path', () => {
+      expect(titleOfMessages([pill('look', '![](/home/user/.config/dez/assets/images/a.png) What is it?')])).toBe('[look] [image] What is it?')
+    })
+
+    it('gives a pill the same title collapsed and expanded', () => {
+      for (const expanded of [false, true]) {
+        expect(titleOfMessages([pill('two', 'First line\nsecond line', expanded)])).toBe('[two] First line\nsecond line')
+      }
+    })
   })
 })
 

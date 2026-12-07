@@ -59,9 +59,14 @@ export function sectionPlainText(section: Section): string {
   return contentPlainText(section.content)
 }
 
-/** Concatenate ONLY visible text (ignoring prompt bodies); used for title / emptiness. */
+/** Concatenate ONLY the visible text of `content` (ignoring prompt bodies). */
+export function contentVisibleText(content: readonly ContentNode[]): string {
+  return content.map((n) => (n.kind === 'text' ? n.text : '')).join('')
+}
+
+/** Concatenate ONLY visible text (ignoring prompt bodies); used for the tab title. */
 export function sectionVisibleText(section: Section): string {
-  return section.content.map((n) => (n.kind === 'text' ? n.text : '')).join('')
+  return contentVisibleText(section.content)
 }
 
 /** True when the section has no prompt pills and only whitespace text. */

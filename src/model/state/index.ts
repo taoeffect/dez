@@ -33,6 +33,7 @@ import { effectiveRequest, providerModel, type ModelInfo, type ProviderId, type 
 import type { ActiveModel, ContentNode, ModelRef, Section, SectionThinking, Tab, ThinkingReplay, ThinkingRound } from '../chat/types'
 import {
   appendStreamingText,
+  contentVisibleText,
   emptyContent,
   normalizeContent,
   replaceStreamingTail,
@@ -413,27 +414,44 @@ function createDefaultTab(): Tab {
   }
 }
 
-// The tab title: the start of the first user message that has text. An image
-// reference shows as `[image]` and a clip tag as `[audio]` or `[video]`, never
-// as a path. The label is not empty, so the section that the `find` picks
-// still has a title. With no user text left (the user deleted it all, also an
-// image-only first message), the title goes back to the new-tab title, so a
-// deleted message never names the tab.
+// The tab title: the start of the first user message that is not empty
+// (`sectionIsEmpty`: a message that holds only a prompt pill counts), by
+// `sectionTitleText`, cut to 30 chars. With no user message left (the user
+// deleted it all), the title goes back to the new-tab title, so a deleted
+// message never names the tab.
 //
 // A compaction keeps `current`, the title that the tab has: when the block
 // of the first section holds a message part (compactionNotes.ts), the first
 // message is in the notes, where the user cannot edit it. A title from the
 // notes would not be the title from before: a message part holds the body
-// of each prompt pill as text, and the title text has none. A block with no
-// message part is of an older layout, which keeps the first message in a
-// user section.
+// of each prompt pill as plain text, with no pill name, so the `[<name>]`
+// of a leading pill would be lost. A block with no message part is of an
+// older layout, which keeps the first message in a user section.
 function tabTitle(sections: Section[], current: string): string {
   const block = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
   if (block !== null && notesMessages(block.notes).length > 0) return current
-  const firstContent = sections.find((section) => section.role === 'user' && sectionVisibleText(section).trim())
-  if (!firstContent) return NEW_TAB_TITLE
-  const text = withAssetLabels(sectionVisibleText(firstContent), firstContent.role).trim()
+  const firstMessage = sections.find((section) => section.role === 'user' && !sectionIsEmpty(section))
+  if (!firstMessage) return NEW_TAB_TITLE
+  const text = sectionTitleText(firstMessage).trim()
   return text.length > 30 ? text.slice(0, 30) + '…' : text
+}
+
+// The title text of a user message that is not empty. A message that starts
+// with a prompt pill (blank text before it is skipped) reads
+// `[<name>] <body><text after the pill>`, as such a message is often the
+// pill alone, whose body `sectionVisibleText` leaves out. An unnamed pill is
+// `[prompt]`. A later pill adds nothing, and so does each pill of any other
+// message, which is its visible text.
+//
+// An image reference shows as `[image]`, a clip tag as `[audio]` or
+// `[video]`, and an app tag as `[app <name>]`, never as a path. A label is
+// not empty, so each message that is not empty has a title. The `[<name>]`
+// of the pill goes in front after the labels: it is not user text to scan.
+function sectionTitleText(section: Section): string {
+  const lead = section.content.find((node) => node.kind === 'prompt' || node.text.trim() !== '')
+  if (lead?.kind !== 'prompt') return withAssetLabels(sectionVisibleText(section), section.role)
+  const after = contentVisibleText(section.content.slice(section.content.indexOf(lead) + 1))
+  return `[${lead.name || 'prompt'}] ${withAssetLabels(lead.body.trimStart() + after, section.role)}`
 }
 
 function tabFromConversation(conv: ConversationData, overrides: Partial<Tab> = {}): Tab {
@@ -448,9 +466,14 @@ function tabFromConversation(conv: ConversationData, overrides: Partial<Tab> = {
   if (sections.length === 0) {
     sections.push({ id: crypto.randomUUID(), role: 'user', content: emptyContent() })
   }
+  const savedTitle = overrides.title ?? conv.title
   return {
     id: overrides.id ?? crypto.randomUUID(),
-    title: overrides.title ?? (conv.title || NEW_TAB_TITLE),
+    // A title saved as the new-tab title is built again from the text: a Dez
+    // before the pill rule of `sectionTitleText` saved "New Tab" for a first
+    // message that held only a prompt pill. Any other saved title stays: a
+    // compacted conversation cannot build its title again (`tabTitle`).
+    title: savedTitle && savedTitle !== NEW_TAB_TITLE ? savedTitle : tabTitle(sections, NEW_TAB_TITLE),
     conversationId: overrides.conversationId ?? conv.id,
     sections,
     activeModel: overrides.activeModel ?? conv.activeModel ?? null,
