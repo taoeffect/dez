@@ -1,0 +1,795 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "qwen/qwen3.8-27b",
+      "object": "model",
+      "created": 1786838400,
+      "owned_by": "qwen",
+      "name": "Qwen3.8 27B",
+      "aliases": [
+        "qwen3.8-27b"
+      ],
+      "context_length": 1048576,
+      "max_output_tokens": 65536,
+      "architecture": {
+        "modality": "text+image+video->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": true,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": false,
+        "batch_api": true
+      },
+      "open_weights": true,
+      "supported_service_tiers": [
+        "flex"
+      ],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "video_request": {
+          "prompt": 0.32,
+          "completion": 2.5,
+          "cached_prompt": 0.032,
+          "note": "Applies to all tokens in requests containing video, including subsequent turns that retain the video."
+        },
+        "prompt": 0.15,
+        "completion": 0.7,
+        "cacheReadInputPer1kTokens": 0.00004,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.0007,
+      "icon_url": "/icons/Qwen.svg",
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "providers": [
+        "river",
+        "darkbloom",
+        "astorias",
+        "siliconflow",
+        "nebius",
+        "heabsy",
+        "cerebras",
+        "deepinfra",
+        "modal",
+        "wafer",
+        "neuralwatt",
+        "akash",
+        "chutes",
+        "alibaba",
+        "parasail",
+        "coreweave",
+        "cloudflare",
+        "uomi",
+        "aoru",
+        "primeintellect",
+        "streamlake",
+        "pearl-research",
+        "ionos",
+        "hyperfusion",
+        "entrim",
+        "reka",
+        "creekside",
+        "pearl",
+        "munito",
+        "tokenwatt",
+        "engy",
+        "mixlayer",
+        "deepinfra-flex"
+      ],
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": [
+          {
+            "provider": "heabsy",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "cerebras",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "deepinfra",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "modal",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "wafer",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "neuralwatt",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "akash",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "chutes",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "alibaba",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "parasail",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "coreweave",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "cloudflare",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "uomi",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "aoru",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "reka",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "creekside",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "munito",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "tokenwatt",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "engy",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          }
+        ]
+      },
+      "subscription": {
+        "included": true,
+        "inputTokenMultiplier": 1,
+        "note": "Included in subscription"
+      }
+    },
+    {
+      "id": "qwen/qwen3.8-27b:thinking",
+      "object": "model",
+      "created": 1786838400,
+      "owned_by": "qwen",
+      "name": "Qwen3.8 27B Thinking",
+      "aliases": [
+        "qwen3.8-27b:thinking"
+      ],
+      "context_length": 1048576,
+      "max_output_tokens": 65536,
+      "architecture": {
+        "modality": "text+image+video->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": true,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": false,
+        "batch_api": true
+      },
+      "open_weights": true,
+      "supported_service_tiers": [
+        "flex"
+      ],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "video_request": {
+          "prompt": 0.32,
+          "completion": 2.5,
+          "cached_prompt": 0.032,
+          "note": "Applies to all tokens in requests containing video, including subsequent turns that retain the video."
+        },
+        "prompt": 0.15,
+        "completion": 0.7,
+        "cacheReadInputPer1kTokens": 0.00004,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.0007,
+      "icon_url": "/icons/Qwen.svg",
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "providers": [
+        "river",
+        "darkbloom",
+        "astorias",
+        "siliconflow",
+        "nebius",
+        "heabsy",
+        "cerebras",
+        "deepinfra",
+        "modal",
+        "wafer",
+        "neuralwatt",
+        "akash",
+        "chutes",
+        "alibaba",
+        "parasail",
+        "coreweave",
+        "cloudflare",
+        "uomi",
+        "aoru",
+        "primeintellect",
+        "streamlake",
+        "pearl-research",
+        "ionos",
+        "hyperfusion",
+        "entrim",
+        "reka",
+        "creekside",
+        "pearl",
+        "munito",
+        "tokenwatt",
+        "engy",
+        "mixlayer",
+        "deepinfra-flex"
+      ],
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": [
+          {
+            "provider": "heabsy",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "cerebras",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "deepinfra",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "modal",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "wafer",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "neuralwatt",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "akash",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "chutes",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "alibaba",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "parasail",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "coreweave",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "cloudflare",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "uomi",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "aoru",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "reka",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          },
+          {
+            "provider": "creekside",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "munito",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "tokenwatt",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          },
+          {
+            "provider": "engy",
+            "zdr_policy_eligible": true,
+            "attestation": null
+          }
+        ]
+      },
+      "subscription": {
+        "included": true,
+        "inputTokenMultiplier": 1,
+        "note": "Included in subscription"
+      }
+    },
+    {
+      "id": "TEE/qwen3.8-27b",
+      "object": "model",
+      "created": 1787529600,
+      "owned_by": "qwen",
+      "name": "Qwen3.8 27B TEE",
+      "context_length": 262144,
+      "max_output_tokens": 262144,
+      "architecture": {
+        "modality": "text+image+video->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": true,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": false,
+        "batch_api": false
+      },
+      "open_weights": true,
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [],
+      "pricing": {
+        "prompt": 0.2,
+        "completion": 2.5,
+        "cacheReadInputPer1kTokens": 0.00005,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.0017,
+      "icon_url": "/icons/Qwen.svg",
+      "category": "Private/TEE",
+      "retirement_date": null,
+      "successor": null,
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": []
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      }
+    },
+    {
+      "id": "stepfun/step-3.7-flash:thinking",
+      "object": "model",
+      "created": 1780012800,
+      "owned_by": "stepfun",
+      "name": "Step 3.7 Flash Thinking",
+      "context_length": 262144,
+      "max_output_tokens": 256000,
+      "architecture": {
+        "modality": "text+image+video->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": true,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": false,
+        "batch_api": true
+      },
+      "open_weights": true,
+      "reasoning_efforts": [
+        "none",
+        "low",
+        "medium",
+        "high"
+      ],
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "prompt": 0.2,
+        "completion": 1.15,
+        "cacheReadInputPer1kTokens": 0.00004,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.00115,
+      "icon_url": "/icons/StepfunMark.svg",
+      "icon_invert_dark": true,
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": []
+      },
+      "subscription": {
+        "included": true,
+        "inputTokenMultiplier": 1,
+        "note": "Included in subscription"
+      }
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5",
+      "object": "model",
+      "created": 1791331200,
+      "owned_by": "anthropic",
+      "name": "Claude Haiku 5.5",
+      "context_length": 1000000,
+      "max_output_tokens": 128000,
+      "architecture": {
+        "modality": "text+image->text",
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": false,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": true,
+        "batch_api": true
+      },
+      "reasoning_efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "prompt": 0.1,
+        "completion": 0.5,
+        "cacheReadInputPer1kTokens": 0.00001,
+        "cacheWriteInputPer1kTokens": 0.000125,
+        "cacheWriteInputPer1kTokens1h": 0.0002,
+        "firstContextThresholdTokens": 100000,
+        "inputPer1kTokensAboveFirstThreshold": 0.0005,
+        "outputPer1kTokensAboveFirstThreshold": 0.0025,
+        "cacheReadInputPer1kTokensAboveFirstThreshold": 0.00005,
+        "cacheWriteInputPer1kTokensAboveFirstThreshold": 0.000625,
+        "cacheWriteInputPer1kTokens1hAboveFirstThreshold": 0.001,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.0008,
+      "icon_url": "/icons/Anthropic.svg",
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": []
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      }
+    },
+    {
+      "id": "anthropic/claude-haiku-4.5",
+      "object": "model",
+      "created": 1760486400,
+      "owned_by": "anthropic",
+      "name": "Claude Haiku 4.5",
+      "aliases": [
+        "claude-haiku-4-5-20251001"
+      ],
+      "context_length": 200000,
+      "max_output_tokens": 64000,
+      "architecture": {
+        "modality": "text+image->text",
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": false,
+        "audio_input": false,
+        "reasoning": false,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": true,
+        "batch_api": true
+      },
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "prompt": 1,
+        "completion": 5,
+        "cacheReadInputPer1kTokens": 0.0001,
+        "cacheWriteInputPer1kTokens": 0.00125,
+        "cacheWriteInputPer1kTokens1h": 0.002,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.003,
+      "icon_url": "/icons/Anthropic.svg",
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": []
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      }
+    },
+    {
+      "id": "anthropic/claude-haiku-4.5:thinking",
+      "object": "model",
+      "created": 1760486400,
+      "owned_by": "anthropic",
+      "name": "Claude Haiku 4.5 Thinking",
+      "aliases": [
+        "claude-haiku-4-5-20251001-thinking"
+      ],
+      "context_length": 200000,
+      "max_output_tokens": 64000,
+      "architecture": {
+        "modality": "text+image->text",
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": false,
+        "audio_input": false,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": true,
+        "batch_api": true
+      },
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "prompt": 1,
+        "completion": 5,
+        "cacheReadInputPer1kTokens": 0.0001,
+        "cacheWriteInputPer1kTokens": 0.00125,
+        "cacheWriteInputPer1kTokens1h": 0.002,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.003,
+      "icon_url": "/icons/Anthropic.svg",
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": []
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      }
+    },
+    {
+      "id": "microsoft/wizardlm-2-8x22b",
+      "object": "model",
+      "created": 1744675200,
+      "owned_by": "microsoft",
+      "name": "WizardLM-2 8x22B",
+      "context_length": 65536,
+      "max_output_tokens": 8192,
+      "architecture": {
+        "modality": "text->text",
+        "input_modalities": [
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": false,
+        "video_input": false,
+        "audio_input": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "parallel_tool_calls": false,
+        "structured_output": false,
+        "pdf_upload": true,
+        "batch_api": true
+      },
+      "open_weights": true,
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "pricing": {
+        "prompt": 0.493,
+        "completion": 0.493,
+        "cacheReadInputPer1kTokens": 0.0002465,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.0012,
+      "icon_url": "/icons/Microsoft.svg",
+      "category": "Roleplay/storytelling models",
+      "retirement_date": null,
+      "successor": null,
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": []
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      },
+      "available": false,
+      "status": "paused",
+      "unavailable_reason": "routing_policy",
+      "providers": []
+    }
+  ]
+}

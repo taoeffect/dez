@@ -10,6 +10,7 @@ import { customProviderConfigSchema } from './config'
 import { providerStatusError } from './errors'
 import { modelToggles } from './modelToggles'
 import { Provider } from './provider'
+import nanogptCatalog from './nanogptCatalog.chat.fixture.json'
 import { providerModel, type ChatMessage, type ChatPart, type ChatRequestContext, type ModelInfo } from './types'
 
 const messages: ChatMessage[] = [
@@ -1392,6 +1393,81 @@ describe('provider models', () => {
     it('does not list the route when the list drops it', () => {
       expect(listed([zai]).map((model) => model.id)).toStrictEqual(['z-ai/glm-5.3-flash'])
       expect(trustedRouter.configModels()).toStrictEqual([])
+    })
+  })
+
+  it('leaves out a model that its entry tells is not available, and, with a Thinking toggle, the thinking copy of a listed model that thinks', () => {
+    const entries = [
+      { id: 'thinks', thinks: true },
+      { id: 'thinks:thinking', thinks: true },
+      // The copy is the only way to make this model think.
+      { id: 'plain', thinks: false },
+      { id: 'plain:thinking', thinks: true },
+      { id: 'orphan:thinking', thinks: true },
+      { id: 'paused', available: false },
+      { id: 'unknown', available: null },
+      { id: 'paused-thinker', thinks: true, available: false },
+      { id: 'paused-thinker:thinking', thinks: true },
+      { id: 'named', thinks: true },
+      { id: 'named:thinking', thinks: true },
+    ]
+    const provider = (fields: Record<string, unknown>) => customProvider({
+      models: [{ id: 'named:thinking' }],
+      modelThinking: { path: 'thinks' },
+      modelAvailable: { path: 'available' },
+      thinkingCopySuffix: ':thinking',
+      ...fields,
+    })
+    const listed = (fields: Record<string, unknown>) => {
+      const candidate = provider(fields)
+      return candidate.mergeModels(candidate.parseModels({ data: entries })).map((model) => model.id)
+    }
+
+    expect(listed({ thinking: {} })).toStrictEqual(['named:thinking', 'thinks', 'plain', 'plain:thinking', 'orphan:thinking', 'unknown', 'paused-thinker:thinking', 'named'])
+    // With no Thinking toggle, a copy is the only way to make any model think.
+    expect(listed({})).toStrictEqual(['named:thinking', 'thinks', 'thinks:thinking', 'plain', 'plain:thinking', 'orphan:thinking', 'unknown', 'paused-thinker:thinking', 'named'])
+    // The diagnostics report reads the parsed list: it still shows the entry.
+    expect(provider({}).parseModels({ data: entries }).find((model) => model.id === 'paused')?.outputs).toStrictEqual([])
+  })
+
+  // A cut of NanoGPT's detailed list (2026-12-07), with no `description`
+  // and no `sampling_parameters`.
+  describe('NanoGPT\'s model list', () => {
+    const nanogpt = builtInProvider('nanogpt')
+    const listed = (provider: Provider): ModelInfo[] => provider.mergeModels(provider.parseModels(nanogptCatalog))
+
+    it('lists each model that takes requests, in list order, with the facts of its entry', () => {
+      const models = listed(nanogpt)
+
+      // `microsoft/wizardlm-2-8x22b` tells `available: false`.
+      expect(models.map((model) => model.id)).toStrictEqual([
+        'qwen/qwen3.8-27b',
+        'qwen/qwen3.8-27b:thinking',
+        'TEE/qwen3.8-27b',
+        'stepfun/step-3.7-flash:thinking',
+        'anthropic/claude-haiku-5.5',
+        'anthropic/claude-haiku-4.5',
+        'anthropic/claude-haiku-4.5:thinking',
+      ])
+      expect(models.find((model) => model.id === 'anthropic/claude-haiku-5.5')).toStrictEqual({
+        id: 'anthropic/claude-haiku-5.5',
+        name: 'Claude Haiku 5.5',
+        provider: 'nanogpt',
+        released: '2026-10-07',
+        imageInput: true,
+        toolCalling: true,
+        thinking: true,
+        outputs: ['text'],
+        request: 'chat',
+        contextWindow: 1000000,
+      })
+    })
+
+    it('leaves out, with a Thinking toggle, only the thinking copy of a model that thinks', () => {
+      const withThinking = new Provider({ ...nanogpt.config, thinking: {} }, { builtIn: true })
+
+      expect(listed(withThinking).map((model) => model.id))
+        .toStrictEqual(listed(nanogpt).map((model) => model.id).filter((id) => id !== 'qwen/qwen3.8-27b:thinking'))
     })
   })
 

@@ -121,7 +121,7 @@ describe('provider config schema', () => {
     expect(withKey('tools')).toBe(false)
   })
 
-  it('keeps the image, tool, and thinking fields, and rejects a bad capability path, model flag, or header', () => {
+  it('keeps the image, tool, thinking, and availability fields, and rejects a bad capability path, copy suffix, model flag, or header', () => {
     const parse = (fields: Record<string, unknown>) =>
       providerConfigSchema.safeParse({ id: 'p', name: 'P', baseUrl: 'http://h', ...fields })
     const fields = {
@@ -129,6 +129,8 @@ describe('provider config schema', () => {
       modelImageInput: { path: 'architecture.input_modalities' },
       modelToolCalling: { path: 'supported_parameters', missing: false },
       modelThinking: { path: 'supported_parameters', missing: true },
+      modelAvailable: { path: 'available' },
+      thinkingCopySuffix: ':thinking',
       imageRequestHeaders: { 'X-Vision': 'true' },
     }
 
@@ -139,6 +141,10 @@ describe('provider config schema', () => {
     expect(parse({ modelToolCalling: { path: 'tools', missing: 'no' } }).success).toBe(false)
     expect(parse({ modelThinking: { path: '.reasoning' } }).success).toBe(false)
     expect(parse({ modelThinking: 'supported_parameters' }).success).toBe(false)
+    expect(parse({ modelAvailable: { path: 'available.' } }).success).toBe(false)
+    expect(parse({ modelAvailable: 'available' }).success).toBe(false)
+    // An empty suffix would make every model a copy of itself.
+    expect(parse({ thinkingCopySuffix: '' }).success).toBe(false)
     expect(parse({ models: [{ id: 'm', imageInput: 'yes' }] }).success).toBe(false)
     expect(parse({ models: [{ id: 'm', toolCalling: 1 }] }).success).toBe(false)
     expect(parse({ models: [{ id: 'm', thinking: 'off' }] }).success).toBe(false)

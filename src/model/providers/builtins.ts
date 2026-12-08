@@ -576,6 +576,51 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // 2026-11-24, Claude Haiku 5.5, three tries). Without it, Dez drops the
     // reasoning of the stream and sends none back; the models still think.
   },
+  // NanoGPT: one key for chat models of many makers. The facts of this
+  // literal are from the docs and the detailed model list (checked
+  // 2026-12-07: 619 entries, all chat).
+  // https://docs.nano-gpt.com/api-reference/endpoint/models.md
+  // https://api.nano-gpt.com/api/v1/models?detailed=true
+  {
+    id: 'nanogpt',
+    name: 'NanoGPT',
+    // The API host takes a chat body of up to 32 MiB; `nano-gpt.com`
+    // refuses a body over about 4.5 MB with 413, so a conversation with
+    // images would fail there.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/api-hosts.md
+    baseUrl: 'https://api.nano-gpt.com/api/v1',
+    // The key goes as `Authorization: Bearer`, the header that the docs
+    // recommend.
+    apiFormat: 'openai',
+    models: [],
+    fetchModels: true,
+    // With no query, an entry has only `id`, `object`, `created`, and
+    // `owned_by`: no name, capabilities, context, or availability.
+    modelListQuery: { detailed: 'true' },
+    modelImageInput: { path: 'capabilities.vision' },
+    modelToolCalling: { path: 'capabilities.tool_calling' },
+    modelThinking: { path: 'capabilities.reasoning' },
+    // The paused models of a private enclave (`TEE/` ids) tell `false`;
+    // the others tell `null` or leave it out, and the docs say to skip
+    // only `false` (15 entries in the list).
+    modelAvailable: { path: 'available' },
+    // 84 ids end in `:thinking`: a copy of a model that thinks by default.
+    // For 59 the model of the id without it thinks too; 24 copies are of a
+    // model that does not (`anthropic/claude-haiku-4.5`), and one has no
+    // such model (`stepfun/step-3.7-flash:thinking`). Only the 59 are left
+    // out, and only with `thinking`.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/model-suffixes.md
+    thinkingCopySuffix: ':thinking',
+    // Every entry of the list tells `["text"]`.
+    modelOutputs: {
+      path: 'architecture.output_modalities',
+      values: { text: { outputs: ['text'], request: 'chat' } },
+    },
+    modelReleased: { path: 'created', format: 'unixSeconds' },
+    // Null for 4 entries (`fastgpt`).
+    modelContextWindow: { paths: ['context_length'] },
+    auth: 'apiKey',
+  },
   {
     id: 'charm_hyper',
     name: 'Charm Hyper',

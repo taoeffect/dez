@@ -229,7 +229,8 @@ function cloneTokenPricePaths(paths: TokenPricePaths): TokenPricePaths {
 function cloneProviderConfig(config: ProviderConfig): ProviderConfig {
   const {
     id, name, baseUrl, apiFormat, models, fetchModels, modelListQuery, modelImageInput, modelAudioInput, modelVideoInput, modelToolCalling,
-    modelThinking, modelOutputs, modelReadableName, modelReleased, modelTokenPrices, tokenPrices, modelPriceRequest, modelContextWindow, modelImageLimit, modelMessageImageLimit, auth, headers, imageRequestHeaders,
+    modelThinking, modelAvailable, thinkingCopySuffix, modelOutputs, modelReadableName, modelReleased, modelTokenPrices, tokenPrices, modelPriceRequest, modelContextWindow,
+    modelImageLimit, modelMessageImageLimit, auth, headers, imageRequestHeaders,
     maxOutputTokens, cacheBreakpoints, toolMessageCacheMark, promptCacheKey, prefixCacheMark, requestBody, providerSystemPrompt, chatClips, imageOutputBody,
     audioOutputs, mediaApi, settings, thinking,
     ...uncopied
@@ -252,6 +253,8 @@ function cloneProviderConfig(config: ProviderConfig): ProviderConfig {
   if (modelVideoInput) clone.modelVideoInput = { ...modelVideoInput }
   if (modelToolCalling) clone.modelToolCalling = { ...modelToolCalling }
   if (modelThinking) clone.modelThinking = { ...modelThinking }
+  if (modelAvailable) clone.modelAvailable = { ...modelAvailable }
+  if (thinkingCopySuffix !== undefined) clone.thinkingCopySuffix = thinkingCopySuffix
   if (modelOutputs) clone.modelOutputs = cloneModelOutputsConfig(modelOutputs)
   if (modelReadableName) clone.modelReadableName = { ...modelReadableName }
   if (modelReleased) clone.modelReleased = { ...modelReleased }

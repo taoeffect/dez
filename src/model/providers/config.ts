@@ -165,11 +165,11 @@ const MODEL_RELEASED_FORMATS = ['unixSeconds', 'rfc3339'] as const
 // there is the flag; a list means "has it" when it holds the capability's
 // list value ("image" for `modelImageInput`, "audio" for `modelAudioInput`,
 // "video" for `modelVideoInput`, "tools" for `modelToolCalling`,
-// "reasoning" for `modelThinking`, and the first name of the toggle's
-// `bodyPath` for `settings[].modelSupport`); anything else is unknown
-// (modelParsing.ts). `missing` is the flag of an entry with no value at the
-// path, for a server that leaves out a capability the model lacks; without
-// it, no value is unknown.
+// "reasoning" for `modelThinking`, "available" for `modelAvailable`, and
+// the first name of the toggle's `bodyPath` for `settings[].modelSupport`);
+// anything else is unknown (modelParsing.ts). `missing` is the flag of an
+// entry with no value at the path, for a server that leaves out a
+// capability the model lacks; without it, no value is unknown.
 const modelCapabilityPathSchema = z.object({
   path: modelEntryPathSchema,
   missing: z.boolean().optional(),
@@ -363,6 +363,18 @@ export const providerConfigSchema = z.object({
   // Which models think, for a provider with `thinking`: a model that is known
   // not to think gets no Thinking toggle and no thinking fields.
   modelThinking: modelCapabilityPathSchema.optional(),
+  // Where a `/models` entry tells whether its model takes requests now
+  // (NanoGPT's `available`). Dez does not list a model that is known not
+  // to (`Provider.parseModels`); one with no answer stays listed.
+  modelAvailable: modelCapabilityPathSchema.optional(),
+  // The end of the id of a server's copy of a model that always thinks
+  // (NanoGPT's `:thinking`), for a provider with `thinking`. Dez does not
+  // list such a copy while it lists the model of the id without the end,
+  // and that model thinks (`modelThinking`): its Thinking toggle does what
+  // the copy does. A copy of a model that does not think, or that is not
+  // listed, stays: it is the only way to make that model think. A copy
+  // that `models` names stays too (`Provider.mergeModels`).
+  thinkingCopySuffix: z.string().min(1).optional(),
   modelOutputs: modelOutputsConfigSchema.optional(),
   // Where a `/models` entry holds a readable name of the model, for a server
   // whose entries are named by their ids (Venice). Only the tooltips of the

@@ -34,8 +34,8 @@ export function ownEntry<Entry>(table: Readonly<Record<string, Entry>>, key: unk
 }
 
 // Reads a model capability from a `/models` entry, at a config dot path
-// (`modelImageInput`, `modelToolCalling`, `modelThinking`, and
-// `settings[].modelSupport` in config.ts): a boolean is the flag, and a list
+// (`modelImageInput`, `modelToolCalling`, `modelThinking`, `modelAvailable`,
+// and `settings[].modelSupport` in config.ts): a boolean is the flag, and a list
 // means true when it holds `listValue` (such as "image" in OpenRouter's
 // `architecture.input_modalities`, or "tools" in its
 // `supported_parameters`). No value at the path gives the config's

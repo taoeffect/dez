@@ -113,7 +113,8 @@ export class Provider {
   // `modelMessageImageLimit` point. A chat model makes `audio` only with
   // an `audioOutputs` entry: with none, Dez cannot ask it for audio, so
   // the model lists, the picker, and the tools do not offer it as an audio
-  // model.
+  // model. A model that its entry tells is not available
+  // (`modelAvailable`) makes nothing, as a config model with `outputs: []`.
   // Models that make nothing stay in this list; `mergeModels` drops them, so
   // the diagnostics report shows what the server sent.
   parseModels(data: unknown): ModelInfo[] {
@@ -126,7 +127,8 @@ export class Provider {
       const name = [model.name, model.display_name]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
       const { outputs, request } = modelOutputsAndRequest(model, this.config.modelOutputs)
-      const madeOutputs = request === 'chat' && this.audioOutput(id) === undefined ? outputs?.filter((output) => output !== 'audio') : outputs
+      const unavailable = modelCapability(model, this.config.modelAvailable, 'available') === false
+      const madeOutputs = unavailable ? [] : request === 'chat' && this.audioOutput(id) === undefined ? outputs?.filter((output) => output !== 'audio') : outputs
       models.push(providerModel(this.id, id, name?.trim() ?? id, {
         readableName: modelReadableName(model, this.config.modelReadableName),
         released: modelReleased(model, this.config.modelReleased),
@@ -153,9 +155,11 @@ export class Provider {
   // over the fetched one for the same id; the readable name, the release
   // date, and the image limits are always the fetched ones. A fetched model
   // that is known to make none of the output types (embeddings, rerank) is
-  // left out; a config model is always listed. A `fetchedOnly` config model
-  // is not: its facts win over those of the fetched model of its id, in the
-  // fetched model's place, and only while the server lists it.
+  // left out, and so is a copy that only makes a listed model think
+  // (`thinkingCopies`); a config model is always listed. A `fetchedOnly`
+  // config model is not: its facts win over those of the fetched model of
+  // its id, in the fetched model's place, and only while the server lists
+  // it.
   mergeModels(fetched: ModelInfo[]): ModelInfo[] {
     const fetchedById = new Map<string, ModelInfo>()
     for (const model of fetched) {
@@ -177,7 +181,24 @@ export class Provider {
       if (listed.outputs?.length !== 0) merged.set(id, listed)
     }
 
-    return [...merged.values()]
+    const listed = [...merged.values()]
+    const copies = this.thinkingCopies(listed)
+    return copies.size === 0 ? listed : listed.filter((model) => !copies.has(model.id))
+  }
+
+  // The ids of the fetched models of `models` that are copies of a listed
+  // model that thinks (`thinkingCopySuffix`), for a provider with a
+  // Thinking toggle. A model that the config names is no such copy.
+  private thinkingCopies(models: readonly ModelInfo[]): Set<string> {
+    const suffix = this.config.thinkingCopySuffix
+    const copies = new Set<string>()
+    if (suffix === undefined || !this.supportsThinking) return copies
+
+    const thinkingIds = new Set(models.filter((model) => model.thinking === true).map((model) => model.id))
+    for (const { id } of models) {
+      if (id.endsWith(suffix) && thinkingIds.has(id.slice(0, -suffix.length)) && !this.config.models.some((model) => model.id === id)) copies.add(id)
+    }
+    return copies
   }
 
   // A config model (`models[]` entry) with the facts of the fetched model of
