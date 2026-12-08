@@ -11,6 +11,9 @@ import type { MockProvider } from './mockServer'
 // The id `apimart` is the id of the built-in provider.
 export const MART: MockProvider = { id: 'mart', name: 'Mart Mock', modelId: 'MiniMax-H3', modelName: 'MiniMax-H3' }
 export const GENERAL_MODEL = 'kling-v3'
+// A video model whose docs tell its values, and which takes reference
+// audio clips (`APIMART_VIDEO_CLIPS`).
+export const MAGI_2 = 'magi-2'
 // The music models are config models of the provider (as in the built-in
 // APIMart config) that show when the list holds them.
 export const SUNO = { id: 'suno', name: 'Suno' }
@@ -76,7 +79,7 @@ const WHISPER_ENTRY = { id: WHISPER, object: 'model', created: 1626777600, owned
 /** The path of the model list, which the mock answers with `MODEL_LIST`. */
 export const MODELS_PATH = `/${MART.id}/v1/models?expand=parameters`
 
-export const MODEL_LIST = { object: 'list', success: true, data: [videoEntry(MART.modelId), videoEntry(GENERAL_MODEL), musicEntry(SUNO.id), musicEntry(FLOW_MUSIC.id), WHISPER_ENTRY, imageEntry(IMAGE_MODEL)] }
+export const MODEL_LIST = { object: 'list', success: true, data: [videoEntry(MART.modelId), videoEntry(GENERAL_MODEL), videoEntry(MAGI_2), musicEntry(SUNO.id), musicEntry(FLOW_MUSIC.id), WHISPER_ENTRY, imageEntry(IMAGE_MODEL)] }
 
 // The API docs on the mock: the saved copies of the unit tests of the doc
 // reader (`src/model/providers/apimartDocs.*.fixture.*`). The index has no
@@ -85,13 +88,15 @@ const DOCS_PATH = '/docs/'
 const DOCS_INDEX_PATH = `${DOCS_PATH}en/api-manual.txt`
 const docFixture = (name: string) => fs.readFileSync(new URL(`../../../src/model/providers/apimartDocs.${name}`, import.meta.url), 'utf8')
 
-/** The `textAnswers` of the mock: the doc index and the pages of MiniMax-H3
- *  and gpt-image-2. The app reads a page only on the origin of the index,
- *  so the links of the index become paths of the mock. */
+/** The `textAnswers` of the mock: the doc index and the pages of
+ *  MiniMax-H3, magi-2, and gpt-image-2. The app reads a page only on the
+ *  origin of the index, so the links of the index become paths of the
+ *  mock. */
 export const DOC_ANSWERS: Readonly<Record<string, string>> = {
   [DOCS_INDEX_PATH]: docFixture('index.fixture.txt').replaceAll('https://docs.apimart.ai/', DOCS_PATH),
   [`${DOCS_PATH}en/api-reference/videos/minimax-h3/generation.md`]: docFixture('minimax-h3.fixture.md'),
   [`${DOCS_PATH}en/api-reference/videos/minimax-h3/max.md`]: docFixture('minimax-h3-max.fixture.md'),
+  [`${DOCS_PATH}en/api-reference/videos/magi-2/generation.md`]: docFixture('magi-2.fixture.md'),
   [`${DOCS_PATH}en/api-reference/images/gpt-image-2/generation.md`]: docFixture('gpt-image-2.fixture.md'),
 }
 

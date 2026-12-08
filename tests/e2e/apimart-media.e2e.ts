@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { apimartConfig, DOC_ANSWERS, FLOW_MUSIC, GENERAL_MODEL, IMAGE_MODEL, MART, MODELS_PATH, MODEL_LIST, SUNO, WHISPER } from './harness/apimartMock'
+import { apimartConfig, DOC_ANSWERS, FLOW_MUSIC, GENERAL_MODEL, IMAGE_MODEL, MAGI_2, MART, MODELS_PATH, MODEL_LIST, SUNO, WHISPER } from './harness/apimartMock'
 import { click, consoleErrors, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { filesIn, newFileIn, storedFileName } from './harness/fixtures'
 import { generatedImagesDir, pasteImageReference, solidPng } from './harness/images'
@@ -29,6 +29,11 @@ import { activeTabId, closeToasts, editorDoc, focusEditor, newTab, openSeededCon
 // - the input image of a video request goes first to `/uploads/images`
 //   (3 days, a neutral file name), and the request sends its web address
 //   as the first frame;
+// - magi-2 gets the audio clip that a message names the same way: the
+//   image and the clip go first to their uploads (`/uploads/images`, then
+//   `/uploads/audios`), and the request sends their web addresses; a clip
+//   makes the images references, also when "Images as" is frames; a clip
+//   shorter than the model takes gets an error toast, and nothing goes;
 // - a task that failed shows an error toast with the task id, and costs
 //   what the task tells (APIMart gives the money back);
 // - a music request is one POST to `/music/generations` with the fields of
@@ -55,8 +60,10 @@ const quotePath = (query: string) => `/${MART.id}/v1/pricing/model?${query}`
 const MUSIC_PATH = `/${MART.id}/v1/music/generations`
 const musicTaskPath = (taskId: string) => `/${MART.id}/v1/music/tasks/${taskId}?language=en`
 const TRANSCRIBE_PATH = `/${MART.id}/v1/audio/transcriptions`
-// The upload of an input image, for 3 days: the free tier.
-const UPLOAD_PATH = `/${MART.id}/v1/uploads/images?retention_days=3`
+// The uploads of an input image and of an input audio clip, for 3 days:
+// the free tier.
+const IMAGE_UPLOAD_PATH = `/${MART.id}/v1/uploads/images?retention_days=3`
+const AUDIO_UPLOAD_PATH = `/${MART.id}/v1/uploads/audios?retention_days=3`
 // MiniMax-H3 takes an image whose shorter side is 256 pixels or more.
 const FRAME_PNG = solidPng(320, 256, [220, 40, 40])
 const IMAGE_PATH = `/${MART.id}/v1/images/generations`
@@ -79,6 +86,10 @@ const submitted = (taskId: string) => JSON.stringify({ code: 200, data: [{ statu
 // The answer to a free upload of FRAME_PNG: it has no `overage` (the docs,
 // 2026-11-25).
 const uploaded = (url: string) => JSON.stringify({ url, filename: 'image-1.png', content_type: 'image/png', size: FRAME_PNG.length, retention_days: 3, expires_at: 1794182400 })
+// The answer to a free upload of the audio clip `bytes` (the docs,
+// 2026-12-07).
+const uploadedAudio = (url: string, bytes: Buffer) =>
+  JSON.stringify({ url, filename: 'audio-1.wav', content_type: 'audio/wav', file_type: 'audio', bytes: bytes.length, created_at: 1793836800, retention_days: 3, expires_at: 1794182400 })
 
 // A done music task (the live form, 2026-11-24, with most fields of a
 // song cut).
@@ -108,12 +119,13 @@ describe('APIMart media models', () => {
       'made.png': { type: 'image/png', bytes: MADE_PNG },
     })
     setup = await startMockProviderApp(MART, apimartConfig, {
-      heldPaths: [SUBMIT_PATH, MUSIC_PATH, TRANSCRIBE_PATH, UPLOAD_PATH, IMAGE_PATH],
+      heldPaths: [SUBMIT_PATH, MUSIC_PATH, TRANSCRIBE_PATH, IMAGE_UPLOAD_PATH, AUDIO_UPLOAD_PATH, IMAGE_PATH],
       jsonAnswers: {
         [MODELS_PATH]: MODEL_LIST,
         // The free price request that goes before each request.
         [quotePath('model=MiniMax-H3&duration=4&resolution=768P')]: quote(MART.modelId, 0.22848),
         [quotePath('model=kling-v3&duration=5')]: quote(GENERAL_MODEL, 0.336),
+        [quotePath('model=magi-2&duration=4&resolution=1080p')]: quote(MAGI_2, 0.4),
         [quotePath('model=suno&version=v6')]: musicQuote(SUNO.id, 0.068),
         [quotePath('model=flowmusic')]: musicQuote(FLOW_MUSIC.id, 0.06),
         [quotePath('model=gpt-image-2&resolution=1k')]: imageQuote(IMAGE_MODEL, '1k', 0.0085),
@@ -262,7 +274,7 @@ describe('APIMart media models', () => {
     await submit(browser, '')
 
     // The file has a neutral name: it names no file of the user.
-    const upload = await takeRequest(setup, UPLOAD_PATH)
+    const upload = await takeRequest(setup, IMAGE_UPLOAD_PATH)
     expect(upload.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/)
     expect(await requestForm(upload)).toStrictEqual([{ name: 'file', fileName: 'image-1.png', type: 'image/png', bytes: FRAME_PNG }])
     answerHeld(upload.reply, 'application/json', uploaded(uploadedUrl))
@@ -281,6 +293,88 @@ describe('APIMart media models', () => {
     // The cost of the task; the free upload counts nothing.
     expect(await tabCost()).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('uploads the input image and the audio clip that a message names to magi-2, and sends their web addresses, with the image as a reference', async () => {
+    const imageUrl = 'https://cdn.example.com/uploads/face.png'
+    const audioUrl = 'https://cdn.example.com/uploads/voice.wav'
+    const voice = silentWav(3)
+    const tag = await tempClipTag(setup.app.home, 'audio', 'a', 'voice.wav', voice)
+    await openSeededConversation(browser, setup.app.home, 'apimart-magi-voice', [
+      { role: 'user', text: 'Make a clip' },
+      { role: 'agent', text: tag },
+      { role: 'user', text: 'The fox sings in the voice of @a, like ' },
+    ])
+    await pickModel(browser, MART.name, MAGI_2)
+    await focusEditor(browser)
+    await setCaret(browser, (await editorDoc(browser)).length)
+    await pasteImageReference(browser, FRAME_PNG, 'b')
+    const message = (await threadSections(browser)).at(-1)?.text ?? ''
+    await submit(browser, '')
+
+    // The image goes first, then the clip, each with a neutral name. A WAV
+    // clip goes as its own file.
+    const imageUpload = await takeRequest(setup, IMAGE_UPLOAD_PATH)
+    expect(await requestForm(imageUpload)).toStrictEqual([{ name: 'file', fileName: 'image-1.png', type: 'image/png', bytes: FRAME_PNG }])
+    answerHeld(imageUpload.reply, 'application/json', uploaded(imageUrl))
+    const audioUpload = await takeRequest(setup, AUDIO_UPLOAD_PATH)
+    expect(audioUpload.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/)
+    expect(await requestForm(audioUpload)).toStrictEqual([{ name: 'file', fileName: 'audio-1.wav', type: 'audio/wav', bytes: voice }])
+    answerHeld(audioUpload.reply, 'application/json', uploadedAudio(audioUrl, voice))
+
+    // "Images as" is frames (the default), but APIMart takes the images of
+    // a request with a clip as references, so the request says so. The
+    // prompt keeps the @id of the clip: the docs tell no name for it.
+    const request = await takeRequest(setup, SUBMIT_PATH, {
+      nsfw_check: false,
+      duration: 4,
+      resolution: '1080p',
+      generate_audio: true,
+      omni_reference_task_type: 'reference',
+      image_urls: [imageUrl],
+      audio_urls: [audioUrl],
+      model: MAGI_2,
+      prompt: 'The fox sings in the voice of @a, like ![id=b](image)',
+    })
+    answerHeld(request.reply, 'application/json', submitted('task-done'))
+    await waitForValue(browser, 'sections after the reply', async () => (await threadSections(browser)).length, 5)
+    const reply = (await threadSections(browser))[3].text
+    expect(reply).toMatch(new RegExp(String.raw`^<dez:video id="c" type="video/mp4" src="[^"]+\.mp4" expires="[^"]+" model="${mockModelKey(MART, MAGI_2)}" job="task-done"/>$`))
+    await waitForThread(browser, [
+      { role: 'user', text: 'Make a clip' },
+      { role: 'agent', text: tag },
+      { role: 'user', text: message },
+      { role: 'agent', text: reply },
+      { role: 'user', text: '' },
+    ])
+    await waitForValue(browser, 'player of the video', async () => (await shownPlayers(browser)).filter((player) => player.kind === 'video').length, 1)
+    // The cost of the task; the two free uploads count nothing.
+    expect(await tabCost()).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('refuses an audio clip shorter than magi-2 takes before any upload, with a text that tells the rule', async () => {
+    // The decode of the webview drops a few samples (a 1 s WAV decodes as
+    // 0.9999 s, which reads as 0.9 s), so the clip is 1.05 s: it reads as
+    // 1 second.
+    const tag = await tempClipTag(setup.app.home, 'audio', 'a', 'short-voice.wav', silentWav(1.05))
+    const thread: Array<{ role: 'user' | 'agent', text: string }> = [
+      { role: 'user', text: 'Make a clip' },
+      { role: 'agent', text: tag },
+      { role: 'user', text: 'The fox sings in the voice of @a' },
+    ]
+    await openSeededConversation(browser, setup.app.home, 'apimart-magi-short', thread)
+    await pickModel(browser, MART.name, MAGI_2)
+    await submit(browser, '')
+
+    await waitForValue(browser, 'error toast of the refusal', () => openToasts(browser, 'error'), [{
+      title: 'Request failed',
+      message: 'The audio clip @a is 1 second long, and magi-2 takes audio clips of at least 2 seconds. Use another audio clip, or choose another model.',
+    }])
+    await waitForValue(browser, 'thread after the refusal', () => threadSections(browser), thread)
+    expect(setup.mock.hasWaitingRequest()).toBe(false)
+    await closeToasts(browser)
+    await waitForValue(browser, 'error toast closed', () => openToasts(browser, 'error'), [])
   })
 
   it('shows the rows of Suno and how lyrics turn on its Custom mode, sends a message with no lyrics in inspiration mode, and shows each song of the task at the cost of the task', async () => {
@@ -463,7 +557,7 @@ describe('APIMart media models', () => {
     await pasteImageReference(browser, FRAME_PNG, 'a')
     await submit(browser, '')
 
-    const upload = await takeRequest(setup, UPLOAD_PATH)
+    const upload = await takeRequest(setup, IMAGE_UPLOAD_PATH)
     expect(await requestForm(upload)).toStrictEqual([{ name: 'file', fileName: 'image-1.png', type: 'image/png', bytes: FRAME_PNG }])
     answerHeld(upload.reply, 'application/json', uploaded(uploadedUrl))
 
