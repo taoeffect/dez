@@ -8,7 +8,7 @@ import { invocationAnswerText } from '../../src/model/tools/modelInvoke'
 import { click, consoleErrors, movePointer, pointerClick, pointerClickAt, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { appFilePath, conversationFilePath, filesIn, mediaTempDir, newFileIn, readAppState, readModelCache, storedFileName } from './harness/fixtures'
 import { generatedImagesDir, pasteImageReference, pngDataUrl, shownImages, solidPng } from './harness/images'
-import { startedJob, waitCall } from './harness/jobs'
+import { startedJob, waitCall, waitedText } from './harness/jobs'
 import { finishVeniceJob, shownPlayers, silentWav, type ShownPlayer } from './harness/media'
 import { startMockProviderApp, takeRequestTo, type MockProviderApp } from './harness/mockProviderApp'
 import { answerHeld, mockChatPath, mockModelKey, openAiToolCall, replyText, sendChatReply, sendToolCalls, startEventStream, toolResult, writeChatFrame, type HeldRequest, type MockProvider } from './harness/mockServer'
@@ -206,7 +206,7 @@ describe('model_invoke', () => {
     await waitForValue(browser, 'busy dots while the job runs', () => busyDotsShown(browser), true)
     answerHeld(edit.reply, 'image/png', MADE_PNG)
     const third = await requestTo(CHAT_PATH)
-    expect(toolResult(third, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 1, label: 'Make @a orange' } }], 0))
+    expect(waitedText(third, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 1, label: 'Make @a orange' } }], 0))
     await sendChatReply(third.reply, CALLER.modelName)
 
     // The image comes after the blocks of the call that gave it.
@@ -246,12 +246,12 @@ describe('model_invoke', () => {
     sendToolCalls(second.reply, [waitCall('call_wait_1')])
     answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
     const third = await requestTo(CHAT_PATH)
-    expect(toolResult(third, 'call_wait_1')).toBe(jobsWaitText([{ id: paintJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 1))
+    expect(waitedText(third, 'call_wait_1')).toBe(jobsWaitText([{ id: paintJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 1))
 
     sendToolCalls(third.reply, [waitCall('call_wait_2')])
     await finishVeniceJob(setup, queue, { retrievePath: RETRIEVE_PATH, modelId: SONG_MODEL.id, queueId: 'queue-1', clip: { type: 'audio/wav', bytes: SONG_WAV } })
     const fourth = await requestTo(CHAT_PATH)
-    expect(toolResult(fourth, 'call_wait_2')).toBe(jobsWaitText([{ id: songJob, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @b.', call: { number: 2, label: 'A slow song' } }], 0))
+    expect(waitedText(fourth, 'call_wait_2')).toBe(jobsWaitText([{ id: songJob, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @b.', call: { number: 2, label: 'A slow song' } }], 0))
     await sendChatReply(fourth.reply, CALLER.modelName)
 
     // Each asset comes after the blocks of the call that gave it.
@@ -294,7 +294,7 @@ describe('model_invoke', () => {
 
     answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
     const third = await requestTo(CHAT_PATH)
-    expect(toolResult(third, 'call_wait')).toBe(jobsWaitText([
+    expect(waitedText(third, 'call_wait')).toBe(jobsWaitText([
       { id: songJob, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @a.', call: { number: 2, label: 'A slow song' } },
       { id: paintJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 1, label: PAINT_PROMPT } },
     ], 0))
@@ -334,7 +334,7 @@ describe('model_invoke', () => {
 
     sendToolCalls(third.reply, [waitCall('call_wait', true)])
     const fourth = await requestTo(CHAT_PATH)
-    const results = jobsWaitResults(toolResult(fourth, 'call_wait'))
+    const results = jobsWaitResults(waitedText(fourth, 'call_wait'))
     expect(results.map(({ id, status }) => [id, status]).sort()).toStrictEqual(jobIds.map((id) => [id, 'finished']).sort())
     await sendChatReply(fourth.reply, CALLER.modelName)
 
@@ -364,7 +364,7 @@ describe('model_invoke', () => {
     paint.reply.writeHead(400, { 'Content-Type': 'application/json' })
     paint.reply.end(JSON.stringify({ error: 'The prompt breaks the content rules' }))
     const third = await requestTo(CHAT_PATH)
-    const result = toolResult(third, 'call_wait')
+    const result = waitedText(third, 'call_wait')
     // The failure text is for the model: what a new call can change.
     expect(result).toContain(`<job id="${jobId}" number="1" tool="model_invoke" status="failed" call="${PAINT_PROMPT}">`)
     expect(result).toContain(`${STUDIO.name} refused the request. ${STUDIO.name} tells its reason in the details below. The cause can be \`prompt\`, the inputs, \`parameters\`, or the request that Dez made.`)
@@ -413,7 +413,7 @@ describe('model_invoke', () => {
     gone.reply.writeHead(400, { 'Content-Type': 'application/json' })
     gone.reply.end(JSON.stringify({ error: 'The voice goneVoiceId does not exist' }))
     const fourth = await requestTo(CHAT_PATH)
-    const result = toolResult(fourth, 'call_wait')
+    const result = waitedText(fourth, 'call_wait')
     expect(result).toContain(`<job id="${ownJob}" number="1" tool="model_invoke" status="finished" call="${speech}">\nMade the audio clip @a.`)
     expect(result).toContain(`<job id="${goneJob}" number="2" tool="model_invoke" status="failed" call="${speech}">`)
     expect(result).toContain('Details: HTTP 400: The voice goneVoiceId does not exist')
@@ -443,7 +443,7 @@ describe('model_invoke', () => {
     // takes.
     await browser.waitUntil(async () => paint.closed, { timeout: 30_000, interval: 100, timeoutMsg: 'the app did not close the request of the job' })
     const third = await requestTo(CHAT_PATH)
-    const result = toolResult(third, 'call_wait')
+    const result = waitedText(third, 'call_wait')
     expect(result).toContain(`<job id="${jobId}" number="1" tool="model_invoke" status="timed out" call="${PAINT_PROMPT}">`)
     expect(result).toContain('10 seconds')
     await sendChatReply(third.reply, CALLER.modelName)
@@ -492,7 +492,7 @@ describe('model_invoke', () => {
     writeChatFrame(asked.reply, { content: ' upon a time.' })
     asked.reply.end('data: [DONE]\n\n')
     const fourth = await requestTo(CHAT_PATH)
-    expect(toolResult(fourth, 'call_wait_2')).toBe(jobsWaitText([
+    expect(waitedText(fourth, 'call_wait_2')).toBe(jobsWaitText([
       { id: paintJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } },
       { id: askJob, tool: 'model_invoke', status: 'finished', text: invocationAnswerText('Once upon a time.'), call: { number: 2, label: prompt } },
     ], 0))
@@ -546,7 +546,7 @@ describe('model_invoke', () => {
     sendToolCalls(fourth.reply, [waitCall('call_wait_2', true), openAiToolCall('call_list', 'jobs_list', {})])
 
     const fifth = await requestTo(CHAT_PATH)
-    expect(toolResult(fifth, 'call_wait_2')).toBe(jobsWaitText([
+    expect(waitedText(fifth, 'call_wait_2')).toBe(jobsWaitText([
       { id: snowJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } },
     ], 0))
     expect(toolResult(fifth, 'call_list').split('\n')).toContainEqual(expect.stringMatching(new RegExp(`^2 \\| ${rainJob} \\| model_invoke \\| cancelled \\| - \\| \\d+ \\| ${rainPrompt}$`)))
@@ -592,7 +592,7 @@ describe('model_invoke', () => {
     sendToolCalls(second.reply, [waitCall('call_wait')])
     await sendChatReply(asked.reply, HELPER.modelName)
     const third = await requestTo(CHAT_PATH)
-    expect(toolResult(third, 'call_wait')).toBe(jobsWaitText([{
+    expect(waitedText(third, 'call_wait')).toBe(jobsWaitText([{
       id: jobId, tool: 'model_invoke', status: 'finished', text: invocationAnswerText(replyText(HELPER.modelName)), call: { number: 1, label: 'What does @a show?' },
     }], 0))
     await sendChatReply(third.reply, CALLER.modelName)
@@ -709,7 +709,7 @@ describe('model_invoke', () => {
     answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
     const third = await requestTo(CHAT_PATH)
     // The model gets the result of an image that shows.
-    expect(toolResult(third, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 0))
+    expect(waitedText(third, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 0))
     await sendChatReply(third.reply, CALLER.modelName)
 
     const reply = await endedReply(browser)
@@ -785,7 +785,7 @@ describe('model_invoke', () => {
     sendToolCalls(third.reply, [waitCall('call_wait')])
     answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
     const fourth = await requestTo(CHAT_PATH)
-    expect(toolResult(fourth, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 0))
+    expect(waitedText(fourth, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 0))
     await sendChatReply(fourth.reply, CALLER.modelName)
 
     const reply = await endedReply(browser, 3)
@@ -815,7 +815,7 @@ describe('model_invoke', () => {
     sendToolCalls(second.reply, [waitCall('call_wait')])
     await finishVeniceJob(setup, queue, { retrievePath: RETRIEVE_PATH, modelId: SONG_MODEL.id, queueId: 'queue-1', clip: { type: 'audio/wav', bytes: SONG_WAV } })
     const third = await requestTo(CHAT_PATH)
-    expect(toolResult(third, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @a.', call: { number: 1, label: 'A slow song' } }], 0))
+    expect(waitedText(third, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @a.', call: { number: 1, label: 'A slow song' } }], 0))
     await sendChatReply(third.reply, CALLER.modelName)
 
     const reply = await endedReply(browser)
@@ -1008,7 +1008,7 @@ describe('model_invoke', () => {
     answerHeld(retrieve.reply, 'audio/wav', SONG_WAV)
 
     const fourth = await requestTo(CHAT_PATH)
-    expect(toolResult(fourth, 'call_wait')).toBe(jobsWaitText([
+    expect(waitedText(fourth, 'call_wait')).toBe(jobsWaitText([
       { id: askJob, tool: 'model_invoke', status: 'failed', text: JOB_LOST_AT_QUIT_TEXT, call: { number: 2, label: 'Tell a story.' } },
       { id: songJob, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @a.', call: { number: 1, label: 'A slow song' } },
     ], 0))

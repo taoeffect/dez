@@ -429,13 +429,15 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // itself, so its asset comes with the result that names it, after the
   // blocks of this call's group. Its result is never an error result: each
   // part tells in words whether its job failed, and a named job that
-  // `job_cancel` cancelled is named as one with no result.
+  // `job_cancel` cancelled is named as one with no result. Each part tells
+  // how long its job ran, from its start to its end, also for a call long
+  // after that end.
   // Its chip names the jobs that it waits on (`showAwaitedJobs`).
   async jobs_wait (args, signal, context) {
     const ids = waitedJobIds(args, context.jobs.list().map((job) => job.id)) ?? undefined
     const results: JobResult[] = []
     for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs })) {
-      results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, await writeJobAssets(job, context)), call: job.call })
+      results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, await writeJobAssets(job, context)), call: job.call, durationMs: job.durationMs })
     }
     const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && ids?.includes(job.id)).map((job) => job.id)
     return jobsWaitText(results, context.jobs.running, context.jobs.ready, cancelled)

@@ -15,7 +15,7 @@ import { APP_DECODES_STATE, clipDecodeArgs, DECODE_NOT_PROBED_DETAILS, DECODED_T
 import { jobStartedText, jobTimedOutText } from '../model/tools/jobs'
 import { JS_EVAL_OUTPUT_BYTES, JS_EVAL_RUNNER, JS_EVAL_RUNNER_FILE, RUN_DESCRIPTION_FILE } from '../model/tools/jsEval'
 import { PROGRAM_READS_INPUTS, programNotStartedText } from '../model/tools/programRuns'
-import { aliasOf, appsArgs, CONVERSATION, CONVERSATION_ID, FILM, OPUS, PNG_BYTES, probeOutput, protocolLine, RED, SKY, SONG, textBytes, VP9, WAV_BYTES } from '../model/tools/testing'
+import { aliasOf, appsArgs, CONVERSATION, CONVERSATION_ID, FILM, OPUS, PNG_BYTES, probeOutput, protocolLine, RED, SKY, SONG, textBytes, VP9, WAV_BYTES, withoutJobDurations } from '../model/tools/testing'
 import type { ToolRunResult } from '../model/tools/types'
 import { FFPROBE_TIMEOUT_MS } from '../model/tools/videoTool'
 import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
@@ -1171,7 +1171,7 @@ describe('apps invoke', () => {
     expect(job.inputs).toStrictEqual(['c', 'a'])
     expect(job.tool).toBe('apps')
 
-    const result = (await tool('jobs_wait', {})).content
+    const result = withoutJobDurations((await tool('jobs_wait', {})).content)
     expect(result).toContain(`<job id="${job.id}" number="1" tool="apps" status="finished" call="invoke notes `)
     expect(result).toContain('2 rows')
     expect(result).toContain('Made the image @g.')
@@ -1224,7 +1224,7 @@ describe('apps invoke', () => {
     expect(native.runs.map(({ run }) => run.appFolder)).toStrictEqual([undefined, 'notes'])
     const waited = JSON.parse(native.inputWrites[1].text) as { text: string, isError: boolean }
     expect(waited.isError).toBe(false)
-    expect(waited.text).toContain(`<job id="${app?.id}" number="1" tool="apps" status="finished" call="invoke notes`)
+    expect(withoutJobDurations(waited.text)).toContain(`<job id="${app?.id}" number="1" tool="apps" status="finished" call="invoke notes`)
     expect(waited.text).toContain('2 rows')
     expect(waited.text).toContain('Made the image @&1.')
     expect(result.isError).toBe(false)

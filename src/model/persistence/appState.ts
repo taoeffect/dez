@@ -97,6 +97,8 @@ const providerJobSchema = z.object({
 
 // `StoredJob`. A bad provider job or cost drops only that field: the job
 // then comes back as a job whose work is lost, and its number stays taken.
+// A bad start or end drops only that field too (`restoredStart`,
+// controller/jobs.ts).
 const storedJobSchema = z.object({
   id: z.string().min(1),
   number: z.number().int().positive(),
@@ -106,6 +108,8 @@ const storedJobSchema = z.object({
   hidesAssets: z.boolean(),
   model: modelRefSchema.optional().catch(undefined),
   timeoutMs: z.number().positive(),
+  startedAt: z.number().nonnegative().optional().catch(undefined),
+  endedAt: z.number().nonnegative().optional().catch(undefined),
   cost: z.number().nonnegative().nullable().optional().catch(undefined),
   providerJob: providerJobSchema.optional().catch(undefined),
 })

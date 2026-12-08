@@ -434,6 +434,14 @@ describe('open jobs in app state', () => {
     expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...job, cost: undefined, providerJob: undefined }] } })
   })
 
+  it('keeps the start and the end of a job, and drops only that field when it is bad', () => {
+    const timed = { ...job, startedAt: 1_700_000_000_000, endedAt: 1_700_000_005_000 }
+    expect(parseOpenJobs({ conversation: { jobs: [timed] } })).toStrictEqual({ conversation: { jobs: [timed] } })
+
+    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...timed, startedAt: 'today' }, { ...timed, id: 'j-efgh', number: 2, endedAt: -1 }] } })
+    expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...timed, startedAt: undefined }, { ...timed, id: 'j-efgh', number: 2, endedAt: undefined }] } })
+  })
+
   it('gives no key to a conversation with nothing left, and keeps the jobs when only the media reply is bad', () => {
     expect(parseOpenJobs({ empty: { jobs: [] }, bad: { jobs: [{ id: 'j-1' }] }, none: null })).toStrictEqual({})
     expect(parseOpenJobs({ conversation: { jobs: [job], mediaReply: { ...mediaReply, sectionIndex: -1 } } })).toStrictEqual({ conversation: { jobs: [job] } })

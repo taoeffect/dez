@@ -71,8 +71,8 @@ describe('TabJobs', () => {
     await settled()
 
     expect(await jobs.wait(running())).toStrictEqual<EndedJob[]>([
-      { id: secondId, tool: 'video', status: 'finished', text: 'Second.', assets: [], hidesAssets: false, call: { number: 2, label: '' } },
-      { id: firstId, tool: 'model_invoke', status: 'failed', text: 'The provider refused it.', assets: [image], hidesAssets: false, call: { number: 1, label: 'A red fox' } },
+      { id: secondId, tool: 'video', status: 'finished', durationMs: 0, text: 'Second.', assets: [], hidesAssets: false, call: { number: 2, label: '' } },
+      { id: firstId, tool: 'model_invoke', status: 'failed', durationMs: 0, text: 'The provider refused it.', assets: [image], hidesAssets: false, call: { number: 1, label: 'A red fox' } },
     ])
     expect(jobs.running).toBe(0)
   })
@@ -260,6 +260,7 @@ describe('TabJobs', () => {
       id,
       tool: 'model_invoke',
       status: 'timed out',
+      durationMs: 90_000,
       text: 'The job did not end within its time limit of 90 seconds, so Dez stopped it. It has no result. This is not a fault of the call. The last state of the job: Queued at the provider as job q-7.',
       assets: [],
       hidesAssets: false,
@@ -458,7 +459,7 @@ describe('TabJobs', () => {
 
       second.finish({ assets: [image] })
       await settled()
-      expect(settledJobs).toStrictEqual<EndedJob[]>([{ id: secondId, tool: 'model_invoke', status: 'finished', text: '', assets: [image], hidesAssets: false, call: { number: 2, label: '' } }])
+      expect(settledJobs).toStrictEqual<EndedJob[]>([{ id: secondId, tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image], hidesAssets: false, call: { number: 2, label: '' } }])
       expect(jobs.list().map((job) => [job.id, job.delivered])).toStrictEqual([[firstId, true], [secondId, true]])
     })
 
@@ -467,7 +468,7 @@ describe('TabJobs', () => {
       const { id } = jobs.start('model_invoke', held.work, { ...LONG, hidesAssets: true })
       held.finish({ assets: [image] })
 
-      expect(await jobs.settle(running())).toStrictEqual<EndedJob[]>([{ id, tool: 'model_invoke', status: 'finished', text: '', assets: [image], hidesAssets: true, call: { number: 1, label: '' } }])
+      expect(await jobs.settle(running())).toStrictEqual<EndedJob[]>([{ id, tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image], hidesAssets: true, call: { number: 1, label: '' } }])
     })
 
     // A stop during the end wait of a reply hands the jobs on: the next
@@ -760,7 +761,7 @@ describe('TabJobs', () => {
       await vi.advanceTimersByTimeAsync(999)
       run.finish({ text: '2', assets: [image] })
 
-      expect(await waited).toStrictEqual({ ended: { id: expect.stringMatching(/^j-/), tool: 'js_eval', status: 'finished', text: '2', assets: [image], hidesAssets: false } })
+      expect(await waited).toStrictEqual({ ended: { id: expect.stringMatching(/^j-/), tool: 'js_eval', status: 'finished', durationMs: 999, text: '2', assets: [image], hidesAssets: false } })
       expect(jobs.list()).toStrictEqual([])
       expect(jobs.allJobs()).toStrictEqual([])
       expect([jobs.running, jobs.ready, jobs.hasOpen]).toStrictEqual([0, 0, false])
@@ -792,8 +793,9 @@ describe('TabJobs', () => {
       expect(run.signal().aborted).toBe(false)
 
       run.finish({ text: 'Ran.' })
+      // The time of the job counts the wait.
       expect(await jobs.wait(running(), { ids: [id] })).toStrictEqual<EndedJob[]>([
-        { id, tool: 'js_eval', status: 'finished', text: 'Ran.', assets: [], hidesAssets: false, call: { number: 3, label: 'slow' } },
+        { id, tool: 'js_eval', status: 'finished', durationMs: 1000, text: 'Ran.', assets: [], hidesAssets: false, call: { number: 3, label: 'slow' } },
       ])
     })
 
@@ -853,7 +855,8 @@ describe('TabJobs', () => {
       jobs = new TabJobs(() => {}, (open) => records.push(open))
     })
 
-    it('gives the open numbered jobs at each change, with the price only of a job of a provider that runs', async () => {
+    it('gives the open numbered jobs at each change, with their start, the end of a job that ended, and the price only of a job of a provider that runs', async () => {
+      const start = Date.now()
       const media = heldWork()
       const local = heldWork()
       const { id: mediaId } = jobs.start('model_invoke', media.work, { ...LONG, label: 'A fox', inputs: ['1'], model: MODEL, hidesAssets: true })
@@ -861,19 +864,21 @@ describe('TabJobs', () => {
       media.reportCost(0.4)
       local.reportCost(0.1)
       media.report('Queued at the provider.', { providerJob: PROVIDER_JOB })
-      const mediaRecord: StoredJob = { id: mediaId, number: 1, tool: 'model_invoke', label: 'A fox', inputs: ['1'], hidesAssets: true, model: MODEL, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB }
-      const localRecord: StoredJob = { id: localId, number: 2, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs }
+      const mediaRecord: StoredJob = { id: mediaId, number: 1, tool: 'model_invoke', label: 'A fox', inputs: ['1'], hidesAssets: true, model: MODEL, timeoutMs: LONG.timeoutMs, startedAt: start, providerJob: PROVIDER_JOB }
+      const localRecord: StoredJob = { id: localId, number: 2, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, startedAt: start }
       const { providerJob: _, ...mediaStart } = mediaRecord
       expect(records).toStrictEqual([[mediaStart], [mediaStart, localRecord], [{ ...mediaRecord, cost: 0.4 }, localRecord]])
 
       // An ended job counted its price, and stays open until a reader
       // takes its result.
+      await vi.advanceTimersByTimeAsync(5000)
       media.finish()
       local.finish()
       await settled()
-      expect(records.slice(3)).toStrictEqual([[mediaRecord, localRecord], [mediaRecord, localRecord]])
+      const ended = { endedAt: start + 5000 }
+      expect(records.slice(3)).toStrictEqual([[{ ...mediaRecord, ...ended }, localRecord], [{ ...mediaRecord, ...ended }, { ...localRecord, ...ended }]])
       await jobs.wait(running(), { ids: [localId] })
-      expect(records.at(-1)).toStrictEqual([mediaRecord])
+      expect(records.at(-1)).toStrictEqual([{ ...mediaRecord, ...ended }])
 
       // A stop of all the jobs tells its end once.
       const before = records.length
@@ -884,15 +889,18 @@ describe('TabJobs', () => {
     })
 
     it('gives a job of a call that waits for it only when the wait passes', async () => {
+      const start = Date.now()
       const run = heldWork()
       const waited = jobs.startWithWait('js_eval', run.work, LONG, 1000)
       expect(records).toStrictEqual([])
 
       await vi.advanceTimersByTimeAsync(1000)
       const { started } = await waited as { started: { id: string } }
-      expect(records).toStrictEqual([[{ id: started.id, number: 1, tool: 'js_eval', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs }]])
+      expect(records).toStrictEqual([[{ id: started.id, number: 1, tool: 'js_eval', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, startedAt: start }]])
     })
 
+    // A lost job ends at once: its time counts from the restore, also when
+    // its record has a start.
     it('makes the jobs of the records again: a job of a provider resumes, any other one fails as lost, and the numbers count on', async () => {
       const counted: (number | null)[] = []
       jobs = new TabJobs((usd) => counted.push(usd))
@@ -903,7 +911,7 @@ describe('TabJobs', () => {
         { id: 'j-aaaa', number: 2, tool: 'model_invoke', label: 'A fox', inputs: ['1'], hidesAssets: false, model: MODEL, timeoutMs: 1000, cost: 0.4, providerJob: PROVIDER_JOB },
         // This job ended before the quit, and counted its price then.
         { id: 'j-bbbb', number: 3, tool: 'model_invoke', label: 'A cat', inputs: [], hidesAssets: true, timeoutMs: LONG.timeoutMs, providerJob: { ...PROVIDER_JOB, jobId: 'q-2' } },
-        { id: 'j-cccc', number: 5, tool: 'video', label: 'join', inputs: ['2'], hidesAssets: false, timeoutMs: LONG.timeoutMs },
+        { id: 'j-cccc', number: 5, tool: 'video', label: 'join', inputs: ['2'], hidesAssets: false, timeoutMs: LONG.timeoutMs, startedAt: Date.now() - 30_000 },
       ], ({ id, providerJob }) => {
         resumed.push(`${id} ${providerJob.jobId}`)
         return providerJob.jobId === 'q-1' ? held.work : done.work
@@ -915,8 +923,8 @@ describe('TabJobs', () => {
       await settled()
       const results = await jobs.wait(running(), { ids: ['j-bbbb', 'j-cccc'] })
       expect(results).toStrictEqual([
-        { id: 'j-cccc', tool: 'video', status: 'failed', text: JOB_LOST_AT_QUIT_TEXT, assets: [], hidesAssets: false, call: { number: 5, label: 'join' } },
-        { id: 'j-bbbb', tool: 'model_invoke', status: 'finished', text: '', assets: [clip(URL_CLIP, URL_CLIP, 'q-2')], hidesAssets: true, call: { number: 3, label: 'A cat' } },
+        { id: 'j-cccc', tool: 'video', status: 'failed', durationMs: 0, text: JOB_LOST_AT_QUIT_TEXT, assets: [], hidesAssets: false, call: { number: 5, label: 'join' } },
+        { id: 'j-bbbb', tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [clip(URL_CLIP, URL_CLIP, 'q-2')], hidesAssets: true, call: { number: 3, label: 'A cat' } },
       ])
       expect(jobs.start('video', heldWork().work, LONG).number).toBe(6)
 
@@ -925,13 +933,42 @@ describe('TabJobs', () => {
       expect(jobs.list()[0]).toMatchObject({ id: 'j-aaaa', status: 'timed out', cost: 0.4, call: { number: 2, label: 'A fox' }, inputs: ['1'] })
       expect([counted, jobs.heldCost]).toStrictEqual([[0.4], 0])
     })
+
+    // The provider ran the job while Dez was closed, so its time counts
+    // from its first start. A job that had ended before the quit counts the
+    // time that it ran then, and the new poll of its provider (5 seconds).
+    it.each([
+      ['ran at the quit', 60_000, undefined, 65_000],
+      ['had ended before the quit', 70_000, 60_000, 15_000],
+      ['has a record of an older Dez, with no start', undefined, undefined, 5000],
+    ])('counts the time of a job of a provider that %s from its record', async (_name, startAgo, endAgo, durationMs) => {
+      const now = Date.now()
+      const held = heldWork()
+      jobs.restore([{
+        id: 'j-aaaa',
+        number: 1,
+        tool: 'model_invoke',
+        label: '',
+        inputs: [],
+        hidesAssets: false,
+        timeoutMs: LONG.timeoutMs,
+        ...(startAgo !== undefined && { startedAt: now - startAgo }),
+        ...(endAgo !== undefined && { endedAt: now - endAgo }),
+        providerJob: PROVIDER_JOB,
+      }], () => held.work)
+
+      await vi.advanceTimersByTimeAsync(5000)
+      held.finish()
+
+      expect((await jobs.wait(running())).map((job) => job.durationMs)).toStrictEqual([durationMs])
+    })
   })
 })
 
 describe('writeJobAssets', () => {
   // The provider made the last clip as its job `q-1`.
   const job: EndedJob = {
-    id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: '', assets: [image, clip(SAVED_CLIP), clip(URL_CLIP, URL_CLIP, 'q-1')], hidesAssets: false, call: { number: 1, label: '' },
+    id: 'j-aaaa', tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image, clip(SAVED_CLIP), clip(URL_CLIP, URL_CLIP, 'q-1')], hidesAssets: false, call: { number: 1, label: '' },
   }
 
   it('writes each asset under the name of the job\'s tool and the job\'s id, a clip with the job id of its provider, and gives the new ids', async () => {
@@ -982,7 +1019,7 @@ describe('writeJobAssets', () => {
       { ...clip(SAVED_CLIP), tool: 'model_invoke', model: flux, madeBy: 'j-inner', hidden: 'j-inner', handle: '&2' },
     ]
     const ids = ['c', 'd', 'e']
-    const written = await writeJobAssets({ id: 'j-aaaa', tool: 'apps', status: 'finished', text: '', assets: made, hidesAssets: false, call: { number: 1, label: '' } }, {
+    const written = await writeJobAssets({ id: 'j-aaaa', tool: 'apps', status: 'finished', durationMs: 0, text: '', assets: made, hidesAssets: false, call: { number: 1, label: '' } }, {
       writeImage: (_path, options) => { writes.push(options); return ids.shift() ?? null },
       writeClip: (_made, options) => { writes.push(options); return ids.shift() ?? null },
     })

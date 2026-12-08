@@ -1,5 +1,6 @@
 import { expect } from 'vitest'
 import { jobsListText, jobsWaitResults, startedJobId, type JobResult } from '../../../src/model/tools/jobs'
+import { withoutJobDurations } from '../../../src/model/tools/testing'
 import { openAiToolCall, sendToolCalls, toolResult, type HeldRequest } from './mockServer'
 
 // The parts that the specs of the tools with jobs share (`model_invoke`,
@@ -25,6 +26,13 @@ export function startedJob (request: HeldRequest, callId: string): string {
   return id
 }
 
+/** The result of the `jobs_wait` call `callId` in the chat request
+ *  `request`, with no job durations: a spec does not know how long its jobs
+ *  ran. It fails when a job part has no duration (`withoutJobDurations`). */
+export function waitedText (request: HeldRequest, callId: string): string {
+  return withoutJobDurations(toolResult(request, callId))
+}
+
 /** A job of a tool call that ended, as the mock model got it. */
 export interface EndedJob {
   jobId: string
@@ -48,7 +56,7 @@ export async function runToolJob (nextRequest: () => Promise<HeldRequest>, reque
   const jobId = startedJob(second, callId)
   sendToolCalls(second.reply, [waitCall(`${callId}_wait`)])
   const next = await nextRequest()
-  const waited = toolResult(next, `${callId}_wait`)
+  const waited = waitedText(next, `${callId}_wait`)
   expect(waited.startsWith('1 job ended. No job still runs.\n\n')).toBe(true)
   const results = jobsWaitResults(waited)
   expect(results.map(({ id, tool: name }) => ({ id, tool: name }))).toStrictEqual([{ id: jobId, tool }])

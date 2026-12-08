@@ -61,7 +61,7 @@ import { modelCost, modelInfoText, type ModelInfoFacts } from '../model/tools/mo
 import { IMAGE_NOT_SAVED_TEXT, INVOCATION_TEXT_CAP, invocationAnswerStateText, invocationAnswerText, modelInvocation } from '../model/tools/modelInvoke'
 import { modelListArguments, modelListText } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unexpectedToolErrorText, unknownToolText } from '../model/tools/registry'
-import { CONVERSATION_ID, jobInfo, PNG_BYTES, probeOutput } from '../model/tools/testing'
+import { CONVERSATION_ID, jobInfo, PNG_BYTES, probeOutput, withoutJobDurations } from '../model/tools/testing'
 import type { ToolArguments, ToolRunResult } from '../model/tools/types'
 import { FFPROBE_TIMEOUT_MS } from '../model/tools/videoTool'
 import { ExplainedError } from '../utils/errorText'
@@ -69,7 +69,7 @@ import type { RequestLogRow } from './diagnostics/requestLog'
 import { TabJobs, type JobOutcome, type JobReport } from './jobs'
 import { invokeModel, resumeModelInvocation } from './modelInvoke'
 import type { BundledToolEnd } from './nativeTypes'
-import { APP_DIR, audioProgress, callContext, callingProgram, CLIP_FORMAT, CONVERSATION_WORK_FOLDER, deletedWorkFolder, ENDED, FILE_ID, H264_STREAM, heldWork, LONG, native, outputFolderHolds, resetNative, returns, running, showinfoLog, writes } from './testing'
+import { APP_DIR, audioProgress, callContext, callingProgram, CLIP_FORMAT, CONVERSATION_WORK_FOLDER, deletedWorkFolder, ENDED, FILE_ID, H264_STREAM, heldWork, LONG, native, outputFolderHolds, resetNative, returns, running, settled, showinfoLog, writes } from './testing'
 import type { ToolRunCall } from './tools'
 // Side-effect imports: register the dez.model/* selectors and the selector
 // under test.
@@ -1012,8 +1012,12 @@ describe('dez.controller/tools/run', () => {
       newIds = ['c', 'd', 'e']
     })
 
-    // Ends the time limits of the jobs that a test left.
-    afterEach(() => jobs.stopAll())
+    // Ends the time limits of the jobs that a test left, and the fake clock
+    // of a test of the job durations.
+    afterEach(() => {
+      jobs.stopAll()
+      vi.useRealTimers()
+    })
 
     it('jobs_wait waits for the next job end, gives each result once with its job id, its call, and its status, and tells how many jobs still run', async () => {
       const slow = heldWork()
@@ -1023,20 +1027,48 @@ describe('dez.controller/tools/run', () => {
 
       // Also a job that failed gives no error result: the result holds the
       // results of other jobs too.
-      expect(await jobTool('jobs_wait')).toStrictEqual({
-        content: '2 jobs ended. 1 job still runs: call jobs_wait again to get its result.\n\n'
-          + `<job id="${made}" number="1" tool="model_invoke" status="finished" call="A red square">\nA red square.\n</job>\n\n`
-          + `<job id="${refused}" number="2" tool="video" status="failed">\nThe provider refused the request.\n</job>`,
-        isError: false,
-      })
+      const first = await jobTool('jobs_wait')
+      expect(first.isError).toBe(false)
+      expect(withoutJobDurations(first.content)).toBe(
+        '2 jobs ended. 1 job still runs: call jobs_wait again to get its result.\n\n'
+        + `<job id="${made}" number="1" tool="model_invoke" status="finished" call="A red square">\nA red square.\n</job>\n\n`
+        + `<job id="${refused}" number="2" tool="video" status="failed">\nThe provider refused the request.\n</job>`,
+      )
 
       const wait = jobTool('jobs_wait')
       slow.finish({ text: 'Done.', isError: false, assets: [] })
-      expect(await wait).toStrictEqual({
-        content: `1 job ended. No job still runs.\n\n<job id="${last}" number="3" tool="model_invoke" status="finished">\nDone.\n</job>`,
-        isError: false,
-      })
+      const second = await wait
+      expect(second.isError).toBe(false)
+      expect(withoutJobDurations(second.content)).toBe(`1 job ended. No job still runs.\n\n<job id="${last}" number="3" tool="model_invoke" status="finished">\nDone.\n</job>`)
       expect(await jobTool('jobs_wait')).toStrictEqual({ content: NO_OPEN_JOBS_TEXT, isError: false })
+    })
+
+    // A job takes 5 seconds. The call that gives its result waits for its
+    // end, or comes a minute after it: both tell the 5 seconds.
+    it('jobs_wait tells how long the job ran, from its start to its end, when the call waits for the end', async () => {
+      vi.useFakeTimers()
+      const held = heldWork()
+      const { id } = jobs.start('model_invoke', held.work, LONG)
+
+      const wait = jobTool('jobs_wait')
+      vi.advanceTimersByTime(5000)
+      held.finish({ text: 'Done.' })
+
+      const { content } = await wait
+      expect(content).toBe(jobsWaitText([{ id, tool: 'model_invoke', status: 'finished', text: 'Done.', call: { number: 1, label: '' }, durationMs: 5000 }], 0))
+      expect(content).toContain(`<job id="${id}" number="1" tool="model_invoke" status="finished" duration="5.0 seconds">\n`)
+    })
+
+    it('jobs_wait tells how long the job ran, not how long ago it ended, when the call comes after the end', async () => {
+      vi.useFakeTimers()
+      const held = heldWork()
+      const { id } = jobs.start('model_invoke', held.work, LONG)
+      vi.advanceTimersByTime(5000)
+      held.finish({ text: 'Done.' })
+      await settled()
+      vi.advanceTimersByTime(60_000)
+
+      expect((await jobTool('jobs_wait')).content).toContain(`<job id="${id}" number="1" tool="model_invoke" status="finished" duration="5.0 seconds">\n`)
     })
 
     it('jobs_wait with `all` waits until no job runs, and gives every result in one call', async () => {
@@ -1054,12 +1086,12 @@ describe('dez.controller/tools/run', () => {
 
       slow.finish({ text: 'Slow.', isError: false, assets: [] })
       await wait
-      expect(result).toStrictEqual({
-        content: '2 jobs ended. No job still runs.\n\n'
-          + `<job id="${fastId}" number="2" tool="model_invoke" status="finished">\nFast.\n</job>\n\n`
-          + `<job id="${slowId}" number="1" tool="model_invoke" status="finished">\nSlow.\n</job>`,
-        isError: false,
-      })
+      expect(result?.isError).toBe(false)
+      expect(withoutJobDurations(result?.content ?? '')).toBe(
+        '2 jobs ended. No job still runs.\n\n'
+        + `<job id="${fastId}" number="2" tool="model_invoke" status="finished">\nFast.\n</job>\n\n`
+        + `<job id="${slowId}" number="1" tool="model_invoke" status="finished">\nSlow.\n</job>`,
+      )
     })
 
     it('jobs_wait with `jobs` waits only for the named jobs, and tells of the results that stay for a later call', async () => {
@@ -1077,7 +1109,7 @@ describe('dez.controller/tools/run', () => {
 
       image.finish({ text: 'Image.', isError: false, assets: [] })
       await wait
-      expect(result?.content).toBe(jobsWaitText([{ id: imageId, tool: 'model_invoke', status: 'finished', text: 'Image.', call: { number: 2, label: '' } }], 1, 1))
+      expect(withoutJobDurations(result?.content ?? '')).toBe(jobsWaitText([{ id: imageId, tool: 'model_invoke', status: 'finished', text: 'Image.', call: { number: 2, label: '' } }], 1, 1))
 
       expect(jobsWaitResults((await jobTool('jobs_wait')).content).map((job) => job.id)).toStrictEqual([fastId])
       music.finish({ text: 'Music.', isError: false, assets: [] })
@@ -1103,7 +1135,7 @@ describe('dez.controller/tools/run', () => {
         assets: [{ kind: 'image', path: IMAGE }, { kind: 'clip', clip: { kind: 'audio', type: 'audio/mpeg', src: SONG, url: null, expires: null, fetchUrl: null, fetchExpires: null } }],
       }), LONG)
 
-      expect((await jobTool('jobs_wait')).content).toBe(
+      expect(withoutJobDurations((await jobTool('jobs_wait')).content)).toBe(
         `1 job ended. No job still runs.\n\n<job id="${id}" number="1" tool="model_invoke" status="finished">\nMade the image @c.\nMade the audio clip @d.\n</job>`,
       )
       expect(written).toStrictEqual([{ path: IMAGE, tool: 'model_invoke', madeBy: id }, { path: SONG, tool: 'model_invoke', madeBy: id }])
@@ -1219,7 +1251,7 @@ describe('dez.controller/tools/run', () => {
       const wait = jobTool('jobs_wait', { jobs: `${cancelledId} ${slowId}` })
       slow.finish({ text: 'Done.' })
 
-      expect((await wait).content).toBe(jobsWaitText([{ id: slowId, tool: 'model_invoke', status: 'finished', text: 'Done.', call: { number: 2, label: '' } }], 0, 0, [cancelledId]))
+      expect(withoutJobDurations((await wait).content)).toBe(jobsWaitText([{ id: slowId, tool: 'model_invoke', status: 'finished', text: 'Done.', call: { number: 2, label: '' } }], 0, 0, [cancelledId]))
       expect((await jobTool('jobs_wait', { jobs: cancelledId })).content).toBe(jobsWaitText([], 0, 0, [cancelledId]))
     })
 
@@ -1285,10 +1317,6 @@ describe('dez.controller/tools/run', () => {
         ])
       })
 
-      afterEach(() => {
-        vi.useRealTimers()
-      })
-
       it('starts a job at once and tells its number and the inputs that go; jobs_wait puts the image of the model into the reply, with the start of the prompt and the invoked model', async () => {
         generateMedia = async () => ({ media: [PNG], clips: [] })
 
@@ -1300,7 +1328,7 @@ describe('dez.controller/tools/run', () => {
         expect(started.content).toContain('the image @a')
         // A compaction keeps an input of an open job (`openJobInputs`).
         expect(job.inputs).toStrictEqual(['a'])
-        expect(await jobResult()).toContain(`<job id="${job.id}" number="1" tool="model_invoke" status="finished" call="The fox of @a in snow.">\nMade the image @c.\n</job>`)
+        expect(withoutJobDurations(await jobResult())).toContain(`<job id="${job.id}" number="1" tool="model_invoke" status="finished" call="The fox of @a in snow.">\nMade the image @c.\n</job>`)
         expect(mediaRequests).toMatchObject([{ providerId: 'venice', modelId: 'painter', kind: 'image', images: [FOX], clips: [], reader: 'model', timeoutMs: 60_000 }])
         expect(savedImages).toStrictEqual([{ mediaType: 'image/png', options: { folder: 'generated' } }])
         expect(written).toStrictEqual([{ path: MADE_IMAGE, tool: 'model_invoke', madeBy: job.id, model: { providerId: 'venice', modelId: 'painter' } }])
@@ -1364,7 +1392,7 @@ describe('dez.controller/tools/run', () => {
         await jobTool('model_invoke', { ...FILM, is_intermediate: true })
         const [{ id }] = jobs.list()
 
-        expect(await jobResult()).toContain(`<job id="${id}" number="1" tool="model_invoke" status="finished" call="A fox runs.">\nMade the video clip @c.\nMade the image @d.\n</job>`)
+        expect(withoutJobDurations(await jobResult())).toContain(`<job id="${id}" number="1" tool="model_invoke" status="finished" call="A fox runs.">\nMade the video clip @c.\nMade the image @d.\n</job>`)
         expect(written).toStrictEqual([
           { path: TEMP_COPY, tool: 'model_invoke', madeBy: id, model: { providerId: 'venice', modelId: 'filmer' }, hidden: id, jobId: 'q-17' },
           { path: MADE_IMAGE, tool: 'model_invoke', madeBy: id, model: { providerId: 'venice', modelId: 'filmer' }, hidden: id },
@@ -1730,7 +1758,7 @@ describe('dez.controller/tools/run', () => {
           const [job] = jobs.list()
           expect(started.isError).toBe(false)
           expect(started.content).toContain('the image @a')
-          expect(await jobResult()).toContain(`<job id="${job.id}" number="1" tool="model_invoke" status="finished" call="What does @a show?">\n${invocationAnswerText('A fox in snow.')}\n</job>`)
+          expect(withoutJobDurations(await jobResult())).toContain(`<job id="${job.id}" number="1" tool="model_invoke" status="finished" call="What does @a show?">\n${invocationAnswerText('A fox in snow.')}\n</job>`)
           expect(chatRequests).toStrictEqual([{
             providerId: 'venice',
             modelId: 'venice-glm-5',
@@ -1914,7 +1942,7 @@ describe('dez.controller/tools/run', () => {
 
           await jobTool('model_invoke', SKETCH)
 
-          expect(await jobResult()).toContain(`status="failed" call="Draw a fox.">\n${IMAGE_NOT_SAVED_TEXT}\n</job>`)
+          expect(withoutJobDurations(await jobResult())).toContain(`status="failed" call="Draw a fox.">\n${IMAGE_NOT_SAVED_TEXT}\n</job>`)
           expect(written).toStrictEqual([])
           expect(cancelledRequests).toStrictEqual([chatRequests[0].requestId])
         })
@@ -3330,7 +3358,8 @@ describe('dez.controller/tools/run', () => {
       const result = await waited
 
       expect(result.isError).toBe(false)
-      expect(result.content).toContain(`<job id="${id}" number="1" tool="js_eval" status="finished" call="return 1">\ndrew\n\n`)
+      // The time of the job counts the wait of the call that started it.
+      expect(result.content).toContain(`<job id="${id}" number="1" tool="js_eval" status="finished" duration="2.4 seconds" call="return 1">\ndrew\n\n`)
       expect(result.content).toContain('\n\nThe code ran for 2.4 seconds.\nMade the image @c.')
       expect(written).toStrictEqual([{ path: expect.stringMatching(new RegExp(`^${APP_DIR}/assets/generated/images/.+\\.png$`)), tool: 'js_eval', madeBy: id }])
     })

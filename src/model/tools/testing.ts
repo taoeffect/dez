@@ -13,7 +13,8 @@ import { ToolError, type SubcommandArguments } from './types'
 import type { CallContext } from './videoTool'
 
 // Shared helpers of the unit tests of the Dez tools: the text of a refused
-// call, the facts of a job, a conversation with images and clips for the
+// call, the facts of a job, a `jobs_wait` result with no job durations (the
+// e2e specs use it too), a conversation with images and clips for the
 // `video` tool, the output of the ffprobe run that reads the facts of a
 // clip for a join (`joinProbeArgs`), the arguments, the listings, and the
 // `grep` results of the `apps` tool, an alias subcommand of `audio` or
@@ -69,6 +70,16 @@ export const WAV_BYTES = textBytes('RIFF\0\0\0\0WAVEfmt ')
  *  them. */
 export function jobInfo(fields: Partial<JobInfo>): JobInfo {
   return { id: 'j-aaaa', tool: 'model_invoke', status: 'running', delivered: false, elapsedMs: 0, state: '', call: { number: 1, label: '' }, inputs: [], ...fields }
+}
+
+/** `text`, the result of a `jobs_wait` call, with no `duration` in its job
+ *  parts (`jobsWaitText`), for a test that does not know how long its jobs
+ *  ran. Throws when a part has no `duration`. */
+export function withoutJobDurations(text: string): string {
+  return text.replace(/^(<job id="[^"\n]*" number="\d+" tool="[^"\n]*" status="[^"\n]*")( duration="[^"\n]+")?/gm, (_part, start: string, duration?: string) => {
+    if (duration === undefined) throw new Error(`withoutJobDurations: no duration in the part ${start}`)
+    return start
+  })
 }
 
 export const RED = '/home/u/.config/dez/assets/images/red.jpg'

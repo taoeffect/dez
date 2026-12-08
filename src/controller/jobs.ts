@@ -153,6 +153,9 @@ export interface EndedJob {
   /** The tool whose call started the job. */
   tool: string
   status: JobResultStatus
+  /** How long the job ran, from its start to its end (ms), also while its
+   *  work waited for its turn at a provider. */
+  durationMs: number
   text: string
   assets: MadeAsset[]
   /** The call made the assets as a part of its work: they go into the
@@ -166,7 +169,7 @@ export interface EndedJob {
   call: JobCall
 }
 
-interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call'> {
+interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'> {
   status: JobStatus
   // While the job runs, the files that its work kept so far (`keepAsset`);
   // from its end, the assets of its result.
@@ -219,9 +222,25 @@ function isNumbered(job: Job): job is NumberedJob {
   return job.number !== null
 }
 
+// How long `job` ran (`EndedJob.durationMs`): to its end, or to `now` while
+// it runs.
+function jobTimeMs(job: Job, now?: number): number {
+  return (job.endedAt ?? now ?? Date.now()) - job.startedAt
+}
+
 // The result of `job`, which ended with `status`, as its reader gets it.
 function resultOf(job: Job, status: JobResultStatus): Omit<EndedJob, 'call'> {
-  return { id: job.id, tool: job.tool, status, text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }) }
+  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }) }
+}
+
+// The start of the job of `record` when `TabJobs.restore` makes it again, so
+// that its time counts from its first start: its provider ran it while Dez
+// was closed. A job that had ended before the quit counts only the time that
+// it ran then, and the new poll of its provider. Undefined for a record of
+// an older Dez, which has no start: the job then counts from its restore.
+function restoredStart({ startedAt, endedAt }: StoredJob): number | undefined {
+  if (startedAt === undefined || endedAt === undefined) return startedAt
+  return Date.now() - (endedAt - startedAt)
 }
 
 // The source of a made asset: the path of a stored image, or the `src` of
@@ -375,6 +394,8 @@ export class TabJobs implements ToolJobs {
       hidesAssets: job.hidesAssets,
       ...(job.model && { model: job.model }),
       timeoutMs: job.timeoutMs,
+      startedAt: job.startedAt,
+      ...(job.endedAt !== null && { endedAt: job.endedAt }),
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
     })))
@@ -386,11 +407,13 @@ export class TabJobs implements ToolJobs {
    *  model of the next reply reads them as before. Call it on a new
    *  `TabJobs`, before any start: the next job gets the number after the
    *  largest one. A job of a provider runs `resume(record)` as its work,
-   *  with all of its time limit again. It holds its stored price
-   *  (`heldCost`) and counts it at its end, except a job that counted it
-   *  before the quit (its record has no `cost`): it counts nothing. Any
-   *  other job ends as failed, with `JOB_LOST_AT_QUIT_TEXT`, and counts
-   *  nothing. Gives how many jobs of a provider resumed. */
+   *  with all of its time limit again, and its time (`EndedJob.durationMs`)
+   *  counts from its first start (`restoredStart`). It holds its stored
+   *  price (`heldCost`) and counts it at its end, except a job that counted
+   *  it before the quit (its record has no `cost`): it counts nothing. Any
+   *  other job ends as failed, with `JOB_LOST_AT_QUIT_TEXT`, counts
+   *  nothing, and its time counts from the restore. Gives how many jobs of
+   *  a provider resumed. */
   restore(records: readonly StoredJob[], resume: (record: StoredJob & Required<Pick<StoredJob, 'providerJob'>>) => JobWork): number {
     let resumed = 0
     for (const record of records) {
@@ -405,7 +428,7 @@ export class TabJobs implements ToolJobs {
       const work = resume({ ...record, providerJob })
       // A job whose price counted before the quit must not count it again.
       const withNoCost: JobWork = (signal, report, _reportCost, keepAsset, jobs) => work(signal, report, () => {}, keepAsset, jobs)
-      this.launch(null, record.tool, cost === undefined ? withNoCost : work, options, record.number, { id: record.id, providerJob, ...(cost !== undefined && { cost }) })
+      this.launch(null, record.tool, cost === undefined ? withNoCost : work, options, record.number, { id: record.id, providerJob, startedAt: restoredStart(record), ...(cost !== undefined && { cost }) })
     }
     return resumed
   }
@@ -565,14 +588,15 @@ export class TabJobs implements ToolJobs {
 
   // Starts a job with the number `number` (`Job.number`) of the scope
   // `scope` (`Job.scope`), and gives it. `restored`: the id, the held price,
-  // and the provider job of a job of an earlier start of Dez (`restore`).
+  // the provider job, and the start of a job of an earlier start of Dez
+  // (`restore`).
   private launch(
     scope: string | null,
     tool: string,
     work: JobWork,
     options: JobOptions,
     number: number | null,
-    restored?: Pick<Job, 'id' | 'cost' | 'providerJob'>,
+    restored?: Pick<Job, 'id' | 'cost' | 'providerJob'> & { startedAt?: number },
   ): Job {
     const { timeoutMs, hidesAssets = false, model, label = '', inputs = [], timedOutText = jobTimedOutText } = options
     const job: Job = {
@@ -586,7 +610,7 @@ export class TabJobs implements ToolJobs {
       text: '',
       assets: [],
       state: '',
-      startedAt: Date.now(),
+      startedAt: restored?.startedAt ?? Date.now(),
       endedAt: null,
       delivered: false,
       abort: new AbortController(),
@@ -808,7 +832,7 @@ export class TabJobs implements ToolJobs {
       tool: job.tool,
       status: job.status,
       delivered: job.delivered,
-      elapsedMs: (job.endedAt ?? now) - job.startedAt,
+      elapsedMs: jobTimeMs(job, now),
       state: job.state,
       call: { number: job.number, label: job.label },
       inputs: job.inputs,

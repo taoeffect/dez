@@ -161,6 +161,11 @@ export interface StoredJob {
   hidesAssets: boolean
   model?: ModelRef
   timeoutMs: number
+  /** The time (ms) when the job started (`TabJobs.restore` counts its time
+   *  from it). Absent in a record of an older Dez. */
+  startedAt?: number
+  /** The time (ms) when the job ended; absent while it runs. */
+  endedAt?: number
   /** The price that the job holds and counts at its end (`TabJobs`;
    *  null: no price is known). Absent when the job counted it already (it
    *  ended), or sent no paid request. */

@@ -197,6 +197,11 @@ describe('jobsWaitText', () => {
     expect(jobsWaitText([{ ...made, call: { number: 4, label: '' } }], 0)).toContain('<job id="j-aaaa" number="4" tool="model_invoke" status="finished">\n')
   })
 
+  it('tells in words how long a job ran, after its status and before its call', () => {
+    expect(jobsWaitText([{ ...made, durationMs: 65_000 }], 0)).toContain('<job id="j-aaaa" number="2" tool="model_invoke" status="finished" duration="1 minute 5 seconds" call="A red fox in the snow">\n')
+    expect(jobsWaitText([{ ...made, durationMs: 40, call: { number: 2, label: '' } }], 0)).toContain('status="finished" duration="less than 0.1 seconds">\n')
+  })
+
   it.each([
     [0, '1 job ended. No job still runs.'],
     [2, '1 job ended. 2 jobs still run: call jobs_wait again to get their results (with `all`, one call waits for all of them).'],
@@ -250,6 +255,15 @@ describe('jobsWaitResults', () => {
     ]
 
     expect(jobsWaitResults(jobsWaitText(results, 2))).toStrictEqual(results)
+  })
+
+  // The part tells the duration in words, and an older Dez wrote parts
+  // with none.
+  it('reads a part with a duration as one with none, and gives no duration back', () => {
+    const result: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'Made the image @c.', call: { number: 3, label: 'A fox' } }
+
+    expect(jobsWaitResults(jobsWaitText([{ ...result, durationMs: 5000 }], 0))).toStrictEqual([result])
+    expect(jobsWaitResults(jobsWaitText([{ ...result, call: { number: 3, label: '' }, durationMs: 5000 }], 0))).toStrictEqual([{ ...result, call: { number: 3, label: '' } }])
   })
 
   it('gives none for a text with no part of a job', () => {
