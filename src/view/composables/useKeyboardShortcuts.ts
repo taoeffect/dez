@@ -16,12 +16,13 @@ export function isModalOpen(): boolean {
   return isPanelOpen() || isAppExpanded();
 }
 
-// Esc closes the innermost open thing first: a model picker's output filter
-// dropdown and the model dropdown (ModelOutputFilter.vue and
-// ModelSelector.vue take the key before this handler), the confirm prompt
-// and the panels, then the image zoom under them (`closeTopPanel`), the
-// expanded view of an app (the panels show over it), the prompt
-// autocomplete, find. With none open, it is the Stop key (Esc by default).
+// Esc closes the innermost open thing first: the dropdowns of the model
+// picker and of the model settings popup, and the model dropdown
+// (`useDropdownDismiss` and ModelSelector.vue take the key before this
+// handler), the confirm prompt and the panels, then the image zoom under
+// them (`closeTopPanel`), the expanded view of an app (the panels show
+// over it), the prompt autocomplete, find. With none open, it is the Stop
+// key (Esc by default).
 // tests/e2e/submit-stop.e2e.ts covers the order.
 //
 // Esc in the page of an app does not come here: a frame keeps its keys, and

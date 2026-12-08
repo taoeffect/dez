@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { Virtualizer } from 'virtua/vue'
 import type { OptionValue } from '../../model/providers/modelParameters'
 import { searchTerms, textMatches } from '../../model/textSearch'
+import { useDropdownDismiss } from '../composables/useDropdownDismiss'
 
 // The control of a model parameter whose list is too long for a <select>
 // (the avatars of a video model: more than a thousand). Closed, it is a
@@ -42,6 +43,7 @@ const button = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const search = ref<HTMLInputElement | null>(null)
 const panelId = useId()
+const { show, close, onFocusout } = useDropdownDismiss({ open, button, panel })
 
 const allRows = computed<Row[]>(() => [
   ...(props.defaultEntry ? [{ key: 'default', value: null, label: 'Default' }] : []),
@@ -66,48 +68,9 @@ function toggle() {
     close()
     return
   }
-  open.value = true
   query.value = ''
-  window.addEventListener('keydown', onWindowKeydown, true)
-  document.addEventListener('mousedown', onDocumentMousedown, true)
+  show()
   void nextTick(() => search.value?.focus())
-}
-
-// Gives the focus back to the button when it was in the list, which the
-// close removes.
-function close() {
-  if (!open.value) return
-  const hadFocus = panel.value?.contains(document.activeElement) ?? false
-  open.value = false
-  window.removeEventListener('keydown', onWindowKeydown, true)
-  document.removeEventListener('mousedown', onDocumentMousedown, true)
-  if (hadFocus) button.value?.focus()
-}
-
-onBeforeUnmount(close)
-
-// While the list is open, this listener gets each keydown first (the
-// window capture phase runs before the Escape handler of the model
-// selector), so Escape closes only the list, not the popup.
-function onWindowKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || e.isComposing) return
-  e.preventDefault()
-  e.stopImmediatePropagation()
-  close()
-}
-
-function isInside(target: EventTarget | null): boolean {
-  return target instanceof Node && (button.value?.contains(target) === true || panel.value?.contains(target) === true)
-}
-
-function onDocumentMousedown(e: MouseEvent) {
-  if (!isInside(e.target)) close()
-}
-
-// Tab out of the list closes it. A focus loss with no new focused element
-// (the window loses the focus) does not.
-function onFocusout(e: FocusEvent) {
-  if (e.relatedTarget instanceof Node && !isInside(e.relatedTarget)) close()
 }
 
 function choose(value: OptionValue | null) {

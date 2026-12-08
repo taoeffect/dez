@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { MODEL_OUTPUTS, toggleOutputFilter, type ModelOutput } from '../../model/modelOutputs'
+import { useDropdownDismiss } from '../composables/useDropdownDismiss'
 
 // The output filter of the model picker: a funnel button at the right of
 // the search field, and its dropdown with an "All" radio, a separator, and
@@ -15,10 +16,10 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
-const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
 const dropdown = ref<HTMLElement | null>(null)
 const dropdownId = useId()
+const { show, close, onFocusout } = useDropdownDismiss({ open, button, panel: dropdown })
 
 const title = computed(() => {
   const labels = MODEL_OUTPUTS.filter((output) => props.modelValue.includes(output.id)).map((output) => output.label)
@@ -34,44 +35,8 @@ function toggle(e: MouseEvent) {
     close()
     return
   }
-  open.value = true
-  window.addEventListener('keydown', onWindowKeydown, true)
-  document.addEventListener('mousedown', onDocumentMousedown, true)
+  show()
   if (e.detail === 0) void nextTick(() => dropdown.value?.querySelector('input')?.focus())
-}
-
-// Gives the focus back to the button when it was in the dropdown, which
-// the close removes.
-function close() {
-  if (!open.value) return
-  const hadFocus = dropdown.value?.contains(document.activeElement) ?? false
-  open.value = false
-  window.removeEventListener('keydown', onWindowKeydown, true)
-  document.removeEventListener('mousedown', onDocumentMousedown, true)
-  if (hadFocus) button.value?.focus()
-}
-
-// While the dropdown is open, this listener gets each keydown first: the
-// window capture phase runs before ModelSelector's document capture Esc
-// handler, the search field's Esc handler, and the window shortcut handler
-// (which closes Settings on Esc). It stops Esc, so Esc closes only the
-// dropdown, not the picker or Settings.
-function onWindowKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || e.isComposing) return
-  e.preventDefault()
-  e.stopImmediatePropagation()
-  close()
-}
-
-function onDocumentMousedown(e: MouseEvent) {
-  if (!root.value?.contains(e.target as Node)) close()
-}
-
-// Tab out of the dropdown (to the model list) closes it. A focus loss with
-// no new focused element (the window loses the focus) does not.
-function onFocusout(e: FocusEvent) {
-  const next = e.relatedTarget
-  if (next instanceof Node && !root.value?.contains(next)) close()
 }
 
 function toggleOutput(output: ModelOutput) {
@@ -90,12 +55,10 @@ function onOptionClick(e: MouseEvent) {
   const input = (e.currentTarget as HTMLLabelElement).control
   input?.click()
 }
-
-onBeforeUnmount(close)
 </script>
 
 <template>
-  <div ref="root" class="output-filter" @focusout="onFocusout">
+  <div class="output-filter" @focusout="onFocusout">
     <button
       ref="button"
       type="button"
