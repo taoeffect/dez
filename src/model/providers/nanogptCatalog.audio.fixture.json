@@ -410,9 +410,553 @@
       },
       "icon_invert_dark": true,
       "category": "audio_stt"
+    },
+    {
+      "id": "Whisper-Large-V3",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "openai",
+      "name": "Whisper Large V3",
+      "description": "OpenAI's state-of-the-art speech recognition model",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.000495,
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true,
+        "word_timestamps": true
+      },
+      "supported_parameters": {
+        "response_formats": [
+          "json",
+          "text",
+          "verbose_json",
+          "srt",
+          "vtt"
+        ],
+        "timestamp_granularities": [
+          "segment",
+          "word"
+        ],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 500,
+        "supported_formats": [
+          "MP3",
+          "OGG",
+          "WAV",
+          "M4A",
+          "AAC"
+        ],
+        "features": [
+          "Auto language detection",
+          "High accuracy",
+          "Fast processing",
+          "Word-level timestamps"
+        ]
+      },
+      "icon_url": "/icons/OpenAI.svg",
+      "icon_invert_dark": true,
+      "category": "audio_stt"
+    },
+    {
+      "id": "Wizper",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "openai",
+      "name": "Wizper",
+      "description": "Fast and efficient speech-to-text model",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.017,
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true
+      },
+      "supported_parameters": {
+        "response_formats": [
+          "json",
+          "text",
+          "verbose_json"
+        ],
+        "timestamp_granularities": [
+          "segment"
+        ],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 500,
+        "supported_formats": [
+          "MP3",
+          "OGG",
+          "WAV",
+          "M4A",
+          "AAC"
+        ],
+        "features": [
+          "Auto language detection",
+          "Optimized for speed"
+        ]
+      },
+      "icon_url": "/icons/OpenAI.svg",
+      "icon_invert_dark": true,
+      "category": "audio_stt"
+    },
+    {
+      "id": "Elevenlabs-STT",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "elevenlabs",
+      "name": "ElevenLabs Scribe V1",
+      "description": "ElevenLabs Scribe V1 transcription with word-level timestamps and speaker identification",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.051,
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true,
+        "diarization": true,
+        "word_timestamps": true
+      },
+      "supported_parameters": {
+        "response_formats": [
+          "json"
+        ],
+        "timestamp_granularities": [],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 500,
+        "supported_formats": [
+          "MP3",
+          "OGG",
+          "WAV",
+          "M4A",
+          "AAC"
+        ],
+        "supported_languages": [
+          "eng",
+          "spa",
+          "fra",
+          "deu",
+          "jpn",
+          "zho",
+          "rus",
+          "por",
+          "ita",
+          "kor",
+          "nld",
+          "pol",
+          "swe",
+          "tur",
+          "ara",
+          "hin",
+          "heb",
+          "ind",
+          "vie",
+          "tha"
+        ],
+        "features": [
+          "Word-level timestamps",
+          "Speaker diarization",
+          "Audio event tagging (laughter, applause)",
+          "99 languages supported",
+          "State-of-the-art accuracy"
+        ]
+      },
+      "icon_url": "/icons/ElevenLabs.svg",
+      "icon_invert_dark": true,
+      "category": "audio_stt"
+    },
+    {
+      "id": "elevenlabs/scribe-v3",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "elevenlabs",
+      "name": "ElevenLabs Scribe v3",
+      "description": "ElevenLabs Scribe v3 transcribes recorded speech with automatic language detection, word timestamps, optional speaker labels, and audio event tagging. Choose digits or words for numbers, add secondary language hints, or provide up to 100 keyterms. Supports MP3, WAV, OGG, M4A, and AAC recordings up to 60 minutes, with direct uploads up to 4 MB or audio URLs up to 25 MB. Pricing is $0.01 per input minute, or $0.012 with keyterms, with a 10-second minimum and proportional billing thereafter.",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.01,
+        "with_keyterms_per_minute": 0.012,
+        "minimum_billable_seconds": 10,
+        "maximum_billable_seconds": 3600,
+        "rounding": "proportional",
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true,
+        "diarization": true,
+        "word_timestamps": true
+      },
+      "supported_parameters": {
+        "max_duration_seconds": 3600,
+        "diarize_default": false,
+        "tag_audio_events_default": true,
+        "numbers_format": [
+          "digits",
+          "words"
+        ],
+        "secondary_language_codes_max": 100,
+        "keyterms_max": 100,
+        "keyterm_max_characters": 49,
+        "keyterm_max_words": 5,
+        "response_formats": [
+          "json",
+          "text",
+          "verbose_json"
+        ],
+        "timestamp_granularities": [
+          "word"
+        ],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 25,
+        "supported_formats": [
+          "MP3",
+          "WAV",
+          "OGG",
+          "M4A",
+          "AAC"
+        ],
+        "features": [
+          "Automatic language detection",
+          "Word-level timestamps",
+          "Speaker diarization",
+          "Audio event tagging",
+          "Number formatting",
+          "Secondary language hints",
+          "Keyterms (20% surcharge)"
+        ]
+      },
+      "icon_url": "/icons/ElevenLabs.svg",
+      "icon_invert_dark": true,
+      "subscription": {
+        "included": false
+      },
+      "zero_data_retention": false,
+      "example": {
+        "audioUrl": "https://media.nano-gpt.cloud/media/b51b4352d6360c0e1f3fbe1a5bfc9009bf1446d2e42d5507ccf8027fb51582aa.wav",
+        "text": "This week, I traveled to Chicago to deliver my final farewell address to the nation, following in the tradition of presidents before me.",
+        "durationSeconds": 8.3
+      },
+      "category": "audio_stt"
+    },
+    {
+      "id": "kotoba-technologies/kotoba-stt/v1/speech-to-text",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "kotoba-technologies",
+      "name": "Kotoba STT v1",
+      "description": "Transcribe audio or video clips up to 120 seconds in Japanese, English, Korean, Mandarin, Taiwanese Mandarin, Hong Kong Cantonese, or Spanish. Requires an explicit spoken language; no language detection or translation. Optional word timestamps and beta speaker diarization.",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.007083,
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true,
+        "diarization": true,
+        "language_detection": false,
+        "realtime": false,
+        "diarization_beta": true,
+        "word_timestamps": true
+      },
+      "supported_parameters": {
+        "max_duration_seconds": 120,
+        "language_required": true,
+        "response_formats": [
+          "json",
+          "text",
+          "verbose_json"
+        ],
+        "timestamp_granularities": [
+          "word"
+        ],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 100,
+        "supported_formats": [
+          "WAV",
+          "MP3",
+          "M4A",
+          "MP4",
+          "WEBM",
+          "OGG",
+          "FLAC",
+          "AAC"
+        ],
+        "supported_languages": [
+          "ja",
+          "en",
+          "ko",
+          "zh",
+          "zh-tw",
+          "zh-hk",
+          "es"
+        ],
+        "features": [
+          "Audio and video clips up to 120 seconds",
+          "Word-level timestamps",
+          "Beta speaker diarization",
+          "Explicit spoken language"
+        ]
+      },
+      "icon_url": "/icons/Kotoba.png",
+      "icon_url_dark": "/icons/Kotoba-dark.png",
+      "category": "audio_stt"
+    },
+    {
+      "id": "voxtral-mini-transcribe-3-0",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "mistral",
+      "name": "Voxtral Mini Transcribe 3",
+      "description": "Transcribe recorded speech with automatic language detection, segment timestamps, and optional speaker diarization. Accepts recordings up to 10 minutes, with direct uploads up to 4 MB or audio URLs up to 25 MB. Returns a completed transcript; word timestamps and translation are unavailable.",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.00385,
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true,
+        "diarization": true
+      },
+      "supported_parameters": {
+        "max_duration_seconds": 600,
+        "response_formats": [
+          "json",
+          "text",
+          "verbose_json"
+        ],
+        "timestamp_granularities": [
+          "segment"
+        ],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 25,
+        "supported_formats": [
+          "MP3",
+          "WAV",
+          "FLAC",
+          "OGG",
+          "M4A",
+          "AAC"
+        ],
+        "features": [
+          "Automatic language detection",
+          "Segment timestamps",
+          "Speaker diarization",
+          "Recordings up to 10 minutes"
+        ]
+      },
+      "icon_url": "/icons/Mistral.svg",
+      "category": "audio_stt"
+    },
+    {
+      "id": "voxtral-small-transcribe-3-0",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "mistral",
+      "name": "Voxtral Small Transcribe 3",
+      "description": "Transcribe recorded speech with automatic language detection, segment timestamps, and optional speaker diarization. Accepts recordings up to 10 minutes, with direct uploads up to 4 MB or audio URLs up to 25 MB. Returns a completed transcript; word timestamps and translation are unavailable.",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.0044,
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true,
+        "diarization": true
+      },
+      "supported_parameters": {
+        "max_duration_seconds": 600,
+        "response_formats": [
+          "json",
+          "text",
+          "verbose_json"
+        ],
+        "timestamp_granularities": [
+          "segment"
+        ],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 25,
+        "supported_formats": [
+          "MP3",
+          "WAV",
+          "FLAC",
+          "OGG",
+          "M4A",
+          "AAC"
+        ],
+        "features": [
+          "Automatic language detection",
+          "Segment timestamps",
+          "Speaker diarization",
+          "Recordings up to 10 minutes"
+        ]
+      },
+      "icon_url": "/icons/Mistral.svg",
+      "category": "audio_stt"
+    },
+    {
+      "id": "qwen/qwen3-asr-0.6b",
+      "object": "model",
+      "created": 1796693883,
+      "owned_by": "qwen",
+      "name": "Qwen3 ASR 0.6B",
+      "description": "Qwen3 ASR 0.6B is the smaller open-weight speech recognition model from Qwen. Transcribes 30 languages and 22 Chinese dialects with automatic language detection. Language hints may be ignored. Accepts MP3, WAV, FLAC, and OGG recordings up to 10 minutes, with direct uploads up to 4 MB or audio URLs up to 25 MB. Returns a completed JSON transcript without timestamps, speaker labels, or translation. Billed per started input second.",
+      "architecture": {
+        "modality": "audio->text",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "pricing": {
+        "per_minute": 0.0001998,
+        "per_second": 0.00000333,
+        "billing_increment_seconds": 1,
+        "rounding": "ceil",
+        "currency": "USD"
+      },
+      "capabilities": {
+        "speech_to_text": true
+      },
+      "supported_parameters": {
+        "max_duration_seconds": 600,
+        "response_formats": [
+          "json"
+        ],
+        "timestamp_granularities": [],
+        "max_request_body_mb": 4,
+        "supports_remote_url": true,
+        "max_file_size_mb": 25,
+        "supported_formats": [
+          "MP3",
+          "WAV",
+          "FLAC",
+          "OGG"
+        ],
+        "supported_languages": [
+          "auto",
+          "zh",
+          "en",
+          "yue",
+          "ar",
+          "de",
+          "fr",
+          "es",
+          "pt",
+          "id",
+          "it",
+          "ko",
+          "ru",
+          "th",
+          "vi",
+          "ja",
+          "tr",
+          "hi",
+          "ms",
+          "nl",
+          "sv",
+          "da",
+          "fi",
+          "pl",
+          "cs",
+          "fil",
+          "fa",
+          "el",
+          "hu",
+          "mk",
+          "ro"
+        ],
+        "features": [
+          "30 languages and 22 Chinese dialects",
+          "Automatic language detection",
+          "JSON transcription",
+          "Billed per started second"
+        ]
+      },
+      "icon_url": "/icons/Qwen.svg",
+      "subscription": {
+        "included": false
+      },
+      "zero_data_retention": false,
+      "example": {
+        "audioUrl": "https://media.nano-gpt.cloud/media/f9b4440ac8393e47c14a6240e9739dea09b645bb1592b8f2dd48feb9666cea7f.wav",
+        "text": "Oh yeah, yeah. He wasn't even that big when I started listening to him. But and his solo music didn't do overly well, but he did very well when he started writing for other people.",
+        "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/main/README.md",
+        "inputSourceUrl": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-ASR-Repo/asr_en.wav",
+        "durationSeconds": 15.051229166666667
+      },
+      "context_length": 4096,
+      "max_output_length": 4096,
+      "category": "audio_stt"
     }
   ],
   "meta": {
-    "count": 9
+    "count": 17
   }
 }

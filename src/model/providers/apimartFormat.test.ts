@@ -961,7 +961,7 @@ describe('apimart transcriptions', () => {
   // A live `verbose_json` answer of whisper-1 (2026-11-24, with the words
   // and the fields of the segment cut).
   it('reads the words and the segments of a verbose answer to the millisecond, and no times of a json answer', () => {
-    const parse = (data: unknown) => texts.parseResponse('transcription', new TextEncoder().encode(JSON.stringify(data)))
+    const parse = (data: unknown) => texts.parseResponse('transcription', data)
 
     expect(parse({
       task: 'transcribe',

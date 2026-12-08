@@ -2116,7 +2116,7 @@ describe('transcriptions', () => {
   // The shapes of the answers of `elevenlabs/scribe-v2` (words) and
   // `openai/whisper-large-v3` (segments) with `timestamps=true`.
   it('reads the words and the segments of a Venice answer to the millisecond, and leaves out the characters and each entry that is not of their form', () => {
-    const parse = (data: unknown) => MEDIA_FORMATS.venice.texts?.parseResponse('transcription', json(data))
+    const parse = (data: unknown) => MEDIA_FORMATS.venice.texts?.parseResponse('transcription', data)
 
     expect(parse({
       text: 'Hello there.',
@@ -2147,13 +2147,13 @@ describe('transcriptions', () => {
 
   it('gives no times for a Venice answer with no timed entry', () => {
     expect([
-      MEDIA_FORMATS.venice.texts?.parseResponse('transcription', json({ text: 'Hi.', timestamps: { word: [], segment: [{ text: 'Hi.' }], char: [{ char: 'H', start: 0, end: 1 }] } })),
-      MEDIA_FORMATS.venice.texts?.parseResponse('transcription', json({ text: 'Hi.', timestamps: 'none' })),
+      MEDIA_FORMATS.venice.texts?.parseResponse('transcription', { text: 'Hi.', timestamps: { word: [], segment: [{ text: 'Hi.' }], char: [{ char: 'H', start: 0, end: 1 }] } }),
+      MEDIA_FORMATS.venice.texts?.parseResponse('transcription', { text: 'Hi.', timestamps: 'none' }),
     ]).toStrictEqual([{ text: 'Hi.' }, { text: 'Hi.' }])
   })
 
   it.each(['venice', 'openrouter', 'apimart'] as const)('reads the text of a %s answer as it is, and an empty text as the transcript of a clip with no speech', (format) => {
-    const parse = (data: unknown) => MEDIA_FORMATS[format].texts?.parseResponse('transcription', json(data))
+    const parse = (data: unknown) => MEDIA_FORMATS[format].texts?.parseResponse('transcription', data)
 
     expect([
       parse({ text: ' Hello there. ', duration: 3 }),
@@ -2165,16 +2165,16 @@ describe('transcriptions', () => {
   it('reads the price of an OpenRouter answer', () => {
     const data = { text: 'Hi.', usage: { seconds: 2, cost: 0.0004 } }
 
-    expect((['venice', 'openrouter', 'apimart'] as const).map((format) => MEDIA_FORMATS[format].texts?.parseResponse('transcription', json(data))))
+    expect((['venice', 'openrouter', 'apimart'] as const).map((format) => MEDIA_FORMATS[format].texts?.parseResponse('transcription', data)))
       .toStrictEqual([{ text: 'Hi.' }, { text: 'Hi.', cost: 0.0004 }, { text: 'Hi.' }])
   })
 
   it.each([
-    ['no text', json({ duration: 3 }), 'The answer holds no text.'],
-    ['a text that is no string', json({ text: ['Hello'] }), 'The answer holds no text.'],
-    ['a body that is not JSON', new TextEncoder().encode('Hello'), 'The answer is not valid JSON.'],
-  ])('refuses an answer with %s in each format', (_name, body, message) => {
-    expect((['venice', 'openrouter', 'apimart'] as const).map((format) => thrownError(() => MEDIA_FORMATS[format].texts?.parseResponse('transcription', body))))
+    ['no text', { duration: 3 }],
+    ['a text that is no string', { text: ['Hello'] }],
+  ])('refuses an answer with %s in each format', (_name, data) => {
+    const message = 'The answer holds no text.'
+    expect((['venice', 'openrouter', 'apimart'] as const).map((format) => thrownError(() => MEDIA_FORMATS[format].texts?.parseResponse('transcription', data))))
       .toStrictEqual([new UnusableAnswerError(message), new UnusableAnswerError(message), new UnusableAnswerError(message)])
   })
 })

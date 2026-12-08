@@ -146,9 +146,10 @@ export interface ProviderGenerateMediaInput {
   // them; `signal` stops all of that.
   requestId?: string
   signal?: AbortSignal
-  // The longest time (ms) from the first request of a clip or of an image
-  // job to its last byte; `JOB_TIMEOUT_MS` with none. A text, and an
-  // image that is no job, have no time limit here: `signal` ends them.
+  // The longest time (ms) from the first request of a clip, or of an image
+  // or a text job, to its last byte; `JOB_TIMEOUT_MS` with none. An image
+  // and a text that are no job have no time limit here: `signal` ends
+  // them.
   timeoutMs?: number
   // Called at each step of the request, in order.
   onProgress?: (progress: MediaProgress) => void
@@ -177,9 +178,9 @@ export interface ProviderGenerateMediaInput {
   // request. It takes a turn of the provider with no wait (the provider
   // runs the job already), gets a new time limit (`timeoutMs`), and asks
   // for the state of the job at once. Its steps are `queued`, then
-  // `downloading`. The result's `cost` is the price that the answer tells,
-  // else `quote`. Only for an image or a clip kind. `prompt` and the
-  // inputs are not read.
+  // `downloading` (a text job has only `queued`). The result's `cost` is
+  // the price that the answer tells, else `quote`. `prompt` and the inputs
+  // are not read.
   resume?: { data: JsonObject, quote?: number, sentAt?: number }
 }
 

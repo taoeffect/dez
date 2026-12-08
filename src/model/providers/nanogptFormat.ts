@@ -1,4 +1,5 @@
 import type { ModelOutput } from '../modelOutputs'
+import { clipMediaTypeOfExtension } from '../chat/mediaFiles'
 import { bytesToBase64 } from '../../utils/base64'
 import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
@@ -9,8 +10,8 @@ import { cloneInputClipRules, type ClipKindRules, type InputClipRules, type Inpu
 import type { ClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import { isClipUrl, jobStateText, listedValues, optionsParameter, switchParameter } from './mediaFormatParts'
-import type { ClipFormat, ClipInput, ClipJob, ClipLocation, MediaFormat, MediaListModel } from './mediaFormats'
+import { clipFormFile, clipUrl, isClipUrl, jobStateText, listedValues, optionsParameter, sourceClip, switchParameter, transcriptTimes } from './mediaFormatParts'
+import type { ClipFormat, ClipInput, ClipJob, ClipLocation, MediaFormat, MediaListModel, MediaWireRequest, TextFormat, TextJob, TextResult } from './mediaFormats'
 import {
   isOptionValue,
   OPEN_BOUND,
@@ -24,9 +25,18 @@ import {
 } from './modelParameters'
 import { roundedPrice } from './modelPrices'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_AUDIO_KINDS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
-import { nanogptMusicEntryPrice, nanogptMusicListPrice, nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
-import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } from './types'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_LYRICS_MODELS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
+import {
+  nanogptMusicEntryPrice,
+  nanogptMusicListPrice,
+  nanogptSpeechEntryPrice,
+  nanogptSpeechListPrice,
+  nanogptTranscriptionEntryPrice,
+  nanogptTranscriptionListPrice,
+  nanogptVideoEntryPrice,
+  nanogptVideoListPrice,
+} from './nanogptPrices'
+import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind, type TranscriptTimes } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
 // model list holds only its text models (every entry tells the output
@@ -44,8 +54,14 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // the clip, or with a job for some models. A music model reads the same
 // flat facts (`musicParameters`, `musicTextRules`), with the facts of
 // `NANOGPT_MUSIC_FACTS`, and its request goes to the same route, which
-// answers with a job. The prices of a video, a speech, and a music model
-// come from the `pricing` object of its entry (nanogptPrices.ts).
+// answers with a job. The prices of a video, a speech, a music, and a
+// transcription model come from the `pricing` object of its entry
+// (nanogptPrices.ts). A transcription model reads its language and the
+// rules of its clip from the flat facts of its entry in the audio list
+// (`transcriptionParameters`, `transcriptionClipRules`); its request goes
+// to the transcription route, which answers with the text, or with a job
+// for some models (`texts`). A model that writes down the lyrics of a song
+// (`NANOGPT_LYRICS_MODELS`) runs on the speech route as a job.
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
@@ -53,6 +69,7 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // https://docs.nano-gpt.com/api-reference/endpoint/video-status-unified.md
 // https://docs.nano-gpt.com/api-reference/endpoint/speech.md
 // https://docs.nano-gpt.com/api-reference/endpoint/tts-status.md
+// https://docs.nano-gpt.com/api-reference/endpoint/transcribe
 
 type Entry = Record<string, unknown>
 
@@ -567,6 +584,19 @@ function musicTextRules(mediaEntry: unknown): ClipTextRules {
   }
 }
 
+// The language of a transcription (`language`): the codes of
+// `supported_languages` of the entry, with `auto` (NanoGPT finds the
+// language, the default of the docs) as the default when the list has
+// it. A model whose entry tells `language_required` needs one
+// (kotoba-stt). An entry with no list, or with only `auto`, gives no
+// parameter: NanoGPT finds the language.
+function transcriptionParameters(mediaEntry: unknown): ModelParameter[] {
+  const languages = listedValues(speechRow(mediaEntry, 'supported_languages'))
+  if (!languages.some((language) => language !== 'auto')) return []
+  const language = optionsParameter('language', 'Language', languages, languages.includes('auto') ? 'auto' : undefined)
+  return speechRow(mediaEntry, 'language_required') === true ? language.map((parameter) => ({ ...parameter, required: true as const })) : language
+}
+
 function isVideoKind(kind: ClipKind): boolean {
   return CLIP_KINDS[kind] === 'video'
 }
@@ -755,8 +785,10 @@ function clipKindRules(kind: ClipKind, clipKind: 'audio' | 'video', mediaEntry: 
 // their objects. A video model reads the rows of its entry. A music model
 // takes only the clip of its row in `NANOGPT_MUSIC_FACTS` (the song that
 // Mureka's Extend Song extends), as a data URL in its field, at most
-// `NANOGPT_MAX_INPUT_BYTES`: no check sent one by a link.
+// `NANOGPT_MAX_INPUT_BYTES`: no check sent one by a link. A transcription
+// model reads the flat facts of its entry (`transcriptionClipRules`).
 function clipRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputClipRules | undefined {
+  if (kind === 'transcription') return transcriptionClipRules(mediaEntry)
   if (kind === 'music') {
     const audio = musicFacts(mediaEntry)?.audio
     return audio && cloneInputClipRules({ audio: { use: 'source', ...audio, maxBytes: NANOGPT_MAX_INPUT_BYTES } })
@@ -765,6 +797,54 @@ function clipRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): Input
   const audio = clipKindRules(kind, 'audio', mediaEntry)
   const video = clipKindRules(kind, 'video', mediaEntry)
   return audio || video ? cloneInputClipRules({ ...(audio && { audio }), ...(video && { video }) }) : undefined
+}
+
+// The most bytes of a clip that the transcription route takes in its
+// form: "Direct File Upload (≤3MB)" in the docs, in its smaller reading.
+// A larger clip needs a public link (`audioUrl`), which Dez does not
+// send.
+const TRANSCRIBE_MAX_BYTES = 3_000_000
+
+// The types of the docs ("MP3, WAV, M4A, OGG, AAC"), for an entry that
+// lists none.
+const TRANSCRIBE_TYPES = ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/ogg', 'audio/aac']
+
+// The types of a lyrics model: the Mureka docs tell mp3 and m4a.
+const LYRICS_TYPES = ['audio/mpeg', 'audio/mp4']
+
+// A size of an entry in MB, as bytes; none for a value that is no number
+// over 0.
+function megabytes(value: unknown): number | undefined {
+  const size = numberValue(value)
+  return size !== undefined && size > 0 ? size * 1_000_000 : undefined
+}
+
+// The one audio clip of a transcription. Its entry tells its most size
+// (`max_file_size_mb`, and `max_request_body_mb` of the whole form), its
+// formats (`supported_formats`, as extension names: Dez keeps the audio
+// types), and its most length (`max_duration_seconds`); a value of
+// another form counts as none. A lyrics model takes its clip as a data
+// URL in a JSON body, at most `NANOGPT_MAX_INPUT_BYTES`.
+function transcriptionClipRules(mediaEntry: unknown): InputClipRules {
+  const id = valueAtPath(mediaEntry, 'id')
+  if (typeof id === 'string' && NANOGPT_LYRICS_MODELS.has(id)) {
+    return { audio: { use: 'source', maxClips: 1, maxBytes: NANOGPT_MAX_INPUT_BYTES, types: [...LYRICS_TYPES] } }
+  }
+  const listed = listedValues(speechRow(mediaEntry, 'supported_formats')).flatMap((name) => {
+    const type = typeof name === 'string' ? clipMediaTypeOfExtension(name) : null
+    return type?.startsWith('audio/') ? [type] : []
+  })
+  const sizes = [speechRow(mediaEntry, 'max_file_size_mb'), speechRow(mediaEntry, 'max_request_body_mb')].map(megabytes)
+  const maxSeconds = numberValue(speechRow(mediaEntry, 'max_duration_seconds'))
+  return cloneInputClipRules({
+    audio: {
+      use: 'source',
+      maxClips: 1,
+      maxBytes: Math.min(TRANSCRIBE_MAX_BYTES, ...sizes.filter((size) => size !== undefined)),
+      ...(maxSeconds !== undefined && maxSeconds > 0 && { maxSeconds }),
+      types: listed.length > 0 ? [...new Set(listed)] : [...TRANSCRIBE_TYPES],
+    },
+  })
 }
 
 // One input file of a request, as its field takes it: a data URL, or a
@@ -940,34 +1020,46 @@ function speechCost(answer: unknown, paidInUsd: boolean, submitCost: number | un
   return roundedPrice(Math.max(0, submitCost - refund))
 }
 
-// The job of a speech model whose answer is JSON, not the clip (checked
-// live 2026-12-08: Elevenlabs-Turbo-V2.5 and Qwen-3-TTS-1.7B answer 200,
-// Mureka and Omnivoice 202), and of every music model (each one that made
-// a song answered 202). Dez asks for its state at the TTS status route
-// with the ticket of the submit: the docs ask for its `cost`,
-// `paymentSource`, and `isApiRequest`, so that NanoGPT can give the money
-// back when the model's provider refuses the text after the charge. A
-// failed job costs nothing only when its answer tells that NanoGPT gave
-// the money back (`refundProcessed`, which a failed Mureka job of the same
-// route told); else Dez does not know its cost.
-function speechJob(baseUrl: string, modelId: string, data: unknown): ClipJob {
-  const { runId, ticket, paidInUsd, submitCost } = jobTicket(data)
+// The TTS status route of a job, with the ticket of its submit: the docs
+// ask for its `cost`, `paymentSource`, and `isApiRequest`, so that
+// NanoGPT can give the money back when the model's provider refuses the
+// request after the charge.
+function ttsStatusPoll(baseUrl: string, modelId: string, runId: string, ticket: JsonObject): MediaWireRequest {
   const query = new URLSearchParams({ runId, model: modelId })
   if (ticket.cost !== undefined) query.set('cost', String(ticket.cost))
   if (ticket.paymentSource !== undefined) query.set('paymentSource', String(ticket.paymentSource))
   query.set('isApiRequest', 'true')
+  return { url: `${nativeApiRoot(baseUrl)}/tts/status?${query}` }
+}
+
+// The state of a job of the TTS route or of the transcription route:
+// `running`, or `completed`. A failed job costs nothing only when its
+// answer tells that NanoGPT gave the money back (`refundProcessed`, which
+// failed Mureka jobs of the TTS route told); else Dez does not know its
+// cost.
+function speechJobState(answer: unknown): 'running' | 'completed' {
+  const status = valueAtPath(answer, 'status')
+  const state = typeof status === 'string' ? status.toLowerCase() : ''
+  if (RUNNING_STATES.has(state)) return 'running'
+  if (SPEECH_FAILED_STATES.has(state)) {
+    throw new JobNotMadeError(jobStateText(status, failureReason(answer)), valueAtPath(answer, 'refundProcessed') === true ? { cost: 0 } : {})
+  }
+  if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
+  return 'completed'
+}
+
+// The job of a speech model whose answer is JSON, not the clip (checked
+// live 2026-12-08: Elevenlabs-Turbo-V2.5 and Qwen-3-TTS-1.7B answer 200,
+// Mureka and Omnivoice 202), and of every music model (each one that made
+// a song answered 202). Dez asks for its state at the TTS status route.
+function speechJob(baseUrl: string, modelId: string, data: unknown): ClipJob {
+  const { runId, ticket, paidInUsd, submitCost } = jobTicket(data)
   return {
     id: runId,
     resume: ticket,
-    poll: { url: `${nativeApiRoot(baseUrl)}/tts/status?${query}` },
+    poll: ttsStatusPoll(baseUrl, modelId, runId, ticket),
     state: (answer) => {
-      const status = valueAtPath(answer, 'status')
-      const state = typeof status === 'string' ? status.toLowerCase() : ''
-      if (RUNNING_STATES.has(state)) return 'running'
-      if (SPEECH_FAILED_STATES.has(state)) {
-        throw new JobNotMadeError(jobStateText(status, failureReason(answer)), valueAtPath(answer, 'refundProcessed') === true ? { cost: 0 } : {})
-      }
-      if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
+      if (speechJobState(answer) === 'running') return 'running'
       const cost = speechCost(answer, paidInUsd, submitCost)
       return { ...speechFiles(answer, baseUrl), ...(cost !== undefined && { cost }) }
     },
@@ -1055,6 +1147,144 @@ const clips: ClipFormat = {
   },
 }
 
+// A list of an answer of the transcription route: in `metadata`
+// (Whisper-Large-V3, Elevenlabs-STT), else at the top, as the docs tell
+// it.
+function transcribeList(answer: unknown, name: string): unknown {
+  return valueAtPath(answer, `metadata.${name}`) ?? valueAtPath(answer, name)
+}
+
+// The times of an answer of the transcription route, in the form that
+// `transcriptTimes` reads. A word is an entry whose `type` is `word`, or
+// that has no type (Elevenlabs-STT also lists the spaces, as `spacing`),
+// with its text in `text` or `word`, as the model wrote it
+// (Whisper-Large-V3 puts a space in front of each word). Elevenlabs-STT
+// gives its words with no request for them.
+function transcribeTimes(answer: unknown): TranscriptTimes | undefined {
+  const listed = transcribeList(answer, 'words')
+  const words = (Array.isArray(listed) ? listed : []).flatMap((entry) => {
+    if (!isRecord(entry) || (entry.type !== undefined && entry.type !== 'word')) return []
+    return [{ word: entry.text ?? entry.word, start: entry.start, end: entry.end }]
+  })
+  const times = { duration: valueAtPath(answer, 'metadata.duration'), words, segments: transcribeList(answer, 'segments') }
+  return transcriptTimes(times, { words: 'words', segments: 'segments' })
+}
+
+// The price in USD that an answer of the transcription route tells
+// (`metadata.cost`, in `metadata.currency`); none in another currency.
+function transcribeCost(answer: unknown): number | undefined {
+  const currency = valueAtPath(answer, 'metadata.currency')
+  if (currency !== undefined && (typeof currency !== 'string' || currency.toUpperCase() !== 'USD')) return undefined
+  const cost = usageNumber(valueAtPath(answer, 'metadata.cost'))
+  return cost === undefined ? undefined : roundedPrice(cost)
+}
+
+// The text of an answer of the transcription route (`transcription`, with
+// the space that some models put in front of it cut), with its times and
+// its price.
+function transcribeResult(answer: unknown): TextResult {
+  const text = valueAtPath(answer, 'transcription')
+  if (typeof text !== 'string') throw new UnusableAnswerError('The answer holds no text.')
+  const times = transcribeTimes(answer)
+  const cost = transcribeCost(answer)
+  return { text: text.trim(), ...(times && { times }), ...(cost !== undefined && { cost }) }
+}
+
+// A list of the lyrics, or an empty one.
+function lyricsList(value: unknown, key: string): unknown[] {
+  const list = valueAtPath(value, key)
+  return Array.isArray(list) ? list : []
+}
+
+// An entry of the lyrics with a text and its times, in seconds (the
+// lyrics tell ms), in the form that `transcriptTimes` reads.
+function lyricsTimed(entry: unknown, key: 'word' | 'text'): Record<string, unknown> {
+  const seconds = (value: unknown) => (typeof value === 'number' ? value / 1000 : undefined)
+  return { [key]: valueAtPath(entry, 'text'), start: seconds(valueAtPath(entry, 'start')), end: seconds(valueAtPath(entry, 'end')) }
+}
+
+// The lyrics of a done job of a lyrics model. Its `output` is a JSON
+// text: `{ duration, lyrics_sections: [{ lines: [{ text, start, end,
+// words: [{ text, start, end }] }] }] }`, with all times in ms. The text
+// has one line for each line of the lyrics, and a blank line between two
+// sections. A live job of a cut clip gave no `lyrics_sections` (checked
+// 2026-12-07): an empty text. The lines are the segments of the times.
+function lyricsResult(answer: unknown): TextResult {
+  const output = valueAtPath(answer, 'output')
+  let lyrics: unknown
+  try {
+    lyrics = typeof output === 'string' ? JSON.parse(output) : undefined
+  } catch {
+    lyrics = undefined
+  }
+  if (!isRecord(lyrics)) throw new UnusableAnswerError('The job is done, and its answer holds no lyrics.')
+  const sections = lyricsList(lyrics, 'lyrics_sections').map((section) => lyricsList(section, 'lines'))
+  const text = sections
+    .map((lines) => lines.flatMap((line) => nonEmptyText(valueAtPath(line, 'text')) ?? []).join('\n'))
+    .filter((section) => section !== '')
+    .join('\n\n')
+  const lines = sections.flat()
+  const times = transcriptTimes({
+    duration: typeof lyrics.duration === 'number' ? lyrics.duration / 1000 : undefined,
+    words: lines.flatMap((line) => lyricsList(line, 'words')).map((word) => lyricsTimed(word, 'word')),
+    segments: lines.map((line) => lyricsTimed(line, 'text')),
+  }, { words: 'words', segments: 'segments' })
+  return { text, ...(times && { times }) }
+}
+
+// The job of a transcription: of the transcription route for some models
+// (Elevenlabs-STT answered 202, checked live 2026-12-08), whose state Dez
+// asks for with a POST of the ticket of the submit to its status route;
+// and of a lyrics model on the TTS route (`ttsStatusPoll`), which answers
+// with a job each time. The cost of a job paid in USD is the one that the
+// done answer tells, else that of the submit (`speechCost`). Undefined for
+// an answer that names no job: it holds the text.
+function textJob(baseUrl: string, modelId: string, data: unknown): TextJob | undefined {
+  if (submittedRunId(data) === undefined) return undefined
+  const { runId, ticket, paidInUsd, submitCost } = jobTicket(data)
+  const lyrics = NANOGPT_LYRICS_MODELS.has(modelId)
+  return {
+    id: runId,
+    resume: ticket,
+    poll: lyrics
+      ? ttsStatusPoll(baseUrl, modelId, runId, ticket)
+      : { url: `${nativeApiRoot(baseUrl)}/transcribe/status`, body: { ...ticket, isApiRequest: true } },
+    state: (answer) => {
+      if (speechJobState(answer) === 'running') return 'running'
+      const { cost: answerCost, ...result } = lyrics ? lyricsResult(answer) : transcribeResult(answer)
+      const cost = paidInUsd ? answerCost ?? speechCost(answer, paidInUsd, submitCost) : undefined
+      return { ...result, ...(cost !== undefined && { cost }) }
+    },
+  }
+}
+
+// The transcription models. A model of the transcription route gets a
+// form: `model`, the language when the request has one, and the clip in
+// `audio` (named `clip.<ext>`). With `wordTimes`, a model of
+// `NANOGPT_TIMED_TRANSCRIPTION` also gets `verbose_json` and its one kind
+// of times. A lyrics model gets a JSON body on the TTS route, with the
+// clip as a data URL in `audio`.
+const texts: TextFormat = {
+  parameters: (_kind, _entry, mediaEntry) => transcriptionParameters(mediaEntry),
+  entryPrice: (_kind, _values, _entry, mediaEntry) => nanogptTranscriptionEntryPrice(mediaEntry),
+  request: (_kind, baseUrl, modelId, { clips = [], values, wordTimes }) => {
+    const clip = sourceClip(clips)
+    if (NANOGPT_LYRICS_MODELS.has(modelId)) return { url: `${nativeApiRoot(baseUrl)}/tts`, body: { model: modelId, audio: clipUrl(clip) } }
+    const times = wordTimes ? ownEntry(NANOGPT_TIMED_TRANSCRIPTION, modelId) : undefined
+    return {
+      url: `${nativeApiRoot(baseUrl)}/transcribe`,
+      form: [
+        { name: 'model', value: modelId },
+        ...(values.language !== undefined ? [{ name: 'language', value: String(values.language) }] : []),
+        ...(times ? [{ name: 'response_format', value: 'verbose_json' }, { name: 'timestamp_granularities[]', value: times }] : []),
+        clipFormFile('audio', clip),
+      ],
+    }
+  },
+  job: (_kind, baseUrl, modelId, data) => textJob(baseUrl, modelId, data),
+  parseResponse: (_kind, data) => transcribeResult(data),
+}
+
 function listModels(list: number, data: unknown): MediaListModel[] {
   const kindOf = MEDIA_LISTS[list]?.kind
   if (!kindOf) return []
@@ -1080,10 +1310,12 @@ export const nanogptFormat: MediaFormat = {
   imageRules,
   clipRules,
   listPrice: (kind, values, _entry, mediaEntry) => {
+    if (kind === 'transcription') return nanogptTranscriptionListPrice(mediaEntry)
     if (!isClipKind(kind)) return undefined
     if (isVideoKind(kind)) return nanogptVideoListPrice(values, mediaEntry)
     if (kind === 'tts') return nanogptSpeechListPrice(mediaEntry)
     return kind === 'music' ? nanogptMusicListPrice(mediaEntry) : undefined
   },
   clips,
+  texts,
 }

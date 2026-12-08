@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import type { ClipFormat } from './mediaFormats'
+import type { ClipFormat, TextFormat } from './mediaFormats'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
-import { roundedPrice } from './modelPrices'
+import { inputLengthCost, roundedPrice, type InputLengthPrice } from './modelPrices'
 import { nanogptFormat } from './nanogptFormat'
-import { nanogptMusicEntryPrice, nanogptMusicListPrice, nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
-import { nanogptVideoEntry } from './testing'
+import {
+  nanogptMusicEntryPrice,
+  nanogptMusicListPrice,
+  nanogptSpeechEntryPrice,
+  nanogptSpeechListPrice,
+  nanogptTranscriptionEntryPrice,
+  nanogptTranscriptionListPrice,
+  nanogptVideoEntryPrice,
+  nanogptVideoListPrice,
+} from './nanogptPrices'
+import { nanogptAudioEntry, nanogptVideoEntry } from './testing'
 
 const clips = nanogptFormat.clips as ClipFormat
+const texts = nanogptFormat.texts as TextFormat
 
 const WHERE = 'The prices of the model are in `pricing` of `mediaEntry` (model_info with `part: mediaEntry`).'
 const priceError = (reason: string) => ({ error: `Dez cannot compute the price of a request with these values: ${reason}. ${WHERE}` })
@@ -299,5 +309,45 @@ describe('the prices of a NanoGPT music model', () => {
 
   it('gives no price of an entry with no prices', () => {
     expect([nanogptMusicEntryPrice({}, { id: 'test-music' }), nanogptMusicListPrice({ id: 'test-music' })]).toStrictEqual([undefined, undefined])
+  })
+})
+
+describe('the prices of a NanoGPT transcription model', () => {
+  const textEntryPrice = (id: string) => texts.entryPrice?.('transcription', {}, undefined, nanogptAudioEntry(id), {})
+  const textListPrice = (id: string) => nanogptFormat.listPrice?.('transcription', {}, undefined, nanogptAudioEntry(id), {})
+  const byLength = (usdPerSecond: number, more: Partial<InputLengthPrice> = {}) => ({ byInputLength: { clipKind: 'audio', usdPerSecond, stepSeconds: 1, ...more } })
+
+  it('gives a price per minute as a price per second of the input clip, by whole seconds', () => {
+    expect(textEntryPrice('whisper-1')).toStrictEqual(byLength(0.00017))
+    expect(textListPrice('whisper-1')).toStrictEqual({ unit: 'second', usd: 0.00017, note: 'input audio, whole seconds' })
+  })
+
+  // Dez counts started steps for each rounding of the entries, so that no
+  // price is too low by the rounding.
+  it('takes the price per second, the step of the bill, and the least and the most seconds billed', () => {
+    const perSecond = roundedPrice(0.01 / 60)
+    const scribe = textEntryPrice('elevenlabs/scribe-v3')
+
+    expect(textEntryPrice('qwen/qwen3-asr-0.6b')).toStrictEqual(byLength(0.00000333))
+    expect(scribe).toStrictEqual(byLength(perSecond, { minSeconds: 10, maxSeconds: 3600 }))
+    expect(textListPrice('elevenlabs/scribe-v3')).toStrictEqual({ unit: 'second', usd: perSecond, note: 'input audio, whole seconds, 10–3600 s billed' })
+    const price = scribe !== undefined && 'byInputLength' in scribe ? scribe.byInputLength : undefined
+    expect([4, 20.2].map((seconds) => inputLengthCost(price, [{ kind: 'audio', seconds }]))).toStrictEqual([roundedPrice(10 * perSecond), roundedPrice(21 * perSecond)])
+  })
+
+  it('gives the price per request of a lyrics model', () => {
+    const lyrics = 'mureka-ai/mureka-v7.6/recognize-song'
+    expect([textEntryPrice(lyrics), textListPrice(lyrics)]).toStrictEqual([{ usd: 0.03 }, { unit: 'clip', usd: 0.03 }])
+  })
+
+  it.each([
+    ['a rule that Dez does not know', { per_minute: 0.01, per_token: 0.001, currency: 'USD' }],
+    ['another currency', { per_minute: 0.01, currency: 'EUR' }],
+    ['a rounding that Dez does not know', { per_minute: 0.01, rounding: 'floor', currency: 'USD' }],
+    ['a price per request beside a rate', { per_generation: 0.03, per_minute: 0.01, currency: 'USD' }],
+    ['no rate over 0', { per_minute: 0, currency: 'USD' }],
+  ])('gives no price for %s', (_name, pricing) => {
+    const entry = { id: 'test-stt', pricing }
+    expect([nanogptTranscriptionEntryPrice(entry), nanogptTranscriptionListPrice(entry)]).toStrictEqual([undefined, undefined])
   })
 })

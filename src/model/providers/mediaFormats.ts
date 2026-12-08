@@ -304,8 +304,9 @@ export interface ClipQuoteFormat {
   usd(data: unknown, values: ParameterValues): number
 }
 
-// The price of one clip request that the entries of a model tell
-// (`ClipFormat.entryPrice`): the price in USD, with a note when the inputs
+// The price of one clip request, or of a text request with an input clip,
+// that the entries of a model tell (`ClipFormat.entryPrice`,
+// `TextFormat.entryPrice`): the price in USD, with a note when the inputs
 // of the request change it or it is an estimate; the price by the length
 // of an input clip, which Dez counts when it has read the clip
 // (`InputLengthPrice`); or why the entries, which hold the model's prices,
@@ -364,16 +365,36 @@ export interface ClipFormat {
   pcmSampleBits?: number
 }
 
+// The text that a text request gives (a transcription of an audio clip),
+// as the model wrote it (an empty text for a clip with no speech), the
+// times of its words and segments when the request asked for them and the
+// answer holds some, and the price of the request when the answer tells
+// it.
+export type TextResult = { text: string, times?: TranscriptTimes } & AnswerCost
+
+// A text that the provider writes after its first response.
+export type TextJob = MediaJob<TextResult>
+
 // The requests of a media API whose answer is text (a transcription of an
-// audio clip). One request; its 2xx response is JSON that holds the text.
+// audio clip). A 2xx response to `request` is JSON that holds the text, or
+// that names a job (`job`), whose state Dez asks for until it holds the
+// text.
 export interface TextFormat {
+  // What a request to a model of `kind` can set, as for
+  // `ClipFormat.parameters`. Missing: no model of the API has parameters.
+  parameters?(kind: TextKind, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths, docs?: ModelDocs): ModelParameter[]
   request(kind: TextKind, baseUrl: string, modelId: string, input: MediaInput): MediaWireRequest
-  // The text of the JSON of a 2xx response to a request of `kind`, as the
-  // model wrote it (an empty text for a clip with no speech), the times of
-  // its words and segments when the request asked for them and the answer
-  // holds some, and the price of the request when the answer tells it.
-  // Throws when it holds no text.
-  parseResponse(kind: TextKind, body: Uint8Array): { text: string, times?: TranscriptTimes } & AnswerCost
+  // The job that the JSON `data` of a 2xx response to a request of `kind`
+  // names; undefined when `data` holds the text. Also gives the job of a
+  // resume (`MediaJob.resume`). Missing: every answer of the API holds
+  // the text.
+  job?(kind: TextKind, baseUrl: string, modelId: string, data: unknown): TextJob | undefined
+  // The text of the JSON `data` of a 2xx response to a request of `kind`
+  // that names no job. Throws when it holds no text.
+  parseResponse(kind: TextKind, data: unknown): TextResult
+  // The price of one request of `kind` with `values`, as for
+  // `ClipFormat.entryPrice`.
+  entryPrice?(kind: TextKind, values: ParameterValues, entry: unknown, mediaEntry: unknown, paths: MediaEntryPaths): ClipEntryPrice | undefined
 }
 
 // A model that a list of the media API holds (`MediaFormat.listModels`).
@@ -1318,8 +1339,7 @@ const veniceFormat: MediaFormat = {
         clipFormFile('file', sourceClip(clips)),
       ],
     }),
-    parseResponse: (_kind, body) => {
-      const data = jsonBody(body)
+    parseResponse: (_kind, data) => {
       const times = transcriptTimes(data, { words: 'timestamps.word', segments: 'timestamps.segment' })
       return { text: transcriptText(data), ...(times && { times }) }
     },
@@ -2214,10 +2234,7 @@ const openRouterFormat: MediaFormat = {
       url: `${trimTrailingSlashes(baseUrl)}/audio/transcriptions`,
       form: [{ name: 'model', value: modelId }, clipFormFile('file', sourceClip(clips))],
     }),
-    parseResponse: (_kind, body) => {
-      const data = jsonBody(body)
-      return { text: transcriptText(data), ...openRouterAnswerCost(data) }
-    },
+    parseResponse: (_kind, data) => ({ text: transcriptText(data), ...openRouterAnswerCost(data) }),
   },
   listPrice: openRouterListPrice,
 }

@@ -480,3 +480,73 @@ export function nanogptMusicListPrice(mediaEntry: unknown): ModelPrice | undefin
   const interval = rateNumber(rate.pricing.billing_interval_seconds)
   return interval === undefined ? undefined : unitPrice('second', rate.usd / interval, [billingStepText(interval), ...(least === undefined ? [] : [least])].join(', '))
 }
+
+// The keys of the `pricing` object of a transcription entry in the audio
+// list whose rule Dez knows (the `audio_stt` rows of the live list,
+// 2026-12-08):
+// - `per_minute`: a price per minute of the input clip, billed in parts of
+//   a minute (a live answer of Whisper-Large-V3 billed 0.163 min for
+//   9.8 s);
+// - `per_second`: the same price per second, beside `per_minute` in the
+//   rows that bill in steps of `billing_increment_seconds`;
+// - `rounding`: `ceil` (started steps) or `proportional` (parts of a
+//   step); Dez counts started steps in both, so a price is never too low
+//   by the rounding;
+// - `minimum_billable_seconds`, `maximum_billable_seconds`: the least and
+//   the most seconds billed (`elevenlabs/scribe-v3`);
+// - `with_keyterms_per_minute`: the price of a request with key terms,
+//   which Dez does not send;
+// - `per_generation`: a price per request, whatever the clip
+//   (recognize-song).
+// NanoGPT also has a least charge that no data tells: Whisper-Large-V3
+// cost $0.001 for a clip of 10 s, more than 10 times its list price
+// (checked live 2026-12-08). So the price of a short clip is too low,
+// and the cost that the answer tells takes its place after the request.
+const TRANSCRIPTION_PRICE_KEYS: ReadonlySet<string> = new Set([
+  'currency', 'per_minute', 'per_second', 'billing_increment_seconds', 'rounding',
+  'minimum_billable_seconds', 'maximum_billable_seconds', 'with_keyterms_per_minute', 'per_generation',
+])
+const TRANSCRIPTION_ROUNDINGS: ReadonlySet<unknown> = new Set(['ceil', 'proportional'])
+
+// The price of a transcription entry: per request, or by the length of
+// its input clip; undefined when Dez does not know its rule.
+function transcriptionPrice(mediaEntry: unknown): { usd: number } | { byInputLength: InputLengthPrice } | undefined {
+  const pricing = valueAtPath(mediaEntry, 'pricing')
+  if (!isRecord(pricing) || Object.keys(pricing).some((key) => !TRANSCRIPTION_PRICE_KEYS.has(key))) return undefined
+  if (pricing.currency !== undefined && pricing.currency !== 'USD') return undefined
+  if (pricing.rounding !== undefined && !TRANSCRIPTION_ROUNDINGS.has(pricing.rounding)) return undefined
+  const perRequest = rateNumber(pricing.per_generation)
+  const perSecond = rateNumber(pricing.per_second)
+  const perMinute = rateNumber(pricing.per_minute)
+  if (perRequest !== undefined) return perSecond === undefined && perMinute === undefined ? { usd: roundedPrice(perRequest) } : undefined
+  const usdPerSecond = perSecond ?? (perMinute === undefined ? undefined : perMinute / 60)
+  if (usdPerSecond === undefined) return undefined
+  const minSeconds = rateNumber(pricing.minimum_billable_seconds)
+  const maxSeconds = rateNumber(pricing.maximum_billable_seconds)
+  return {
+    byInputLength: {
+      clipKind: 'audio',
+      usdPerSecond: roundedPrice(usdPerSecond),
+      stepSeconds: rateNumber(pricing.billing_increment_seconds) ?? 1,
+      ...(minSeconds !== undefined && { minSeconds }),
+      ...(maxSeconds !== undefined && { maxSeconds }),
+    },
+  }
+}
+
+/** The price of one request of a NanoGPT transcription model, from its
+ *  entry in the audio list (`TextFormat.entryPrice`): per request, or by
+ *  the length of its input clip. Undefined when Dez has no price. */
+export function nanogptTranscriptionEntryPrice(mediaEntry: unknown): ClipEntryPrice | undefined {
+  return transcriptionPrice(mediaEntry)
+}
+
+/** The list price of a NanoGPT transcription model
+ *  (`MediaFormat.listPrice`): per clip, or per second of the input clip
+ *  with the rule of its bill in the note; undefined when Dez has no
+ *  price. */
+export function nanogptTranscriptionListPrice(mediaEntry: unknown): ModelPrice | undefined {
+  const price = transcriptionPrice(mediaEntry)
+  if (price === undefined) return undefined
+  return 'usd' in price ? unitPrice('clip', price.usd) : unitPrice('second', price.byInputLength.usdPerSecond, inputLengthText(price.byInputLength))
+}

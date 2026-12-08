@@ -19,7 +19,7 @@ import { failedChatRequestCost, type ChatUsage } from '../model/providers/chatUs
 import { imagesText, TooManyImagesError, tooManyImagesMessage } from '../model/providers/clipImages'
 import { isProviderRefusal, notMadeJobCost } from '../model/providers/errors'
 import { contextWindowOf, imageLimitOf, messageImageLimitOf, modelFamily } from '../model/providers/modelFamilies'
-import { effectiveRequest, isTextKind } from '../model/providers/types'
+import { effectiveRequest } from '../model/providers/types'
 import { countOf, countText } from '../utils/countText'
 import { ExplainedError, errorText, explainedError } from '../utils/errorText'
 import type { ClipInputRules, GeneratedClip, GeneratedMedia, MediaKind, MediaProgress, ModelInfo, ModelRequest, ProviderGenerateMediaInput, ProviderGenerateMediaResult, ProviderStreamChatResult } from '../model/providers'
@@ -1415,7 +1415,7 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
     }
     if (progress.phase === 'queued') {
       queued = true
-      if (progress.jobId !== null && progress.resume && !isTextKind(kind)) {
+      if (progress.jobId !== null && progress.resume) {
         recordMediaReply(args, reply, { providerId: args.model.providerId, modelId: args.model.modelId, kind, jobId: progress.jobId, resume: progress.resume, ...(typeof sentCost === 'number' && { quote: sentCost }), ...(progress.sentAt !== undefined && { sentAt: progress.sentAt }) })
       }
     }

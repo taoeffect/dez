@@ -7,7 +7,7 @@ import { TooManyImagesError, tooManyImagesMessage } from '../model/providers/cli
 import { InputImageError, isProviderRefusal, notMadeJobCost } from '../model/providers/errors'
 import { getProvider } from '../model/providers/registry'
 import type { MediaProgress, ProviderGenerateMediaResult, ProviderStreamChatResult } from '../model/providers/streamTypes'
-import { isTextKind, type GeneratedClip, type GeneratedMedia, type ModelInfo, type TranscriptTimes } from '../model/providers/types'
+import type { GeneratedClip, GeneratedMedia, ModelInfo, TranscriptTimes } from '../model/providers/types'
 import { requestImageCount } from '../model/streams/pictureBudget'
 import type { StreamMessage } from '../model/streams/types'
 import { conversationWorkFolder } from '../model/tools/conversationWork'
@@ -176,7 +176,7 @@ async function invokeMediaModel(invocation: MediaInvocation, conversationId: str
         let providerJob: StoredProviderJob | undefined
         if (progress.phase === 'queued') {
           queued = true
-          if (progress.jobId !== null && progress.resume && !isTextKind(kind)) {
+          if (progress.jobId !== null && progress.resume) {
             providerJob = {
               providerId: provider.id,
               modelId: model.id,
@@ -267,7 +267,11 @@ export function resumeModelInvocation(providerJob: StoredProviderJob, timeoutMs:
       throw invocationError({ model, imageIds: new Map() }, error)
     }
     reportWithUploads(result.cost ?? null)
-    return { text: '', isError: false, assets: await resultAssets(result, signal) }
+    const assets = await resultAssets(result, signal)
+    // The times of a text go to a file named by the id of the clip, which
+    // the saved job does not keep, so a resumed text comes without them.
+    if (signal.aborted || result.text === undefined) return { text: '', isError: false, assets }
+    return { text: invocationTextResult(result.text), isError: false, assets }
   }
 }
 

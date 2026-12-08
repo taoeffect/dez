@@ -11,12 +11,13 @@ import type { AnswerCost, InputUploadFile } from './mediaFormats'
 import { clipFileType, wavFile } from './pcmAudio'
 import type { Provider } from './provider'
 import { assertStreamResponseOk } from './streaming'
-import { CLIP_KINDS, type ClipKind, type GeneratedClip } from './types'
+import { CLIP_KINDS, type ClipKind, type GeneratedClip, type TextKind } from './types'
 
 // The steps of dez.provider/generateMedia for a clip (speech, music, video)
-// and for the images of a job (`ImageFormat.job`): one request of the job,
-// the uploads of its input images and clips, and the wait between two
-// requests. The selector holds the order of the steps (the job loop).
+// and for the images or the text of a job (`ImageFormat.job`,
+// `TextFormat.job`): one request of the job, the uploads of its input
+// images and clips, and the wait between two requests. The selector holds
+// the order of the steps (the job loop).
 
 // The time between two requests for the state of a job.
 export const JOB_POLL_INTERVAL_MS = 5_000
@@ -26,8 +27,8 @@ export const JOB_POLL_INTERVAL_MS = 5_000
 // ends would keep the reply busy with no end.
 export const JOB_TIMEOUT_MS = 30 * 60 * 1000
 
-// What all requests of one clip, or of the images of one job, have in
-// common.
+// What all requests of one clip, or of the images or the text of one job,
+// have in common.
 export interface JobRun {
   provider: Provider
   // dez.http/cancelStream with this id cancels the request that runs. The
@@ -56,19 +57,21 @@ function limitText(limitMs: number): string {
   return `${count} ${unit}${count === 1 ? '' : 's'}`
 }
 
-// The error of a clip or of the images of a job (`made`) whose time
-// (`JobRun.limitMs`) is over. With no `requestError`, the time was over
-// before a request: the job did not end in time. With one, Rust ended a
-// request at the deadline (`timeoutMs`), and that request can be the
-// download of a file that is made. An image job can make more than one
-// image, so its `made` is `images`.
-function jobTimeoutError(run: JobRun, made: 'clip' | 'images', requestError?: unknown): ExplainedError {
+// The error of a clip, of the images of a job, or of the text of a job
+// (`made`) whose time (`JobRun.limitMs`) is over. With no `requestError`,
+// the time was over before a request: the job did not end in time. With
+// one, Rust ended a request at the deadline (`timeoutMs`), and that
+// request can be the download of a file that is made, or the answer that
+// holds the text. An image job can make more than one image, so its
+// `made` is `images`.
+function jobTimeoutError(run: JobRun, made: 'clip' | 'images' | TextKind, requestError?: unknown): ExplainedError {
   const name = run.provider.name
   const limit = `in ${limitText(run.limitMs)}, the longest time that Dez waits`
   const it = made === 'images' ? 'them' : 'it'
   if (requestError === undefined) return new ExplainedError(`${name} did not make the ${made} ${limit}. Send the request again later.`)
+  const slow = made === 'clip' || made === 'images' ? `the download of the ${made}` : 'its answer'
   return new ExplainedError(
-    `Dez did not get the ${made} from ${name} ${limit}: ${name} did not make ${it} in that time, or the download of the ${made} was too slow. Send the request again later.`,
+    `Dez did not get the ${made} from ${name} ${limit}: ${name} did not make ${it} in that time, or ${slow} was too slow. Send the request again later.`,
     sanitizeErrorText(rawErrorText(requestError)),
     { cause: requestError },
   )
@@ -176,15 +179,16 @@ export async function sendClipRequest(
   return { clip: tempCopyClip({ kind: CLIP_KINDS[run.kind], mediaType, jobId }, file, cacheDir, startedAt) }
 }
 
-// Sends one request of the images of a job (a request for its state, or
-// the download of an image) through dez.http/stream, with the time that
-// the job has left as its time limit, and gives the body of its 2xx
-// response. Throws for any other status, and when the job's time is over.
-// `keyed`: the request has the provider's key (`providerStatusError`).
-export async function sendImageJobRequest(run: JobRun, request: NativeHttpRequest, keyed: boolean): Promise<Uint8Array> {
+// Sends one request of the images or the text of a job (`made`): a
+// request for its state, or the download of an image. It goes through
+// dez.http/stream, with the time that the job has left as its time limit,
+// and gives the body of its 2xx response. Throws for any other status, and
+// when the job's time is over. `keyed`: the request has the provider's key
+// (`providerStatusError`).
+export async function sendJobRequest(run: JobRun, made: 'images' | TextKind, request: NativeHttpRequest, keyed: boolean): Promise<Uint8Array> {
   run.signal?.throwIfAborted()
   const timeoutMs = run.deadline - Date.now()
-  if (timeoutMs <= 0) throw jobTimeoutError(run, 'images')
+  if (timeoutMs <= 0) throw jobTimeoutError(run, made)
   let head: NativeHttpResponseHead
   let body: Uint8Array
   try {
@@ -194,7 +198,7 @@ export async function sendImageJobRequest(run: JobRun, request: NativeHttpReques
   } catch (error) {
     // A stop rejects too: the caller tells it by its signal.
     if (run.signal?.aborted) throw error
-    if (Date.now() >= run.deadline) throw jobTimeoutError(run, 'images', error)
+    if (Date.now() >= run.deadline) throw jobTimeoutError(run, made, error)
     throw error
   }
   if (!responseOk(head)) throw providerStatusError(run.provider, head, textFromNativeBody(body), keyed)

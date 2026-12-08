@@ -12,7 +12,7 @@ import { cloneInputClipRules } from './clipInputs'
 import { cloneClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import { clipFormFile, clipUrl, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
+import { clipFormFile, clipUrl, isClipUrl, jobStateText, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
 import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, InputClipPart, InputUploadFile, InputUploadFormat, MediaFormat } from './mediaFormats'
 import type { ModelDocs, DocField } from './modelDocs'
 import { cloneModelParameter, parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
@@ -758,8 +758,7 @@ export const apimartFormat: MediaFormat = {
         ],
       }
     },
-    parseResponse: (_kind, body) => {
-      const data = jsonBody(body)
+    parseResponse: (_kind, data) => {
       const times = transcriptTimes(data, { words: 'words', segments: 'segments' })
       return { text: transcriptText(data), ...(times && { times }) }
     },

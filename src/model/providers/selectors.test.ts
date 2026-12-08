@@ -32,7 +32,7 @@ import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
 import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
 import nanogptImageList from './nanogptCatalog.image.fixture.json'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
-import { nanogptVideoEntry } from './testing'
+import { nanogptAudioEntry, nanogptVideoEntry } from './testing'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../state/index'
@@ -632,6 +632,14 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['mureka-ai/mureka-v7.6/recognize-song', 'transcription', ['text'], 1],
     ['mureka/api/generate/speech', 'tts', ['audio'], 1],
     ['whisper-1', 'transcription', ['text'], 1],
+    ['Whisper-Large-V3', 'transcription', ['text'], 1],
+    ['Wizper', 'transcription', ['text'], 1],
+    ['Elevenlabs-STT', 'transcription', ['text'], 1],
+    ['elevenlabs/scribe-v3', 'transcription', ['text'], 1],
+    ['kotoba-technologies/kotoba-stt/v1/speech-to-text', 'transcription', ['text'], 1],
+    ['voxtral-mini-transcribe-3-0', 'transcription', ['text'], 1],
+    ['voxtral-small-transcribe-3-0', 'transcription', ['text'], 1],
+    ['qwen/qwen3-asr-0.6b', 'transcription', ['text'], 1],
   ]
   const IMAGE_KINDS = [
     ['bria/rmbg-3', 'upscale', ['image'], 2],
@@ -2526,6 +2534,55 @@ describe('the price of a clip', () => {
     await expect(generate()).rejects.toBe(refusal)
 
     expect([checks, audioDecodes, httpRequests, downloadRequests]).toStrictEqual([[0.13, 0.03], 2, [], []])
+  })
+})
+
+// Elevenlabs-STT answers a transcription with a job (202): Dez asks for
+// its state at the status route of the transcription route, with the
+// ticket of the submit.
+describe('a transcription that the provider writes as a job', () => {
+  const NANO_ROOT = MEDIA_BASE_URL.replace(/\/v1$/, '')
+  const TICKET = { runId: 'run-1', cost: 0.0085, paymentSource: 'USD' }
+
+  it('asks for the state of the job, and gives its text at the cost that the done answer tells', async () => {
+    vi.useFakeTimers()
+    try {
+      sbp('dez.model/customProviders/save', {
+        id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
+      })
+      sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+        ok: true,
+        models: [{ id: 'Elevenlabs-STT', name: 'Elevenlabs STT', provider: 'nano', outputs: ['text'], request: 'transcription', clips: { audio: { use: 'source', maxClips: 1, types: ['audio/mpeg'] } } }],
+        mediaEntries: new Map([['Elevenlabs-STT', nanogptAudioEntry('Elevenlabs-STT')]]),
+      })
+      clipFiles = { m1: new TextEncoder().encode('ID3\x04') }
+      audioSeconds = 9.8
+      streamAnswers.set(`${NANO_ROOT}/transcribe`, () => ({ status: 202, json: { ...TICKET, status: 'pending', isApiRequest: true } }))
+      streamAnswers.set(`${NANO_ROOT}/transcribe/status`, () => ({ status: 200, json: { status: 'completed', transcription: 'Twinkle', metadata: { cost: 0.0083, currency: 'USD' } } }))
+      const speech: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
+      const checks: Array<number | undefined> = []
+      const steps: MediaProgress[] = []
+
+      const result = sbp('dez.provider/generateMedia', {
+        providerId: 'nano',
+        modelId: 'Elevenlabs-STT',
+        kind: 'transcription',
+        prompt: '',
+        clips: [speech],
+        beforeSend: (usd: number | undefined) => checks.push(usd),
+        onProgress: (progress: MediaProgress) => steps.push(progress),
+      }) as Promise<ProviderGenerateMediaResult>
+      await vi.advanceTimersByTimeAsync(5000)
+
+      // $0.051 a minute, for 10 whole seconds.
+      expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Twinkle', cost: 0.0083 }, [0.0085]])
+      expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/transcribe`, `${NANO_ROOT}/transcribe/status`])
+      const form = await requestForm(streamRequests[0])
+      expect([form.get('model'), (form.get('audio') as File).name, jsonBody(streamRequests[1])]).toStrictEqual(['Elevenlabs-STT', 'clip.mp3', { ...TICKET, isApiRequest: true }])
+      expect(steps.filter(({ phase }) => phase === 'queued')).toStrictEqual([{ phase: 'queued', jobId: 'run-1', resume: TICKET }])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

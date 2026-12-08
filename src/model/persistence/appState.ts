@@ -20,7 +20,7 @@ import { MODEL_PICKER_SIZE_DEFAULT, clampModelPickerSize, type ModelPickerSize }
 import { MODEL_SETTINGS_SIZE_DEFAULT, clampModelSettingsSize, type ModelSettingsSize } from '../modelSettingsSize'
 import { currentShortcutPlatform, parseShortcutOverrides } from '../shortcuts'
 import { normalizeOutputs } from '../modelOutputs'
-import { isTextKind, MEDIA_KINDS, type ClipKind, type ImageKind, type MediaKind } from '../providers/types'
+import { MEDIA_KINDS, type MediaKind } from '../providers/types'
 import { MAX_OPEN_JOBS } from '../tools/jobs'
 import { cloneJsonObject, isJsonObject, type JsonObject } from '../../utils/json'
 
@@ -74,10 +74,11 @@ const modelSettingsSizeSchema = z.object({
 
 const modelRefSchema = z.object({ providerId: z.string(), modelId: z.string() })
 
-// The media kinds of a provider job that Dez can ask for again: a text
-// kind (a transcription) is one request, with no job.
-function isResumableKind(value: unknown): value is ClipKind | ImageKind {
-  return typeof value === 'string' && (MEDIA_KINDS as readonly string[]).includes(value) && !isTextKind(value as MediaKind)
+// The media kinds of a provider job that Dez can ask for again: each one,
+// as an image, a clip, and a text (a transcription) can all come from a
+// job.
+function isMediaKind(value: unknown): value is MediaKind {
+  return typeof value === 'string' && (MEDIA_KINDS as readonly string[]).includes(value)
 }
 
 // `StoredProviderJob`. The resume value is copied, so that a `__proto__`
@@ -86,7 +87,7 @@ function isResumableKind(value: unknown): value is ClipKind | ImageKind {
 const providerJobSchema = z.object({
   providerId: z.string(),
   modelId: z.string(),
-  kind: z.custom<ClipKind | ImageKind>(isResumableKind),
+  kind: z.custom<MediaKind>(isMediaKind),
   jobId: z.string().min(1),
   resume: z.custom<JsonObject>(isJsonObject).transform(cloneJsonObject),
   quote: z.number().nonnegative().optional(),

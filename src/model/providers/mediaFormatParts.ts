@@ -85,7 +85,7 @@ export function lowestFirstParameter(name: string, label: string, list: unknown,
 // (its `source` clip), with its bytes. The submit and `generateMedia` send
 // no such request without it (`missingClipProblem`), and no model of these
 // kinds takes a clip only by its web address.
-export function sourceClip(clips: readonly InputClipPart[]): { bytes: Uint8Array, mediaType: string } {
+export function sourceClip(clips: readonly InputClipPart[]): Extract<InputClipPart, { bytes: Uint8Array }> {
   const clip = clips.find((part) => part.use === 'source')
   if (!clip || 'url' in clip) throw new Error('The request has no source clip to send.')
   return clip

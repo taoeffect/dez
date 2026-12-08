@@ -10,14 +10,14 @@ import { FORBIDDEN_BODY_KEYS, type AudioOutputConfig, type MediaEntryPaths, type
 import { ProviderHttpError } from './errors'
 import type { ImageSizeRules, InputImageLimits } from './imageSize'
 import { jsonBody } from './mediaFormatParts'
-import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type InputUploadFile, type MediaFormat, type MediaInput, type MediaWireRequest, type QuoteNeeds, type TextFormat, type UploadRefusal } from './mediaFormats'
+import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type InputUploadFile, type MediaFormat, type MediaInput, type MediaWireRequest, type QuoteNeeds, type TextFormat, type TextJob, type TextResult, type UploadRefusal } from './mediaFormats'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from './mediaTurns'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { modelTokenPrice, tokenTablePrice, type LoadedModelPrice } from './modelPrices'
 import { isRecord, modelCacheMarks, modelCapability, modelCount, modelData, modelOutputsAndRequest, modelReadableName, modelReleased, unsupportedSettings } from './modelParsing'
 import { isThinkingEnabled, modelToggles, toggleValue, type ToggleModel } from './modelToggles'
 import { multipartBody, type MultipartField } from './multipart'
-import { CLIP_KINDS, ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind, type TranscriptTimes } from './types'
+import { CLIP_KINDS, ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind } from './types'
 
 export interface ProviderOptions {
   builtIn: boolean
@@ -303,7 +303,7 @@ export class Provider {
   withClipData(models: readonly ModelInfo[], entries: ReadonlyMap<string, unknown>, mediaEntries: ReadonlyMap<string, unknown>): ModelInfo[] {
     const format = this.mediaFormatOrNone()
     if (!format) return [...models]
-    const { images: imageFormat, clips, imageRules, clipRules } = format
+    const { images: imageFormat, clips, texts, imageRules, clipRules } = format
     const paths = this.mediaEntryPaths
     return models.map((model) => {
       const kind = effectiveRequest(model)
@@ -312,7 +312,9 @@ export class Provider {
       const mediaEntry = mediaEntries.get(model.id)
       const images = imageRules?.(kind, entry, mediaEntry)
       const inputClips = clipRules?.(kind, entry, mediaEntry, paths)
-      const parameters = (isClipKind(kind) ? clips?.parameters(kind, entry, mediaEntry, paths, model.docs) : isTextKind(kind) ? [] : imageFormat?.parameters?.(kind, entry, mediaEntry, model.docs)) ?? []
+      const parameters = (isClipKind(kind)
+        ? clips?.parameters(kind, entry, mediaEntry, paths, model.docs)
+        : isTextKind(kind) ? texts?.parameters?.(kind, entry, mediaEntry, paths, model.docs) : imageFormat?.parameters?.(kind, entry, mediaEntry, model.docs)) ?? []
       const text = isClipKind(kind) ? clips?.textRules?.(kind, entry, mediaEntry, paths, model.docs) : undefined
       const unstoredOutput = isClipKind(kind) || isTextKind(kind) ? undefined : imageFormat?.unstoredOutput?.(kind, entry, mediaEntry)
       return {
@@ -539,12 +541,16 @@ export class Provider {
     return this.mediaApiRequest(this.withModelBody(kind, modelId, this.textFormat().request(kind, this.config.baseUrl, modelId, input)), secret)
   }
 
-  // The text of the body of a 2xx response to `textRequest`, with the times
-  // of its words and segments when the request asked for them
+  // What the body of a 2xx response to `textRequest` holds: the text, with
+  // the times of its words and segments when the request asked for them
   // (`MediaInput.wordTimes`) and the answer holds some, and the price of
-  // the request when the answer tells it.
-  textResult(kind: TextKind, body: Uint8Array): { text: string, times?: TranscriptTimes } & AnswerCost {
-    return this.textFormat().parseResponse(kind, body)
+  // the request when the answer tells it; or the job that writes the text
+  // (`TextFormat.job`).
+  textResult(kind: TextKind, modelId: string, body: Uint8Array): TextResult | { job: TextJob } {
+    const format = this.textFormat()
+    const data = jsonBody(body)
+    const job = format.job?.(kind, this.config.baseUrl, modelId, data)
+    return job ? { job } : format.parseResponse(kind, data)
   }
 
   // The size rules (imageSize.ts) of each input image of a request of
@@ -639,6 +645,13 @@ export class Provider {
     return format.job(kind, this.config.baseUrl, modelId, data)
   }
 
+  // The job of a text request that a resume names (`TextJob.resume`).
+  textJob(kind: TextKind, modelId: string, data: unknown): TextJob {
+    const job = this.textFormat().job?.(kind, this.config.baseUrl, modelId, data)
+    if (!job) throw new ProviderError(`${this.name} writes its texts with no job, so Dez cannot ask it for the text of a job.`, this.id)
+    return job
+  }
+
   // The refusal `error` of a first clip request with `imageCount` input
   // images, as the error that tells that the model takes fewer images
   // (`ClipFormat.refusedImages`). Null for any other error.
@@ -679,11 +692,15 @@ export class Provider {
     return { request: { ...this.mediaApiRequest(wire, secret), timeoutMs: MODEL_LIST_TIMEOUT_MS }, usd: (data) => quote.usd(data, values) }
   }
 
-  // The price of the clip that `clipRequest` with the same values asks
-  // for, from the model's raw entries (`ClipFormat.entryPrice`); undefined
-  // when they tell none.
-  clipEntryPrice(kind: ClipKind, values: ParameterValues, entry: unknown, mediaEntry: unknown): ClipEntryPrice | undefined {
-    return this.mediaFormatOrNone()?.clips?.entryPrice?.(kind, values, entry, mediaEntry, this.mediaEntryPaths)
+  // The price of the clip or the text that `clipRequest` or `textRequest`
+  // with the same values asks for, from the model's raw entries
+  // (`ClipFormat.entryPrice`, `TextFormat.entryPrice`); undefined when they
+  // tell none.
+  entryPrice(kind: ClipKind | TextKind, values: ParameterValues, entry: unknown, mediaEntry: unknown): ClipEntryPrice | undefined {
+    const format = this.mediaFormatOrNone()
+    return isTextKind(kind)
+      ? format?.texts?.entryPrice?.(kind, values, entry, mediaEntry, this.mediaEntryPaths)
+      : format?.clips?.entryPrice?.(kind, values, entry, mediaEntry, this.mediaEntryPaths)
   }
 
   // How to tell the price of one image request of `kind` with `values`

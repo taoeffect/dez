@@ -3,15 +3,17 @@ import { ExplainedError } from '../../utils/errorText'
 import { inputImageRulesFor, type InputImageRules } from './clipImages'
 import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import type { ClipFormat, ClipInput, ClipJob } from './mediaFormats'
+import type { ClipFormat, ClipInput, ClipJob, MediaInput, TextFormat, TextJob } from './mediaFormats'
 import { OPEN_BOUND, type ModelParameter, type OptionsParameter } from './modelParameters'
+import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
-import { NANOGPT_VIDEO_INPUTS } from './nanogptModels'
-import { nanogptVideoEntry, thrownError } from './testing'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS } from './nanogptModels'
+import { nanogptAudioEntry, nanogptVideoEntry, thrownError } from './testing'
 import type { MediaKind } from './types'
 
 const clips = nanogptFormat.clips as ClipFormat
+const texts = nanogptFormat.texts as TextFormat
 
 // An entry of the video list with these rows and defaults.
 function entryWith(parameters: Record<string, unknown>, more: Record<string, unknown> = {}): unknown {
@@ -874,5 +876,271 @@ describe('the job of a NanoGPT music model', () => {
     expect(musicJob().state(MUSIC_DONE)).toStrictEqual({ fileUrls: [MUSIC_URL], cost: 0.002475 })
     expect(musicJob().state({ status: 'completed', audioUrl: MUSIC_URL })).toStrictEqual({ fileUrls: [MUSIC_URL], cost: 0.00528 })
     expect(musicJob({ ...MUSIC_SUBMIT, paymentSource: 'XNO' }).state(MUSIC_DONE)).toStrictEqual({ fileUrls: [MUSIC_URL] })
+  })
+})
+
+const LYRICS_MODEL = 'mureka-ai/mureka-v7.6/recognize-song'
+
+describe('the parameters and the input clip of a NanoGPT transcription model', () => {
+  const textParameters = (mediaEntry: unknown) => texts.parameters?.('transcription', undefined, mediaEntry, {})
+  const textClipRules = (mediaEntry: unknown) => nanogptFormat.clipRules?.('transcription', undefined, mediaEntry, {})
+  const languages = (id: string) => (nanogptAudioEntry(id) as { supported_parameters: { supported_languages: string[] } }).supported_parameters.supported_languages
+  const audioRules = (maxBytes: number, types: string[], more: Partial<ClipKindRules> = {}): InputClipRules => ({ audio: { use: 'source', maxClips: 1, maxBytes, types, ...more } })
+
+  it('gives the languages of the entry, with `auto` as the default when it lists it, and needs one when the entry tells it', () => {
+    expect(textParameters(nanogptAudioEntry('qwen/qwen3-asr-0.6b'))).toStrictEqual([{ name: 'language', label: 'Language', options: languages('qwen/qwen3-asr-0.6b'), default: 'auto' }])
+    expect(textParameters(nanogptAudioEntry('kotoba-technologies/kotoba-stt/v1/speech-to-text')))
+      .toStrictEqual([{ name: 'language', label: 'Language', options: ['ja', 'en', 'ko', 'zh', 'zh-tw', 'zh-hk', 'es'], required: true }])
+    expect(textParameters(nanogptAudioEntry('Elevenlabs-STT'))).toStrictEqual([{ name: 'language', label: 'Language', options: languages('Elevenlabs-STT') }])
+  })
+
+  // NanoGPT then finds the language.
+  it('gives no parameter to an entry with no language, or with only `auto`', () => {
+    for (const id of ['Whisper-Large-V3', LYRICS_MODEL]) expect(textParameters(nanogptAudioEntry(id))).toStrictEqual([])
+    expect(textParameters({ id: 'test-stt', supported_parameters: { supported_languages: ['auto'] } })).toStrictEqual([])
+  })
+
+  // Each entry tells a larger file and a body of 4 MB; the form of the
+  // route takes at most 3 MB.
+  it('takes one audio clip of the types and the length of the entry, in the smallest size limit', () => {
+    expect(textClipRules(nanogptAudioEntry('Whisper-Large-V3'))).toStrictEqual(audioRules(3_000_000, ['audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/aac']))
+    // The entry also lists MP4 and WEBM, which are video types for Dez.
+    expect(textClipRules(nanogptAudioEntry('kotoba-technologies/kotoba-stt/v1/speech-to-text')))
+      .toStrictEqual(audioRules(3_000_000, ['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/flac', 'audio/aac'], { maxSeconds: 120 }))
+    expect(textClipRules({ id: 'test-stt', supported_parameters: { max_file_size_mb: 2, max_duration_seconds: 'long' } }))
+      .toStrictEqual(audioRules(2_000_000, ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/ogg', 'audio/aac']))
+  })
+
+  it('takes the song of a lyrics model as an MP3 or M4A file of at most the data limit', () => {
+    expect(textClipRules(nanogptAudioEntry(LYRICS_MODEL))).toStrictEqual(audioRules(NANOGPT_MAX_INPUT_BYTES, ['audio/mpeg', 'audio/mp4']))
+  })
+
+  describe('the rows of `NANOGPT_TIMED_TRANSCRIPTION`', () => {
+    // The transcription models of the fixture: the voice clones of the
+    // category are no models of Dez.
+    const rows = (nanogptAudioList.data as Array<{ id: string, category: string, supported_parameters: { timestamp_granularities?: string[] } }>)
+      .filter(({ id, category }) => category === 'audio_stt' && NANOGPT_AUDIO_KINDS[id] !== null)
+
+    // Words win: a request takes one kind of times only.
+    it.each(rows.map((row) => [row.id, row.supported_parameters.timestamp_granularities ?? []] as const))('tells the times that the entry of %s lists', (id, listed) => {
+      expect(NANOGPT_TIMED_TRANSCRIPTION[id]).toBe(listed.includes('word') ? 'word' : listed.includes('segment') ? 'segment' : undefined)
+    })
+
+    it('names only transcription models of the fixture', () => {
+      expect(Object.keys(NANOGPT_TIMED_TRANSCRIPTION).filter((id) => !rows.some((row) => row.id === id))).toStrictEqual([])
+    })
+  })
+})
+
+describe('the request of a NanoGPT transcription', () => {
+  const CLIP = { kind: 'audio' as const, use: 'source' as const, mediaType: 'audio/mpeg', bytes: Uint8Array.from([1, 2, 3]) }
+  const FILE = { name: 'audio', file: { bytes: CLIP.bytes, mediaType: 'audio/mpeg', fileName: 'clip.mp3' } }
+  const ROUTE = 'https://api.nano-gpt.com/api/transcribe'
+  const textRequest = (modelId: string, input: Partial<MediaInput> = {}) =>
+    texts.request('transcription', `${BASE_URL}/`, modelId, { prompt: '', images: [], values: {}, clips: [CLIP], ...input })
+
+  it('sends the model, the language when the request has one, and the clip with a neutral file name, in a form', () => {
+    expect(textRequest('qwen/qwen3-asr-0.6b', { values: { language: 'en' } })).toStrictEqual({ url: ROUTE, form: [{ name: 'model', value: 'qwen/qwen3-asr-0.6b' }, { name: 'language', value: 'en' }, FILE] })
+    expect(textRequest('Whisper-Large-V3')).toStrictEqual({ url: ROUTE, form: [{ name: 'model', value: 'Whisper-Large-V3' }, FILE] })
+  })
+
+  // Elevenlabs-STT gives its words with no request for them.
+  it('asks for the one kind of times of the model only when the request asks for times', () => {
+    const timeFields = (modelId: string) => textRequest(modelId, { wordTimes: true }).form?.filter(({ name }) => name !== 'model' && name !== 'audio')
+
+    expect(timeFields('Whisper-Large-V3')).toStrictEqual([{ name: 'response_format', value: 'verbose_json' }, { name: 'timestamp_granularities[]', value: 'word' }])
+    expect(timeFields('Wizper')).toStrictEqual([{ name: 'response_format', value: 'verbose_json' }, { name: 'timestamp_granularities[]', value: 'segment' }])
+    expect(timeFields('Elevenlabs-STT')).toStrictEqual([])
+  })
+
+  it('sends the song of a lyrics model as a data URL in a JSON body to the speech route', () => {
+    expect(textRequest(LYRICS_MODEL, { wordTimes: true })).toStrictEqual({ url: 'https://api.nano-gpt.com/api/tts', body: { model: LYRICS_MODEL, audio: 'data:audio/mpeg;base64,AQID' } })
+  })
+})
+
+describe('the answer of a NanoGPT transcription', () => {
+  // A live answer of Whisper-Large-V3 with word times (2026-12-08), with
+  // two words.
+  const WHISPER_ANSWER = {
+    transcription: ' Twinkle twinkle',
+    metadata: {
+      format: 'verbose_json',
+      language: 'en',
+      duration: 9.767625,
+      words: [
+        { word: ' Twinkle', text: ' Twinkle', start: 0, end: 0.3799999952316284, type: 'word' },
+        { word: ' twinkle', text: ' twinkle', start: 0.3799999952316284, end: 0.9399999976158142, type: 'word' },
+      ],
+      segments: [{ id: 0, seek: 0, start: 0, end: 9.76, text: ' Twinkle twinkle', temperature: 0 }],
+      cost: 0.001,
+      currency: 'USD',
+      model: 'Whisper-Large-V3',
+    },
+  }
+
+  // dez-captions trims the words.
+  it('gives the text with no space in front, the words as the model wrote them, the segments, the length, and the cost', () => {
+    expect(texts.parseResponse('transcription', WHISPER_ANSWER)).toStrictEqual({
+      text: 'Twinkle twinkle',
+      times: {
+        duration: 9.768,
+        words: [{ word: ' Twinkle', start: 0, end: 0.38 }, { word: ' twinkle', start: 0.38, end: 0.94 }],
+        segments: [{ text: ' Twinkle twinkle', start: 0, end: 9.76 }],
+      },
+      cost: 0.001,
+    })
+  })
+
+  it('reads the lists at the top, as the docs show them, and gives no times when the answer has none', () => {
+    expect(texts.parseResponse('transcription', { transcription: 'Hi', words: [{ word: 'Hi', start: 0, end: 0.5 }] }))
+      .toStrictEqual({ text: 'Hi', times: { duration: null, words: [{ word: 'Hi', start: 0, end: 0.5 }], segments: [] } })
+    expect(texts.parseResponse('transcription', { transcription: 'Hi', metadata: { cost: 0.001 } })).toStrictEqual({ text: 'Hi', cost: 0.001 })
+  })
+
+  it('gives no cost in another currency than USD, and fails an answer with no text', () => {
+    expect(texts.parseResponse('transcription', { transcription: 'Hi', metadata: { cost: 0.001, currency: 'XNO' } })).toStrictEqual({ text: 'Hi' })
+    expect(thrownError(() => texts.parseResponse('transcription', { metadata: WHISPER_ANSWER.metadata }))).toStrictEqual(new UnusableAnswerError('The answer holds no text.'))
+  })
+})
+
+const textJob = (modelId: string, data: unknown): TextJob | undefined => texts.job?.('transcription', BASE_URL, modelId, data)
+
+const STT_MODEL = 'Elevenlabs-STT'
+// The answers of a live job (2026-12-08), with two words.
+const STT_SUBMIT = {
+  runId: '01a254a9-35f5-7d50-9d9d-9c53ce4beb1e',
+  status: 'pending',
+  model: STT_MODEL,
+  cost: 0.008326530612244898,
+  paymentSource: 'USD',
+  isApiRequest: true,
+  fileName: 'clip.mp3',
+  fileSize: 78619,
+}
+const STT_DONE = {
+  status: 'completed',
+  transcription: 'Twinkle, twinkle',
+  metadata: {
+    words: [
+      { text: 'Twinkle,', start: 0.1, end: 0.6, type: 'word', speaker_id: null },
+      { text: ' ', start: 0.6, end: 0.7, type: 'spacing', speaker_id: null },
+      { text: 'twinkle', start: 0.7, end: 1.2, type: 'word', speaker_id: null },
+    ],
+    cost: 0.008326530612244898,
+    currency: 'USD',
+    model: STT_MODEL,
+  },
+}
+const STT_COST = 0.00832653061224
+
+describe('the job of a NanoGPT transcription', () => {
+  const sttJob = (data: unknown = STT_SUBMIT) => textJob(STT_MODEL, data) as TextJob
+
+  it('asks for the state of the job with a POST of the ticket of the submit, and keeps the ticket for a resume', () => {
+    const job = sttJob()
+    const ticket = { runId: STT_SUBMIT.runId, cost: STT_SUBMIT.cost, paymentSource: 'USD' }
+
+    expect([job.id, job.poll, job.resume]).toStrictEqual([
+      STT_SUBMIT.runId,
+      { url: 'https://api.nano-gpt.com/api/transcribe/status', body: { ...ticket, isApiRequest: true } },
+      ticket,
+    ])
+    const resumed = sttJob(job.resume)
+    expect([resumed.id, resumed.poll, resumed.resume, resumed.state(STT_DONE)]).toStrictEqual([job.id, job.poll, job.resume, job.state(STT_DONE)])
+  })
+
+  it.each(['pending', 'processing', 'Queued'])('runs in the state %s', (status) => {
+    expect(sttJob().state({ status })).toBe('running')
+  })
+
+  // Elevenlabs-STT also lists the spaces between the words.
+  it('gives the text and the words of a done job, at the cost that it tells, else at the submit cost', () => {
+    expect(sttJob().state(STT_DONE)).toStrictEqual({
+      text: 'Twinkle, twinkle',
+      times: { duration: null, words: [{ word: 'Twinkle,', start: 0.1, end: 0.6 }, { word: 'twinkle', start: 0.7, end: 1.2 }], segments: [] },
+      cost: STT_COST,
+    })
+    expect(sttJob().state({ status: 'completed', transcription: 'Hi', metadata: { cost: 0.005, currency: 'USD' } })).toStrictEqual({ text: 'Hi', cost: 0.005 })
+    expect(sttJob().state({ status: 'completed', transcription: 'Hi' })).toStrictEqual({ text: 'Hi', cost: STT_COST })
+  })
+
+  it('counts no cost of a job paid in another currency than USD', () => {
+    const job = sttJob({ ...STT_SUBMIT, paymentSource: 'XNO' })
+
+    expect(job.poll.body).toStrictEqual({ runId: STT_SUBMIT.runId, cost: STT_SUBMIT.cost, paymentSource: 'XNO', isApiRequest: true })
+    expect(job.state({ status: 'completed', transcription: 'Hi', metadata: { cost: 0.005, currency: 'USD' } })).toStrictEqual({ text: 'Hi' })
+  })
+
+  it('fails a job that ended in an error, with no cost only when NanoGPT gave the money back', () => {
+    expect(thrownError(() => sttJob().state({ status: 'error', error: 'Transcription failed' }))).toStrictEqual(new JobNotMadeError('State: error: Transcription failed'))
+    const refunded = thrownError(() => sttJob().state({ status: 'failed', refundProcessed: true }))
+    expect([refunded, (refunded as JobNotMadeError).cost]).toStrictEqual([new JobNotMadeError('State: failed', { cost: 0 }), 0])
+  })
+
+  it('fails a job in a state that it does not know, and a done job with no text', () => {
+    expect(thrownError(() => sttJob().state({ status: 'paused' }))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: paused).'))
+    expect(thrownError(() => sttJob().state({ status: 'completed' }))).toStrictEqual(new UnusableAnswerError('The answer holds no text.'))
+  })
+
+  // Whisper-Large-V3 answers with the text at once.
+  it('names no job for an answer with no run id', () => {
+    expect([textJob('Whisper-Large-V3', { transcription: 'Hi', metadata: {} }), textJob(STT_MODEL, { status: 'pending', cost: 0.0083 })]).toStrictEqual([undefined, undefined])
+  })
+})
+
+// The answers of a live job (2026-12-07), with fewer lines and words.
+const LYRICS_SUBMIT = { status: 'pending', runId: 'fae3bd1b90e04f1e9b7d427ee1efd96c', model: LYRICS_MODEL, charged: true, cost: 0.03, paymentSource: 'USD', isApiRequest: true }
+const LYRICS = {
+  duration: 9795,
+  lyrics_sections: [
+    {
+      end: 4786,
+      lines: [
+        { start: 86, end: 2280, text: 'Twinkle, twinkle little star', words: [{ start: 86, end: 645, text: 'Twinkle,' }, { start: 665, end: 1246, text: 'twinkle' }] },
+        { start: 2506, end: 4786, text: 'How I wonder what you are' },
+      ],
+    },
+    { end: 9366, lines: [{ start: 7000, end: 9366, text: 'Like a diamond in the sky' }] },
+  ],
+}
+const lyricsDone = (lyrics: unknown) => ({ status: 'completed', outputs: [JSON.stringify(lyrics)], output: JSON.stringify(lyrics), contentType: 'application/json', model: LYRICS_MODEL })
+
+describe('the job of a NanoGPT lyrics model', () => {
+  const lyricsJob = (data: unknown = LYRICS_SUBMIT) => textJob(LYRICS_MODEL, data) as TextJob
+
+  it('asks for the state of the job at the speech status route', () => {
+    expect([lyricsJob().poll, lyricsJob().resume]).toStrictEqual([
+      { url: `https://api.nano-gpt.com/api/tts/status?runId=${LYRICS_SUBMIT.runId}&model=mureka-ai%2Fmureka-v7.6%2Frecognize-song&cost=0.03&paymentSource=USD&isApiRequest=true` },
+      { runId: LYRICS_SUBMIT.runId, cost: 0.03, paymentSource: 'USD' },
+    ])
+  })
+
+  it('gives the lines of the lyrics with a blank line between two sections, their times in seconds, and the submit cost', () => {
+    expect(lyricsJob().state(lyricsDone(LYRICS))).toStrictEqual({
+      text: 'Twinkle, twinkle little star\nHow I wonder what you are\n\nLike a diamond in the sky',
+      times: {
+        duration: 9.795,
+        words: [{ word: 'Twinkle,', start: 0.086, end: 0.645 }, { word: 'twinkle', start: 0.665, end: 1.246 }],
+        segments: [
+          { text: 'Twinkle, twinkle little star', start: 0.086, end: 2.28 },
+          { text: 'How I wonder what you are', start: 2.506, end: 4.786 },
+          { text: 'Like a diamond in the sky', start: 7, end: 9.366 },
+        ],
+      },
+      cost: 0.03,
+    })
+  })
+
+  // A live job of a cut clip gave only its length.
+  it('gives an empty text with no times for an output with no lyrics', () => {
+    expect(lyricsJob().state(lyricsDone({ duration: 9795 }))).toStrictEqual({ text: '', cost: 0.03 })
+  })
+
+  it('fails a done job whose output holds no lyrics, and a job that failed', () => {
+    for (const answer of [{ status: 'completed' }, { status: 'completed', output: 'not JSON' }, lyricsDone([])]) {
+      expect(thrownError(() => lyricsJob().state(answer))).toStrictEqual(new UnusableAnswerError('The job is done, and its answer holds no lyrics.'))
+    }
+    const failed = { status: 'error', error: 'Audio generation failed', refundAttempted: true, refundProcessed: true, rateLimited: false, terminal: true }
+    expect(thrownError(() => lyricsJob().state(failed))).toStrictEqual(new JobNotMadeError('State: error: Audio generation failed', { cost: 0 }))
   })
 })

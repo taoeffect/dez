@@ -10,7 +10,7 @@ import type { ModelSettingsSize } from '../modelSettingsSize'
 import type { ProviderConfig } from '../providers/config'
 import type { ParameterValues } from '../providers/modelParameters'
 import type { PriceQuote } from '../providers/modelPrices'
-import type { ClipKind, ImageKind, ModelInfo, ProviderId } from '../providers/types'
+import type { MediaKind, ModelInfo, ProviderId } from '../providers/types'
 import type { Prompt } from '../state/prompts'
 import type { DefaultModel, Theme, WindowGeometry } from '../state/settings'
 import type { ShortcutOverrides } from '../shortcuts'
@@ -125,16 +125,16 @@ export interface ConversationSearchOutcome {
   results: ConversationSearchResult[]
 }
 
-/** A job of a provider (an image or a clip that the provider makes after
- *  its first answer) that Dez waits for, with what Dez needs to ask the
- *  provider for its result again after a restart
+/** A job of a provider (an image, a clip, or a text that the provider
+ *  makes after its first answer) that Dez waits for, with what Dez needs
+ *  to ask the provider for its result again after a restart
  *  (`ProviderGenerateMediaInput.resume`). `resume` is the first answer cut
  *  down to what the format's `job` reads (`MediaJob.resume`); it holds no
  *  API key and no text of the user. */
 export interface StoredProviderJob {
   providerId: string
   modelId: string
-  kind: ClipKind | ImageKind
+  kind: MediaKind
   jobId: string
   resume: JsonObject
   /** The price in USD that Dez got before the request: the cost of the

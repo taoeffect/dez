@@ -38,6 +38,30 @@ export const NANOGPT_AUDIO_KINDS: Readonly<Record<string, MediaKind | null>> = {
   'sonilo/video-to-music': null,
 }
 
+// The kind of times that a request to a transcription model asks for
+// (`timestamp_granularities[]`), by model id: the models whose entry in
+// the audio list tells `timestamp_granularities`. A request takes one kind
+// only: two get the free 400 "supports only one timestamp granularity per
+// request" (checked live 2026-12-08). Words win, as they give finer times.
+// The request of a text does not read the entry, so this table tells it;
+// a test checks it against the audio list of the fixture.
+export const NANOGPT_TIMED_TRANSCRIPTION: Readonly<Record<string, 'word' | 'segment'>> = {
+  'Whisper-Large-V3': 'word',
+  'whisper-1': 'word',
+  'kotoba-technologies/kotoba-stt/v1/speech-to-text': 'word',
+  'elevenlabs/scribe-v3': 'word',
+  Wizper: 'segment',
+  'voxtral-mini-transcribe-3-0': 'segment',
+  'voxtral-small-transcribe-3-0': 'segment',
+}
+
+// The transcription models that write down the lyrics of a song. They run
+// on the speech route (`/api/tts`: a JSON body with the clip as a data URL
+// in `audio`) as a job, whose `output` is a JSON text of the lyrics with
+// the times of their lines and words. The transcription route refuses
+// them ("Unsupported transcription model", checked live 2026-12-07).
+export const NANOGPT_LYRICS_MODELS: ReadonlySet<string> = new Set(['mureka-ai/mureka-v7.6/recognize-song'])
+
 // The facts of a NanoGPT speech model that its entry in the audio list
 // does not tell, by model id (`speechParameters`, nanogptFormat.ts;
 // `nanogptSpeechListPrice`, nanogptPrices.ts).

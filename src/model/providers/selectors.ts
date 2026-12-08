@@ -23,14 +23,14 @@ import { chatImageCopies, chatImageKey } from './chatImageCopies'
 import { chatRequestCost } from './chatUsage'
 import { clipFileProblem, clipLink, clipTagProblem, hasLengthRules, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
 import { imageBytesProblem, inputImageRulesFor, missingImageProblem } from './clipImages'
-import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
+import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
 import { assertProviderResponseOk, explainedProviderError, InputImageError, JobNotMadeError, providerConnectionError, UnusableAnswerError, withoutLinks } from './errors'
 import { generatedImage, generatedImageFromUrl } from './generatedImages'
 import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
 import { knownLimitsOf, type KnownLimit } from './knownLimits'
 import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
-import type { AnswerCost, ClipEntryPrice, ClipJob, ImageJob, InputClipPart, InputUploadFile, MediaWireRequest } from './mediaFormats'
+import type { AnswerCost, ClipEntryPrice, ClipJob, ImageJob, InputClipPart, InputUploadFile, MediaWireRequest, TextJob, TextResult } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
 import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, missingValueProblem, type ParameterValues } from './modelParameters'
@@ -41,7 +41,7 @@ import { getProvider, listProviders, requireProvider } from './registry'
 import type { RequestReader } from './requestReader'
 import { assertStreamResponseOk, streamProviderTokens } from './streaming'
 import type { MediaProgress, ProviderChatInputMessage, ProviderGenerateMediaInput, ProviderGenerateMediaResult, ProviderMediaQuote, ProviderMediaQuoteInput, ProviderStreamChatInput, ProviderStreamChatResult } from './streamTypes'
-import { CLIP_KINDS, ProviderNotConfiguredError, effectiveRequest, isClipKind, isTextKind, type ChatImagePart, type ChatMessage, type ChatPart, type ClipKind, type GeneratedClip, type GeneratedMedia, type ModelDisplayNames, type ModelInfo, type ProviderId, type ProviderInfo, type ProviderInputImageRules, type ProviderModelsResult, type ProviderSettingsDescriptor } from './types'
+import { CLIP_KINDS, ProviderNotConfiguredError, effectiveRequest, isClipKind, isTextKind, type ChatImagePart, type ChatMessage, type ChatPart, type ClipKind, type GeneratedClip, type GeneratedMedia, type ModelDisplayNames, type ModelInfo, type ProviderId, type ProviderInfo, type ProviderInputImageRules, type ProviderModelsResult, type ProviderSettingsDescriptor, type TextKind } from './types'
 import { unstoredOutputMessage } from './unusableModel'
 
 // The file of a stored image.
@@ -582,7 +582,7 @@ function quoteNeedsText(provider: Provider, needs: readonly string[], values: Pa
     + `and these values have ${has.join(', and ')}. Give ${needs.length === 1 ? 'a value' : 'values'} in \`parameters\` to get the price.`
 }
 
-// The price in USD of one image or clip request before it goes, as far as
+// The price in USD of one media request before it goes, as far as
 // Dez can tell it at no cost: a fresh quote of the quote cache, else the
 // answer to the provider's free price request (dez.provider/mediaQuote,
 // which fills that cache), else, for a price by the length of an input
@@ -607,12 +607,12 @@ async function mediaRequestQuote(provider: Provider, input: ProviderGenerateMedi
   return kind === 'tts' ? textLengthCost(model?.price, input.prompt) : undefined
 }
 
-// The price of a clip request with `values` that the raw entries of the
-// model in the model cache tell (`Provider.clipEntryPrice`).
-function entryClipPrice(provider: Provider, kind: ClipKind, modelId: string, values: ParameterValues): ClipEntryPrice | undefined {
+// The price of a clip or a text request with `values` that the raw
+// entries of the model in the model cache tell (`Provider.entryPrice`).
+function modelEntryPrice(provider: Provider, kind: ClipKind | TextKind, modelId: string, values: ParameterValues): ClipEntryPrice | undefined {
   const entry = sbp('dez.model/modelCache/rawModel', provider.id, modelId) as unknown
   const mediaEntry = sbp('dez.model/modelCache/rawModel', provider.id, modelId, 'media') as unknown
-  return provider.clipEntryPrice(kind, values, entry, mediaEntry)
+  return provider.entryPrice(kind, values, entry, mediaEntry)
 }
 
 // A request of the media API of `run`, which gets the API key.
@@ -624,15 +624,25 @@ type ApiRequest = (wire: MediaWireRequest) => NativeHttpRequest
 async function imageJobResult(run: JobRun, job: ImageJob, apiRequest: ApiRequest, onDownload: () => void, pollNow: boolean): Promise<{ media: GeneratedMedia[] } & AnswerCost> {
   for (let first = true; ; first = false) {
     if (!(pollNow && first)) await jobPollDelay(run.signal)
-    const state = job.state(jsonBody(await sendImageJobRequest(run, apiRequest(job.poll), true)))
+    const state = job.state(jsonBody(await sendJobRequest(run, 'images', apiRequest(job.poll), true)))
     if (state === 'running') continue
     // A file URL comes from a response and can name any host, so its
     // request has no header: the API key goes only to the URLs that Dez
     // builds. The images come one after the other.
     onDownload()
     const media: GeneratedMedia[] = []
-    for (const url of state.fileUrls) media.push(generatedImage(await sendImageJobRequest(run, { method: 'GET', url }, false)))
+    for (const url of state.fileUrls) media.push(generatedImage(await sendJobRequest(run, 'images', { method: 'GET', url }, false)))
     return { media, ...(state.cost !== undefined && { cost: state.cost }) }
+  }
+}
+
+// Asks for the state of the text job `job` of `kind` until it ends; the
+// answer that ends it holds the text. `pollNow` as for `imageJobResult`.
+async function textJobResult(run: JobRun, kind: TextKind, job: TextJob, apiRequest: ApiRequest, pollNow: boolean): Promise<TextResult> {
+  for (let first = true; ; first = false) {
+    if (!(pollNow && first)) await jobPollDelay(run.signal)
+    const state = job.state(jsonBody(await sendJobRequest(run, kind, apiRequest(job.poll), true)))
+    if (state !== 'running') return state
   }
 }
 
@@ -940,14 +950,16 @@ export default sbp('sbp/selectors/register', {
   //   a later call with more images rejects before any request
   //   (`learnedImagesProblem`).
   // - A text (a transcription of an audio clip): one request through
-  //   dez.http/stream, and the text of its answer in `text`. With
-  //   `input.wordTimes`, a format that can ask for times does, and `times`
-  //   holds those that the answer gives.
+  //   dez.http/stream, whose answer holds the text, or names a job
+  //   (`TextFormat.job`). For a job, the provider is asked for its state
+  //   as for a clip, with the same time limit, until an answer holds the
+  //   text. The text goes in `text`. With `input.wordTimes`, a format that
+  //   can ask for times does, and `times` holds those that the answer
+  //   gives.
   //
-  // Before an image or a clip request goes, Dez gets its price at no cost
+  // Before a request goes, Dez gets its price at no cost
   // (`mediaRequestQuote`): `beforeSend` and the `sent` step tell it, and
   // the result's `cost` is the price that the answer tells, else that one.
-  // A text request has no quote.
   //
   // A provider whose API takes the input files of a request only at a web
   // address (`Provider.inputUpload`) gets each one in an upload first: the
@@ -1012,6 +1024,13 @@ export default sbp('sbp/selectors/register', {
       const { media, cost } = await imageJobResult(run, job, apiRequest, () => progress('downloading'), pollNow)
       return { media, clips: [], ...priced(cost ?? quote) }
     }
+    // A text job has no files: the answer that ends it holds the text.
+    const followTextJob = async (run: JobRun, kind: TextKind, job: TextJob, apiRequest: ApiRequest, quote: number | undefined, pollNow: boolean): Promise<ProviderGenerateMediaResult> => {
+      jobId = job.id
+      progress('queued', { resume: job.resume })
+      const { text, times, cost } = await textJobResult(run, kind, job, apiRequest, pollNow)
+      return { media: [], clips: [], text, ...(times && { times }), ...priced(cost ?? quote) }
+    }
     // `sentAt`: as for `ClipFormat.job`; the `queued` step gives it, so
     // that a resume gives it to the job again.
     const followClipJob = async (run: ClipRun, job: ClipJob, apiRequest: ApiRequest, cacheDir: string, quote: number | undefined, pollNow: boolean, sentAt: number | undefined): Promise<ProviderGenerateMediaResult> => {
@@ -1022,12 +1041,12 @@ export default sbp('sbp/selectors/register', {
     }
     try {
       if (input.resume) {
-        if (isTextKind(kind)) throw new Error(`A ${kind} request has no job to ask for again.`)
         // The provider runs the job already, so its turn comes at once; the
         // turn still counts, so that new requests wait as they must.
         endTurn = takeMediaTurnNow(provider.id, provider.mediaRequestsAtOnce)
         const { run, apiRequest } = await startJobRun()
         const { data, quote, sentAt } = input.resume
+        if (isTextKind(kind)) return await followTextJob(run, kind, provider.textJob(kind, modelId, data), apiRequest, quote, true)
         if (!isClipKind(kind)) return await followImageJob(run, provider.imageJob(kind, modelId, data), apiRequest, quote, true)
         return await followClipJob({ ...run, kind, hiddenLinks: [] }, provider.clipJob(kind, modelId, data, sentAt), apiRequest, await sbp('dez.native/getAppDir', 'cache') as string, quote, true, sentAt)
       }
@@ -1069,24 +1088,31 @@ export default sbp('sbp/selectors/register', {
       const images = readImages.map(({ bytes, mediaType }): ChatImagePart => ({ type: 'image', mediaType, data: bytesToBase64(bytes) }))
       // The clips of a clip request go in an upload when the API takes the
       // input files only at a web address (an image request sends no clip,
-      // and a text request sends its clip in the form of its request). An
-      // audio clip is decoded for its length when the price is by it.
+      // and a text request sends its clip in the form or the body of its
+      // request). An audio clip is decoded for its length when the price is
+      // by it.
       const clipsUploaded = isClipKind(kind) && provider.uploadsInputFiles
-      const entryPrice = isClipKind(kind) ? entryClipPrice(provider, kind, modelId, values) : undefined
+      const entryPrice = isClipKind(kind) || isTextKind(kind) ? modelEntryPrice(provider, kind, modelId, values) : undefined
       const measureAudio = entryPrice !== undefined && 'byInputLength' in entryPrice && entryPrice.byInputLength.clipKind === 'audio'
       const { parts: clipParts, lengths: clipLengths } = await inputClipParts(modelName, cachedModel?.clips, clips, clipsUploaded, measureAudio, signal, reader)
 
+      const { run, secret, apiRequest } = await startJobRun()
+      // A text request that is no job has no time limit, as an image
+      // request that is no job: `signal` ends it. A text job has the time
+      // limit of `run`.
       if (isTextKind(kind)) {
-        const request = provider.textRequest(kind, modelId, { prompt: input.prompt, images, clips: clipParts, values, ...(input.wordTimes && { wordTimes: true }) }, await requestSecret(provider))
+        const request = provider.textRequest(kind, modelId, { prompt: input.prompt, images, clips: clipParts, values, ...(input.wordTimes && { wordTimes: true }) }, secret)
+        const quote = await mediaRequestQuote(provider, input, values, cachedModel, clipLengths)
         signal?.throwIfAborted()
-        send()
+        send(quote)
         const { response, chunks } = await sbp('dez.http/stream', request, requestId) as NativeHttpStreamResult
         await assertStreamResponseOk(provider, response, chunks)
-        const { text, times, cost } = provider.textResult(kind, await readNativeChunkBytes(chunks))
-        return { media: [], clips: [], text, ...(times && { times }), ...priced(cost) }
+        const answer = provider.textResult(kind, modelId, await readNativeChunkBytes(chunks))
+        if (!('job' in answer)) return { media: [], clips: [], text: answer.text, ...(answer.times && { times: answer.times }), ...priced(answer.cost ?? quote) }
+
+        return await followTextJob(run, kind, answer.job, apiRequest, quote, false)
       }
 
-      const { run, secret, apiRequest } = await startJobRun()
       // The uploads end before the quote and the last check (`send`), so
       // that no wait comes between that check and the paid request. The
       // check before them keeps the images and the clips on this computer
@@ -1185,7 +1211,7 @@ export default sbp('sbp/selectors/register', {
       const explained = explainedProviderError(provider, error, reader)
       if (jobId === null) throw explained
       const stopped = signal?.aborted === true
-      const made = isClipKind(kind) ? 'clip' : 'image'
+      const made = isClipKind(kind) ? 'clip' : isTextKind(kind) ? 'transcription' : 'image'
       console.error(`The ${made} job ${jobId} of ${provider.name} (model ${modelId}) ${stopped ? 'was stopped' : 'failed'}:`, error)
       if (stopped) throw error
       // A provider takes the money for a job when it starts, so the text
@@ -1202,14 +1228,15 @@ export default sbp('sbp/selectors/register', {
     }
   },
 
-  // The provider's price in USD of the image or the clip that
+  // The provider's price in USD of the image, the clip, or the text that
   // dez.provider/generateMedia with the same `parameters` asks for, as far
   // as its data tells one, and the model's price records for a provider
   // whose model lists hold no prices. A clip's price comes from a price
-  // request, else from the model's entries; when they hold prices that
-  // tell no one price, or the price request needs other values
-  // (`QuoteNeeds`; no request goes), `error` says why. Null when the
-  // provider tells none of these: its model entries hold the prices then.
+  // request, else from the model's entries; a text's price comes from the
+  // model's entries. When they hold prices that tell no one price, or the
+  // price request needs other values (`QuoteNeeds`; no request goes),
+  // `error` says why. Null when the provider tells none of these: its
+  // model entries hold the prices then.
   // The requests cost nothing. Rejects when one fails.
   //
   // A price goes into the quote cache (dez.model/modelCache/keepQuote)
@@ -1220,16 +1247,17 @@ export default sbp('sbp/selectors/register', {
     const { kind, modelId } = input
     const values = parameterValues(provider.id, modelId, input.parameters)
     const entry = sbp('dez.model/modelCache/rawModel', provider.id, modelId) as unknown
-    if (isTextKind(kind)) return null
     let quote: ProviderMediaQuote | null
-    if (isClipKind(kind)) {
+    if (isTextKind(kind)) {
+      quote = modelEntryPrice(provider, kind, modelId, values) ?? null
+    } else if (isClipKind(kind)) {
       const priceRequest = provider.clipQuote(kind, modelId, values, entry, await requestSecret(provider))
       if (priceRequest && 'needs' in priceRequest) {
         quote = { error: quoteNeedsText(provider, priceRequest.needs, values) }
       } else if (priceRequest) {
         quote = { usd: priceRequest.usd(await jsonResponse(provider, priceRequest.request)) }
       } else {
-        quote = entryClipPrice(provider, kind, modelId, values) ?? null
+        quote = modelEntryPrice(provider, kind, modelId, values) ?? null
       }
     } else {
       const imageQuote = provider.imageQuote(kind, modelId, values, await requestSecret(provider))

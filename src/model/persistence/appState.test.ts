@@ -398,11 +398,12 @@ describe('open jobs in app state', () => {
   })
 
   it('keeps the jobs and the media reply of each conversation, and writes them back', () => {
-    const openJobs = { first: { jobs: [job, { ...job, id: 'j-efgh', number: 2, cost: undefined, providerJob: undefined }] }, second: { mediaReply } }
+    const transcription = { ...job, id: 'j-ijkl', number: 3, providerJob: { ...providerJob, kind: 'transcription', resume: { runId: 'run-1', cost: 0.0085, paymentSource: 'USD' } } }
+    const openJobs = { first: { jobs: [job, { ...job, id: 'j-efgh', number: 2, cost: undefined, providerJob: undefined }, transcription] }, second: { mediaReply } }
     const state = parseAppStateJson(JSON.stringify({ openJobs }))
 
     expect(state.openJobs).toStrictEqual({
-      first: { jobs: [job, { id: 'j-efgh', number: 2, tool: 'model_invoke', label: 'make a video', inputs: ['3'], hidesAssets: false, model: job.model, timeoutMs: 600000 }] },
+      first: { jobs: [job, { id: 'j-efgh', number: 2, tool: 'model_invoke', label: 'make a video', inputs: ['3'], hidesAssets: false, model: job.model, timeoutMs: 600000 }, transcription] },
       second: { mediaReply },
     })
     expect(parseAppStateJson(serializeAppStateJson(state))).toStrictEqual(state)
@@ -429,7 +430,7 @@ describe('open jobs in app state', () => {
 
   // The job keeps its number, and comes back as a job whose work is lost.
   it('drops only the provider job or the cost of a job when that field is bad', () => {
-    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...job, cost: 'free', providerJob: { ...providerJob, kind: 'transcription' } }] } })
+    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...job, cost: 'free', providerJob: { ...providerJob, kind: 'chat' } }] } })
     expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...job, cost: undefined, providerJob: undefined }] } })
   })
 
