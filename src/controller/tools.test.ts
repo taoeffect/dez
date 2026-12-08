@@ -1013,7 +1013,8 @@ describe('dez.controller/tools/run', () => {
     })
 
     // Ends the time limits of the jobs that a test left, and the fake clock
-    // of a test of the job durations.
+    // of a test that sets one (the job durations, the time limits of
+    // `model_invoke`).
     afterEach(() => {
       jobs.stopAll()
       vi.useRealTimers()
