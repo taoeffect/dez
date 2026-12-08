@@ -1,8 +1,11 @@
 import type { ModelOutput } from '../modelOutputs'
 import { ExplainedError } from '../../utils/errorText'
+import { usageNumber } from './chatUsage'
 import type { ClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
-import type { ClipFormat, MediaFormat, MediaListModel } from './mediaFormats'
+import { JobNotMadeError, UnusableAnswerError } from './errors'
+import { isClipUrl, jobStateText } from './mediaFormatParts'
+import type { ClipFormat, FileUrls, MediaFormat, MediaListModel } from './mediaFormats'
 import {
   isOptionValue,
   OPEN_BOUND,
@@ -23,12 +26,15 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // `text`), and its video, audio, and image models are only in the three
 // lists of its media API, so they come from those (`listModels`). The
 // parameters and the prompt rules of a video model come from the rows of
-// its entry (`videoParameters`, `videoTextRules`). The format has no
-// request of them yet, so a request to one fails with a text that tells
-// the user to choose another model (`clips`).
+// its entry (`videoParameters`, `videoTextRules`). A video request starts a
+// job, and Dez asks for its state until it ends (`clips`). The format has
+// no request of the speech and music models yet, so a request to one fails
+// with a text that tells the user to choose another model.
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
+// https://docs.nano-gpt.com/api-reference/video-generation.md
+// https://docs.nano-gpt.com/api-reference/endpoint/video-status-unified.md
 
 type Entry = Record<string, unknown>
 
@@ -320,9 +326,71 @@ function isVideoKind(kind: ClipKind): boolean {
   return CLIP_KINDS[kind] === 'video'
 }
 
-// Dez has no request of a NanoGPT clip yet.
+// Dez has no request of a NanoGPT speech or music model yet.
 function noClipRequest(): never {
   throw new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.')
+}
+
+// The routes of the video jobs are under `/api` on the host of the API,
+// beside the `/api/v1` of the base URL (`https://api.nano-gpt.com/api/v1`).
+function videoApiRoot(baseUrl: string): string {
+  return trimTrailingSlashes(baseUrl).replace(/\/v1$/, '')
+}
+
+// The id of the job that a submit answer names (`runId`, and `id`, which is
+// the same id), or a resume record of it.
+function submittedRunId(data: unknown): string | undefined {
+  return isRecord(data) ? [data.runId, data.id].find((id): id is string => typeof id === 'string' && id !== '') : undefined
+}
+
+// The states of a job (`status`), in any case: the names of the docs and
+// those of the status schema. The schema gives no meaning of `unknown`, so
+// Dez asks again; the time limit of the job ends a job that stays in it.
+const RUNNING_STATES: ReadonlySet<string> = new Set(['in_queue', 'in_progress', 'queued', 'processing', 'pending', 'generating', 'delivering', 'unknown'])
+const FAILED_STATES: ReadonlySet<string> = new Set(['failed', 'canceled', 'cancelled', 'timed_out'])
+
+// A field of a status answer: under `data` in the live answers and in the
+// examples of the docs, at the top in the status schema of the docs.
+function statusField(answer: unknown, path: string): unknown {
+  return valueAtPath(answer, `data.${path}`) ?? valueAtPath(answer, path)
+}
+
+// Why a job ended with nothing made: the text for people
+// (`userFriendlyError`), else `error`, a text or `{ message }`.
+function failureReason(answer: unknown): string | undefined {
+  const error = statusField(answer, 'error')
+  return nonEmptyText(statusField(answer, 'userFriendlyError')) ?? nonEmptyText(error) ?? nonEmptyText(valueAtPath(error, 'message'))
+}
+
+// An output URL of a done job as a whole URL. NanoGPT's own content route
+// comes as a path on the host of the API
+// (`/api/generate-video/content?…&expires=…&sig=…`, in a live answer of
+// 2026-12-07); a URL of the model's provider comes whole.
+function outputUrl(value: unknown, baseUrl: string): string | undefined {
+  if (typeof value !== 'string' || value === '') return undefined
+  try {
+    const url = new URL(value, baseUrl).href
+    return isClipUrl(url) ? url : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// The fields that hold the one URL of the video of a done job. A live
+// answer holds the same URL in the first three, and in `output.videoUrls`.
+const VIDEO_URL_PATHS = ['output.video.url', 'videoUrl', 'video_url', 'output.url']
+
+// The URLs of the videos of a done job: each one of `output.videoUrls`
+// (one URL for each video that the job made), else the first URL of
+// `VIDEO_URL_PATHS`. A URL that is not usable is left out.
+function videoFiles(answer: unknown, baseUrl: string): FileUrls {
+  const listed = statusField(answer, 'output.videoUrls')
+  const urls = Array.isArray(listed) && listed.length > 0
+    ? listed.map((value) => outputUrl(value, baseUrl))
+    : [VIDEO_URL_PATHS.map((path) => outputUrl(statusField(answer, path), baseUrl)).find((url) => url !== undefined)]
+  const [first, ...rest] = [...new Set(urls.filter((url): url is string => url !== undefined))]
+  if (first === undefined) throw new UnusableAnswerError('The job is done, and its answer holds no video URL.')
+  return [first, ...rest]
 }
 
 // The clip models: only an entry of the video list has rows of its
@@ -330,8 +398,48 @@ function noClipRequest(): never {
 const clips: ClipFormat = {
   parameters: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoParameters(mediaEntry) : []),
   textRules: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoTextRules(mediaEntry) : undefined),
-  request: noClipRequest,
-  job: noClipRequest,
+  // The values of the rows of the model (a select value goes as its text,
+  // as the rows list it), with the model and the prompt. No `callback_url`:
+  // Dez asks for the state. Until Dez sends input images and clips, a
+  // request with one does not go: the video would leave it out.
+  request: (kind, baseUrl, modelId, input) => {
+    if (!isVideoKind(kind)) noClipRequest()
+    if (input.images.length > 0 || (input.clips?.length ?? 0) > 0) {
+      throw new ExplainedError('Dez cannot send input images or clips to the video models of this provider yet. Send the request with no image or clip, or choose another model.')
+    }
+    return {
+      url: `${videoApiRoot(baseUrl)}/generate-video`,
+      body: { ...input.values, model: modelId, ...(input.prompt.trim() !== '' && { prompt: input.prompt }) },
+    }
+  },
+  // The submit answer tells `cost`, the estimated or charged price, in the
+  // currency of `paymentSource`: `USD`, or `XNO` for a job paid from a
+  // Nano balance, which is no price in USD. A done job can tell its final
+  // cost, which then counts. A job that failed costs nothing: NanoGPT gives
+  // the money back ("Refunds are automatically issued when the job returns
+  // a failure"). NanoGPT keeps a video for about a day, so Dez copies it.
+  job: (kind, baseUrl, _modelId, data) => {
+    const runId = submittedRunId(data)
+    if (!isVideoKind(kind) || runId === undefined) throw new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.')
+    const cost = valueAtPath(data, 'cost')
+    const paymentSource = valueAtPath(data, 'paymentSource')
+    const paidInUsd = typeof paymentSource !== 'string' || paymentSource.toUpperCase() === 'USD'
+    const submitCost = paidInUsd ? usageNumber(cost) : undefined
+    return {
+      id: runId,
+      resume: { runId, ...(typeof cost === 'number' && { cost }), ...(typeof paymentSource === 'string' && { paymentSource }) },
+      poll: { url: `${videoApiRoot(baseUrl)}/video/status?requestId=${encodeURIComponent(runId)}` },
+      state: (answer) => {
+        const status = statusField(answer, 'status')
+        const state = typeof status === 'string' ? status.toLowerCase() : ''
+        if (RUNNING_STATES.has(state)) return 'running'
+        if (FAILED_STATES.has(state)) throw new JobNotMadeError(jobStateText(status, failureReason(answer)), { cost: 0 })
+        if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
+        const finalCost = paidInUsd ? usageNumber(statusField(answer, 'cost')) ?? submitCost : undefined
+        return { fileUrls: videoFiles(answer, baseUrl), ...(finalCost !== undefined && { cost: finalCost }) }
+      },
+    }
+  },
 }
 
 function listModels(list: number, data: unknown): MediaListModel[] {

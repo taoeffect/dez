@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
-import type { ClipFormat } from './mediaFormats'
+import { JobNotMadeError, UnusableAnswerError } from './errors'
+import type { ClipFormat, ClipInput, ClipJob } from './mediaFormats'
 import { OPEN_BOUND, type ModelParameter } from './modelParameters'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { nanogptFormat } from './nanogptFormat'
@@ -163,13 +164,135 @@ describe('the prompt rules of a NanoGPT video model', () => {
   })
 })
 
-describe('the requests of a NanoGPT clip', () => {
-  it('tell the user to choose another model', () => {
-    const request = thrownError(() => clips.request('video', 'https://nano-gpt.com/api/v1', 'copycat/talking', { prompt: 'Hi', images: [], values: {} }))
-    const job = thrownError(() => clips.job('video', 'https://nano-gpt.com/api/v1', 'copycat/talking', {}))
+const BASE_URL = 'https://api.nano-gpt.com/api/v1'
+const MODEL = 'pruna-ai/p-video-2/text-to-video'
+// The answers of a live job (2026-12-07), with a made-up id, balance, and
+// signature.
+const SUBMIT = {
+  runId: 'vid_test1',
+  id: 'vid_test1',
+  status: 'pending',
+  model: MODEL,
+  requestId: 'vid_test1',
+  eventsUrl: '/api/generate-video/events?runId=vid_test1',
+  statusTransport: 'webhook_sse',
+  cost: 0.015,
+  paymentSource: 'USD',
+  seed: 7,
+  remainingBalance: 9.5,
+}
+const RUNNING = { requestId: 'vid_test1', data: { status: 'IN_PROGRESS', request_id: 'vid_test1' }, model: MODEL }
+const CONTENT_PATH = `/api/generate-video/content?runId=vid_test1&model=${encodeURIComponent(MODEL)}&variant=video-0&expires=1800000000&sig=test-signature`
+const CONTENT_URL = `https://api.nano-gpt.com${CONTENT_PATH}`
+const COMPLETED = {
+  data: {
+    status: 'COMPLETED',
+    request_id: 'vid_test1',
+    output: { video: { url: CONTENT_PATH }, videoUrls: [CONTENT_PATH], expiresAt: '2027-01-15T08:00:00.000Z' },
+    video_url: CONTENT_PATH,
+    videoUrl: CONTENT_PATH,
+  },
+  seed: 7,
+}
+// The failed job of the docs.
+const FAILED = {
+  requestId: 'vid_test1',
+  model: MODEL,
+  data: {
+    status: 'FAILED',
+    requestId: 'vid_test1',
+    error: 'Content policy violation',
+    isNSFWError: true,
+    userFriendlyError: 'Content flagged as inappropriate. Please modify your prompt and try again.',
+  },
+}
 
-    expect(request).toBeInstanceOf(ExplainedError)
-    expect((request as Error).message).toMatch(/Choose another model\./)
-    expect(job).toStrictEqual(request)
+const videoJob = (data: unknown = SUBMIT): ClipJob => clips.job('video', BASE_URL, MODEL, data)
+const request = (input: Partial<ClipInput>, kind: 'video' | 'imageToVideo' | 'tts' = 'video') =>
+  clips.request(kind, BASE_URL, MODEL, { prompt: 'A red ball', images: [], values: {}, ...input })
+
+describe('the request of a NanoGPT video', () => {
+  it('sends the values of the model, the model, and the prompt to the video route beside the base URL', () => {
+    expect(clips.request('video', `${BASE_URL}/`, MODEL, { prompt: 'A red ball', images: [], values: { duration: '1', draft: true, seed: 5 } })).toStrictEqual({
+      url: 'https://api.nano-gpt.com/api/generate-video',
+      body: { duration: '1', draft: true, seed: 5, model: MODEL, prompt: 'A red ball' },
+    })
+    expect(request({ prompt: ' ' }).body).toStrictEqual({ model: MODEL })
+  })
+
+  // The video would leave out the input that the user meant.
+  it('does not go with an input image or clip, and a speech request does not go', () => {
+    const refusal = new ExplainedError('Dez cannot send input images or clips to the video models of this provider yet. Send the request with no image or clip, or choose another model.')
+
+    expect(thrownError(() => request({ images: [{ type: 'image', mediaType: 'image/png', data: 'AAAA' }] }, 'imageToVideo'))).toStrictEqual(refusal)
+    expect(thrownError(() => request({ clips: [{ kind: 'audio', use: 'voice', mediaType: 'audio/wav', bytes: new Uint8Array(4) }] }))).toStrictEqual(refusal)
+    expect(thrownError(() => request({}, 'tts'))).toStrictEqual(new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.'))
+  })
+})
+
+describe('the job of a NanoGPT video', () => {
+  it('asks for the state of the job that the submit answer names, and keeps only its id and cost for a resume', () => {
+    const job = videoJob()
+
+    expect([job.id, job.poll, job.resume]).toStrictEqual(['vid_test1', { url: 'https://api.nano-gpt.com/api/video/status?requestId=vid_test1' }, { runId: 'vid_test1', cost: 0.015, paymentSource: 'USD' }])
+    const resumed = videoJob(job.resume)
+    expect([resumed.id, resumed.poll, resumed.resume, resumed.state(COMPLETED)]).toStrictEqual([job.id, job.poll, job.resume, job.state(COMPLETED)])
+    expect(videoJob({ id: 'vid a&b' }).poll.url).toBe('https://api.nano-gpt.com/api/video/status?requestId=vid%20a%26b')
+  })
+
+  it.each(['IN_QUEUE', 'IN_PROGRESS', 'queued', 'processing', 'pending', 'generating', 'delivering', 'unknown', 'Processing'])('runs in the state %s, under `data` or at the top', (status) => {
+    expect([videoJob().state({ data: { status } }), videoJob().state({ status })]).toStrictEqual(['running', 'running'])
+    expect(videoJob().state(RUNNING)).toBe('running')
+  })
+
+  // The content route comes as a path; the submit cost counts when the
+  // done job tells none.
+  it('copies the video of a done job from its whole URL, at the submit cost', () => {
+    expect(videoJob().state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL], cost: 0.015 })
+  })
+
+  it('takes the final cost of a done job over the submit cost', () => {
+    expect(videoJob().state({ data: { ...COMPLETED.data, cost: 0.012 } })).toStrictEqual({ fileUrls: [CONTENT_URL], cost: 0.012 })
+    expect(videoJob({ runId: 'vid_test1' }).state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL] })
+  })
+
+  // A job paid from a Nano balance tells its cost in XNO.
+  it('counts no cost of a job paid in another currency than USD', () => {
+    const job = videoJob({ ...SUBMIT, paymentSource: 'XNO' })
+
+    expect(job.state({ data: { ...COMPLETED.data, cost: 0.35 } })).toStrictEqual({ fileUrls: [CONTENT_URL] })
+    expect(videoJob(job.resume).state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL] })
+  })
+
+  it('copies each video of a done job that made more than one, and a URL of the model\'s provider as it is', () => {
+    const second = CONTENT_PATH.replace('video-0', 'video-1')
+    const providerUrl = 'https://cdn.example.com/videos/out.mp4'
+
+    expect(videoJob().state({ data: { status: 'completed', output: { videoUrls: [CONTENT_PATH, second, CONTENT_PATH] } } }))
+      .toStrictEqual({ fileUrls: [CONTENT_URL, `https://api.nano-gpt.com${second}`], cost: 0.015 })
+    expect(videoJob().state({ status: 'completed', videoUrl: providerUrl })).toStrictEqual({ fileUrls: [providerUrl], cost: 0.015 })
+    expect(videoJob().state({ data: { status: 'COMPLETED', output: { url: providerUrl } } })).toStrictEqual({ fileUrls: [providerUrl], cost: 0.015 })
+  })
+
+  it('fails a done job with no usable video URL', () => {
+    for (const data of [{ status: 'COMPLETED' }, { status: 'COMPLETED', videoUrl: 'ftp://example.com/v.mp4' }, { status: 'COMPLETED', output: { videoUrls: [42] } }]) {
+      expect(thrownError(() => videoJob().state({ data }))).toStrictEqual(new UnusableAnswerError('The job is done, and its answer holds no video URL.'))
+    }
+  })
+
+  // NanoGPT gives the money of a failed job back.
+  it('fails a job that ended with nothing made, with its reason for people and no cost', () => {
+    const failure = thrownError(() => videoJob().state(FAILED))
+
+    expect(failure).toStrictEqual(new JobNotMadeError('State: FAILED: Content flagged as inappropriate. Please modify your prompt and try again.', { cost: 0 }))
+    expect((failure as JobNotMadeError).cost).toBe(0)
+    expect(thrownError(() => videoJob().state({ status: 'cancelled', error: { message: 'Stopped by the user' } }))).toStrictEqual(new JobNotMadeError('State: cancelled: Stopped by the user', { cost: 0 }))
+    expect(thrownError(() => videoJob().state({ data: { status: 'timed_out', error: null } }))).toStrictEqual(new JobNotMadeError('State: timed_out', { cost: 0 }))
+  })
+
+  it('fails a job in a state that it does not know, and an answer that names no job', () => {
+    expect(thrownError(() => videoJob().state({ data: { status: 'paused' } }))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: paused).'))
+    expect(thrownError(() => videoJob().state({}))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: none).'))
+    expect(thrownError(() => videoJob({ status: 'pending', cost: 0.015 }))).toStrictEqual(new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.'))
   })
 })
