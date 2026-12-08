@@ -271,8 +271,9 @@ function inputImagesUsage(kind: MediaKind, model: ModelInfo): string[] {
   const frames = !references && MEDIA_USAGE[kind].images === USAGE_TEXTS.frames
   const role = references ? USAGE_TEXTS.videoReferences : frames && max === 1 ? USAGE_TEXTS.firstFrame : MEDIA_USAGE[kind].images
   // A video request with a reference clip sends its images as references
-  // too, whatever the image rules (OpenRouter: frames would drop the clips;
-  // mediaFormats.ts). A background clip keeps the frames (Venice).
+  // too, whatever the image rules (OpenRouter: frames would drop the clips,
+  // mediaFormats.ts; APIMart: a clip makes the request one of references,
+  // apimartFormat.ts). A background clip keeps the frames (Venice).
   const clipsMakeReferences = frames && (model.clips?.audio?.use === 'reference' || model.clips?.video?.use === 'reference')
   // A video clip takes the place of the newest image (`mediaRequestInput`).
   const newest = model.clips?.video ? USAGE_TEXTS.newestImageOrVideo : USAGE_TEXTS.newestImage

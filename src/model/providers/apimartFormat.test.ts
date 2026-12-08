@@ -6,7 +6,7 @@ import magi2Page from './apimartDocs.magi-2.fixture.md?raw'
 import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
 import { apimartFormat } from './apimartFormat'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import type { ClipFormat, ClipQuoteFormat, ImageJobFormat, InputUploadFormat, MediaInput, TextFormat } from './mediaFormats'
+import type { ClipFormat, ClipQuoteFormat, ImageJobFormat, InputClipPart, InputUploadFormat, MediaInput, TextFormat } from './mediaFormats'
 import type { ModelDocs } from './modelDocs'
 import type { ModelParameter, ParameterValues } from './modelParameters'
 import { thrownError } from './testing'
@@ -327,6 +327,49 @@ describe('apimart video images', () => {
 
   it('sends no image field and no images_as field in a request with no image', () => {
     expect(request('seedance-2-5-flash', { size: '16:9', images_as: 'frames' }, [])).toStrictEqual({ size: '16:9', model: 'seedance-2-5-flash', prompt: 'A fox' })
+  })
+})
+
+// https://docs.apimart.ai/en/api-reference/videos/magi-2/generation
+// (checked 2026-12-07)
+describe('apimart video clips', () => {
+  const AUDIO_URLS = ['https://cdn.apimart.ai/u/a1.wav', 'https://cdn.apimart.ai/u/a2.mp3']
+  const IMAGE_URL = 'https://cdn.apimart.ai/u/a.png'
+  const audio = (url: string): InputClipPart => ({ kind: 'audio', use: 'reference', url })
+  const clipRules = (modelId: string) => apimartFormat.clipRules?.('video', videoEntry(modelId), undefined, {})
+  const body = (values: ParameterValues, imageUrls: string[], clipParts: InputClipPart[]) =>
+    clips.request('video', BASE_URL, 'magi-2', { prompt: 'A fox sings like @a1', images: [], values, imageUrls, clips: clipParts }).body
+
+  it('takes up to 5 reference audio clips of 2 to 30 seconds for magi-2, and no clip for a video model with no clip rules', () => {
+    expect([clipRules('magi-2'), clipRules('MiniMax-H3')]).toStrictEqual([
+      { audio: { use: 'reference', maxClips: 5, minSeconds: 2, maxSeconds: 30, maxBytes: 15_000_000, types: ['audio/wav', 'audio/mpeg'] } },
+      undefined,
+    ])
+  })
+
+  it('gives each call its own copy of the clip rules', () => {
+    const rules = clipRules('magi-2')
+    rules?.audio?.types?.push('audio/ogg')
+    if (rules?.audio) rules.audio.maxClips = 1
+
+    expect(clipRules('magi-2')?.audio).toMatchObject({ maxClips: 5, types: ['audio/wav', 'audio/mpeg'] })
+  })
+
+  it('sends the web addresses of the uploaded audio clips as audio_urls, in order', () => {
+    expect(body({ duration: 4 }, [], AUDIO_URLS.map(audio))).toStrictEqual({ duration: 4, audio_urls: AUDIO_URLS, model: 'magi-2', prompt: 'A fox sings like @a1' })
+  })
+
+  // "`video_urls`, `audio_urls`, or images with `role: "reference_image"`
+  // automatically select reference mode", and "In reference mode, all
+  // images are references".
+  it('sends the images of a request with a clip as references, also when the user chose frames', () => {
+    expect(body({ images_as: 'frames' }, [IMAGE_URL], [audio(AUDIO_URLS[0])])).toStrictEqual({
+      omni_reference_task_type: 'reference',
+      image_urls: [IMAGE_URL],
+      audio_urls: [AUDIO_URLS[0]],
+      model: 'magi-2',
+      prompt: 'A fox sings like @a1',
+    })
   })
 })
 
@@ -873,7 +916,7 @@ describe('apimart transcriptions', () => {
   const input: MediaInput = { prompt: 'Write it down', images: [], clips: [{ kind: 'audio', use: 'source', mediaType: 'audio/mp4', bytes: BYTES }], values: {} }
   const form = (modelId: string, wordTimes?: true) => texts.request('transcription', `${BASE_URL}/`, modelId, { ...input, ...(wordTimes && { wordTimes }) })
 
-  it('takes one audio clip only for a transcription, of the types of the docs, and no clip for a video or a song', () => {
+  it('takes one audio clip only for a transcription, of the types of the docs, and no clip for a song or a video model with no clip rules', () => {
     expect([
       apimartFormat.clipRules?.('transcription', undefined, undefined, {}),
       apimartFormat.clipRules?.('video', undefined, undefined, {}),

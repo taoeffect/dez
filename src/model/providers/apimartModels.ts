@@ -1,5 +1,6 @@
 import { ExplainedError } from '../../utils/errorText'
 import type { ReferenceImages } from './clipImages'
+import type { InputClipRules } from './clipInputs'
 import type { ClipTextRules } from './clipText'
 import type { ImageSizeRules } from './imageSize'
 import type { ClipInput } from './mediaFormats'
@@ -11,8 +12,8 @@ import type { ModelParameter, OptionValue, ParameterValues } from './modelParame
 // (`apimartFormat`). APIMart changes the values of a model, so no list of
 // values is here. Here are only the rules of the request and of the price
 // that the docs tell in a form that Dez cannot read: how a video model
-// takes input images, the most input images of an image model, and the
-// price rules of a few image models.
+// takes input images and input clips, the most input images of an image
+// model, and the price rules of a few image models.
 
 // How an APIMart video model takes input images (`apimartFormat`): as the
 // first and the last frame of the video, or, when the user chooses so
@@ -89,6 +90,28 @@ export const APIMART_VIDEO_IMAGES: Readonly<Record<string, ApimartVideoImages>> 
     references: {},
     size: { maxPixels: 40_000_000 },
     referenceFields: { omni_reference_task_type: 'reference' },
+  },
+}
+
+// The input clips of an APIMart video model (`MediaFormat.clipRules`): a
+// video model that is not here takes no clip. Each clip goes by the web
+// address of its upload (`MediaFormat.inputUpload`), in the list field of
+// its kind (`audio_urls`, `video_urls`). A clip makes the request one of
+// references, so the images of such a request go as references
+// (`apimartFormat`).
+export const APIMART_VIDEO_CLIPS: Readonly<Record<string, InputClipRules>> = {
+  // Up to 5 reference audio clips, each 2 to 30 seconds. The docs only
+  // recommend 30 seconds in all, and the provider can cut the rest, so no
+  // total is refused. The most bytes are Sand AI's 15 MB, under the 15 MiB
+  // of the upload. The types are those that both take (Sand AI: WAV and
+  // MP3; the upload: MP3, WAV, and M4A); another audio clip goes as a WAV
+  // copy. The docs tell no name of a clip in the prompt, so the prompt
+  // keeps the @id.
+  // https://docs.apimart.ai/en/api-reference/videos/magi-2/generation
+  // https://docs.apimart.ai/en/api-reference/uploads/audios
+  // https://sand.ai/resource/magi-2-prompt-guide/ (checked 2026-12-07)
+  'magi-2': {
+    audio: { use: 'reference', maxClips: 5, minSeconds: 2, maxSeconds: 30, maxBytes: 15_000_000, types: ['audio/wav', 'audio/mpeg'] },
   },
 }
 

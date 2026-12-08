@@ -1,4 +1,3 @@
-import { bytesToBase64 } from '../../utils/base64'
 import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
@@ -17,7 +16,7 @@ import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { generatedBase64Image, generatedImage } from './generatedImages'
 import { imageSizeRules, positiveLimit, type ImageSizeRules, type InputImageLimits } from './imageSize'
 import type { MultipartField } from './multipart'
-import { clipFormFile, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes } from './mediaFormatParts'
+import { clipFormFile, clipUrl, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes } from './mediaFormatParts'
 import type { ModelDocs } from './modelDocs'
 import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { priceNumber, roundedPrice, unitPrice, usdText, type ModelPrice } from './modelPrices'
@@ -75,13 +74,6 @@ export interface MediaInput {
 export type InputClipPart =
   | { kind: MediaTagKind, use: ClipUse, url: string }
   | { kind: MediaTagKind, use: ClipUse, mediaType: string, bytes: Uint8Array }
-
-// The URL of a clip in a JSON body: its web address, or a data URL of its
-// bytes. Made only where a body needs it, so a clip that goes as a form
-// file is never base64.
-function clipUrl(clip: InputClipPart): string {
-  return 'url' in clip ? clip.url : `data:${clip.mediaType};base64,${bytesToBase64(clip.bytes)}`
-}
 
 // What one clip request sends: a media input (for speech, the prompt is
 // the text to speak), and the lyrics of a song when the user wrote some

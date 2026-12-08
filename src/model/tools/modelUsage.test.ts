@@ -355,18 +355,20 @@ describe('modelUsage', () => {
       // The video models that the rules of each media format make:
       // OpenRouter frames or references (the user's choice) with the clip
       // kinds of its input modalities, an OpenRouter model with only a first
-      // frame, Venice frames with and without a background audio clip, and a
-      // Venice reference family with its clips. Each request has one image
-      // (two for the last frame, as many as the model takes), and one clip
-      // of each kind that the model takes; the frame and the reference
-      // fields are those of the two formats. The way to keep a story going
-      // follows: a last frame as the next first frame, or the same
-      // character images as references.
+      // frame, Venice frames with and without a background audio clip, a
+      // Venice reference family with its clips, and APIMart's magi-2 frames
+      // or references with its audio clips (a video model only). Each
+      // request has one image (two for the last frame, as many as the model
+      // takes), and one clip of each kind that the model takes; the frame
+      // and the reference fields are those of the three formats. The way to
+      // keep a story going follows: a last frame as the next first frame,
+      // or the same character images as references.
       it('tells that the images are frames exactly when a video request sends them so, with and without a clip, names a last frame only when one goes, and tells the way to keep the characters of a story that the images allow', () => {
-        const FRAME_FIELDS = ['frame_images', 'image_url', 'end_image_url']
-        const REFERENCE_FIELDS = ['reference_image_urls', 'image_references', 'elements', 'input_references']
+        const FRAME_FIELDS = ['frame_images', 'image_url', 'end_image_url', 'image_with_roles']
+        const REFERENCE_FIELDS = ['reference_image_urls', 'image_references', 'elements', 'input_references', 'image_urls']
         const image: ChatImagePart = { type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' }
-        interface FormatModel { format: keyof typeof MEDIA_FORMATS, id: string, entry: unknown, mediaEntry?: unknown, values: ParameterValues }
+        type VideoKind = 'video' | 'imageToVideo'
+        interface FormatModel { format: keyof typeof MEDIA_FORMATS, id: string, entry: unknown, mediaEntry?: unknown, values: ParameterValues, kinds?: readonly VideoKind[] }
         const venice = (id: string, constraints: Record<string, unknown>): FormatModel => ({ format: 'venice', id, entry: { id, model_spec: { constraints } }, values: {} })
         const formatModels: FormatModel[] = [
           ...['frames', 'references'].flatMap((imagesAs) => [['text', 'image'], ['text', 'image', 'audio'], ['text', 'image', 'video']].map((inputs): FormatModel => ({
@@ -381,10 +383,12 @@ describe('modelUsage', () => {
           venice('wan-2-6-image-to-video', {}),
           venice('wan-2-6-image-to-video', { audio_input: true }),
           venice('seedance-2-0-reference-to-video', { audio_input: true }),
+          ...['frames', 'references'].map((imagesAs): FormatModel => ({ format: 'apimart', id: 'magi-2', entry: { id: 'magi-2' }, values: { images_as: imagesAs }, kinds: ['video'] })),
         ]
 
         for (const kind of ['video', 'imageToVideo'] as const) {
-          for (const { format, id, entry, mediaEntry, values } of formatModels) {
+          for (const { format, id, entry, mediaEntry, values, kinds } of formatModels) {
+            if (kinds && !kinds.includes(kind)) continue
             const images = inputImageRulesFor(MEDIA_FORMATS[format].imageRules?.(kind, entry, mediaEntry), values)
             const clipRules = MEDIA_FORMATS[format].clipRules?.(kind, entry, mediaEntry, {})
             const usage = modelUsage({ id, name: 'M', provider: 'p', request: kind, ...(images && { images }), ...(clipRules && { clips: clipRules }) }, NO_FACTS)
@@ -392,9 +396,15 @@ describe('modelUsage', () => {
               const use = clipRules?.[clipKind]?.use
               return use ? [{ kind: clipKind, use, url: `https://files.example.com/${clipKind}.bin` }] : []
             })
+            // As generateMedia gives them: the mode of the images by the
+            // image rules of the values, and, for an API that takes images
+            // only at a web address, the addresses of their uploads
+            // (`imageUrls`), which the others ignore.
             const frameRequest = (count: number, withClips: boolean) => (MEDIA_FORMATS[format].clips as ClipFormat).request(kind, 'https://api.example.com/v1', id, {
               prompt: 'It runs',
               images: Array<ChatImagePart>(count).fill(image).slice(0, maxInputImages(kind, images)),
+              imageUrls: Array<string>(count).fill('https://files.example.com/image.png').slice(0, maxInputImages(kind, images)),
+              ...(images?.references && { imagesAsReferences: true as const }),
               ...(withClips && { clips }),
               values: { ...values, duration: 1 },
             }).body ?? {}

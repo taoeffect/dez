@@ -2,16 +2,18 @@ import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
 import { imageExtension } from '../chat/images'
+import type { MediaTagKind } from '../chat/mediaTags'
 import { mediaFileExtension } from '../chat/mediaFiles'
 import { docPageCandidates, modelDocsOfPage } from './apimartDocs'
-import { APIMART_AS_REFERENCES, APIMART_IMAGE_MODELS, APIMART_IMAGES_AS, APIMART_IMAGES_AS_PARAMETER, APIMART_MUSIC_MODELS, APIMART_TIMED_TRANSCRIPTION_MODELS, APIMART_VIDEO_IMAGES, APIMART_WHOLE_NUMBER_FIELDS, type ApimartVideoImages } from './apimartModels'
+import { APIMART_AS_REFERENCES, APIMART_IMAGE_MODELS, APIMART_IMAGES_AS, APIMART_IMAGES_AS_PARAMETER, APIMART_MUSIC_MODELS, APIMART_TIMED_TRANSCRIPTION_MODELS, APIMART_VIDEO_CLIPS, APIMART_VIDEO_IMAGES, APIMART_WHOLE_NUMBER_FIELDS, type ApimartVideoImages } from './apimartModels'
 import { usageNumber } from './chatUsage'
 import type { InputImageRules } from './clipImages'
+import { cloneInputClipRules } from './clipInputs'
 import { cloneClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import { clipFormFile, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
-import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, InputUploadFile, InputUploadFormat, MediaFormat } from './mediaFormats'
+import { clipFormFile, clipUrl, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
+import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, InputClipPart, InputUploadFile, InputUploadFormat, MediaFormat } from './mediaFormats'
 import type { ModelDocs, DocField } from './modelDocs'
 import { cloneModelParameter, parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
@@ -21,23 +23,23 @@ import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 // or music request starts a task, and Dez asks for its state until it
 // ends. These endpoints take images and clips at web addresses (some image
 // models also take images as data, but Dez sends none so): so Dez uploads
-// each input image of a request first (`inputUpload`), and sends no clip
-// to them. A transcription model gets its clip as the file of a form. The
-// rows of an image or a video model come from its doc page
-// (`ModelInfo.docs`), else from its schema in the model list. The music
-// models have no schema in the model list, so only the music models of
-// `APIMART_MUSIC_MODELS` take a request.
+// each input image and clip of a request first (`inputUpload`). Only the
+// video models of `APIMART_VIDEO_CLIPS` take clips. A transcription model
+// gets its clip as the file of a form. The rows of an image or a video
+// model come from its doc page (`ModelInfo.docs`), else from its schema in
+// the model list. The music models have no schema in the model list, so
+// only the music models of `APIMART_MUSIC_MODELS` take a request.
 // https://docs.apimart.ai/en/api-reference/tasks/status (checked 2026-11-24)
 
 // The fields of the schema of the model list or of the docs that get no
-// row: those that Dez fills (`model`, `prompt`; the image fields of a
-// model of `APIMART_VIDEO_IMAGES`, and `omni_reference_task_type`, the
-// mode of its images, which its "Images as" row sets), those that Dez
-// never sends (`webhook`: Dez asks for the state; `metadata`, `messages`,
-// `url`, `from_task`; the image fields and the input mode of another
-// model, the mask of an edit, the clip fields, and `return_last_frame` of
-// Seedance 2.5 Flash, as Dez does not take the image of the last frame),
-// and `multi_shot` and
+// row: those that Dez fills (`model`, `prompt`; the image and the clip
+// fields of a model of `APIMART_VIDEO_IMAGES` or `APIMART_VIDEO_CLIPS`, and
+// `omni_reference_task_type`, the mode of its images, which its "Images
+// as" row and its clips set), those that Dez never sends (`webhook`: Dez
+// asks for the state; `metadata`, `messages`, `url`, `from_task`; the
+// image fields, the clip fields, and the input mode of another model, the
+// mask of an edit, and `return_last_frame` of Seedance 2.5 Flash, as Dez
+// does not take the image of the last frame), and `multi_shot` and
 // `sequential_image_generation`, which need a list or an object
 // (`multi_prompt`, `sequential_image_generation_options`) that the panel
 // cannot hold. The fields whose price the quote does not count get no row
@@ -427,14 +429,30 @@ const FRAME_ROLES = ['first_frame', 'last_frame'] as const
 // The image fields of a video request, with the web addresses of its
 // uploaded images (`MediaInput.imageUrls`): the references, or the first
 // and the last frame. The fields that the mode needs (`referenceFields`,
-// `frameFields`) take the place of the values of the panel.
-function videoImageFields(images: ApimartVideoImages | undefined, { imageUrls = [], imagesAsReferences }: ClipInput): Record<string, unknown> {
+// `frameFields`) take the place of the values of the panel. A clip makes
+// the request one of references, where "all images are references", so a
+// request with a clip sends its images as references whatever the user
+// chose; its images stay as many as the rules of the user's choice take.
+// https://docs.apimart.ai/en/api-reference/videos/magi-2/generation
+// (checked 2026-12-07)
+function videoImageFields(images: ApimartVideoImages | undefined, { imageUrls = [], imagesAsReferences, clips = [] }: ClipInput): Record<string, unknown> {
   if (imageUrls.length === 0) return {}
-  if (imagesAsReferences) return { ...images?.referenceFields, image_urls: [...imageUrls] }
+  if (imagesAsReferences || clips.length > 0) return { ...images?.referenceFields, image_urls: [...imageUrls] }
   return {
     ...images?.frameFields,
     image_with_roles: imageUrls.slice(0, FRAME_ROLES.length).map((url, index) => ({ url, role: FRAME_ROLES[index] })),
   }
+}
+
+const CLIP_URL_FIELDS: Readonly<Record<MediaTagKind, string>> = { audio: 'audio_urls', video: 'video_urls' }
+
+// The clip fields of a video request: the web addresses of the uploaded
+// clips (`MediaFormat.inputUpload`), one list of each kind, in the user's
+// order.
+function videoClipFields(clips: readonly InputClipPart[] = []): Record<string, string[]> {
+  const fields: Record<string, string[]> = {}
+  for (const clip of clips) (fields[CLIP_URL_FIELDS[clip.kind]] ??= []).push(clipUrl(clip))
+  return fields
 }
 
 // The upload of an input file of a request (`inputUpload`): an image, an
@@ -600,7 +618,13 @@ export const apimartFormat: MediaFormat = {
       delete values[APIMART_IMAGES_AS]
       return {
         url: `${trimTrailingSlashes(baseUrl)}/videos/generations`,
-        body: { ...sentValues(values, input.parameters), ...videoImageFields(ownEntry(APIMART_VIDEO_IMAGES, modelId), input), model: modelId, prompt: input.prompt },
+        body: {
+          ...sentValues(values, input.parameters),
+          ...videoImageFields(ownEntry(APIMART_VIDEO_IMAGES, modelId), input),
+          ...videoClipFields(input.clips),
+          model: modelId,
+          prompt: input.prompt,
+        },
       }
     },
     // A done task gives the URLs of its files, which end after about 24
@@ -676,11 +700,14 @@ export const apimartFormat: MediaFormat = {
   },
   // A transcription model takes one audio clip, of the types of the docs
   // that Dez stores (mp3, mp4, m4a, wav; the docs also tell mpeg, mpga,
-  // and webm). Another audio clip goes as a WAV copy (`needsWavCopy`).
+  // and webm). Another audio clip goes as a WAV copy (`needsWavCopy`). A
+  // video model takes the clips of its entry in `APIMART_VIDEO_CLIPS`.
   // https://docs.apimart.ai/en/api-reference/audios/whisper-1
-  clipRules: (kind) => (kind === 'transcription'
-    ? { audio: { use: 'source', maxClips: 1, maxBytes: MAX_TRANSCRIPTION_BYTES, types: ['audio/mpeg', 'audio/mp4', 'audio/wav'] } }
-    : undefined),
+  clipRules: (kind, entry) => {
+    if (kind === 'transcription') return { audio: { use: 'source', maxClips: 1, maxBytes: MAX_TRANSCRIPTION_BYTES, types: ['audio/mpeg', 'audio/mp4', 'audio/wav'] } }
+    const clips = kind === 'video' ? ownEntry(APIMART_VIDEO_CLIPS, valueAtPath(entry, 'id')) : undefined
+    return clips && cloneInputClipRules(clips)
+  },
   // The doc pages of the image and video models tell their request fields
   // and values (apimartDocs.ts).
   docs: { pageCandidates: docPageCandidates, pageFacts: modelDocsOfPage },

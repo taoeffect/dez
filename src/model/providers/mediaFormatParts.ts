@@ -1,3 +1,4 @@
+import { bytesToBase64 } from '../../utils/base64'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
 import { mediaFileExtension } from '../chat/mediaFiles'
 import { UnusableAnswerError } from './errors'
@@ -81,6 +82,13 @@ export function sourceClip(clips: readonly InputClipPart[]): { bytes: Uint8Array
   const clip = clips.find((part) => part.use === 'source')
   if (!clip || 'url' in clip) throw new Error('The request has no source clip to send.')
   return clip
+}
+
+// The URL of a clip in a JSON body: its web address, or a data URL of its
+// bytes. Made only where a body needs it, so a clip that goes as a form
+// file is never base64.
+export function clipUrl(clip: InputClipPart): string {
+  return 'url' in clip ? clip.url : `data:${clip.mediaType};base64,${bytesToBase64(clip.bytes)}`
 }
 
 // The form file `name` of a clip. The file name tells the type by its

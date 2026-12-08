@@ -2384,7 +2384,7 @@ describe('input files that the provider takes only at a web address', () => {
 
   // The check before the upload keeps the clip on this computer when the
   // money limit of the tab refuses a request with no known price.
-  it('checks, then uploads the audio clip of a video request with no image, then checks the quote and sends the request', async () => {
+  it('checks, then uploads the audio clip of a video request with no image, then checks the quote and sends its web address', async () => {
     const steps: unknown[] = []
     await generate({
       images: [],
@@ -2400,14 +2400,16 @@ describe('input files that the provider takes only at a web address', () => {
       ['sent', 0.2, 1, 0],
     ])
     expect(await uploadedFiles()).toStrictEqual([[AUDIO_UPLOAD_URL, 'audio-1.wav', 'audio/wav', WAV_COPY]])
-    expect(downloadRequests).toHaveLength(1)
+    expect(downloadRequests.map((request) => jsonBody(request))).toStrictEqual([{ duration: 4, audio_urls: ['https://cdn.example.com/u/a1.wav'], model: 'm', prompt: 'A red fox' }])
   })
 
-  it('uploads the images, then the clips, each with the number of its kind, and sends the web addresses of the images', async () => {
+  // A clip makes the request one of references, so its image goes as a
+  // reference, though the user left "Images as" at frames.
+  it('uploads the images, then the clips, each with the number of its kind, and sends the web addresses of both, the images as references', async () => {
     await generate({ images: [path], clips: [AUDIO] })
 
     expect(await uploadedFiles()).toStrictEqual([[UPLOAD_URL, 'image-1.png', 'image/png', STORED_IMAGE], [AUDIO_UPLOAD_URL, 'audio-1.wav', 'audio/wav', WAV_COPY]])
-    expect(jsonBody(downloadRequests[0])).toStrictEqual({ duration: 4, image_with_roles: [{ url: UPLOADED[0], role: 'first_frame' }], model: 'm', prompt: 'A red fox' })
+    expect(jsonBody(downloadRequests[0])).toStrictEqual({ duration: 4, image_urls: [UPLOADED[0]], audio_urls: ['https://cdn.example.com/u/a1.wav'], model: 'm', prompt: 'A red fox' })
   })
 
   it('uploads no clip and sends nothing when the check before the uploads refuses', async () => {
