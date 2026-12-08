@@ -44,7 +44,9 @@ import { activeTabId, closeToasts, newTab, openSeededConversation, openToasts, p
 // (`recognize-song`) takes only MP3 or M4A clips, and the clips of the
 // e2e tests must be in a format that the CI GStreamer decodes (no MP3).
 //
-// One app session serves the whole file; each test starts in a new tab.
+// One app session serves the whole file; each test starts in a new tab. The
+// values of the model parameters are kept per model, not per tab: they stay
+// from test to test.
 
 // The runs of the video jobs and of the lyrics job, and the end of the
 // links of the done video jobs (about 31 hours after the job, as live).
@@ -112,6 +114,17 @@ describe('NanoGPT', () => {
     await setup?.stop()
   })
 
+  // Picks the video model, and gives its required row "Style" the value
+  // "Anime". Each test that sends to the video model calls it, so that the
+  // test also passes alone (`-t`), or after a failure of an earlier test.
+  const storeAnimeStyle = async () => {
+    await pickModel(browser, NANO.name, RESTYLE.name)
+    await openPopup(browser)
+    await changeParameterField(browser, 'style', 'Anime', 'option')
+    await waitForValue(browser, 'style row with a value', async () => (await popupView(browser)).rows.at(-1), { name: 'style', label: 'Style', required: true, options: ['Default', 'Anime', 'Film'], picked: 'Anime' })
+    await closePopup(browser)
+  }
+
   // Opens a new conversation whose reply holds the video `clip` as `@a`,
   // with the fetch link `fetch`, and the message `message`; picks the
   // video model, and sends the message. Gives the thread before the reply.
@@ -171,6 +184,8 @@ describe('NanoGPT', () => {
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
+  // Keep this test before the tests that call `storeAnimeStyle`: it needs
+  // no stored value of "Style".
   it('shows the rows of a video model, with a row that shows only while its switch is on and the mark of a required row, and refuses a send with no value of the required row', async () => {
     await pickModel(browser, NANO.name, RESTYLE.name)
     await openPopup(browser)
@@ -202,11 +217,7 @@ describe('NanoGPT', () => {
   })
 
   it('sends a video clip within the limit as a data URL also when it has a link, asks for the state of the job, and shows the clip of the done job at its cost', async () => {
-    await pickModel(browser, NANO.name, RESTYLE.name)
-    await openPopup(browser)
-    await changeParameterField(browser, 'style', 'Anime', 'option')
-    await waitForValue(browser, 'style row with a value', async () => (await popupView(browser)).rows.at(-1), { name: 'style', label: 'Style', required: true, options: ['Default', 'Anime', 'Film'], picked: 'Anime' })
-    await closePopup(browser)
+    await storeAnimeStyle()
     const thread = await sendRestyle('nano-restyle', MP4_VIDEO, { fetchUrl: FETCH_URL, fetchExpires: fetchExpires(2 * HOUR_MS) })
 
     const request = await takeRequest(setup, VIDEO_SUBMIT_PATH)
@@ -229,6 +240,7 @@ describe('NanoGPT', () => {
   })
 
   it('sends a video clip over the limit by its link, saves the clip of the job, and sends the link in no chat request', async () => {
+    await storeAnimeStyle()
     const thread = await sendRestyle('nano-large-link', largeClip, { fetchUrl: FETCH_URL, fetchExpires: fetchExpires(2 * HOUR_MS) })
 
     const request = await takeRequest(setup, VIDEO_SUBMIT_PATH)
@@ -254,6 +266,7 @@ describe('NanoGPT', () => {
   })
 
   it('refuses a video clip over the limit with no link, or with a link that ended or ends within an hour, before any request', async () => {
+    await storeAnimeStyle()
     const size = `${(largeClip.length / 1024 ** 2).toFixed(1)} MB`
     for (const [id, fetch, linkEnded] of [
       ['nano-large-plain', {}, false],
