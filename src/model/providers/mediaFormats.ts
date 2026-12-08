@@ -61,7 +61,7 @@ export interface MediaInput {
   wordTimes?: true
   // The web addresses of `images`, in their order, for an API that takes
   // the input images of a request only at a web address
-  // (`MediaFormat.imageUpload`). Missing: the API takes them as data, or
+  // (`MediaFormat.inputUpload`). Missing: the API takes them as data, or
   // the request has no input image.
   imageUrls?: readonly string[]
 }
@@ -87,8 +87,8 @@ export interface ClipInput extends MediaInput {
   lyrics?: string
 }
 
-// Why a provider refused the upload of an input image
-// (`ImageUploadFormat.refusal`), when its answer tells a cause that the
+// Why a provider refused the upload of an input file
+// (`InputUploadFormat.refusal`), when its answer tells a cause that the
 // status alone does not tell:
 // - `freeUploadsUsed`: the free uploads of the account are used up for
 //   now, and the account takes no paid upload.
@@ -96,21 +96,27 @@ export interface ClipInput extends MediaInput {
 //   the upload.
 export type UploadRefusal = 'freeUploadsUsed' | 'keySpendingLimit'
 
-// The upload of one input image of a request (an image or a clip), for an
-// API that takes input images only at a web address, never as data.
-// generateMedia uploads each image before the request, which then gets
-// their addresses (`MediaInput.imageUrls`).
-export interface ImageUploadFormat {
-  // The request that uploads `image`, the image number `number` (1 for
-  // the first one) of the request. Its file has a neutral name: it names
-  // no file of the user.
-  request(baseUrl: string, image: { bytes: Uint8Array, mediaType: ImageMediaType }, number: number): MediaWireRequest
+// One input file of a request that goes in an upload (`InputUploadFormat`):
+// an input image, or the bytes of an input clip.
+export type InputUploadFile =
+  | { kind: 'image', bytes: Uint8Array, mediaType: ImageMediaType }
+  | { kind: MediaTagKind, bytes: Uint8Array, mediaType: string }
+
+// The upload of one input file of a request (an image or a clip request),
+// for an API that takes its input files only at a web address, never as
+// data. generateMedia uploads each file before the request, which then
+// gets their addresses (`MediaInput.imageUrls` for the images).
+export interface InputUploadFormat {
+  // The request that uploads `file`, the file number `number` of its kind
+  // in the request (1 for the first image, 1 for the first audio clip).
+  // Its file has a neutral name: it names no file of the user.
+  request(baseUrl: string, file: InputUploadFile, number: number): MediaWireRequest
   // The price in USD of the upload that the JSON of a 2xx response to
   // `request` tells (`AnswerCost`): 0 for a free upload, absent for a paid
   // one whose answer tells no price. Never throws: Dez reads it before the
   // address, so an answer with no address still counts its price.
   cost(data: unknown): AnswerCost
-  // The web address of the image in the JSON of a 2xx response to
+  // The web address of the file in the JSON of a 2xx response to
   // `request`. Throws an `UnusableAnswerError` when the answer holds none.
   url(data: unknown): string
   // Why the provider refused an upload with the status `status` and the
@@ -367,10 +373,10 @@ export interface MediaFormat {
   images?: ImageFormat
   clips?: ClipFormat
   texts?: TextFormat
-  // For an API that takes the input images of a request (an image or a
-  // clip) only at a web address: the upload of each image before the
-  // request.
-  imageUpload?: ImageUploadFormat
+  // For an API that takes the input images and the input clips of a
+  // request (an image or a clip request) only at a web address: the
+  // upload of each such file before the request.
+  inputUpload?: InputUploadFormat
   // The model lists that only the media API has, for an API whose model
   // data is not all in the provider's model list: requests whose responses
   // are `{ data: [...] }`, with an `id` in each entry. A model is in one

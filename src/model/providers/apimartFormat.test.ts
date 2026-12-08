@@ -6,7 +6,7 @@ import magi2Page from './apimartDocs.magi-2.fixture.md?raw'
 import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
 import { apimartFormat } from './apimartFormat'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import type { ClipFormat, ClipQuoteFormat, ImageJobFormat, ImageUploadFormat, MediaInput, TextFormat } from './mediaFormats'
+import type { ClipFormat, ClipQuoteFormat, ImageJobFormat, InputUploadFormat, MediaInput, TextFormat } from './mediaFormats'
 import type { ModelDocs } from './modelDocs'
 import type { ModelParameter, ParameterValues } from './modelParameters'
 import { thrownError } from './testing'
@@ -330,8 +330,8 @@ describe('apimart video images', () => {
   })
 })
 
-describe('apimart image uploads', () => {
-  const upload = apimartFormat.imageUpload as ImageUploadFormat
+describe('apimart input uploads', () => {
+  const upload = apimartFormat.inputUpload as InputUploadFormat
   const URL_ = 'https://cdn.apimart.ai/uploads/x.png'
 
   // The 3-day tier is the one with free uploads; with no field, the
@@ -339,9 +339,24 @@ describe('apimart image uploads', () => {
   // names no file of the user.
   it('posts the image as the file of a form to /uploads/images, for 3 days, with a neutral name', () => {
     const bytes = new Uint8Array([1, 2, 3])
-    expect([upload.request(`${BASE_URL}/`, { bytes, mediaType: 'image/jpeg' }, 2)]).toStrictEqual([{
+    expect([upload.request(`${BASE_URL}/`, { kind: 'image', bytes, mediaType: 'image/jpeg' }, 2)]).toStrictEqual([{
       url: `${BASE_URL}/uploads/images?retention_days=3`,
       form: [{ name: 'file', file: { bytes, mediaType: 'image/jpeg', fileName: 'image-2.jpg' } }],
+    }])
+  })
+
+  // APIMart tells the type of a file from its bytes, so a type with no
+  // known extension still goes, with no extension.
+  it.each([
+    ['a WAV clip', 'audio', 'audio/wav', 1, 'uploads/audios', 'audio-1.wav'],
+    ['an MP3 clip', 'audio', 'audio/mpeg', 3, 'uploads/audios', 'audio-3.mp3'],
+    ['an MP4 clip', 'video', 'video/mp4', 1, 'uploads/videos', 'video-1.mp4'],
+    ['an audio clip of a type that has no known extension', 'audio', 'audio/x-unknown', 2, 'uploads/audios', 'audio-2'],
+  ] as const)('posts %s to the endpoint of its kind, for 3 days, with a neutral name', (_name, kind, mediaType, number, path, fileName) => {
+    const bytes = new Uint8Array([1, 2, 3])
+    expect([upload.request(`${BASE_URL}/`, { kind, bytes, mediaType }, number)]).toStrictEqual([{
+      url: `${BASE_URL}/${path}?retention_days=3`,
+      form: [{ name: 'file', file: { bytes, mediaType, fileName } }],
     }])
   })
 
@@ -361,7 +376,7 @@ describe('apimart image uploads', () => {
   })
 
   it.each([{}, { url: '' }, { url: 'file:///etc/passwd' }, null])('tells that the answer %j, which has no web address, is unusable', (answer) => {
-    expect(thrownError(() => upload.url(answer))).toStrictEqual(new UnusableAnswerError('The answer to the image upload holds no web address.'))
+    expect(thrownError(() => upload.url(answer))).toStrictEqual(new UnusableAnswerError('The answer to the upload holds no web address.'))
   })
 
   it.each([

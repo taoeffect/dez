@@ -74,7 +74,7 @@ export interface ProviderStreamChatResult {
 //   for its turn. Only a request that must wait has this step.
 // - `uploaded`: Dez uploaded one input image to the provider, whose API
 //   takes the images of an image or clip request only at a web address
-//   (`MediaFormat.imageUpload`). One step for each image, before `sent`.
+//   (`MediaFormat.inputUpload`). One step for each image, before `sent`.
 // - `sent`: the inputs are read, and the first request goes now.
 // - `queued`: the provider runs the request as a job, and Dez asks for
 //   its state.

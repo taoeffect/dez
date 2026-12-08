@@ -23,14 +23,14 @@ import { chatImageCopies, chatImageKey } from './chatImageCopies'
 import { chatRequestCost } from './chatUsage'
 import { clipFileProblem, clipTagProblem, hasLengthRules, missingClipProblem, needsWavCopy, type ClipAttachment, type ClipUse, type InputClipRules } from './clipInputs'
 import { inputImageRulesFor, missingImageProblem } from './clipImages'
-import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputImages, type ClipRun, type JobRun } from './clipRequests'
+import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
 import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, UnusableAnswerError } from './errors'
 import { generatedImage, generatedImageFromUrl } from './generatedImages'
 import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
 import { knownLimitsOf, type KnownLimit } from './knownLimits'
 import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
-import type { AnswerCost, ClipJob, ImageJob, InputClipPart, MediaWireRequest } from './mediaFormats'
+import type { AnswerCost, ClipJob, ImageJob, InputClipPart, InputUploadFile, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
 import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
@@ -884,7 +884,7 @@ export default sbp('sbp/selectors/register', {
   // A text request has no quote.
   //
   // A provider whose API takes the input images of a request only at a
-  // web address (`Provider.imageUpload`) gets each image in an upload
+  // web address (`Provider.inputUpload`) gets each image in an upload
   // first, with an `uploaded` step that tells its price. An upload can
   // cost money, at a price that Dez cannot know before it, so `beforeSend`
   // comes before the uploads too, with no price.
@@ -1013,12 +1013,13 @@ export default sbp('sbp/selectors/register', {
       // counts in the time limit of `run`, which starts before them:
       // `timeoutMs` (the `timeout_seconds` of `model_invoke`, whose job
       // counts the uploads too) is not only the time of the provider's job.
-      const upload = readImages.length > 0 ? provider.imageUpload(secret) : null
+      const upload = readImages.length > 0 ? provider.inputUpload(secret) : null
       let imageUrls: string[] | undefined
       if (upload) {
         signal?.throwIfAborted()
         input.beforeSend?.(undefined)
-        imageUrls = await uploadInputImages(run, upload, readImages, ({ cost }) => progress('uploaded', cost === undefined ? {} : { cost }))
+        const files = readImages.map((image): InputUploadFile => ({ kind: 'image', ...image }))
+        imageUrls = await uploadInputFiles(run, upload, files, ({ cost }) => progress('uploaded', cost === undefined ? {} : { cost }))
       }
 
       if (!isClipKind(kind)) {

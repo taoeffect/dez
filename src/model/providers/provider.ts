@@ -3,7 +3,6 @@ import type { JsonObject } from '../../utils/json'
 import type { NativeHttpHeaders, NativeHttpRequest, NativeHttpResponseHead } from '../../utils/protocol/nativeHttp'
 import type { Secret } from '../../utils/secret'
 import type { ImageSize } from '../chat/imageDrawing'
-import type { ImageMediaType } from '../chat/images'
 import { effectiveOutputs } from '../modelOutputs'
 import { API_FORMATS, type ApiFormat } from './apiFormats'
 import { TooManyImagesError } from './clipImages'
@@ -11,7 +10,7 @@ import { FORBIDDEN_BODY_KEYS, type AudioOutputConfig, type MediaEntryPaths, type
 import { ProviderHttpError } from './errors'
 import type { ImageSizeRules, InputImageLimits } from './imageSize'
 import { jsonBody } from './mediaFormatParts'
-import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type MediaFormat, type MediaInput, type MediaWireRequest, type QuoteNeeds, type TextFormat, type UploadRefusal } from './mediaFormats'
+import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, type ClipInput, type ClipJob, type ImageFormat, type ImageJob, type ImageQuoteFormat, type InputUploadFile, type MediaFormat, type MediaInput, type MediaWireRequest, type QuoteNeeds, type TextFormat, type UploadRefusal } from './mediaFormats'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from './mediaTurns'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { modelTokenPrice, tokenTablePrice, type LoadedModelPrice } from './modelPrices'
@@ -538,23 +537,23 @@ export class Provider {
     return this.withModelBody(kind, modelId, this.clipFormat().request(kind, this.config.baseUrl, modelId, input))
   }
 
-  // The upload of the input images of an image or a clip request, for an
-  // API that takes them only at a web address (`MediaFormat.imageUpload`):
-  // the request of the image number `number` (1 for the first one), with
-  // the key, as Dez builds its URL; the readers of the price and of the
-  // web address in the JSON of its 2xx response; and the cause of a
-  // refusal, when the answer tells one (`UploadRefusal`). Null when the API
-  // takes the images as data.
-  imageUpload(secret: Secret<string> | null): {
-    request(image: { bytes: Uint8Array, mediaType: ImageMediaType }, number: number): NativeHttpRequest
+  // The upload of the input files of an image or a clip request, for an
+  // API that takes them only at a web address (`MediaFormat.inputUpload`):
+  // the request of `file`, the file number `number` of its kind (1 for the
+  // first one), with the key, as Dez builds its URL; the readers of the
+  // price and of the web address in the JSON of its 2xx response; and the
+  // cause of a refusal, when the answer tells one (`UploadRefusal`). Null
+  // when the API takes the files as data.
+  inputUpload(secret: Secret<string> | null): {
+    request(file: InputUploadFile, number: number): NativeHttpRequest
     cost(data: unknown): AnswerCost
     url(data: unknown): string
     refusal(error: unknown): UploadRefusal | undefined
   } | null {
-    const upload = this.mediaFormatOrNone()?.imageUpload
+    const upload = this.mediaFormatOrNone()?.inputUpload
     if (!upload) return null
     return {
-      request: (image, number) => this.mediaApiRequest(upload.request(this.config.baseUrl, image, number), secret),
+      request: (file, number) => this.mediaApiRequest(upload.request(this.config.baseUrl, file, number), secret),
       cost: (data) => upload.cost(data),
       url: (data) => upload.url(data),
       refusal: (error) => (error instanceof ProviderHttpError && error.keyed ? upload.refusal?.(error.status, error.bodyJson) : undefined),

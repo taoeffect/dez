@@ -2258,7 +2258,7 @@ describe('the price of a clip', () => {
 })
 
 // APIMart takes the input images of an image or video request only at a
-// web address: Dez uploads each one first (`MediaFormat.imageUpload`).
+// web address: Dez uploads each one first (`MediaFormat.inputUpload`).
 describe('input images that the provider takes only at a web address', () => {
   const UPLOAD_URL = `${MEDIA_BASE_URL}/uploads/images?retention_days=3`
   const PRICE_URL = `${MEDIA_BASE_URL}/pricing/model?model=m&duration=4`

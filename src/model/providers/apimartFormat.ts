@@ -2,6 +2,7 @@ import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
 import { imageExtension } from '../chat/images'
+import { mediaFileExtension } from '../chat/mediaFiles'
 import { docPageCandidates, modelDocsOfPage } from './apimartDocs'
 import { APIMART_AS_REFERENCES, APIMART_IMAGE_MODELS, APIMART_IMAGES_AS, APIMART_IMAGES_AS_PARAMETER, APIMART_MUSIC_MODELS, APIMART_TIMED_TRANSCRIPTION_MODELS, APIMART_VIDEO_IMAGES, APIMART_WHOLE_NUMBER_FIELDS, type ApimartVideoImages } from './apimartModels'
 import { usageNumber } from './chatUsage'
@@ -10,7 +11,7 @@ import { cloneClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { clipFormFile, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
-import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, ImageUploadFormat, MediaFormat } from './mediaFormats'
+import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, InputUploadFile, InputUploadFormat, MediaFormat } from './mediaFormats'
 import type { ModelDocs, DocField } from './modelDocs'
 import { cloneModelParameter, parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
@@ -20,7 +21,7 @@ import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 // or music request starts a task, and Dez asks for its state until it
 // ends. These endpoints take images and clips at web addresses (some image
 // models also take images as data, but Dez sends none so): so Dez uploads
-// each input image of a request first (`imageUpload`), and sends no clip
+// each input image of a request first (`inputUpload`), and sends no clip
 // to them. A transcription model gets its clip as the file of a form. The
 // rows of an image or a video model come from its doc page
 // (`ModelInfo.docs`), else from its schema in the model list. The music
@@ -436,13 +437,32 @@ function videoImageFields(images: ApimartVideoImages | undefined, { imageUrls = 
   }
 }
 
-// The upload of an input image of a request (`imageUpload`). The field
+// The upload of an input file of a request (`inputUpload`): an image, an
+// audio clip, or a video clip, each to the endpoint of its kind. The field
 // `retention_days` is a field of the query only, and 3 days is the one
 // tier with free uploads: with no field, the default tier of the account
 // goes, which can be a paid one. The Help panel tells the days.
 // https://docs.apimart.ai/en/api-reference/uploads/images (checked
-// 2026-11-25)
+// 2026-11-25), https://docs.apimart.ai/en/api-reference/uploads/audios,
+// https://docs.apimart.ai/en/api-reference/uploads/videos (checked
+// 2026-12-07)
 export const APIMART_UPLOAD_DAYS = 3
+
+// The upload endpoint of each kind of input file. The three endpoints
+// answer and refuse in one form, and share one free allowance.
+const UPLOAD_PATHS: Readonly<Record<InputUploadFile['kind'], string>> = {
+  image: 'uploads/images',
+  audio: 'uploads/audios',
+  video: 'uploads/videos',
+}
+
+// The neutral name of the file of an upload: `<kind>-<n>.<ext>`. APIMart
+// tells the type of a file from its bytes, not from its name, so a clip
+// of a type whose extension Dez does not know goes with no extension.
+function uploadFileName(file: InputUploadFile, number: number): string {
+  const extension = file.kind === 'image' ? imageExtension(file.mediaType) : mediaFileExtension(file.mediaType, null)
+  return extension === null ? `${file.kind}-${number}` : `${file.kind}-${number}.${extension}`
+}
 
 // Statuses of a refused upload whose body can tell its cause.
 const TOO_MANY_UPLOADS = 429
@@ -458,10 +478,10 @@ const PAYMENT_REQUIRED = 402
 // limit of requests in time.
 // https://docs.apimart.ai/en/api-reference/uploads/images (checked
 // 2026-11-25)
-const imageUpload: ImageUploadFormat = {
-  request: (baseUrl, { bytes, mediaType }, number) => ({
-    url: `${trimTrailingSlashes(baseUrl)}/uploads/images?retention_days=${APIMART_UPLOAD_DAYS}`,
-    form: [{ name: 'file', file: { bytes, mediaType, fileName: `image-${number}.${imageExtension(mediaType)}` } }],
+const inputUpload: InputUploadFormat = {
+  request: (baseUrl, file, number) => ({
+    url: `${trimTrailingSlashes(baseUrl)}/${UPLOAD_PATHS[file.kind]}?retention_days=${APIMART_UPLOAD_DAYS}`,
+    form: [{ name: 'file', file: { bytes: file.bytes, mediaType: file.mediaType, fileName: uploadFileName(file, number) } }],
   }),
   cost: (data) => {
     const overage = isRecord(data) ? data.overage : undefined
@@ -471,7 +491,7 @@ const imageUpload: ImageUploadFormat = {
   },
   url: (data) => {
     const url = isRecord(data) ? data.url : undefined
-    if (!isClipUrl(url)) throw new UnusableAnswerError('The answer to the image upload holds no web address.')
+    if (!isClipUrl(url)) throw new UnusableAnswerError('The answer to the upload holds no web address.')
     return url
   },
   refusal: (status, body) => {
@@ -546,7 +566,7 @@ const images: ImageJobFormat = {
 
 export const apimartFormat: MediaFormat = {
   images,
-  imageUpload,
+  inputUpload,
   clips: {
     // A video model that takes input images gets the `images_as` row
     // after the rows of its docs or its schema.

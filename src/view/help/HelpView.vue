@@ -1021,7 +1021,7 @@ function onOverlayClick(event: MouseEvent) {
                and the `thinking` of its literal in
                src/model/providers/builtins.ts. APIMart: the
                `modelPriceRequest`, the `docsIndexUrl`, and the cache marks
-               of its literal there; the `imageUpload`, the clip quote
+               of its literal there; the `inputUpload`, the clip quote
                (`clips.quote`, with its length rule), the image quote
                (`images.quote`), and the fields that get no row as the
                quote does not count their price (`UNSHOWN_FIELDS`) of

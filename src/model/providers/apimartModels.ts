@@ -95,7 +95,7 @@ export const APIMART_VIDEO_IMAGES: Readonly<Record<string, ApimartVideoImages>> 
 // The rules of an APIMart image model that the schema of its entry does
 // not tell: the entries of most image models hold the same general schema,
 // with no image count (checked 2026-11-25). An image request with input
-// images is an edit: Dez uploads them first (`MediaFormat.imageUpload`),
+// images is an edit: Dez uploads them first (`MediaFormat.inputUpload`),
 // also for a model whose docs take them as data.
 export interface ApimartImageModel {
   // The most input images of one request.
