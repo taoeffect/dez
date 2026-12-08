@@ -169,6 +169,15 @@ describe('the NanoGPT video models that have no price', () => {
     expect(nanogptVideoEntryPrice({}, { id: 'test-model' })).toBeUndefined()
     expect(nanogptVideoListPrice({}, { id: 'test-model' })).toBeUndefined()
   })
+
+  // A price without the fee, the least price, or the least length can be
+  // too low.
+  it.each(['fixed_per_request', 'minimum', 'minimum_billable_duration'])('gives no price when `%s` is no number', (key) => {
+    const entry = { ...HAILUO, pricing: { ...HAILUO.pricing, [key]: { '720p': 0.5 } } }
+
+    expect(entryPrice({}, entry)).toStrictEqual(priceError(`\`${key}\` is no number of 0 or more`))
+    expect(listPrice(entry)).toBeUndefined()
+  })
 })
 
 describe('the list price of a NanoGPT video model', () => {
@@ -334,6 +343,7 @@ describe('the prices of a NanoGPT music model', () => {
     ['a basis of the bill that Dez does not know', { per_second: 0.002, billing_basis: 'tokens', currency: 'USD' }, 'no data tells the rule of `billing_basis` "tokens"'],
     ['a rounding that Dez does not know', { per_second: 0.002, rounding: 'nearest_second', currency: 'USD' }, 'no data tells the rule of `rounding` "nearest_second"'],
     ['a unit of the bill with no rate per second', { per_generation: 0.1, billing_unit: 'second', currency: 'USD' }, '`billing_unit` goes with no rate per second'],
+    ['a least price that is no number', { per_second: 0.01, minimum: { short: 0.1 }, currency: 'USD' }, '`minimum` is no number of 0 or more'],
   ])('gives no price for %s', (_name, pricing, reason) => {
     const entry = musicEntry('test-music', pricing)
 
@@ -385,6 +395,8 @@ describe('the prices of a NanoGPT transcription model', () => {
     ['a rounding that Dez does not know', { per_minute: 0.01, rounding: 'floor', currency: 'USD' }],
     ['a price per request beside a rate', { per_generation: 0.03, per_minute: 0.01, currency: 'USD' }],
     ['no rate over 0', { per_minute: 0, currency: 'USD' }],
+    ['a least length that is no number', { per_minute: 0.01, minimum_billable_seconds: 'ten', currency: 'USD' }],
+    ['a step of the bill that is no number over 0', { per_minute: 0.01, billing_increment_seconds: 0, currency: 'USD' }],
   ])('gives no price for %s', (_name, pricing) => {
     const entry = { id: 'test-stt', pricing }
     expect([nanogptTranscriptionEntryPrice(entry), nanogptTranscriptionListPrice(entry)]).toStrictEqual([undefined, undefined])
@@ -428,8 +440,7 @@ describe('the prices of a NanoGPT image model', () => {
       quote({}, nanogptImageEntry('bria/rmbg-3')),
       quote({}, nanogptImageEntry('Upscaler')),
       quote({ size: '2048x2048' }, priced({ per_image: { '1024*1024': 0.01, '2048*2048': 0.04 }, currency: 'USD' })),
-      quote({}, priced({ per_image: { auto: 0 }, currency: 'USD' })),
-    ]).toStrictEqual([0.0017, 0.0068, 0.018, 0.005, 0.04, 0])
+    ]).toStrictEqual([0.0017, 0.0068, 0.018, 0.005, 0.04])
   })
 
   it('takes the table of the rendering speed of the request, and `per_image` with no speed', () => {
@@ -476,6 +487,8 @@ describe('the prices of a NanoGPT image model', () => {
     ['an empty table', { per_image: {}, currency: 'USD' }],
     ['sizes of more than one price and no size of the request', { per_image: { '512x512': 0.01, '1024x1024': 0.02 }, currency: 'USD' }],
     ['a price that is no number', { per_image: { a: 0.01, b: 'free' }, currency: 'USD' }],
+    // Cropper and auto-image-selection.
+    ['a price of 0', { per_image: { auto: 0 }, currency: 'USD' }],
     ['a price by the count of reference images', { per_image: { auto: 0.01 }, per_image_with_references: { auto: 0.02 }, currency: 'USD' }],
   ])('gives no price for %s', (_name, pricing) => {
     expect([nanogptImagePrice({}, priced(pricing)), nanogptImageListPrice({}, priced(pricing))]).toStrictEqual([undefined, undefined])

@@ -87,6 +87,15 @@ function keyRate(pricing: Pricing, key: string): number | { error: string } {
   return rateNumber(pricing[key]) ?? priceError(`${code(key)} is no price over 0`)
 }
 
+// A term of `pricing` that raises the price (a fee of each request, a
+// least price, a least length): 0 when the entry has none. A value that is
+// no number of 0 or more gives no price, as the price without the term
+// can be too low.
+function priceTerm(pricing: Pricing, key: string): number | { error: string } {
+  if (!Object.hasOwn(pricing, key)) return 0
+  return priceNumber(pricing[key]) ?? priceError(`${code(key)} is no number of 0 or more`)
+}
+
 // The seconds of a length: a number, or a text such as `5` or `5s`.
 function secondsOf(value: unknown): number | undefined {
   if (typeof value !== 'number' && typeof value !== 'string') return undefined
@@ -259,9 +268,12 @@ function videoPrice(values: ParameterValues, mediaEntry: unknown): VideoPrice | 
   const factor = soundFactor(pricing, sound)
   if (typeof factor === 'object') return factor
 
-  const baseUsd = priceNumber(pricing.fixed_per_request) ?? 0
-  const minUsd = rateNumber(pricing.minimum)
-  const minSeconds = rateNumber(pricing.minimum_billable_duration)
+  const baseUsd = priceTerm(pricing, 'fixed_per_request')
+  if (typeof baseUsd === 'object') return baseUsd
+  const minUsd = priceTerm(pricing, 'minimum')
+  if (typeof minUsd === 'object') return minUsd
+  const minSeconds = priceTerm(pricing, 'minimum_billable_duration')
+  if (typeof minSeconds === 'object') return minSeconds
   const maxSeconds = rateNumber(pricing.maximum_billable_duration)
   const referenceImageUsd = rateNumber(pricing.reference_image_price)
   const facts = {
@@ -275,10 +287,10 @@ function videoPrice(values: ParameterValues, mediaEntry: unknown): VideoPrice | 
       clipKind: basis,
       usdPerSecond: roundedPrice(rate.perSecond * factor),
       stepSeconds: rate.stepSeconds,
-      ...(minSeconds !== undefined && { minSeconds }),
+      ...(minSeconds > 0 && { minSeconds }),
       ...(maxSeconds !== undefined && { maxSeconds }),
       ...(baseUsd > 0 && { baseUsd }),
-      ...(minUsd !== undefined && { minUsd }),
+      ...(minUsd > 0 && { minUsd }),
     }
     return { byInputLength, ...facts }
   }
@@ -287,12 +299,12 @@ function videoPrice(values: ParameterValues, mediaEntry: unknown): VideoPrice | 
   if ('perSecond' in rate) {
     if (seconds === undefined) return priceError('the price is by the length, and the request has no length (`duration`)')
     const stepped = Math.ceil(seconds / rate.stepSeconds) * rate.stepSeconds
-    const billed = Math.min(Math.max(stepped, minSeconds ?? 0), maxSeconds ?? Infinity)
+    const billed = Math.min(Math.max(stepped, minSeconds), maxSeconds ?? Infinity)
     usd = baseUsd + billed * rate.perSecond * factor
   } else {
     usd = baseUsd + rate.perRequest * factor
   }
-  return { usd: roundedPrice(Math.max(usd, minUsd ?? 0)), ...(seconds !== undefined && { seconds }), ...facts }
+  return { usd: roundedPrice(Math.max(usd, minUsd)), ...(seconds !== undefined && { seconds }), ...facts }
 }
 
 /** The price of one request of a NanoGPT video model with `values`, from
@@ -450,7 +462,8 @@ function musicRate(mediaEntry: unknown): { pricing: Pricing, key: typeof MUSIC_R
     const usd = rateNumber(pricing[key])
     return usd === undefined ? [] : [{ key, usd }]
   })
-  const leastUsd = rateNumber(pricing.minimum) ?? 0
+  const leastUsd = priceTerm(pricing, 'minimum')
+  if (typeof leastUsd === 'object') return leastUsd
   if (rates.length > 1) return priceError(`the model tells several rates (${rates.map(({ key }) => code(key)).join(', ')}), and no data tells which one applies`)
   if (rates.length === 0) {
     return priceError(leastUsd > 0
@@ -550,14 +563,16 @@ function transcriptionPrice(mediaEntry: unknown): { usd: number } | { byInputLen
   if (perRequest !== undefined) return perSecond === undefined && perMinute === undefined ? { usd: roundedPrice(perRequest) } : undefined
   const usdPerSecond = perSecond ?? (perMinute === undefined ? undefined : perMinute / 60)
   if (usdPerSecond === undefined) return undefined
-  const minSeconds = rateNumber(pricing.minimum_billable_seconds)
+  const minSeconds = priceTerm(pricing, 'minimum_billable_seconds')
+  const stepSeconds = Object.hasOwn(pricing, 'billing_increment_seconds') ? rateNumber(pricing.billing_increment_seconds) : 1
+  if (typeof minSeconds === 'object' || stepSeconds === undefined) return undefined
   const maxSeconds = rateNumber(pricing.maximum_billable_seconds)
   return {
     byInputLength: {
       clipKind: 'audio',
       usdPerSecond: roundedPrice(usdPerSecond),
-      stepSeconds: rateNumber(pricing.billing_increment_seconds) ?? 1,
-      ...(minSeconds !== undefined && { minSeconds }),
+      stepSeconds,
+      ...(minSeconds > 0 && { minSeconds }),
       ...(maxSeconds !== undefined && { maxSeconds }),
     },
   }
@@ -628,8 +643,9 @@ export function nanogptLyricsListPrice(mediaEntry: unknown): ModelPrice | undefi
 // (`token_rates_per_million`), a bill by the size of the output
 // (`billing` with `bands` or `tariffs`), and a tier that the entry does
 // not tell how to choose (`pro`, `flash`). An empty `per_image` (the
-// Topaz models) is no price. A live check of 2026-12-08 agrees:
-// rev-animated at `512x512` cost the $0.0017 of its `per_image`.
+// Topaz models) and a price of 0 (`Cropper`) are no price. A live check
+// of 2026-12-08 agrees: rev-animated at `512x512` cost the $0.0017 of its
+// `per_image`.
 // https://api.nano-gpt.com/api/v1/images/models (2026-12-08)
 const IMAGE_PRICE_KEYS: ReadonlySet<string> = new Set(['currency', 'per_image', 'by_rendering_speed', 'lora', 'per_megapixel', 'megapixel_pixels'])
 
@@ -648,7 +664,7 @@ function optionText(value: unknown): string | undefined {
 // table have more than one price.
 function perImagePrice(table: unknown, size: string | undefined): { usd: number, bySize: boolean } | undefined {
   if (!isRecord(table)) return undefined
-  const prices = new Map(Object.entries(table).map(([key, usd]) => [sizeKey(key), priceNumber(usd)] as const))
+  const prices = new Map(Object.entries(table).map(([key, usd]) => [sizeKey(key), rateNumber(usd)] as const))
   const all = [...prices.values()]
   const onePrice = all.length > 0 && all.every((usd) => usd !== undefined && usd === all[0]) ? all[0] : undefined
   const usd = prices.get(sizeKey(size ?? 'auto')) ?? onePrice
