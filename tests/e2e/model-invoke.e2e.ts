@@ -13,7 +13,7 @@ import { finishVeniceJob, shownPlayers, silentWav, type ShownPlayer } from './ha
 import { startMockProviderApp, takeRequestTo, type MockProviderApp } from './harness/mockProviderApp'
 import { answerHeld, mockChatPath, mockModelKey, openAiToolCall, replyText, sendChatReply, sendToolCalls, startEventStream, toolResult, writeChatFrame, type HeldRequest, type MockProvider } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeConversationId, activeTabId, activeTabStreaming, assetModelLabels, assetPartPoint, busyDotsShown, docPos, editorDoc, endedReply, focusEditor, newTab, openToasts, sbpCall, setCaret, submit, threadSections, waitForThread } from './harness/thread'
+import { activeConversationId, activeTabCost, activeTabStreaming, assetModelLabels, assetPartPoint, busyDotsShown, docPos, editorDoc, endedReply, focusEditor, newTab, openToasts, setCaret, submit, threadSections, waitForThread } from './harness/thread'
 import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolChip, revealingPart, toolChips, toolPanel } from './harness/toolChips'
 
 // The `model_invoke` tool, driven through the real app against a mock chat
@@ -1018,7 +1018,7 @@ describe('model_invoke', () => {
     const reply = await endedReply(browser, 3)
     expect(reply).toMatch(new RegExp(String.raw`<dez:audio id="a" type="audio\/wav" src="[^"]+\.wav" expires="[^"]+" tool="model_invoke" ${SONG_MARK} job="queue-1" made-by="${songJob}"\/>`))
     // The price of the song counts once, at the end of its job.
-    expect(await sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))).toMatchObject({ cost: { usd: 0.05 } })
+    expect(await activeTabCost(browser)).toMatchObject({ cost: { usd: 0.05 } })
     await waitForValue(browser, 'no record left', async () => (await readAppState(setup.app.home))?.openJobs?.[conversationId], undefined)
     expect(await openToasts(browser, 'error')).toStrictEqual([])
     expect(await consoleErrors(browser)).toStrictEqual([])

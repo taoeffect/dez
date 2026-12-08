@@ -7,7 +7,7 @@ import { click, consoleErrors, resetConsoleErrors, screenshotOnFailure, typeKeys
 import { startMockProviderApp, type MockProviderApp } from './harness/mockProviderApp'
 import { LARGE_TOKENS, mockChatPath, openAiToolCall, replyText, sendAnthropicReply, sendChatReply, sendChatText, sendToolCalls, toolResult, type MockProvider, type MockUsage } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeTabId, closeToasts, docPos, endedReply, focusEditor, newTab, openToasts, pickModel, sbpCall, setCaret, submit, threadSections, waitForThread } from './harness/thread'
+import { activeTabCost, activeTabId, closeToasts, docPos, endedReply, focusEditor, newTab, openToasts, pickModel, sbpCall, setCaret, submit, threadSections, waitForThread } from './harness/thread'
 
 // The usage label of the bottom bar (the token count, a dot, the cost),
 // through the real app against a mock server in this process:
@@ -246,7 +246,7 @@ describe('usage label', () => {
       ])
       // A known price, so no `+`; the label rounds it.
       await waitForValue(browser, 'label after a reply from the cache', labelLook, { text: '$0.01', look: 'idle', italic: false })
-      expect(await sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))).toEqual({ cost: { usd: 0.01086, requests: 1, unpriced: 0 } })
+      expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.01086, requests: 1, unpriced: 0 } })
     } finally {
       // A new tab gets the last used model: the next tests use PROVIDER.
       await pickModel(browser, PROVIDER.name, PROVIDER.modelName)
@@ -285,7 +285,7 @@ describe('usage label', () => {
     await browser.keys([Key.Backspace])
     await waitForValue(browser, 'thread after the delete', () => threadSections(browser), emptyThread)
     await waitForValue(browser, 'label after the delete', labelLook, NO_LABEL)
-    expect(await sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))).toEqual({})
+    expect(await activeTabCost(browser)).toEqual({})
     // The money limit counts from $0 again.
     await click(browser, '.bottom-bar .money-limit-button')
     await waitFor(browser, '.money-limit-popup')
@@ -508,7 +508,7 @@ describe('usage label', () => {
       // 1,000 input tokens at $1,000 per 1M, and 4 output tokens at $2,000
       // per 1M: $1.008. A known price, so no `+`; the label rounds it.
       await waitForValue(browser, 'label after the priced reply', labelLook, { text: '$1.01', look: 'idle', italic: false })
-      expect(await sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))).toEqual({ cost: { usd: 1.008, requests: 1, unpriced: 0 } })
+      expect(await activeTabCost(browser)).toEqual({ cost: { usd: 1.008, requests: 1, unpriced: 0 } })
       expect(await sbpCall(browser, 'dez.model/modelCache/model', PRICED.id, PRICED.modelId)).toMatchObject({
         price: { unit: 'token', input: 1000, output: 2000 },
         contextWindow: 500_000,

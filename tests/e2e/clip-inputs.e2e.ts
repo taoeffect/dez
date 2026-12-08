@@ -10,7 +10,7 @@ import { MP4_VIDEO, WEBM_VIDEO, answerVeniceJob, clipTag, shownPlayers, silentWa
 import { expectSendRefused, startMockProviderApp, takeRequest, type MockProviderApp } from './harness/mockProviderApp'
 import { answerHeld, mockModelKey, startMockServer, type HeldRequest, type MockProvider, type MockServer } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeConversationId, activeTabId, docPosPoint, editorDoc, focusEditor, newTab, openSeededConversation, openToasts, pasteText, pickModel, sbpCall, setCaret, submit, threadSections, waitForThread } from './harness/thread'
+import { activeConversationId, activeTabCost, docPosPoint, editorDoc, focusEditor, newTab, openSeededConversation, openToasts, pasteText, pickModel, setCaret, submit, threadSections, waitForThread } from './harness/thread'
 
 // Clips that a message holds or names with @id, driven through the real
 // app against a mock of Venice's media API
@@ -425,7 +425,7 @@ describe('clips that a message names', () => {
     const [user, reply, next] = await threadSections(browser)
     expect([user, next]).toStrictEqual([{ role: 'user', text: message }, { role: 'user', text: '' }])
     expect(reply.text).toMatch(new RegExp(String.raw`^<dez:video id="b" type="video/webm" src="[^"]+\.webm" expires="[^"]+" model="${mockModelKey(FILMS)}" job="queue-9"/>$`))
-    expect(await sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))).toMatchObject({ cost: { usd: 0.35, requests: 1 } })
+    expect(await activeTabCost(browser)).toMatchObject({ cost: { usd: 0.35, requests: 1 } })
     await waitForValue(browser, 'no record left', async () => (await readAppState(setup.app.home))?.openJobs?.[conversationId], undefined)
     expect(await openToasts(browser, 'error')).toStrictEqual([])
     expect(await consoleErrors(browser)).toStrictEqual([])
