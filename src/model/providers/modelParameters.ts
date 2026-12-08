@@ -1,3 +1,5 @@
+import type { RequestReader } from './requestReader'
+
 // The parameters of a media model: what a request to it can set, such as
 // the scale of an upscale, the length of a clip, or the voice of speech. A
 // media format reads them from the provider's model data or its docs
@@ -25,12 +27,44 @@ interface ParameterBase {
   // What the provider's docs tell of the parameter (`ModelDocs`,
   // modelDocs.ts): plain text of the provider, never shown as HTML.
   help?: string
+  // The parameter takes effect only while another parameter has one of
+  // some values, such as the style of the captions while the captions are
+  // on (`shownParameters`): else the UI hides it, and a request sends no
+  // value of it. Missing: it always takes effect.
+  shownWhen?: ParameterCondition
+  // A request needs a value of the parameter while it takes effect
+  // (`missingValueProblem`). Missing: with no value, the provider's own
+  // default applies.
+  required?: true
+}
+
+// The parameter `name` has one of `values` (never empty). A switch with
+// no value counts as `false`, as its request sends none.
+export interface ParameterCondition {
+  name: string
+  values: ParameterValue[]
+}
+
+// The text that a parameter with `custom` takes, when it is a text of the
+// user (a negative prompt, a script, a color) and not the id or the name
+// of a thing of the provider.
+export interface TextFacts {
+  // The most characters. Missing: the provider tells no limit.
+  maxLength?: number
+  // The text can have line breaks (a script, one term a line). Missing:
+  // one line.
+  lines?: true
+  // An example value of the provider, which the empty field shows.
+  placeholder?: string
 }
 
 // A parameter that takes one value of a list.
 export interface OptionsParameter extends ParameterBase {
   // The values that the model lists, each once. Empty only with `custom`.
   options: OptionValue[]
+  // The name that the UI shows for each option, in the order of `options`.
+  // Missing: the UI shows each value.
+  optionLabels?: string[]
   // What Dez sends when no one chose a value. Missing: Dez sends no value,
   // and the provider's own default applies.
   default?: OptionValue
@@ -40,6 +74,10 @@ export interface OptionsParameter extends ParameterBase {
   // provider does. Missing: the list is closed, and the provider refuses
   // every other value.
   custom?: true
+  // With `custom`: the text is a text of the user, with these rules.
+  // Missing: the text is an id or a name, so it is one line of at most
+  // `MAX_CUSTOM_VALUE_LENGTH` characters.
+  text?: TextFacts
 }
 
 // A parameter that takes the numbers from `min` to `max`: each number that
@@ -79,9 +117,35 @@ export function isParameterValue(value: unknown): value is ParameterValue {
   return isOptionValue(value) || typeof value === 'boolean'
 }
 
-// A copy that shares no list with `parameter`.
+// A copy that shares no list or object with `parameter`.
 export function cloneModelParameter(parameter: ModelParameter): ModelParameter {
-  return 'options' in parameter ? { ...parameter, options: [...parameter.options] } : { ...parameter }
+  const { shownWhen } = parameter
+  const copy = { ...parameter, ...(shownWhen && { shownWhen: { ...shownWhen, values: [...shownWhen.values] } }) }
+  if (!('options' in copy)) return copy
+  return {
+    ...copy,
+    options: [...copy.options],
+    ...(copy.optionLabels && { optionLabels: [...copy.optionLabels] }),
+    ...(copy.text && { text: { ...copy.text } }),
+  }
+}
+
+/** A bound of a range that the provider does not tell: a range from
+ *  `-OPEN_BOUND` takes every number under its `max`, and one to
+ *  `OPEN_BOUND` every number over its `min` (a seed with no limits). It is
+ *  far over every value of a provider, and small enough that each whole
+ *  number between the two bounds stays exact in the step math
+ *  (`rangeSteps`). */
+export const OPEN_BOUND = 2 ** 51
+
+/** The limits of a range as text ("from 1 to 10", "of at least -1"), with
+ *  no open bound (`OPEN_BOUND`); empty when both are open. */
+export function rangeLimitsText(parameter: RangeParameter): string {
+  const min = parameter.min > -OPEN_BOUND ? parameter.min : undefined
+  const max = parameter.max < OPEN_BOUND ? parameter.max : undefined
+  if (min !== undefined && max !== undefined) return `from ${min} to ${max}`
+  if (min !== undefined) return `of at least ${min}`
+  return max === undefined ? '' : `of at most ${max}`
 }
 
 // The count of steps from `min` to `value`; a whole number for a value that
@@ -96,20 +160,33 @@ function rangeSteps(parameter: RangeParameter, value: number): number {
 const STEP_TOLERANCE = 1e-9
 
 /** The most characters of a text that the list of a parameter with
- *  `custom` does not hold. It is the longest voice id that the docs of a
- *  provider tell (Venice's speech request: "`voice` | string, ≤ 512"). A
- *  longer text is a mistake of the caller, such as a prompt in the wrong
- *  field. */
+ *  `custom` does not hold, when the text is an id or a name (no `text`).
+ *  It is the longest voice id that the docs of a provider tell (Venice's
+ *  speech request: "`voice` | string, ≤ 512"). A longer text is a mistake
+ *  of the caller, such as a prompt in the wrong field. */
 export const MAX_CUSTOM_VALUE_LENGTH = 512
 
 // A control character or a line break.
 const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u
+// A control character other than a tab or a line break, for a text of
+// lines.
+const NOT_TEXT_LINES = /[^\P{Cc}\t\n\r]/u
 
-// Whether `value` is a text that a parameter with `custom` takes in place
-// of a listed value: one line that is not blank. The text goes to the
-// provider as it is, and only the provider knows if it names a thing.
-function isCustomValue(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= MAX_CUSTOM_VALUE_LENGTH && !NOT_ONE_LINE.test(value)
+// The rules of a text that `parameter` (with `custom`) takes: one line or
+// lines, and the most characters (none: no limit).
+function customTextRules({ text }: OptionsParameter): { oneLine: boolean, maxLength?: number } {
+  if (!text) return { oneLine: true, maxLength: MAX_CUSTOM_VALUE_LENGTH }
+  return { oneLine: !text.lines, ...(text.maxLength !== undefined && { maxLength: text.maxLength }) }
+}
+
+// Whether `value` is a text that `parameter` (with `custom`) takes in
+// place of a listed value: a text that is not blank, within the rules of
+// `customTextRules`. The text goes to the provider as it is, and only the
+// provider knows if it names a thing.
+function isCustomValue(parameter: OptionsParameter, value: unknown): value is string {
+  if (typeof value !== 'string' || value.trim() === '') return false
+  const { oneLine, maxLength } = customTextRules(parameter)
+  return (maxLength === undefined || value.length <= maxLength) && !(oneLine ? NOT_ONE_LINE : NOT_TEXT_LINES).test(value)
 }
 
 // A text `5` is not the number 5: the value goes to the provider as it is.
@@ -119,7 +196,7 @@ export function parameterTakes(parameter: OptionsParameter, value: unknown): val
 export function parameterTakes(parameter: RangeParameter, value: unknown): value is number
 export function parameterTakes(parameter: ModelParameter, value: unknown): value is ParameterValue
 export function parameterTakes(parameter: ModelParameter, value: unknown): boolean {
-  if ('options' in parameter) return isOptionValue(value) && (parameter.options.includes(value) || (parameter.custom === true && isCustomValue(value)))
+  if ('options' in parameter) return isOptionValue(value) && (parameter.options.includes(value) || (parameter.custom === true && isCustomValue(parameter, value)))
   if (!('min' in parameter)) return typeof value === 'boolean'
   if (typeof value !== 'number' || !Number.isFinite(value) || value < parameter.min || value > parameter.max) return false
   if (parameter.anyNumber) return true
@@ -141,12 +218,10 @@ export function nearestRangeValue(parameter: RangeParameter, value: number): num
   return Number((parameter.min + steps * step).toFixed(10))
 }
 
-/** The value that a request sends for each parameter of a model: the chosen
- *  value when the parameter takes it, else the parameter's default. A
- *  parameter with neither gets no entry. A chosen value that the model does
- *  not take counts as not chosen, so a stored choice never breaks a request
- *  after the provider changed the model. */
-export function effectiveParameterValues(parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>> = {}): ParameterValues {
+// The value of each parameter as if each one took effect: the chosen
+// value when the parameter takes it, else the parameter's default. A
+// parameter with neither gets no entry.
+function ownValues(parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>>): ParameterValues {
   const values: ParameterValues = {}
   for (const parameter of parameters) {
     const choice = Object.hasOwn(chosen, parameter.name) ? chosen[parameter.name] : undefined
@@ -156,20 +231,94 @@ export function effectiveParameterValues(parameters: readonly ModelParameter[], 
   return values
 }
 
+// The names of the parameters that take effect with `values` (`ownValues`):
+// each one with no `shownWhen`, and each one whose condition holds, when
+// the parameter that the condition names takes effect too. A condition on
+// a parameter that the model does not have never holds, and nor does one
+// of a loop of conditions.
+function shownNames(parameters: readonly ModelParameter[], values: Readonly<ParameterValues>): Set<string> {
+  const byName = new Map(parameters.map((parameter) => [parameter.name, parameter]))
+  const known = new Map<string, boolean>()
+  const visiting = new Set<string>()
+  const shows = (parameter: ModelParameter): boolean => {
+    const done = known.get(parameter.name)
+    if (done !== undefined) return done
+    const condition = parameter.shownWhen
+    if (!condition) return true
+    if (visiting.has(parameter.name)) return false
+    visiting.add(parameter.name)
+    const named = byName.get(condition.name)
+    const value = named && (values[named.name] ?? (isSwitch(named) ? false : undefined))
+    const result = named !== undefined && value !== undefined && condition.values.includes(value) && shows(named)
+    visiting.delete(parameter.name)
+    known.set(parameter.name, result)
+    return result
+  }
+  return new Set(parameters.filter(shows).map(({ name }) => name))
+}
+
+function isSwitch(parameter: ModelParameter): parameter is SwitchParameter {
+  return !('options' in parameter) && !('min' in parameter)
+}
+
+/** The parameters that take effect with the values `chosen`, as the UI
+ *  shows them (`ModelParameter.shownWhen`). */
+export function shownParameters(parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>> = {}): ModelParameter[] {
+  const shown = shownNames(parameters, ownValues(parameters, chosen))
+  return parameters.filter(({ name }) => shown.has(name))
+}
+
+/** The value that a request sends for each parameter of a model: the chosen
+ *  value when the parameter takes it, else the parameter's default. A
+ *  parameter with neither gets no entry, and so does a parameter that does
+ *  not take effect (`shownParameters`). A chosen value that the model does
+ *  not take counts as not chosen, so a stored choice never breaks a request
+ *  after the provider changed the model. */
+export function effectiveParameterValues(parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>> = {}): ParameterValues {
+  const values = ownValues(parameters, chosen)
+  const shown = shownNames(parameters, values)
+  return Object.fromEntries(Object.entries(values).filter(([name]) => shown.has(name)))
+}
+
+/** Why a request with the values `chosen` cannot go to the model
+ *  `modelName`: a required parameter that takes effect has no value
+ *  (`ModelParameter.required`). The text is for `reader`; null when no
+ *  value is missing. The check costs nothing, and its text is clearer than
+ *  the provider's error. */
+export function missingValueProblem(modelName: string, parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>> | undefined, reader: RequestReader): string | null {
+  const values = ownValues(parameters, chosen ?? {})
+  const shown = shownNames(parameters, values)
+  const missing = parameters.find(({ name, required }) => required && shown.has(name) && values[name] === undefined)
+  if (!missing) return null
+  return reader === 'user'
+    ? `${modelName} needs a value of "${missing.label}". Set it under "Model Parameters" in the settings popup (the gear button next to the model picker), then send again.`
+    : `${modelName} needs a value of the parameter ${JSON.stringify(missing.name)} (${missing.label}). Give it in \`parameters\`.`
+}
+
 function takesText(parameter: ModelParameter): string {
   if ('options' in parameter) {
     const options = parameter.options.map((option) => JSON.stringify(option)).join(', ')
     if (!parameter.custom) return `one of: ${options}`
-    return options === ''
-      ? `a text of one line (at most ${MAX_CUSTOM_VALUE_LENGTH} characters)`
-      : `one of: ${options}, or the text of another value that the provider takes (one line, at most ${MAX_CUSTOM_VALUE_LENGTH} characters)`
+    const { oneLine, maxLength } = customTextRules(parameter)
+    const most = maxLength === undefined ? '' : `at most ${maxLength} characters`
+    if (options === '') return `a text${oneLine ? ' of one line' : ''}${most && ` (${most})`}`
+    const rules = [oneLine ? 'one line' : '', most].filter(Boolean).join(', ')
+    return `one of: ${options}, or the text of another value that the provider takes${rules && ` (${rules})`}`
   }
   if (!('min' in parameter)) return 'true or false'
-  if (parameter.anyNumber) return `a number from ${parameter.min} to ${parameter.max}`
+  const limits = rangeLimitsText(parameter)
+  const within = limits && ` ${limits}`
+  if (parameter.anyNumber) return `a number${within}`
   const step = parameter.step ?? 1
   return step === 1 && Number.isInteger(parameter.min)
-    ? `a whole number from ${parameter.min} to ${parameter.max}`
-    : `a number from ${parameter.min} to ${parameter.max} in steps of ${step}`
+    ? `a whole number${within}`
+    : `a number${within} in steps of ${step}`
+}
+
+// The values of a condition as text: `"captions"` or `one of "a", "b"`.
+function conditionValuesText({ values }: ParameterCondition): string {
+  const texts = values.map((value) => JSON.stringify(value))
+  return texts.length === 1 ? texts[0] : `one of ${texts.join(', ')}`
 }
 
 // The text of a number, as a calling model writes one (`"30"` for 30).
@@ -188,11 +337,12 @@ function valueOfCall(parameter: ModelParameter, value: unknown): unknown {
 
 /** `chosen` as parameter values, for values that a caller names one by one
  *  (a tool call). Throws for a name that is not a parameter of the model,
- *  and for a value that its parameter does not take. The message tells what
- *  the model takes, for a chat model to read. A provider can take a field
- *  that Dez has no parameter for, so the text of an unknown name tells
- *  only what Dez has. */
-export function checkedParameterValues(parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>>): ParameterValues {
+ *  for a value that its parameter does not take, and for a parameter that
+ *  does not take effect with these values over the values `stored` (the
+ *  user's). The message tells what the model takes, for a chat model to
+ *  read. A provider can take a field that Dez has no parameter for, so the
+ *  text of an unknown name tells only what Dez has. */
+export function checkedParameterValues(parameters: readonly ModelParameter[], chosen: Readonly<Record<string, unknown>>, stored: Readonly<Record<string, unknown>> = {}): ParameterValues {
   const values: ParameterValues = {}
   for (const [name, value] of Object.entries(chosen)) {
     const parameter = parameters.find((candidate) => candidate.name === name)
@@ -205,6 +355,13 @@ export function checkedParameterValues(parameters: readonly ModelParameter[], ch
     const taken = valueOfCall(parameter, value)
     if (!parameterTakes(parameter, taken)) throw new Error(`The parameter ${JSON.stringify(name)} takes ${takesText(parameter)}.`)
     values[name] = taken
+  }
+  const shown = shownNames(parameters, ownValues(parameters, { ...stored, ...values }))
+  for (const name of Object.keys(values)) {
+    const condition = parameters.find((parameter) => parameter.name === name)?.shownWhen
+    if (condition && !shown.has(name)) {
+      throw new Error(`The parameter ${JSON.stringify(name)} takes effect only when ${JSON.stringify(condition.name)} is ${conditionValuesText(condition)}. Give ${JSON.stringify(condition.name)} such a value in \`parameters\` too, or leave out ${JSON.stringify(name)}.`)
+    }
   }
   return values
 }

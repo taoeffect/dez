@@ -7,7 +7,7 @@ import type { ModelRef, Section } from '../chat/types'
 import { effectiveOutputs } from '../modelOutputs'
 import type { ModelCache } from '../persistence/types'
 import { unusedImagesProblem } from '../providers/clipImages'
-import type { ParameterValues } from '../providers/modelParameters'
+import { missingValueProblem, type ParameterValues } from '../providers/modelParameters'
 import type { MediaProgress } from '../providers/streamTypes'
 import { effectiveRequest, sendsPrompt, type MediaKind, type ModelInfo, type ProviderInfo, type TranscriptTimes } from '../providers/types'
 import { unstoredOutputMessage, unusableModelMessage } from '../providers/unusableModel'
@@ -229,7 +229,8 @@ function chatContent(provider: ProviderInfo, model: ModelInfo, source: PromptReq
  *  - an `@id` that names nothing (`unknownInputsProblem`);
  *  - for a media model: an input that the model does not take, more
  *    inputs than it takes, or a text that it does not take
- *    (`promptRequestProblem`);
+ *    (`promptRequestProblem`); a required parameter with no value
+ *    (`missingValueProblem`);
  *  - for a text model: a clip that the model does not get, too many video
  *    clips, or an image for a model that reads none (`chatContent`);
  *  - no text for a model that needs one. */
@@ -238,7 +239,7 @@ export function modelInvocation(args: ToolArguments, { cache, providers, modelPa
   const kind = invokedKind(model)
   const timeoutMs = jobTimeoutMs(args, DEFAULT_INVOKE_TIMEOUT_SECONDS)
   const chosen = modelParameters[modelRefKey({ providerId: provider.id, modelId: model.id })]
-  const parameters = { ...chosen, ...parameterValuesArgument(model, args) }
+  const parameters = { ...chosen, ...parameterValuesArgument(model, args, chosen) }
 
   const assets = conversationAssets(sections)
   const source = promptRequestSource(typeof args.prompt === 'string' ? args.prompt : '', assets)
@@ -274,6 +275,8 @@ export function modelInvocation(args: ToolArguments, { cache, providers, modelPa
   const request = preparedMediaRequest(kind, source, rules)
   const problem = promptRequestProblem(model.name, kind, model, rules.images, source, request)
   if (problem !== null) throw new ToolError(problem)
+  const missingValue = missingValueProblem(model.name, model.parameters ?? [], parameters, 'model')
+  if (missingValue !== null) throw new ToolError(missingValue)
   if (sendsPrompt(kind) && request.prompt === '' && request.lyrics === undefined) {
     throw new ToolError(`\`prompt\` has no text, and ${model.name} makes nothing without one. Write in \`prompt\` what the model must make, and name each input with @id.`)
   }

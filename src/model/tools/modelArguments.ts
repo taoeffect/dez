@@ -132,11 +132,14 @@ export function namedModelTarget(cache: ModelCache, providers: readonly Provider
 
 /** The parameter values that the `parameters` argument of a call names (the
  *  text of a JSON object); none when the call has no such argument.
+ *  `stored` holds the values that the user chose for the model, which the
+ *  call's values go over.
  *
  *  Throws for a text that is not a JSON object, a name that is not a
- *  parameter of the model, and a value that its parameter does not take
+ *  parameter of the model, a value that its parameter does not take, and a
+ *  parameter that does not take effect with the values of the request
  *  (`checkedParameterValues`); the model reads the error. */
-export function parameterValuesArgument(model: ModelInfo, args: ToolArguments): ParameterValues {
+export function parameterValuesArgument(model: ModelInfo, args: ToolArguments, stored?: Readonly<ParameterValues>): ParameterValues {
   if (typeof args.parameters !== 'string') return {}
   let chosen: unknown
   try {
@@ -148,7 +151,7 @@ export function parameterValuesArgument(model: ModelInfo, args: ToolArguments): 
     throw new ToolError('`parameters` must be the text of a JSON object, for example {"duration": "5s"}.')
   }
   try {
-    return checkedParameterValues(model.parameters ?? [], chosen as Record<string, unknown>)
+    return checkedParameterValues(model.parameters ?? [], chosen as Record<string, unknown>, stored)
   } catch (error) {
     // A provider module throws plain errors, but their texts tell the
     // calling model which names and values the media model takes.

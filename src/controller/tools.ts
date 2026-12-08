@@ -338,9 +338,9 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
     }
     const { provider, model, entry } = found
     const ref = { providerId: provider.id, modelId: model.id }
-    const called = parameterValuesArgument(model, args)
     const settings = sbp('dez.model/settings/snapshot') as SettingsSnapshot
     const chosen = settings.modelParameters[modelRefKey(ref)]
+    const called = parameterValuesArgument(model, args, chosen)
     const values = effectiveParameterValues(model.parameters ?? [], { ...chosen, ...called })
     const descriptor = sbp('dez.provider/settingsDescriptor', provider.id, model.id) as ProviderSettingsDescriptor | null
     const stored = settings.providerSettings[provider.id]

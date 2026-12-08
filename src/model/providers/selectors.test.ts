@@ -584,6 +584,9 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['grok-imagine-video-extend', 'videoToVideo', ['video'], 0],
     // The audio list has it too: the video list is first.
     ['mirelo-ai/sfx2.0', 'videoToVideo', ['video'], 0],
+    ['copycat/talking', 'video', ['video'], 0],
+    ['pruna-ai/p-video-2-pro/text-to-video', 'video', ['video'], 0],
+    ['latentsync', 'videoToVideo', ['video'], 0],
   ]
   // Lyrics, a song that only a web address gives, and a voice clone are
   // no models of Dez.
@@ -627,7 +630,7 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     const result = await check()
 
     expect(kinds(result.models)).toStrictEqual([['chat', undefined, undefined, undefined], ...VIDEO_KINDS, ...AUDIO_KINDS, ...IMAGE_KINDS])
-    expect(result.models.find(({ id }) => id === 'tbc/mischief-1')).toStrictEqual({
+    expect(result.models.find(({ id }) => id === 'tbc/mischief-1')).toMatchObject({
       id: 'tbc/mischief-1',
       name: 'TBC Mischief 1',
       provider: 'nano',
@@ -635,7 +638,10 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
       outputs: ['video'],
       request: 'imageToVideo',
       mediaList: 0,
+      text: { minPromptLength: 1, maxPromptLength: 2000 },
     })
+    expect(result.models.find(({ id }) => id === 'tbc/mischief-1')?.parameters?.map(({ name }) => name))
+      .toStrictEqual(['duration', 'resolution', 'image_transform', 'prompt_processing', 'seed'])
     expect(result.failedMediaLists).toBeUndefined()
   })
 

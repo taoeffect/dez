@@ -18,11 +18,20 @@ const optionValueSchema = z.union([z.string(), z.number()])
 // options, a range, or a switch. The switch has only the fields that all
 // three have, so it is strict and comes last: an options or range entry
 // with a bad field must not read as a switch. A list with no option is
-// valid only with `custom` (the parameter then takes a text).
-const parameterBaseShape = { name: z.string(), label: z.string(), help: z.string().min(1).optional() }
+// valid only with `custom` (the parameter then takes a text), and its
+// labels, when it has them, are one for each option.
+const parameterBaseShape = {
+  name: z.string(),
+  label: z.string(),
+  help: z.string().min(1).optional(),
+  shownWhen: z.object({ name: z.string(), values: z.array(z.union([optionValueSchema, z.boolean()])).min(1) }).optional(),
+  required: z.literal(true).optional(),
+}
+const textFactsSchema = z.object({ maxLength: z.number().int().positive().optional(), lines: z.literal(true).optional(), placeholder: z.string().min(1).optional() })
 const modelParameterSchema = z.union([
-  z.object({ ...parameterBaseShape, options: z.array(optionValueSchema), default: optionValueSchema.optional(), custom: z.literal(true).optional() })
-    .refine((parameter) => parameter.options.length > 0 || parameter.custom === true),
+  z.object({ ...parameterBaseShape, options: z.array(optionValueSchema), optionLabels: z.array(z.string()).optional(), default: optionValueSchema.optional(), custom: z.literal(true).optional(), text: textFactsSchema.optional() })
+    .refine((parameter) => (parameter.options.length > 0 || parameter.custom === true)
+      && (parameter.optionLabels === undefined || parameter.optionLabels.length === parameter.options.length)),
   z.object({ ...parameterBaseShape, min: z.number(), max: z.number(), step: z.number().positive().optional(), anyNumber: z.literal(true).optional(), default: z.number().optional() }),
   z.strictObject({ ...parameterBaseShape, default: z.boolean().optional() }),
 ])

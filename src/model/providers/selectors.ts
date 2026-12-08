@@ -33,7 +33,7 @@ import { jsonBody } from './mediaFormatParts'
 import type { AnswerCost, ClipJob, ImageJob, InputClipPart, InputUploadFile, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
 import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
-import { effectiveParameterValues, type ParameterValues } from './modelParameters'
+import { effectiveParameterValues, missingValueProblem, type ParameterValues } from './modelParameters'
 import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
 import { modelToggles } from './modelToggles'
 import type { ChatRequestModel, Provider, ProviderChatRequest } from './provider'
@@ -979,9 +979,9 @@ export default sbp('sbp/selectors/register', {
       const modelName = cachedModel?.name ?? modelId
       // The submit refuses such requests with the model's name
       // (`unstoredOutputMessage`, `missingClipProblem`, `clipTagProblem`,
-      // `missingImageProblem`, `learnedImagesProblem`); this is for a
-      // caller that did not check. A video clip is the reference of a
-      // request with no image.
+      // `missingImageProblem`, `learnedImagesProblem`,
+      // `missingValueProblem`); this is for a caller that did not check. A
+      // video clip is the reference of a request with no image.
       if (cachedModel?.unstoredOutput !== undefined) throw new ExplainedError(unstoredOutputMessage(cachedModel.name, cachedModel.unstoredOutput))
       const values = parameterValues(provider.id, modelId, input.parameters)
       const imageRules = inputImageRulesFor(cachedModel?.images, values)
@@ -990,6 +990,8 @@ export default sbp('sbp/selectors/register', {
       const imageProblem = (clips.some((clip) => clip.kind === 'video') ? null : missingImageProblem(modelName, kind, paths.length, imageRules, reader))
         ?? learnedImagesProblem(modelName, cachedModel?.learnedImageLimit, paths.length, reader)
       if (imageProblem !== null) throw new ExplainedError(imageProblem)
+      const valueProblem = missingValueProblem(modelName, cachedModel?.parameters ?? [], input.parameters, reader)
+      if (valueProblem !== null) throw new ExplainedError(valueProblem)
       // The turn of the provider comes before the reads of the inputs, so a
       // request that waits holds no image or clip bytes, and before the
       // caller's last check (`beforeSend`), which must see what the earlier

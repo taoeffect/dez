@@ -10,7 +10,11 @@ import {
   MAX_CUSTOM_VALUE_LENGTH,
   nearestRangeValue,
   parameterTakes,
+  rangeLimitsText,
+  shownParameters,
+  type ModelParameter,
   type OptionsParameter,
+  type OptionValue,
   type ParameterValue,
   type RangeParameter,
   type SwitchParameter,
@@ -20,6 +24,7 @@ import { TOOLS_SETTING_KEY } from '../../model/providers/toolsSetting'
 import { requestParts } from '../../model/chat/incognito'
 import { MODEL_SETTINGS_MIN_HEIGHT, MODEL_SETTINGS_SIZE_DEFAULT } from '../../model/modelSettingsSize'
 import PickerHandles from './PickerHandles.vue'
+import ParameterOptionSearch from './ParameterOptionSearch.vue'
 import ProviderSettingsSwitch from './ProviderSettingsSwitch.vue'
 import { usePickerResize } from './pickerResize'
 
@@ -123,12 +128,61 @@ const inputHint = computed(() => {
   return 'This model makes an image larger. It takes one image (pasted, or named with @id); the text of the message is not sent.'
 })
 
-// The value that a request sends for each parameter now: the user's value,
-// else the parameter's default. A parameter with neither has no entry.
-const parameterValues = computed(() => {
+// The values that the user chose for the active model.
+const chosenValues = computed(() => {
   const model = activeModel.value
-  return effectiveParameterValues(parameters.value, model ? settings.value.modelParameters[modelRefKey(model)] : undefined)
+  return model ? settings.value.modelParameters[modelRefKey(model)] : undefined
 })
+
+// The value that a request sends for each parameter now: the user's value,
+// else the parameter's default. A parameter with neither has no entry, and
+// so has one that does not take effect.
+const parameterValues = computed(() => effectiveParameterValues(parameters.value, chosenValues.value))
+
+// The rows of the parameters that take effect with these values: a
+// parameter that takes effect only with a value of another one
+// (`shownWhen`) shows only then. A hidden row keeps the value of the user.
+const shownRows = computed(() => shownParameters(parameters.value, chosenValues.value))
+
+// A list with more options than this gets a search field and a virtual
+// list (`ParameterOptionSearch.vue`) in place of a <select>: a native list
+// of a thousand avatars is slow to open and to scroll through.
+const SELECT_MAX_OPTIONS = 200
+
+function hasSearchList(parameter: ModelParameter): boolean {
+  return 'options' in parameter && parameter.options.length > SELECT_MAX_OPTIONS
+}
+
+// The tooltip of a label: the help of the provider's docs, and the rule
+// of a parameter that a request needs.
+function labelTitle(parameter: ModelParameter): string | undefined {
+  const parts = [parameter.help, parameter.required ? 'A request needs a value of this parameter.' : undefined]
+  return parts.filter((part) => part !== undefined).join('\n\n') || undefined
+}
+
+// A text of the user has the limit of its parameter (none when the
+// provider tells none); the id or the name of a thing of the provider has
+// the limit of such a text (`MAX_CUSTOM_VALUE_LENGTH`).
+function textMaxLength(parameter: OptionsParameter): number | undefined {
+  return parameter.text ? parameter.text.maxLength : MAX_CUSTOM_VALUE_LENGTH
+}
+
+// The example of the provider, else what the empty field means: a list's
+// field waits for another value, and a text field with no list stands for
+// the provider's own default.
+function textPlaceholder(parameter: OptionsParameter): string {
+  return parameter.text?.placeholder ?? (parameter.options.length > 0 ? 'Type a value' : 'Default')
+}
+
+function rangeTitle(parameter: RangeParameter): string | undefined {
+  const limits = rangeLimitsText(parameter)
+  return limits === '' ? undefined : `A value ${limits}`
+}
+
+function chooseSearchedOption(parameter: OptionsParameter, value: OptionValue | null) {
+  awaitingText.delete(parameter.name)
+  setParameter(parameter.name, value)
+}
 
 // null removes the user's value.
 function setParameter(name: string, value: ParameterValue | null) {
@@ -193,14 +247,15 @@ function chooseOption(parameter: OptionsParameter, event: Event) {
   // The text field is in the row of the select, and Vue draws it in the
   // next tick.
   const row = select.closest('[data-parameter]')
-  void nextTick(() => row?.querySelector<HTMLInputElement>('.provider-settings-text')?.focus())
+  void nextTick(() => row?.querySelector<HTMLElement>('.provider-settings-text')?.focus())
 }
 
 // A text is the value, with no space around it. An empty field removes a
 // value that was a text, and the select then shows what a request sends
-// (the default, or the option that the user chose before "Other…").
+// (the default, or the option that the user chose before "Other…"). The
+// field is a <textarea> for a text of lines.
 function chooseText(parameter: OptionsParameter, event: Event) {
-  const input = event.target as HTMLInputElement
+  const input = event.target as HTMLInputElement | HTMLTextAreaElement
   const text = input.value.trim()
   awaitingText.delete(parameter.name)
   if (text !== '') {
@@ -273,16 +328,33 @@ function resetToDefaults() {
         <template v-if="parameters.length > 0">
           <div class="provider-settings-header">Model Parameters</div>
           <div class="provider-settings-rows">
-            <template v-for="parameter in parameters" :key="parameter.name">
-              <label
+            <template v-for="parameter in shownRows" :key="parameter.name">
+              <!-- A <div> for a long list: a click in its open list would
+                   else also click the first control of a <label>, its
+                   button, and close the list. -->
+              <component
+                :is="hasSearchList(parameter) ? 'div' : 'label'"
                 v-if="'options' in parameter || 'min' in parameter"
                 class="provider-settings-parameter"
                 :data-parameter="parameter.name"
               >
                 <!-- The help of a row is plain text of the provider's docs:
                      a tooltip, never HTML. -->
-                <span class="provider-settings-label" :title="parameter.help">{{ parameter.label }}</span>
-                <template v-if="'options' in parameter">
+                <span
+                  class="provider-settings-label"
+                  :class="{ 'provider-settings-label--required': parameter.required }"
+                  :title="labelTitle(parameter)"
+                >{{ parameter.label }}</span>
+                <ParameterOptionSearch
+                  v-if="'options' in parameter && hasSearchList(parameter)"
+                  :options="parameter.options"
+                  :labels="parameter.optionLabels"
+                  :value="parameterValues[parameter.name] as OptionValue | undefined"
+                  :default-entry="parameter.default === undefined"
+                  :custom="parameter.custom === true"
+                  @choose="chooseSearchedOption(parameter, $event)"
+                />
+                <template v-else-if="'options' in parameter">
                   <select
                     v-if="parameter.options.length > 0"
                     class="provider-settings-value provider-settings-select"
@@ -290,24 +362,39 @@ function resetToDefaults() {
                     @change="chooseOption(parameter, $event)"
                   >
                     <option v-if="parameter.default === undefined" :value="DEFAULT_ENTRY">Default</option>
-                    <option v-for="(option, index) in parameter.options" :key="index" :value="index">{{ option }}</option>
+                    <option v-for="(option, index) in parameter.options" :key="index" :value="index">{{ parameter.optionLabels?.[index] ?? option }}</option>
                     <option v-if="parameter.custom" :value="OTHER_ENTRY">Other…</option>
                   </select>
                   <!-- A value that the list does not hold, such as the id of
-                       a voice of the user's account at the provider. -->
-                  <input
-                    v-if="showsTextField(parameter)"
-                    class="provider-settings-value provider-settings-text"
-                    type="text"
-                    spellcheck="false"
-                    autocapitalize="off"
-                    autocomplete="off"
-                    :maxlength="MAX_CUSTOM_VALUE_LENGTH"
-                    :value="customText(parameter)"
-                    :placeholder="parameter.options.length > 0 ? 'Type a value' : 'Default'"
-                    :title="customText(parameter)"
-                    @change="chooseText(parameter, $event)"
-                  >
+                       a voice of the user's account at the provider, or a
+                       text of the user (a <textarea> for a text of lines). -->
+                  <template v-if="showsTextField(parameter)">
+                    <textarea
+                      v-if="parameter.text?.lines"
+                      class="provider-settings-value provider-settings-text provider-settings-lines"
+                      rows="3"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      :maxlength="textMaxLength(parameter)"
+                      :value="customText(parameter)"
+                      :placeholder="textPlaceholder(parameter)"
+                      @change="chooseText(parameter, $event)"
+                    ></textarea>
+                    <input
+                      v-else
+                      class="provider-settings-value provider-settings-text"
+                      type="text"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      :maxlength="textMaxLength(parameter)"
+                      :value="customText(parameter)"
+                      :placeholder="textPlaceholder(parameter)"
+                      :title="customText(parameter)"
+                      @change="chooseText(parameter, $event)"
+                    >
+                  </template>
                 </template>
                 <!-- An empty field stands for the provider's own default, as
                      the "Default" entry of a select does. -->
@@ -320,14 +407,14 @@ function resetToDefaults() {
                   :max="parameter.max"
                   :value="rangeText(parameter)"
                   :placeholder="parameter.default === undefined ? 'Default' : ''"
-                  :title="`${parameter.min} to ${parameter.max}`"
+                  :title="rangeTitle(parameter)"
                   @change="chooseNumber(parameter, $event)"
                 >
-              </label>
+              </component>
               <ProviderSettingsSwitch
                 v-else
                 :data-parameter="parameter.name"
-                :title="parameter.help"
+                :title="labelTitle(parameter)"
                 :label="parameter.label"
                 :on="switchIsOn(parameter)"
                 @toggle="toggleSwitch(parameter)"
@@ -459,6 +546,21 @@ function resetToDefaults() {
   grid-column: 1 / -1;
   width: 0;
   min-width: 100%;
+}
+
+/* A text of lines (a script, a negative prompt): the user can make it
+   taller. */
+.provider-settings-lines {
+  resize: vertical;
+  min-height: 3em;
+  line-height: 1.4;
+}
+
+/* The mark of a parameter that a request needs (`required`); the title
+   of the label tells it. */
+.provider-settings-label--required::after {
+  content: " *";
+  opacity: 0.7;
 }
 
 /* The same arrow as the sort select of the history panel. */

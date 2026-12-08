@@ -6,6 +6,7 @@ import { chatRequestPrice } from '../model/chat/moneyLimit'
 import { effectiveOutputs } from '../model/modelOutputs'
 import { clipsText } from '../model/providers/clipInputs'
 import { imagesText } from '../model/providers/clipImages'
+import { missingValueProblem } from '../model/providers/modelParameters'
 import { effectiveRequest, type ClipInputRules, type ModelInfo } from '../model/providers/types'
 import { unstoredOutputMessage, unusableModelMessage } from '../model/providers/unusableModel'
 import type { SettingsSnapshot } from '../model/state'
@@ -107,14 +108,16 @@ export default sbp('sbp/selectors/register', {
     } else if (kind !== 'chat') {
       const chosen = (sbp('dez.model/settings/snapshot') as SettingsSnapshot).modelParameters[modelRefKey(model)]
       inputRules = mediaInputRules(cachedModel, chosen)
-      // An input that the model is known not to take gets no request
-      // (`mediaRequestProblem`, the checks that the `model_invoke` tool
+      // An input that the model is known not to take, or a required
+      // parameter with no value, gets no request (`mediaRequestProblem`,
+      // `missingValueProblem`, the checks that the `model_invoke` tool
       // shares): each check costs nothing, and it tells the user what to
       // change. The end of a running reply's output changes no user
       // message and adds no image or clip, so the input that this checks is
       // the input of the request.
       const input = mediaRequestInput(kind, request.newestUserMessage, tab.sections, inputRules)
       message = mediaRequestProblem(model.modelName, kind, cachedModel, inputRules.images, input)
+        ?? missingValueProblem(model.modelName, cachedModel.parameters ?? [], chosen, 'user')
       mediaImages = { sent: input.images.length, leftOut: input.imagesLeftOut }
       const sentClips = { audio: 0, video: 0 }
       for (const clip of input.clips) sentClips[clip.kind]++

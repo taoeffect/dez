@@ -259,6 +259,10 @@ describe('model cache persistence format', () => {
           { name: 'speaker', label: 'Speaker', options: [], custom: true },
           { name: 'loop', label: 'Loop' },
           { name: 'enhance', label: 'Enhance', default: true },
+          // The names of options, a text of the user, a condition, and a
+          // parameter that a request needs.
+          { name: 'resolution', label: 'Resolution', options: ['480p', '720p'], optionLabels: ['480p ($0.05/s)', '720p ($0.10/s)'], required: true },
+          { name: 'script', label: 'Script', options: [], custom: true, text: { maxLength: 1000, lines: true, placeholder: 'Hello' }, shownWhen: { name: 'enhance', values: [true] } },
         ],
       },
       {
@@ -318,6 +322,9 @@ describe('model cache persistence format', () => {
             { id: 'no-list', name: 'No list', provider: 'venice', parameters: { name: 'voice', label: 'Voice', options: ['a'] } },
             { id: 'no-step', name: 'No step', provider: 'venice', parameters: [{ name: 'speed', label: 'Speed', min: 1, max: 2, step: 0 }] },
             { id: 'bad-switch', name: 'Bad switch', provider: 'venice', parameters: [{ name: 'loop', label: 'Loop', default: 'on' }] },
+            { id: 'few-labels', name: 'Few labels', provider: 'venice', parameters: [{ name: 'size', label: 'Size', options: ['s', 'm'], optionLabels: ['Small'] }] },
+            { id: 'no-condition', name: 'No condition', provider: 'venice', parameters: [{ name: 'loop', label: 'Loop', shownWhen: { name: 'mode', values: [] } }] },
+            { id: 'bad-text', name: 'Bad text', provider: 'venice', parameters: [{ name: 'script', label: 'Script', options: [], custom: true, text: { maxLength: 0 } }] },
             { id: 'bad-limit', name: 'Bad limit', provider: 'venice', text: { maxPromptLength: -1 } },
             { id: 'bad-lyrics', name: 'Bad lyrics', provider: 'venice', text: { lyrics: true } },
             { id: 'no-frame', name: 'No frame', provider: 'venice', images: { maxImages: 0 } },

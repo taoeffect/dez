@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { checkedParameterValues, cloneModelParameter, effectiveParameterValues, MAX_CUSTOM_VALUE_LENGTH, nearestRangeValue, type ModelParameter, type OptionsParameter, type RangeParameter } from './modelParameters'
+import {
+  checkedParameterValues,
+  cloneModelParameter,
+  effectiveParameterValues,
+  MAX_CUSTOM_VALUE_LENGTH,
+  missingValueProblem,
+  nearestRangeValue,
+  OPEN_BOUND,
+  shownParameters,
+  type ModelParameter,
+  type OptionsParameter,
+  type RangeParameter,
+} from './modelParameters'
 
 const DURATION: ModelParameter = { name: 'duration', label: 'Length', options: [1, 5, 10], default: 1 }
 const ASPECT_RATIO: ModelParameter = { name: 'aspect_ratio', label: 'Aspect ratio', options: ['16:9', '1:1'] }
@@ -18,6 +30,20 @@ const VOICE_ID = 'laTmoAT4stwoPzthxjZT'
 // A speed that the model takes any number of; the step is for the arrows
 // of the settings field.
 const ANY_SPEED: RangeParameter = { name: 'speed', label: 'Speed', min: 0.25, max: 4, step: 0.05, anyNumber: true, default: 1 }
+
+// A model whose rows take effect by the values of other rows: the style of
+// a mode, and the style of captions that are on.
+const MODE: ModelParameter = { name: 'mode', label: 'Mode', options: ['plain', 'styled'], default: 'plain' }
+const STYLE: ModelParameter = { name: 'style', label: 'Style', options: ['ink', 'oil'], default: 'ink', shownWhen: { name: 'mode', values: ['styled'] } }
+const INK_DEPTH: ModelParameter = { name: 'ink_depth', label: 'Ink depth', min: 1, max: 3, shownWhen: { name: 'style', values: ['ink'] } }
+const CAPTIONS: ModelParameter = { name: 'captions', label: 'Captions' }
+const CAPTION_STYLE: ModelParameter = { name: 'caption_style', label: 'Caption style', options: ['bold', 'clean'], default: 'bold', shownWhen: { name: 'captions', values: [true] } }
+const CONDITIONAL = [MODE, STYLE, INK_DEPTH, CAPTIONS, CAPTION_STYLE]
+
+// A text of the user: a script of lines with a limit, and a title of one
+// line with no limit.
+const SCRIPT: OptionsParameter = { name: 'script', label: 'Script', options: [], custom: true, text: { lines: true, maxLength: 10 } }
+const TITLE: OptionsParameter = { name: 'title', label: 'Title', options: [], custom: true, text: {} }
 
 describe('effectiveParameterValues', () => {
   it('gives each parameter its default, and no entry to a parameter with none', () => {
@@ -108,6 +134,25 @@ describe('effectiveParameterValues', () => {
 
     expect(effectiveParameterValues([VOICE], { voice })).toStrictEqual({ voice })
   })
+
+  it('takes a text of lines up to the limit of its parameter, and a long text of one line for a parameter with no limit', () => {
+    const title = 'a'.repeat(MAX_CUSTOM_VALUE_LENGTH + 1)
+
+    expect(effectiveParameterValues([SCRIPT, TITLE], { script: 'Hi.\n\tBye.', title })).toStrictEqual({ script: 'Hi.\n\tBye.', title })
+  })
+
+  it.each([
+    ['a text over the limit of its parameter', { script: 'a'.repeat(11) }],
+    ['a text of lines with another control character', { script: 'Hi.\u0007' }],
+    ['a text of two lines for a parameter of one line', { title: 'Hi.\nBye.' }],
+  ])('counts %s as not chosen', (_name, chosen) => {
+    expect(effectiveParameterValues([SCRIPT, TITLE], chosen)).toStrictEqual({})
+  })
+
+  it('gives no value to a parameter that does not take effect, also when the user chose one', () => {
+    expect(effectiveParameterValues(CONDITIONAL, { style: 'oil', caption_style: 'clean' })).toStrictEqual({ mode: 'plain' })
+    expect(effectiveParameterValues(CONDITIONAL, { mode: 'styled', ink_depth: 2, captions: true })).toStrictEqual({ mode: 'styled', style: 'ink', ink_depth: 2, captions: true, caption_style: 'bold' })
+  })
 })
 
 describe('nearestRangeValue', () => {
@@ -144,6 +189,44 @@ describe('nearestRangeValue', () => {
   })
 })
 
+describe('shownParameters', () => {
+  const names = (parameters: readonly ModelParameter[]) => parameters.map(({ name }) => name)
+
+  it('shows a parameter whose condition holds with the chosen values or the defaults, and counts a switch with no value as off', () => {
+    expect(names(shownParameters(CONDITIONAL))).toStrictEqual(['mode', 'captions'])
+    expect(names(shownParameters(CONDITIONAL, { mode: 'styled', captions: true }))).toStrictEqual(['mode', 'style', 'ink_depth', 'captions', 'caption_style'])
+    expect(names(shownParameters([CAPTIONS, { ...CAPTION_STYLE, shownWhen: { name: 'captions', values: [false] } }]))).toStrictEqual(['captions', 'caption_style'])
+  })
+
+  it('hides a parameter whose condition names a hidden parameter, one that the model does not have, or a loop', () => {
+    const first: ModelParameter = { name: 'first', label: 'First', shownWhen: { name: 'second', values: [false] } }
+    const second: ModelParameter = { name: 'second', label: 'Second', shownWhen: { name: 'first', values: [false] } }
+    const orphan: ModelParameter = { name: 'orphan', label: 'Orphan', shownWhen: { name: 'gone', values: ['x'] } }
+
+    expect(names(shownParameters([MODE, STYLE, INK_DEPTH], { style: 'ink', ink_depth: 2 }))).toStrictEqual(['mode'])
+    expect(names(shownParameters([first, second, orphan]))).toStrictEqual([])
+  })
+})
+
+describe('missingValueProblem', () => {
+  const VOICE_NEEDED: ModelParameter = { ...ANY_VOICE, label: 'Voice id', required: true }
+
+  it('tells the user and a calling model the required parameter that has no value', () => {
+    expect(missingValueProblem('Talker', [VOICE_NEEDED], {}, 'user'))
+      .toBe('Talker needs a value of "Voice id". Set it under "Model Parameters" in the settings popup (the gear button next to the model picker), then send again.')
+    expect(missingValueProblem('Talker', [VOICE_NEEDED], { voice: 'a\nb' }, 'model'))
+      .toBe('Talker needs a value of the parameter "voice" (Voice id). Give it in `parameters`.')
+  })
+
+  it('finds no problem for a required parameter with a value or a default, or one that does not take effect', () => {
+    const hiddenNeeded: ModelParameter = { ...VOICE_NEEDED, shownWhen: { name: 'mode', values: ['styled'] } }
+
+    expect(missingValueProblem('Talker', [VOICE_NEEDED], { voice: VOICE_ID }, 'user')).toBeNull()
+    expect(missingValueProblem('Talker', [{ ...VOICE_NEEDED, default: 'Aria' }], undefined, 'user')).toBeNull()
+    expect(missingValueProblem('Talker', [MODE, hiddenNeeded], undefined, 'model')).toBeNull()
+  })
+})
+
 describe('checkedParameterValues', () => {
   it('takes a value for a switch and for a range with a step', () => {
     expect(checkedParameterValues([SPEED, LOOP], { speed: 0.85, loop: false })).toStrictEqual({ speed: 0.85, loop: false })
@@ -171,6 +254,24 @@ describe('checkedParameterValues', () => {
       .toStrictEqual([{ size: '1' }, { voice: '42' }])
   })
 
+  it('takes the text of a user parameter as it is, with its lines', () => {
+    expect(checkedParameterValues([SCRIPT, TITLE], { script: 'Hi.\nBye.', title: 'a'.repeat(600) })).toStrictEqual({ script: 'Hi.\nBye.', title: 'a'.repeat(600) })
+  })
+
+  it('takes a parameter whose condition the same call or the user\'s values meet', () => {
+    expect(checkedParameterValues(CONDITIONAL, { mode: 'styled', style: 'oil' })).toStrictEqual({ mode: 'styled', style: 'oil' })
+    expect(checkedParameterValues(CONDITIONAL, { caption_style: 'clean' }, { captions: true })).toStrictEqual({ caption_style: 'clean' })
+  })
+
+  it('refuses a parameter that does not take effect, and tells the value that it needs', () => {
+    const twoModes: ModelParameter = { ...STYLE, shownWhen: { name: 'mode', values: ['styled', 'plain'] } }
+
+    expect(() => checkedParameterValues(CONDITIONAL, { mode: 'plain', style: 'oil' }, { mode: 'styled' }))
+      .toThrow(new Error('The parameter "style" takes effect only when "mode" is "styled". Give "mode" such a value in `parameters` too, or leave out "style".'))
+    expect(() => checkedParameterValues([{ ...MODE, options: ['plain', 'styled', 'raw'] }, twoModes], { mode: 'raw', style: 'oil' }))
+      .toThrow(new Error('The parameter "style" takes effect only when "mode" is one of "styled", "plain". Give "mode" such a value in `parameters` too, or leave out "style".'))
+  })
+
   it.each<[string, ModelParameter[], Record<string, unknown>, string]>([
     ['a text for a switch', [LOOP], { loop: 'yes' }, 'The parameter "loop" takes true or false.'],
     ['a number off the steps of a range', [SPEED], { speed: 0.72 }, 'The parameter "speed" takes a number from 0.7 to 1.2 in steps of 0.05.'],
@@ -181,6 +282,11 @@ describe('checkedParameterValues', () => {
     ['a text that is no option of a closed list', [LISTED_VOICE], { voice: VOICE_ID }, 'The parameter "voice" takes one of: "Aria", "Roger".'],
     ['a number for a list that also takes another text', [VOICE], { voice: 7 }, `The parameter "voice" takes one of: "Aria", "Roger", or the text of another value that the provider takes (one line, at most ${MAX_CUSTOM_VALUE_LENGTH} characters).`],
     ['an empty text for a parameter with no list', [ANY_VOICE], { voice: '' }, `The parameter "voice" takes a text of one line (at most ${MAX_CUSTOM_VALUE_LENGTH} characters).`],
+    ['a text over the limit of a text of lines', [SCRIPT], { script: 'a'.repeat(11) }, 'The parameter "script" takes a text (at most 10 characters).'],
+    ['a text of two lines for a text of one line with no limit', [TITLE], { title: 'a\nb' }, 'The parameter "title" takes a text of one line.'],
+    ['a number under a range with no top', [{ name: 'seed', label: 'Seed', min: -1, max: OPEN_BOUND }], { seed: -2 }, 'The parameter "seed" takes a whole number of at least -1.'],
+    ['a part number for a range with no bounds', [{ name: 'seed', label: 'Seed', min: -OPEN_BOUND, max: OPEN_BOUND }], { seed: 0.5 }, 'The parameter "seed" takes a whole number.'],
+    ['a number over a range of any number with no bottom', [{ name: 'cap', label: 'Cap', min: -OPEN_BOUND, max: 5, anyNumber: true }], { cap: 6 }, 'The parameter "cap" takes a number of at most 5.'],
   ])('refuses %s, and tells what the parameter takes', (_name, parameters, chosen, message) => {
     expect(() => checkedParameterValues(parameters, chosen)).toThrow(new Error(message))
   })
@@ -201,5 +307,15 @@ describe('cloneModelParameter', () => {
 
   it('keeps the mark of a parameter that also takes another text', () => {
     expect(cloneModelParameter(ANY_VOICE)).toStrictEqual({ name: 'voice', label: 'Voice', options: [], custom: true })
+  })
+
+  it('shares no condition, label list, or text facts with the parameter', () => {
+    const labeled: OptionsParameter = { name: 'size', label: 'Size', options: ['s'], optionLabels: ['Small'], custom: true, text: { lines: true }, shownWhen: { name: 'mode', values: ['styled'] } }
+    const copy = cloneModelParameter(labeled) as OptionsParameter
+    copy.optionLabels?.push('Large')
+    copy.shownWhen?.values.push('plain')
+    if (copy.text) copy.text.maxLength = 3
+
+    expect(labeled).toStrictEqual({ name: 'size', label: 'Size', options: ['s'], optionLabels: ['Small'], custom: true, text: { lines: true }, shownWhen: { name: 'mode', values: ['styled'] } })
   })
 })
