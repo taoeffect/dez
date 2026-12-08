@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { ClipFormat, TextFormat } from './mediaFormats'
+import type { ClipFormat, ImageAnswerFormat, TextFormat } from './mediaFormats'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { inputLengthCost, roundedPrice, type InputLengthPrice } from './modelPrices'
 import { nanogptFormat } from './nanogptFormat'
 import {
+  nanogptImageListPrice,
+  nanogptImagePrice,
   nanogptMusicEntryPrice,
   nanogptMusicListPrice,
   nanogptSpeechEntryPrice,
@@ -13,10 +15,11 @@ import {
   nanogptVideoEntryPrice,
   nanogptVideoListPrice,
 } from './nanogptPrices'
-import { nanogptAudioEntry, nanogptVideoEntry } from './testing'
+import { nanogptAudioEntry, nanogptImageEntry, nanogptVideoEntry } from './testing'
 
 const clips = nanogptFormat.clips as ClipFormat
 const texts = nanogptFormat.texts as TextFormat
+const images = nanogptFormat.images as ImageAnswerFormat
 
 const WHERE = 'The prices of the model are in `pricing` of `mediaEntry` (model_info with `part: mediaEntry`).'
 const priceError = (reason: string) => ({ error: `Dez cannot compute the price of a request with these values: ${reason}. ${WHERE}` })
@@ -349,5 +352,76 @@ describe('the prices of a NanoGPT transcription model', () => {
   ])('gives no price for %s', (_name, pricing) => {
     const entry = { id: 'test-stt', pricing }
     expect([nanogptTranscriptionEntryPrice(entry), nanogptTranscriptionListPrice(entry)]).toStrictEqual([undefined, undefined])
+  })
+})
+
+describe('the prices of a NanoGPT image model', () => {
+  const quote = (values: ParameterValues, mediaEntry: unknown) => images.quote?.usd('image', values, { entry: undefined, mediaEntry, records: undefined, priceAnswer: undefined })
+  // The list price for the default values of the model's parameters.
+  const listPrice = (id: string, kind: 'image' | 'upscale' = 'image') => {
+    const mediaEntry = nanogptImageEntry(id)
+    return nanogptFormat.listPrice?.(kind, effectiveParameterValues(images.parameters?.(kind, undefined, mediaEntry) ?? []), undefined, mediaEntry, {})
+  }
+  const priced = (pricing: Record<string, unknown>) => ({ id: 'test-image', pricing })
+
+  // Live: rev-animated at 512x512 cost $0.0017.
+  it('gives the price of the size of the request, else of `auto`, else the one price of every size', () => {
+    expect([
+      quote({ size: '512x512' }, nanogptImageEntry('rev-animated')),
+      quote({ size: '2048x2048' }, nanogptImageEntry('boltning')),
+      quote({}, nanogptImageEntry('bria/rmbg-3')),
+      quote({}, nanogptImageEntry('Upscaler')),
+      quote({ size: '2048x2048' }, priced({ per_image: { '1024*1024': 0.01, '2048*2048': 0.04 }, currency: 'USD' })),
+      quote({}, priced({ per_image: { auto: 0 }, currency: 'USD' })),
+    ]).toStrictEqual([0.0017, 0.0068, 0.018, 0.005, 0.04, 0])
+  })
+
+  it('takes the table of the rendering speed of the request, and `per_image` with no speed', () => {
+    const ideogram = nanogptImageEntry('ideogram/v4/fast')
+
+    expect([
+      quote({ size: '2048x2048', rendering_speed: 'TURBO' }, ideogram),
+      quote({ size: '2048x2048' }, ideogram),
+      quote({ rendering_speed: 'QUALITY' }, ideogram),
+      quote({ rendering_speed: 'SLOW' }, ideogram),
+    ]).toStrictEqual([0.021, 0.042, 0.0175, undefined])
+  })
+
+  it('gives the list price per image, with the size and the speed in its note when the price depends on them', () => {
+    expect([
+      listPrice('rev-animated'),
+      listPrice('boltning'),
+      listPrice('ideogram/v4/fast'),
+      listPrice('bria/rmbg-3', 'upscale'),
+      listPrice('kitani/morgana-v1.2'),
+    ]).toStrictEqual([
+      { unit: 'image', usd: 0.0017 },
+      { unit: 'image', usd: 0.0051, note: '1024x1024' },
+      { unit: 'image', usd: 0.010499, note: '1024x1024' },
+      { unit: 'image', usd: 0.018 },
+      { unit: 'image', usd: 0.01 },
+    ])
+    expect(nanogptImageListPrice({ size: '1024x1024', rendering_speed: 'TURBO' }, nanogptImageEntry('ideogram/v4/fast'))).toStrictEqual({ unit: 'image', usd: 0.00525, note: '1024x1024, TURBO' })
+  })
+
+  // Token prices (gpt-image), a bill by blocks of megapixels (Topaz), and
+  // a tier that no request field chooses (Recraft `pro`, MAI `flash`).
+  it.each([
+    ['gpt-image-2.6-flare', 'image'],
+    ['topaz-image-upscale', 'upscale'],
+    ['recraft-ai/recraft-vectorize/image-to-vector', 'upscale'],
+    ['microsoft/mai-image-2.7', 'image'],
+  ] as const)('gives no price of %s, whose prices Dez cannot count', (id, kind) => {
+    expect([quote({}, nanogptImageEntry(id)), listPrice(id, kind)]).toStrictEqual([undefined, undefined])
+  })
+
+  it.each([
+    ['another currency', { per_image: { auto: 0.01 }, currency: 'EUR' }],
+    ['an empty table', { per_image: {}, currency: 'USD' }],
+    ['sizes of more than one price and no size of the request', { per_image: { '512x512': 0.01, '1024x1024': 0.02 }, currency: 'USD' }],
+    ['a price that is no number', { per_image: { a: 0.01, b: 'free' }, currency: 'USD' }],
+    ['a price by the count of reference images', { per_image: { auto: 0.01 }, per_image_with_references: { auto: 0.02 }, currency: 'USD' }],
+  ])('gives no price for %s', (_name, pricing) => {
+    expect([nanogptImagePrice({}, priced(pricing)), nanogptImageListPrice({}, priced(pricing))]).toStrictEqual([undefined, undefined])
   })
 })

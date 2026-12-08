@@ -38,6 +38,32 @@ export const NANOGPT_AUDIO_KINDS: Readonly<Record<string, MediaKind | null>> = {
   'sonilo/video-to-music': null,
 }
 
+// The request kind of an image model whose inputs tell a wrong kind, by
+// model id; `null` for an entry that is no model of Dez. An image model
+// that is not here takes the kind of its inputs (`imageKind`,
+// nanogptFormat.ts).
+// https://api.nano-gpt.com/api/v1/images/models (checked 2026-12-08)
+export const NANOGPT_IMAGE_KINDS: Readonly<Record<string, MediaKind | null>> = {
+  // Each one changes only the part of its image that a mask marks, and
+  // makes nothing without the mask. Dez cannot send a mask.
+  'flux-pro/v1/erase': null,
+  'bria/fibo-edit-1.5/eraser': null,
+  'flux-lora/inpainting': null,
+  // It needs `output_aspect_ratio`, which its entry does not name: with no
+  // such field, the free 400 `MISSING_OUTPUT_ASPECT_RATIO` (checked live
+  // 2026-12-08).
+  Cropper: null,
+  // It "does not immediately generate an image itself": it names a model
+  // for the prompt.
+  'auto-image-selection': null,
+  // Upscalers whose entry also tells the input `text`, but that use no
+  // prompt (Kandinsky, Pruna), or only for one rare mode (Topaz: "supported
+  // only by Bloom algorithms in target mode").
+  'kandinsky/image-sr-2.0': 'upscale',
+  'topaz-image-upscale': 'upscale',
+  'pruna-ai/p-image/upscale': 'upscale',
+}
+
 // The kind of times that a request to a transcription model asks for
 // (`timestamp_granularities[]`), by model id: the models whose entry in
 // the audio list tells `timestamp_granularities`. A request takes one kind

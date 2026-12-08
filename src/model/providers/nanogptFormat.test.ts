@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest'
+import { bytesToBase64 } from '../../utils/base64'
 import { ExplainedError } from '../../utils/errorText'
+import type { ImageMediaType } from '../chat/images'
 import { inputImageRulesFor, type InputImageRules } from './clipImages'
 import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import type { ClipFormat, ClipInput, ClipJob, MediaInput, TextFormat, TextJob } from './mediaFormats'
+import type { ClipFormat, ClipInput, ClipJob, ImageAnswerFormat, MediaInput, TextFormat, TextJob } from './mediaFormats'
 import { OPEN_BOUND, type ModelParameter, type OptionsParameter } from './modelParameters'
 import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
 import { NANOGPT_AUDIO_KINDS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS } from './nanogptModels'
-import { nanogptAudioEntry, nanogptVideoEntry, thrownError } from './testing'
+import { nanogptAudioEntry, nanogptImageEntry, nanogptVideoEntry, thrownError } from './testing'
 import type { MediaKind } from './types'
 
 const clips = nanogptFormat.clips as ClipFormat
 const texts = nanogptFormat.texts as TextFormat
+const images = nanogptFormat.images as ImageAnswerFormat
 
 // An entry of the video list with these rows and defaults.
 function entryWith(parameters: Record<string, unknown>, more: Record<string, unknown> = {}): unknown {
@@ -1142,5 +1145,148 @@ describe('the job of a NanoGPT lyrics model', () => {
     }
     const failed = { status: 'error', error: 'Audio generation failed', refundAttempted: true, refundProcessed: true, rateLimited: false, terminal: true }
     expect(thrownError(() => lyricsJob().state(failed))).toStrictEqual(new JobNotMadeError('State: error: Audio generation failed', { cost: 0 }))
+  })
+})
+
+describe('the parameters of a NanoGPT image model', () => {
+  const imageParameters = (mediaEntry: unknown, kind: 'image' | 'upscale' = 'image') => images.parameters?.(kind, undefined, mediaEntry)
+  const withLists = (lists: Record<string, unknown>) => ({ id: 'test-image', supported_parameters: lists })
+
+  it('gives the option lists of the entry, each with the default that the entry tells', () => {
+    expect(imageParameters(nanogptImageEntry('gpt-image-2.6-flare'))).toStrictEqual([
+      { name: 'size', label: 'Size', options: ['1k', '2k', '4k'], default: '1k' },
+      {
+        name: 'aspect_ratio',
+        label: 'Aspect ratio',
+        options: ['1:1', '1:2', '2:1', '1:3', '3:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '9:21', '21:9'],
+      },
+      { name: 'quality', label: 'Quality', options: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      { name: 'background', label: 'Background', options: ['auto', 'opaque', 'transparent'] },
+      { name: 'complexity', label: 'Complexity', options: ['low', 'medium', 'high'], default: 'high' },
+      { name: 'output_format', label: 'Format', options: ['png', 'jpeg', 'webp', 'gif'] },
+    ])
+    expect(imageParameters(nanogptImageEntry('kitani/morgana-v1.2'))).toStrictEqual([
+      { name: 'quality', label: 'Quality', options: ['low', 'medium', 'high'], default: 'medium' },
+      { name: 'output_format', label: 'Format', options: ['png'] },
+    ])
+    expect(imageParameters(nanogptImageEntry('ideogram/v4/fast'))?.at(-1)).toStrictEqual({ name: 'rendering_speed', label: 'Rendering speed', options: ['TURBO', 'BALANCED', 'QUALITY'] })
+  })
+
+  // So that each request has a size that the price table names.
+  it('gives a size only for a choice of sizes, with `auto` as the default when it is listed, else the first size', () => {
+    expect(imageParameters(nanogptImageEntry('rev-animated'))).toStrictEqual([{
+      name: 'size',
+      label: 'Size',
+      options: ['512x512', '768x768', '512x768', '768x512', '1024x1024', '768x1024', '1024x768', '576x1024', '1024x576'],
+      default: '512x512',
+    }])
+    expect(imageParameters(withLists({ resolutions: ['1024x1024', 'auto'] }))).toStrictEqual([{ name: 'size', label: 'Size', options: ['1024x1024', 'auto'], default: 'auto' }])
+    expect([imageParameters(nanogptImageEntry('bria/rmbg-3'), 'upscale'), imageParameters(nanogptImageEntry('Upscaler'), 'upscale')]).toStrictEqual([[], []])
+  })
+
+  // Topaz upscales by a factor (`scale`) when the request has no size.
+  it('gives no default size and no mode of the upscaler to a model whose sizes have a mode', () => {
+    const topaz = imageParameters(nanogptImageEntry('topaz-image-upscale'), 'upscale')
+
+    expect(topaz?.map(({ name }) => name)).toStrictEqual(['size', 'topaz_model', 'output_format'])
+    expect([topaz?.[0], topaz?.[2]]).toStrictEqual([{ name: 'size', label: 'Size', options: ['2k', '4k', '8k'] }, { name: 'output_format', label: 'Format', options: ['jpeg', 'png'] }])
+  })
+
+  it('gives only the formats that Dez stores, with the first one as the default when the model makes others too', () => {
+    expect(imageParameters(withLists({ output_format: ['tiff', 'PNG', 'jpeg'] }))).toStrictEqual([{ name: 'output_format', label: 'Format', options: ['PNG', 'jpeg'], default: 'PNG' }])
+  })
+
+  it('names the formats of a model that makes only files that Dez does not store', () => {
+    const unstored = (lists: Record<string, unknown>) => images.unstoredOutput?.('image', undefined, withLists(lists))
+
+    expect([unstored({ output_format: ['tiff', 'bmp'] }), unstored({ output_format: ['tiff', 'png'] }), unstored({})]).toStrictEqual(['TIFF or BMP', undefined, undefined])
+  })
+})
+
+// The most bytes of one image whose data URL fits in the body: the room
+// of the files, less the longest head (`data:image/svg+xml;base64,`, 26
+// characters), in whole groups of 4 base64 characters.
+const MOST_IMAGE_BYTES = 3 * Math.floor((32 * 1024 * 1024 - 256 * 1024 - 26) / 4)
+
+describe('the input images of a NanoGPT image model', () => {
+  const rules = (kind: MediaKind, id: string) => nanogptFormat.imageRules?.(kind, undefined, nanogptImageEntry(id))
+
+  it('takes the count of the entry, and the smallest limits of NanoGPT\'s route and of the model\'s provider', () => {
+    expect([
+      rules('image', 'microsoft/mai-image-2.7'),
+      rules('upscale', 'recraft-ai/recraft-vectorize/image-to-vector'),
+      rules('upscale', 'topaz-image-upscale'),
+    ]).toStrictEqual([
+      { maxImages: 5, maxBytes: 6_000_000, size: { minShortSide: 8, maxLongSide: 16384, maxPixels: 4_194_304 } },
+      { maxImages: 1, maxBytes: MOST_IMAGE_BYTES, size: { minShortSide: 8, maxLongSide: 4096 } },
+      { maxImages: 1, maxBytes: MOST_IMAGE_BYTES, size: { minShortSide: 64, maxLongSide: 16384, maxPixels: 40_000_000 } },
+    ])
+  })
+
+  it('gives one image of at most the data limit of the docs to an entry with no limits, and none to a model that takes only a text', () => {
+    const withImages = { architecture: { input_modalities: ['text', 'image'] }, supported_parameters: { max_input_images: 3 } }
+
+    expect([rules('image', 'SDXL-ArliMix-v1'), rules('upscale', 'Upscaler'), rules('image', 'rev-animated')]).toStrictEqual([
+      { maxImages: 1, maxBytes: NANOGPT_MAX_INPUT_BYTES },
+      { maxImages: 1, maxBytes: NANOGPT_MAX_INPUT_BYTES },
+      undefined,
+    ])
+    expect(nanogptFormat.imageRules?.('image', undefined, withImages)).toStrictEqual({ maxImages: 3, maxBytes: NANOGPT_MAX_INPUT_BYTES })
+  })
+})
+
+describe('the request of a NanoGPT image', () => {
+  const image = (data: string, mediaType: ImageMediaType = 'image/png') => ({ type: 'image' as const, mediaType, data })
+
+  it('sends the values, the model, and the prompt to the image route of the OpenAI form, on the host of the base URL', () => {
+    expect(images.request('image', `${BASE_URL}/`, 'rev-animated', { prompt: 'A red ball', images: [], values: { size: '512x512' } })).toStrictEqual({
+      url: 'https://api.nano-gpt.com/v1/images/generations',
+      body: { size: '512x512', model: 'rev-animated', prompt: 'A red ball' },
+    })
+  })
+
+  it('sends one input image in `imageDataUrl`, more in `imageDataUrls`, and no prompt to a model that changes an image', () => {
+    expect([
+      images.request('upscale', BASE_URL, 'bria/rmbg-3', { prompt: 'Make it larger', images: [image('AAAA')], values: {} }).body,
+      images.request('image', BASE_URL, 'microsoft/mai-image-2.7', { prompt: 'Mix them', images: [image('AAAA'), image('BBBB', 'image/jpeg')], values: {} }).body,
+    ]).toStrictEqual([
+      { model: 'bria/rmbg-3', imageDataUrl: 'data:image/png;base64,AAAA' },
+      { model: 'microsoft/mai-image-2.7', prompt: 'Mix them', imageDataUrls: ['data:image/png;base64,AAAA', 'data:image/jpeg;base64,BBBB'] },
+    ])
+  })
+
+  it('takes an image of the most bytes of the rules, and refuses data URLs that do not fit in the body', () => {
+    const send = (...data: string[]) => images.request('upscale', BASE_URL, 'bria/rmbg-3', { prompt: '', images: data.map((one) => image(one, 'image/svg+xml')), values: {} })
+
+    expect(send('A'.repeat(MOST_IMAGE_BYTES / 3 * 4)).body?.imageDataUrl).toHaveLength(MOST_IMAGE_BYTES / 3 * 4 + 26)
+    expect(thrownError(() => send('A'.repeat(17_000_000), 'A'.repeat(17_000_000)))).toStrictEqual(new ExplainedError(
+      'The images of this request are 32.4 MB as data, and the provider takes at most 31.8 MB of them in one request. Send fewer or smaller images.',
+    ))
+  })
+})
+
+describe('the answer of a NanoGPT image request', () => {
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1])
+  const made = { data: [{ b64_json: bytesToBase64(PNG) }] }
+  const answer = (value: unknown) => images.parseResponse('image', { status: 200, headers: { 'content-type': 'application/json' } }, new TextEncoder().encode(JSON.stringify(value)))
+
+  // The fields of a live answer (2026-12-08), with a shorter image.
+  it('gives each image, and the cost that NanoGPT charged in USD', () => {
+    expect(answer({ created: 1796774400, ...made, cost: 0.0017, paymentSource: 'USD', remainingBalance: 4.2, requestId: 'req-1' }))
+      .toStrictEqual({ media: [{ bytes: PNG, mediaType: 'image/png' }], cost: 0.0017 })
+  })
+
+  it('counts no cost paid in another currency than USD, or not told', () => {
+    expect([answer({ ...made, cost: 0.5, paymentSource: 'XNO' }), answer(made)]).toStrictEqual([
+      { media: [{ bytes: PNG, mediaType: 'image/png' }] },
+      { media: [{ bytes: PNG, mediaType: 'image/png' }] },
+    ])
+  })
+
+  it('fails an answer with no image, and an image that is only a link', () => {
+    expect([
+      thrownError(() => answer({ data: [], cost: 0 })),
+      thrownError(() => answer({ data: [{ url: 'https://images.example.com/a.png' }] })),
+    ]).toStrictEqual([new UnusableAnswerError('The answer holds no image.'), new UnusableAnswerError('The image is not base64 text.')])
   })
 })

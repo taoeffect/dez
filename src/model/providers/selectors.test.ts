@@ -641,11 +641,20 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['voxtral-small-transcribe-3-0', 'transcription', ['text'], 1],
     ['qwen/qwen3-asr-0.6b', 'transcription', ['text'], 1],
   ]
+  // The erasers that need a mask are no models of Dez.
   const IMAGE_KINDS = [
     ['bria/rmbg-3', 'upscale', ['image'], 2],
     ['Upscaler', 'upscale', ['image'], 2],
     ['SDXL-ArliMix-v1', 'image', ['image'], 2],
     ['boltning', 'image', ['image'], 2],
+    ['rev-animated', 'image', ['image'], 2],
+    ['ideogram/v4/fast', 'image', ['image'], 2],
+    ['pruna-ai/p-image/text-to-image', 'image', ['image'], 2],
+    ['gpt-image-2.6-flare', 'image', ['image'], 2],
+    ['recraft-ai/recraft-vectorize/image-to-vector', 'upscale', ['image'], 2],
+    ['topaz-image-upscale', 'upscale', ['image'], 2],
+    ['microsoft/mai-image-2.7', 'image', ['image'], 2],
+    ['kitani/morgana-v1.2', 'image', ['image'], 2],
   ]
   const check = async () => sbp('dez.provider/listModelsResult', 'nano') as Promise<ProviderModelsResult>
 
@@ -1775,7 +1784,7 @@ describe('media requests', () => {
   // cache, so the text names it by its id.
   it.each([
     ['imageEdit', 'm edits an image. Paste an image, or name one with @id.'],
-    ['upscale', 'm makes an image larger. Paste an image, or name one with @id.'],
+    ['upscale', 'm changes an image. Paste an image, or name one with @id.'],
     ['imageToVideo', 'm makes a video from an image. Paste an image, or name one with @id.'],
   ] as const)('refuses a %s request with no image, before any request', async (kind, message) => {
     await expect(generate({ kind })).rejects.toStrictEqual(new ExplainedError(message))

@@ -1,4 +1,5 @@
 import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
+import nanogptImageList from './nanogptCatalog.image.fixture.json'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import type { ModelDisplayNames, ProviderInfo } from './types'
 
@@ -15,6 +16,14 @@ export function nanogptVideoEntry(id: string): unknown {
 export function nanogptAudioEntry(id: string): unknown {
   const entry = nanogptAudioList.data.find((candidate) => candidate.id === id)
   if (!entry) throw new Error(`The audio fixture has no model ${id}.`)
+  return entry
+}
+
+/** Unit tests only: the entry of the model `id` in the fixture of the
+ *  NanoGPT image list. */
+export function nanogptImageEntry(id: string): unknown {
+  const entry = nanogptImageList.data.find((candidate) => candidate.id === id)
+  if (!entry) throw new Error(`The image fixture has no model ${id}.`)
   return entry
 }
 

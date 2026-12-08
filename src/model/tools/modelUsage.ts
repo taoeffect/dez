@@ -233,7 +233,7 @@ type MediaUsage = { [Kind in MediaKind]: { images?: string } & (Kind extends NoP
 const MEDIA_USAGE: Readonly<MediaUsage> = {
   image: { prompt: 'The text of the message is the prompt.', images: 'They are references for the new image.' },
   imageEdit: { prompt: 'The text of the message tells what to change.', images: 'The first one is the image to edit, and the others are references.' },
-  upscale: { images: 'It makes that image larger.' },
+  upscale: { images: 'It changes that image: for example, it makes the image larger or removes its background.' },
   tts: { prompt: 'The text of the message is the text that it speaks.' },
   music: { prompt: 'The text of the message is the prompt (for a song: its style).' },
   video: { prompt: 'The text of the message is the prompt.', images: USAGE_TEXTS.frames },

@@ -2296,26 +2296,29 @@ describe('media model data', () => {
     })
   })
 
-  it('gives the size rules of the input images of a request: of the model for a video, of the API\'s request for an edit and an upscale', () => {
+  it('gives the size rules of the input images of a request: of the model when it has its own, else of the API\'s request for an edit and an upscale', () => {
     const size = { minShortSide: 300, minAspectRatio: 0.4, maxAspectRatio: 2.5 }
     const model = { images: { maxImages: 2, size } }
+    const noSize = { images: { maxImages: 2 } }
 
     expect([
       veniceLike.inputImageSize('imageToVideo', model),
       veniceLike.inputImageSize('video', model),
+      // A model whose list tells the rules of its images (NanoGPT).
       veniceLike.inputImageSize('imageEdit', model),
+      veniceLike.inputImageSize('imageEdit', noSize),
       // No upper limit: a smaller copy would lose detail.
-      veniceLike.inputImageSize('upscale', model),
+      veniceLike.inputImageSize('upscale', null),
       // An image request with no input image, and a clip of a model that
       // the model cache does not know or that tells no rules.
-      veniceLike.inputImageSize('image', model),
+      veniceLike.inputImageSize('image', noSize),
       veniceLike.inputImageSize('imageToVideo', null),
-      veniceLike.inputImageSize('imageToVideo', { images: { maxImages: 2 } }),
+      veniceLike.inputImageSize('imageToVideo', noSize),
       // The OpenRouter docs tell no rule, and a provider with no media
       // API has none.
       openRouterLike.inputImageSize('imageEdit', null),
       customProvider({}).inputImageSize('imageEdit', null),
-    ]).toStrictEqual([size, size, { minShortSide: 256, maxPixels: 33_177_600 }, { minShortSide: 256 }, undefined, undefined, undefined, undefined, undefined])
+    ]).toStrictEqual([size, size, size, { minShortSide: 256, maxPixels: 33_177_600 }, { minShortSide: 256 }, undefined, undefined, undefined, undefined, undefined])
   })
 
   it('merges the body parts of the config into the media requests of the kind and the models that they name, in list order', () => {

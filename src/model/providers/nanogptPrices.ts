@@ -550,3 +550,81 @@ export function nanogptTranscriptionListPrice(mediaEntry: unknown): ModelPrice |
   if (price === undefined) return undefined
   return 'usd' in price ? unitPrice('clip', price.usd) : unitPrice('second', price.byInputLength.usdPerSecond, inputLengthText(price.byInputLength))
 }
+
+// The keys of the `pricing` object of an entry in the image list whose
+// rule Dez knows (the image list of 2026-12-08):
+// - `per_image`: the price of one image by its size, the `size` of the
+//   request (a value of `supported_parameters.resolutions`). Some keys
+//   write `1024*1024` for the size `1024x1024`. A model whose sizes all
+//   have one price has that price for any size; a request with no size
+//   has the price of `auto`.
+// - `by_rendering_speed`: a `per_image` table for each value of
+//   `rendering_speed`. A request with no value has the price of
+//   `per_image`, which is the table of the provider's default speed.
+// - `lora`: the price of a request with LoRA weights, which Dez does not
+//   send.
+// - `per_megapixel`, `megapixel_pixels`: the rule that gave `per_image`.
+// Other keys give no price, as they change the price in a way that Dez
+// does not count: a price that changes with the count of reference images
+// (`per_image_with_references`, `included_reference_images`,
+// `extra_reference_image_per_output`), token prices
+// (`token_rates_per_million`), a bill by the size of the output
+// (`billing` with `bands` or `tariffs`), and a tier that the entry does
+// not tell how to choose (`pro`, `flash`). An empty `per_image` (the
+// Topaz models) is no price. A live check of 2026-12-08 agrees:
+// rev-animated at `512x512` cost the $0.0017 of its `per_image`.
+// https://api.nano-gpt.com/api/v1/images/models (2026-12-08)
+const IMAGE_PRICE_KEYS: ReadonlySet<string> = new Set(['currency', 'per_image', 'by_rendering_speed', 'lora', 'per_megapixel', 'megapixel_pixels'])
+
+// A size as a key of `per_image`: `1024*1024` and `1024x1024` are the same
+// size.
+function sizeKey(size: string): string {
+  return size.replaceAll('*', 'x')
+}
+
+function optionText(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
+}
+
+// The price of one image of a `per_image` table for the size `size`
+// (undefined: the request sends no size), with whether the sizes of the
+// table have more than one price.
+function perImagePrice(table: unknown, size: string | undefined): { usd: number, bySize: boolean } | undefined {
+  if (!isRecord(table)) return undefined
+  const prices = new Map(Object.entries(table).map(([key, usd]) => [sizeKey(key), priceNumber(usd)] as const))
+  const all = [...prices.values()]
+  const onePrice = all.length > 0 && all.every((usd) => usd !== undefined && usd === all[0]) ? all[0] : undefined
+  const usd = prices.get(sizeKey(size ?? 'auto')) ?? onePrice
+  return usd === undefined ? undefined : { usd, bySize: onePrice === undefined }
+}
+
+// The price of one request of a NanoGPT image model with `values`, with
+// the values that it depends on; undefined when Dez has no price.
+function imagePrice(values: ParameterValues, mediaEntry: unknown): { usd: number, options: string[] } | undefined {
+  const pricing = valueAtPath(mediaEntry, 'pricing')
+  if (!isRecord(pricing) || Object.keys(pricing).some((key) => !IMAGE_PRICE_KEYS.has(key))) return undefined
+  if (pricing.currency !== undefined && pricing.currency !== 'USD') return undefined
+  const size = optionText(values.size)
+  const speedTables = isRecord(pricing.by_rendering_speed) ? pricing.by_rendering_speed : undefined
+  const speed = speedTables && optionText(values.rendering_speed)
+  const price = perImagePrice(speedTables && speed !== undefined ? ownEntry(speedTables, speed) : pricing.per_image, size)
+  if (price === undefined) return undefined
+  const options = [...(price.bySize && size !== undefined ? [size] : []), ...(speed === undefined ? [] : [speed])]
+  return { usd: roundedPrice(price.usd), options }
+}
+
+/** The price in USD of one request of a NanoGPT image model with `values`
+ *  (`ImageQuoteFormat.usd`), from its entry in the image list; undefined
+ *  when Dez has no price. */
+export function nanogptImagePrice(values: ParameterValues, mediaEntry: unknown): number | undefined {
+  return imagePrice(values, mediaEntry)?.usd
+}
+
+/** The list price of a NanoGPT image model for the default values of its
+ *  parameters (`MediaFormat.listPrice`): the price of one image, with the
+ *  size and the rendering speed that it is for in its note; undefined when
+ *  Dez has no price. */
+export function nanogptImageListPrice(values: ParameterValues, mediaEntry: unknown): ModelPrice | undefined {
+  const price = imagePrice(values, mediaEntry)
+  return price === undefined ? undefined : unitPrice('image', price.usd, price.options.join(', '))
+}

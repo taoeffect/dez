@@ -1,5 +1,6 @@
 import { bytesToBase64 } from '../../utils/base64'
 import { sanitizeErrorText } from '../../utils/protocol/errors'
+import { imageMediaType } from '../chat/images'
 import { mediaFileExtension } from '../chat/mediaFiles'
 import { UnusableAnswerError } from './errors'
 import type { InputClipPart } from './mediaFormats'
@@ -102,6 +103,13 @@ export function clipUrl(clip: InputClipPart): string {
 // extension (some servers read that) and names no local path.
 export function clipFormFile(name: string, { bytes, mediaType }: { bytes: Uint8Array, mediaType: string }): MultipartField {
   return { name, file: { bytes, mediaType, fileName: `clip.${mediaFileExtension(mediaType, null) ?? 'bin'}` } }
+}
+
+// Whether an `output_format` value of an image model names a type that Dez
+// stores. The values are extension names (`png`, `jpeg`, `webp`, `svg`),
+// so the extension map of the stored types reads them.
+export function isStoredImageFormat(format: OptionValue): boolean {
+  return typeof format === 'string' && imageMediaType(`.${format.toLowerCase()}`) !== null
 }
 
 export function jsonBody(body: Uint8Array): unknown {

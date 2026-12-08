@@ -554,12 +554,14 @@ export class Provider {
   }
 
   // The size rules (imageSize.ts) of each input image of a request of
-  // `kind`: for a video, the rules of the model (`model`: what the model
-  // cache knows of it, or null); for an edit or an upscale, the rules of
-  // the media API's request (`ImageFormat.inputImageSize`). Undefined when
-  // the provider tells none.
+  // `kind`: the rules of the model when it has its own (`model`: what the
+  // model cache knows of it, or null; a video model, or a NanoGPT image
+  // model), else, for an edit or an upscale, the rules of the media API's
+  // request (`ImageFormat.inputImageSize`). Undefined when the provider
+  // tells none.
   inputImageSize(kind: MediaKind, model: Pick<ModelInfo, 'images'> | null): ImageSizeRules | undefined {
-    if (isClipKind(kind) || isTextKind(kind)) return model?.images?.size
+    const own = model?.images?.size
+    if (own || isClipKind(kind) || isTextKind(kind)) return own
     return this.mediaFormatOrNone()?.images?.inputImageSize?.[kind]
   }
 

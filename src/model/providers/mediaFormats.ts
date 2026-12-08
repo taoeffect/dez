@@ -3,7 +3,7 @@ import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
 import { responseContentType, type NativeHttpResponseHead } from '../../utils/protocol/nativeHttp'
 import type { ImageSize } from '../chat/imageDrawing'
-import { imageMediaType, type ImageMediaType } from '../chat/images'
+import type { ImageMediaType } from '../chat/images'
 import type { MediaTagKind } from '../chat/mediaTags'
 import { clipMediaTypeOfExtension } from '../chat/mediaFiles'
 import type { ModelOutput } from '../modelOutputs'
@@ -18,7 +18,7 @@ import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { generatedBase64Image, generatedImage } from './generatedImages'
 import { imageSizeRules, positiveLimit, type ImageSizeRules, type InputImageLimits } from './imageSize'
 import type { MultipartField } from './multipart'
-import { clipFormFile, clipUrl, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes, videoPriceError } from './mediaFormatParts'
+import { clipFormFile, clipUrl, isClipUrl, isStoredImageFormat, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes, videoPriceError } from './mediaFormatParts'
 import type { ModelDocs } from './modelDocs'
 import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
@@ -1418,13 +1418,6 @@ function openRouterImageItem(image: ChatImagePart): { type: 'image_url', image_u
 // https://openrouter.ai/docs/guides/overview/multimodal/image-generation
 function openRouterImageOptions(mediaEntry: unknown, name: string): OptionValue[] {
   return listedValues(valueAtPath(mediaEntry, `supported_parameters.${name}.values`))
-}
-
-// Whether an `output_format` value of OpenRouter's image list names a type
-// that Dez stores. The values are extension names (`png`, `jpeg`, `webp`,
-// `svg`), so the extension map of the stored types reads them.
-function isStoredImageFormat(format: OptionValue): boolean {
-  return typeof format === 'string' && imageMediaType(`.${format.toLowerCase()}`) !== null
 }
 
 // The values of `response_format` of OpenRouter's speech request whose

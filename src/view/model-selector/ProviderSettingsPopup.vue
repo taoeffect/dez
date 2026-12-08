@@ -119,13 +119,14 @@ const lyricsHint = computed(() => {
   return lyrics ? lyricsHowTo(lyrics) : null
 })
 
-// An upscale takes an image and no text (`upscale` in
+// An upscale model changes one image (it makes it larger, or removes its
+// background, for example) and takes no text (`upscale` in
 // model/providers/types.ts), which a message does not show, so the popup
 // tells it.
 const inputHint = computed(() => {
   const model = cachedModel.value
   if (!model || effectiveRequest(model) !== 'upscale') return null
-  return 'This model makes an image larger. It takes one image (pasted, or named with @id); the text of the message is not sent.'
+  return 'This model changes an image (for example, it makes the image larger, or removes its background). It takes one image (pasted, or named with @id); the text of the message is not sent.'
 })
 
 // The values that the user chose for the active model.

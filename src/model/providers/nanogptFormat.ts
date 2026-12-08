@@ -10,8 +10,10 @@ import { cloneInputClipRules, type ClipKindRules, type InputClipRules, type Inpu
 import type { ClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import { clipFormFile, clipUrl, isClipUrl, jobStateText, listedValues, optionsParameter, sourceClip, switchParameter, transcriptTimes } from './mediaFormatParts'
-import type { ClipFormat, ClipInput, ClipJob, ClipLocation, MediaFormat, MediaListModel, MediaWireRequest, TextFormat, TextJob, TextResult } from './mediaFormats'
+import { generatedBase64Image } from './generatedImages'
+import { imageSizeRules, positiveLimit } from './imageSize'
+import { clipFormFile, clipUrl, isClipUrl, isStoredImageFormat, jobStateText, jsonBody, listedValues, optionsParameter, sourceClip, switchParameter, transcriptTimes } from './mediaFormatParts'
+import type { AnswerCost, ClipFormat, ClipInput, ClipJob, ClipLocation, ImageAnswerFormat, MediaFormat, MediaListModel, MediaWireRequest, TextFormat, TextJob, TextResult } from './mediaFormats'
 import {
   isOptionValue,
   OPEN_BOUND,
@@ -25,8 +27,10 @@ import {
 } from './modelParameters'
 import { roundedPrice } from './modelPrices'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_AUDIO_KINDS, NANOGPT_LYRICS_MODELS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_IMAGE_KINDS, NANOGPT_LYRICS_MODELS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
 import {
+  nanogptImageListPrice,
+  nanogptImagePrice,
   nanogptMusicEntryPrice,
   nanogptMusicListPrice,
   nanogptSpeechEntryPrice,
@@ -36,7 +40,7 @@ import {
   nanogptVideoEntryPrice,
   nanogptVideoListPrice,
 } from './nanogptPrices'
-import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind, type TranscriptTimes } from './types'
+import { CLIP_KINDS, isClipKind, isTextKind, sendsPrompt, type ClipKind, type MediaKind, type TranscriptTimes } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
 // model list holds only its text models (every entry tells the output
@@ -61,7 +65,11 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind, type
 // (`transcriptionParameters`, `transcriptionClipRules`); its request goes
 // to the transcription route, which answers with the text, or with a job
 // for some models (`texts`). A model that writes down the lyrics of a song
-// (`NANOGPT_LYRICS_MODELS`) runs on the speech route as a job.
+// (`NANOGPT_LYRICS_MODELS`) runs on the speech route as a job. An image
+// model reads its parameters, the rules of its input images, and its price
+// from its entry in the image list (`imageParameters`, `imageModelRules`,
+// nanogptPrices.ts); its request goes to the image route of the OpenAI
+// form, which answers with the images (`images`).
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
@@ -70,6 +78,8 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind, type
 // https://docs.nano-gpt.com/api-reference/endpoint/speech.md
 // https://docs.nano-gpt.com/api-reference/endpoint/tts-status.md
 // https://docs.nano-gpt.com/api-reference/endpoint/transcribe
+// https://docs.nano-gpt.com/api-reference/endpoint/image-generation-openai.md
+// https://docs.nano-gpt.com/api-reference/image-generation.md
 
 type Entry = Record<string, unknown>
 
@@ -151,12 +161,16 @@ function audioKind(entry: Entry): MediaKind | null {
   return listed !== undefined ? listed : ownEntry(AUDIO_CATEGORY_KINDS, entry.category) ?? null
 }
 
-// An image model that takes no text (`image->image`: upscalers, and models
-// that remove a background or a text, or that turn an image into vectors)
-// changes its one input image with no prompt, as an `upscale` model does.
-// The others make an image from a text, and some of them also take input
-// images (`supported_parameters.input_image_constraints`).
-function imageKind(entry: Entry): MediaKind {
+// The kind of an image model: its row's (`NANOGPT_IMAGE_KINDS`), else from
+// its inputs. A model that takes no text (`image->image`: upscalers, and
+// models that remove a background or a text, or that turn an image into
+// vectors) changes its one input image with no prompt, as an `upscale`
+// model does. The others make an image from a text, and some of them also
+// take input images as references or as the image to edit
+// (`supported_parameters.input_image_constraints`).
+function imageKind(entry: Entry): MediaKind | null {
+  const listed = ownEntry(NANOGPT_IMAGE_KINDS, entry.id)
+  if (listed !== undefined) return listed
   return inputKinds(entry).has('text') ? 'image' : 'upscale'
 }
 
@@ -618,6 +632,11 @@ export const NANOGPT_MAX_INPUT_BYTES = 4_000_000
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 const BODY_ROOM_BYTES = 256 * 1024
 
+// The most bytes of one input image whose data URL (a head such as
+// `data:image/png;base64,`, then 4 characters of base64 text for each 3
+// bytes) fits in the room of the files in the body.
+const MAX_DATA_URL_IMAGE_BYTES = 3 * Math.floor((MAX_BODY_BYTES - BODY_ROOM_BYTES - 'data:image/svg+xml;base64,'.length) / 4)
+
 // The list rows of input files, each one by its own name: a list row can
 // have the alias of a single field (`audios` has `audioUrl`). `keyframes`
 // takes images with times, which Dez does not send.
@@ -721,12 +740,15 @@ function entryImageRules(mediaEntry: unknown): InputImageRules | undefined {
   return { ...own(fields, fields.length, asReferences), whenParameter: { name: mode[0], value: REFERENCE_MODE, rules: own([list.field], listCount, true) } }
 }
 
-// The image rules of the entry, with the facts of the model's row in
-// `NANOGPT_VIDEO_INPUTS` over them (each image at most
+// The image rules of a video model's entry, with the facts of the model's
+// row in `NANOGPT_VIDEO_INPUTS` over them (each image at most
 // `NANOGPT_MAX_INPUT_BYTES` in every mode). A row adds to the images of
-// an entry, and makes no model of an entry with no image take one.
+// an entry, and makes no model of an entry with no image take one. An
+// image model has the rules of its entry in the image list
+// (`imageModelRules`).
 function imageRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputImageRules | undefined {
-  if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
+  if (!isClipKind(kind)) return isTextKind(kind) ? undefined : imageModelRules(mediaEntry)
+  if (!isVideoKind(kind)) return undefined
   const rules = entryImageRules(mediaEntry)
   const own = videoInputs(mediaEntry)?.images
   if (!rules || !own) return rules
@@ -736,6 +758,36 @@ function imageRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): Inpu
     ...fewest,
     ...(whenParameter && { whenParameter: { ...whenParameter, rules: { ...whenParameter.rules, maxBytes: NANOGPT_MAX_INPUT_BYTES } } }),
   })
+}
+
+// The input images of an image model, from its entry in the image list:
+// at most `input_image_constraints.max_items` (else `max_input_images`,
+// else 1), each one in the limits of NanoGPT's route and of the model's
+// provider (`input_image_constraints.route` and `.provider`; each pair of
+// limits of the list has one value for the width and the height). The
+// docs tell "Uploads should be 4 MB or smaller after encoding", but the
+// limits of the entries are NanoGPT's own checks of each model ("route-
+// level validation before provider submission"), so they win; an entry
+// with no limit of bytes gets `NANOGPT_MAX_INPUT_BYTES`. Each image also
+// fits as base64 text in the body that the API takes. A model that takes
+// only a text takes no image.
+function imageModelRules(mediaEntry: unknown): InputImageRules | undefined {
+  if (!isRecord(mediaEntry) || !inputKinds(mediaEntry).has('image')) return undefined
+  const constraints = valueAtPath(mediaEntry, 'supported_parameters.input_image_constraints')
+  const maxImages = positiveLimit(valueAtPath(constraints, 'max_items'), true)
+    ?? positiveLimit(valueAtPath(mediaEntry, 'supported_parameters.max_input_images'), true)
+    ?? 1
+  const limits = [valueAtPath(constraints, 'route'), valueAtPath(constraints, 'provider')].filter(isRecord)
+  const listed = (names: string[]) => limits.flatMap((limit) => names.flatMap((name) => positiveLimit(limit[name], true) ?? []))
+  const most = (...names: string[]) => (listed(names).length > 0 ? Math.min(...listed(names)) : undefined)
+  const least = (...names: string[]) => (listed(names).length > 0 ? Math.max(...listed(names)) : undefined)
+  const size = imageSizeRules({
+    minShortSide: least('min_width', 'min_height'),
+    maxLongSide: most('max_width', 'max_height'),
+    maxPixels: most('max_total_pixels'),
+  })
+  const maxBytes = Math.min(most('max_bytes') ?? NANOGPT_MAX_INPUT_BYTES, MAX_DATA_URL_IMAGE_BYTES)
+  return { maxImages, maxBytes, ...(size && { size }) }
 }
 
 // The rules of the input clips of `clipKind` of a video model of `kind`,
@@ -870,6 +922,15 @@ function placeFiles(body: Record<string, unknown>, files: readonly FileValue[], 
   if (next < files.length) throw new Error(`The request has ${files.length} input files of a kind, and the model has fields for ${next}.`)
 }
 
+// Throws when the data URLs of a request, `dataLength` characters in all,
+// do not fit in the body that the API takes. `files` names them for the
+// user: `images`, or `images and clips`.
+function checkDataRoom(dataLength: number, files: string): void {
+  const room = MAX_BODY_BYTES - BODY_ROOM_BYTES
+  if (dataLength <= room) return
+  throw new ExplainedError(`The ${files} of this request are ${byteSizeText(dataLength)} as data, and the provider takes at most ${byteSizeText(room)} of them in one request. Send fewer or smaller ${files}.`)
+}
+
 // The input fields of a request: its images and clips, each kind in its
 // fields (`ClipInput.inputFields`, else the generic fields). Throws when
 // the data URLs do not fit in the body that the API takes.
@@ -881,10 +942,7 @@ function inputFileFields(input: ClipInput): Record<string, unknown> {
   ))
   const audio = clipFiles('audio')
   const video = clipFiles('video')
-  const dataLength = [...images, ...audio, ...video].reduce((sum, file) => sum + ('data' in file ? file.data.length : 0), 0)
-  if (dataLength > MAX_BODY_BYTES - BODY_ROOM_BYTES) {
-    throw new ExplainedError(`The images and clips of this request are ${byteSizeText(dataLength)} as data, and the provider takes at most ${byteSizeText(MAX_BODY_BYTES - BODY_ROOM_BYTES)} of them in one request. Send fewer or smaller images and clips.`)
-  }
+  checkDataRoom([...images, ...audio, ...video].reduce((sum, file) => sum + ('data' in file ? file.data.length : 0), 0), 'images and clips')
   placeFiles(body, images, input.inputFields?.images ?? GENERIC_FIELDS.images)
   placeFiles(body, audio, input.inputFields?.audio ?? GENERIC_FIELDS.audio)
   placeFiles(body, video, input.inputFields?.video ?? GENERIC_FIELDS.video)
@@ -920,17 +978,24 @@ const SPEECH_FAILED_STATES: ReadonlySet<string> = new Set([...FAILED_STATES, 'er
 
 const NOT_A_JOB = 'The answer to the clip request is neither a clip nor a job.'
 
+// Whether the `cost` of an answer is in USD: its `paymentSource` is `USD`,
+// or it names none. `XNO` is a payment from a Nano balance, which is no
+// price in USD.
+function costInUsd(data: unknown): boolean {
+  const paymentSource = valueAtPath(data, 'paymentSource')
+  return typeof paymentSource !== 'string' || paymentSource.toUpperCase() === 'USD'
+}
+
 // What a submit answer tells of its job, or a resume record of it: its id,
 // and `cost`, the estimated or charged price, in the currency of
-// `paymentSource`: `USD`, or `XNO` for a job paid from a Nano balance,
-// which is no price in USD (`submitCost` is then undefined). `ticket`, the
-// resume record, keeps only these.
+// `paymentSource` (`costInUsd`; `submitCost` is undefined for a price in
+// another currency). `ticket`, the resume record, keeps only these.
 function jobTicket(data: unknown): { runId: string, ticket: JsonObject, paidInUsd: boolean, submitCost: number | undefined } {
   const runId = submittedRunId(data)
   if (runId === undefined) throw new UnusableAnswerError(NOT_A_JOB)
   const cost = valueAtPath(data, 'cost')
   const paymentSource = valueAtPath(data, 'paymentSource')
-  const paidInUsd = typeof paymentSource !== 'string' || paymentSource.toUpperCase() === 'USD'
+  const paidInUsd = costInUsd(data)
   return {
     runId,
     ticket: { runId, ...(typeof cost === 'number' && { cost }), ...(typeof paymentSource === 'string' && { paymentSource }) },
@@ -1285,6 +1350,121 @@ const texts: TextFormat = {
   parseResponse: (_kind, data) => transcribeResult(data),
 }
 
+// The values of `resolutions` that are no size: the modes of an upscaler
+// (by a factor, or at the size of the source image), in which the request
+// sends no size.
+const SIZE_MODES: ReadonlySet<unknown> = new Set(['scale', 'source'])
+
+// The option lists of an image entry (`supported_parameters`) that give a
+// row, each one with its label. `size` and `output_format` have rules of
+// their own (`imageParameters`). The other fields of the list give no row:
+// a seed, the helpers of a prompt (`negative_prompt`, `guidance_scale`,
+// `num_inference_steps`, `system_prompt`, `optional_prompt`,
+// `enable_prompt_expansion`), fields of inputs or extras that Dez does not
+// send (`loras`, `markup`, `gif`, `enable_web_search`), and the facts of an
+// upscale (`upscale_factor`, `image_size`, `output_compression`, the other
+// Topaz fields).
+const IMAGE_OPTION_ROWS: readonly (readonly [name: string, label: string])[] = [
+  ['aspect_ratio', 'Aspect ratio'],
+  ['quality', 'Quality'],
+  ['rendering_speed', 'Rendering speed'],
+  ['background', 'Background'],
+  ['complexity', 'Complexity'],
+  ['thinking_level', 'Thinking'],
+  ['topaz_model', 'Algorithm'],
+]
+
+// The values and the default of one option list of an image entry: a
+// list, or `{ values, default }`.
+function imageOptions(mediaEntry: unknown, name: string): { options: OptionValue[], defaultValue?: unknown } {
+  const list = valueAtPath(mediaEntry, `supported_parameters.${name}`)
+  return isRecord(list) ? { options: listedValues(list.values), defaultValue: list.default } : { options: listedValues(list) }
+}
+
+// The size of the image (`size`), from `resolutions`: a row only for a
+// choice (two sizes or more), as a model with one size makes it with no
+// value. Its default is `auto` when the list has it, else the first size,
+// so that each request has a size that `per_image` prices
+// (nanogptPrices.ts). A list with a mode of the upscaler (`SIZE_MODES`)
+// has no default, so that the request stays in that mode.
+function sizeParameter(mediaEntry: unknown): ModelParameter[] {
+  const listed = listedValues(valueAtPath(mediaEntry, 'supported_parameters.resolutions'))
+  const sizes = listed.filter((size) => !SIZE_MODES.has(size))
+  if (sizes.length < 2) return []
+  const defaultSize = sizes.length < listed.length ? undefined : sizes.includes('auto') ? 'auto' : sizes[0]
+  return optionsParameter('size', 'Size', sizes, defaultSize)
+}
+
+// The parameters of an image model (`ImageFormat.parameters`). No default
+// for a list that tells none: the model's own default applies. The one
+// exception: `output_format` holds only the types that Dez stores, and a
+// model whose list also holds another type gets the first stored type, so
+// that it never makes the other one.
+function imageParameters(mediaEntry: unknown): ModelParameter[] {
+  const formats = imageOptions(mediaEntry, 'output_format').options
+  const storedFormats = formats.filter(isStoredImageFormat)
+  return [
+    ...sizeParameter(mediaEntry),
+    ...IMAGE_OPTION_ROWS.flatMap(([name, label]) => {
+      const { options, defaultValue } = imageOptions(mediaEntry, name)
+      return optionsParameter(name, label, options, defaultValue)
+    }),
+    ...optionsParameter('output_format', 'Format', storedFormats, storedFormats.length < formats.length ? storedFormats[0] : undefined),
+  ]
+}
+
+// The price that an answer tells in USD (`costInUsd`).
+function answerCost(data: unknown): AnswerCost {
+  const cost = costInUsd(data) ? usageNumber(valueAtPath(data, 'cost')) : undefined
+  return cost === undefined ? {} : { cost: roundedPrice(cost) }
+}
+
+// The image requests go to the image route of the OpenAI form, beside the
+// `/api` of the base URL (`https://api.nano-gpt.com/v1/images/generations`;
+// the route of the newer image API, `/api/v1/images`, takes other fields).
+// The body has the prompt (none for an `upscale` model: a live check of
+// 2026-12-08 ran a model with no prompt), the values of the parameters,
+// and the input images as data URLs: one in `imageDataUrl`, more in
+// `imageDataUrls`. Dez sends no `response_format`: the default answer
+// holds each image as base64 text (`b64_json`).
+const images: ImageAnswerFormat = {
+  parameters: (_kind, _entry, mediaEntry) => imageParameters(mediaEntry),
+  // A model whose list holds only types that Dez does not store: its
+  // answer would be a file that Dez cannot keep, at the full price. On
+  // 2026-12-08 no model did.
+  unstoredOutput: (_kind, _entry, mediaEntry) => {
+    const formats = imageOptions(mediaEntry, 'output_format').options
+    if (formats.length === 0 || formats.some(isStoredImageFormat)) return undefined
+    return new Intl.ListFormat('en', { type: 'disjunction' }).format(formats.map((format) => String(format).toUpperCase()))
+  },
+  request: (kind, baseUrl, modelId, { prompt, images: inputImages, values }) => {
+    const dataUrls = inputImages.map((image) => `data:${image.mediaType};base64,${image.data}`)
+    checkDataRoom(dataUrls.reduce((sum, url) => sum + url.length, 0), 'images')
+    return {
+      url: `${nativeApiRoot(baseUrl).replace(/\/api$/, '')}/v1/images/generations`,
+      body: {
+        ...values,
+        model: modelId,
+        ...(sendsPrompt(kind) && { prompt }),
+        ...(dataUrls.length === 1 && { imageDataUrl: dataUrls[0] }),
+        ...(dataUrls.length > 1 && { imageDataUrls: dataUrls }),
+      },
+    }
+  },
+  // The answer is JSON `{ data: [{ b64_json }], cost, paymentSource }`, one
+  // entry for each image (a request asks for one), with the price that
+  // NanoGPT charged (checked live 2026-12-08).
+  parseResponse: (_kind, _head, body) => {
+    const data = jsonBody(body)
+    const made = isRecord(data) && Array.isArray(data.data) ? data.data : []
+    if (made.length === 0) throw new UnusableAnswerError('The answer holds no image.')
+    return { media: made.map((image) => generatedBase64Image(isRecord(image) ? image.b64_json : undefined)), ...answerCost(data) }
+  },
+  quote: {
+    usd: (_kind, values, { mediaEntry }) => nanogptImagePrice(values, mediaEntry),
+  },
+}
+
 function listModels(list: number, data: unknown): MediaListModel[] {
   const kindOf = MEDIA_LISTS[list]?.kind
   if (!kindOf) return []
@@ -1311,11 +1491,12 @@ export const nanogptFormat: MediaFormat = {
   clipRules,
   listPrice: (kind, values, _entry, mediaEntry) => {
     if (kind === 'transcription') return nanogptTranscriptionListPrice(mediaEntry)
-    if (!isClipKind(kind)) return undefined
+    if (!isClipKind(kind)) return nanogptImageListPrice(values, mediaEntry)
     if (isVideoKind(kind)) return nanogptVideoListPrice(values, mediaEntry)
     if (kind === 'tts') return nanogptSpeechListPrice(mediaEntry)
     return kind === 'music' ? nanogptMusicListPrice(mediaEntry) : undefined
   },
+  images,
   clips,
   texts,
 }

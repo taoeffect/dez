@@ -23,8 +23,9 @@ export type ProviderId = string
 // The request kinds that go to the provider's media API (`mediaApi` in
 // config.ts, mediaFormats.ts) instead of its chat API.
 // `image`, `imageEdit`: the media API makes or edits an image.
-// `upscale`: the media API makes one image larger. The request takes that
-// image and no text, so the text of the message does not go.
+// `upscale`: the media API changes one image: it makes it larger, or, for
+// example, removes its background or turns it into vectors. The request
+// takes that image and no text, so the text of the message does not go.
 // `tts`, `music`, `video`, `imageToVideo`: the media API makes a clip:
 // speech that reads the user's text, music or a sound, or a video. A
 // `video` model makes its video from the text, and some also take an image

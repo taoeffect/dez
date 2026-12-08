@@ -409,7 +409,7 @@ describe('image generation', () => {
     const popup = {
       headers: ['Model Parameters', 'Input'],
       rows: [scale('2'), { name: 'creativity', label: 'Creativity', number: '0.01', min: '0', max: '0.02', step: '0.001' }],
-      hint: 'This model makes an image larger. It takes one image (pasted, or named with @id); the text of the message is not sent.',
+      hint: 'This model changes an image (for example, it makes the image larger, or removes its background). It takes one image (pasted, or named with @id); the text of the message is not sent.',
       reset: true,
     }
     await waitForValue(browser, 'popup of the upscale model', () => popupView(browser), popup)
@@ -440,7 +440,7 @@ describe('image generation', () => {
   })
 
   it('refuses an upscale with no image in the conversation with an error toast that tells what to do, and sends nothing', async () => {
-    const message = `${UPSCALE_MODEL.name} makes an image larger. Paste an image, or name one with @id.`
+    const message = `${UPSCALE_MODEL.name} changes an image. Paste an image, or name one with @id.`
     await pickModel(browser, PAINTER.name, UPSCALE_MODEL.name)
     await submit(browser, 'Make it larger')
 

@@ -16,7 +16,7 @@ import type { MediaKind } from './types'
 // a model of the kind does, as the start of a sentence for the user.
 const NEEDS_INPUT_IMAGE: Readonly<Partial<Record<MediaKind, string>>> = {
   imageEdit: 'edits an image',
-  upscale: 'makes an image larger',
+  upscale: 'changes an image',
   imageToVideo: 'makes a video from an image',
 }
 
