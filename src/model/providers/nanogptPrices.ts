@@ -3,7 +3,7 @@ import { lengthSeconds, videoPriceError } from './mediaFormatParts'
 import type { ParameterValues } from './modelParameters'
 import { inputLengthText, priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_VIDEO_INPUTS } from './nanogptModels'
+import { NANOGPT_SPEECH_FACTS, NANOGPT_VIDEO_INPUTS } from './nanogptModels'
 
 // The prices of the NanoGPT video models, from the `pricing` object of
 // their entries in the video list. The objects have many shapes: a rate
@@ -321,4 +321,56 @@ export function nanogptVideoListPrice(values: ParameterValues, mediaEntry: unkno
   }
   const options = [...(price.seconds === undefined ? [] : [`${price.seconds} s`]), ...resolution].join(', ')
   return unitPrice('clip', price.usd, [...(options === '' ? [] : [options]), ...reference].join('; '))
+}
+
+// The keys of the `pricing` object of a speech entry in the audio list
+// whose rule Dez knows: a price per 1000 characters of the text
+// (`per_thousand_chars`), and a price per request (`per_generation`).
+// NanoGPT counts a character as a code point, as `textLengthCost` does: a
+// live check of 2026-12-08 on Kokoro-82m (at most 10,000 characters) got
+// the 400 `MAX_TEXT_LENGTH_EXCEEDED` for 10,001 letters, and not for 5001
+// emoji (10,002 UTF-16 units).
+// Other keys give no price: a price per 1000 bytes
+// (`per_thousand_utf8_bytes`), the token prices of a model's task
+// (`prompt`, `completion`), and a key whose rule Dez does not know.
+// https://api.nano-gpt.com/api/v1/audio-models (2026-12-07)
+const SPEECH_PRICE_KEYS: ReadonlySet<string> = new Set(['currency', 'per_thousand_chars', 'per_generation'])
+
+// The one rate of a speech entry, or undefined. A rate of 0 is no rate
+// (`microsoft/vibevoice` lists a price per request and 0 per 1000
+// characters); an entry with two rates over 0 tells no rule of their sum.
+function speechPrice(mediaEntry: unknown): { unit: 'clip' | 'character', usd: number } | undefined {
+  const pricing = valueAtPath(mediaEntry, 'pricing')
+  if (!isRecord(pricing) || Object.keys(pricing).some((key) => !SPEECH_PRICE_KEYS.has(key))) return undefined
+  if (pricing.currency !== undefined && pricing.currency !== 'USD') return undefined
+  const perRequest = rateNumber(pricing.per_generation)
+  const perThousandCharacters = rateNumber(pricing.per_thousand_chars)
+  if (perRequest !== undefined && perThousandCharacters !== undefined) return undefined
+  if (perRequest !== undefined) return { unit: 'clip', usd: roundedPrice(perRequest) }
+  return perThousandCharacters === undefined ? undefined : { unit: 'character', usd: roundedPrice(perThousandCharacters * 1000) }
+}
+
+function speechPriceNote(mediaEntry: unknown): string | undefined {
+  return isRecord(mediaEntry) ? ownEntry(NANOGPT_SPEECH_FACTS, mediaEntry.id)?.priceNote : undefined
+}
+
+/** The price of one request of a NanoGPT speech model with a price per
+ *  request, from its entry in the audio list (`ClipFormat.entryPrice`);
+ *  undefined for any other entry. A price by the characters of the text
+ *  is the list price (`nanogptSpeechListPrice`), which the quote of a
+ *  request counts for its text (`textLengthCost`). */
+export function nanogptSpeechEntryPrice(mediaEntry: unknown): ClipEntryPrice | undefined {
+  const price = speechPrice(mediaEntry)
+  if (price?.unit !== 'clip') return undefined
+  const note = speechPriceNote(mediaEntry)
+  return { usd: price.usd, ...(note !== undefined && { note }) }
+}
+
+/** The list price of a NanoGPT speech model (`MediaFormat.listPrice`): per
+ *  1M characters, or per clip with the note of its row in
+ *  `NANOGPT_SPEECH_FACTS`; undefined when Dez has no price. */
+export function nanogptSpeechListPrice(mediaEntry: unknown): ModelPrice | undefined {
+  const price = speechPrice(mediaEntry)
+  if (price === undefined) return undefined
+  return unitPrice(price.unit, price.usd, price.unit === 'clip' ? speechPriceNote(mediaEntry) : undefined)
 }

@@ -30,6 +30,36 @@ export const NANOGPT_AUDIO_KINDS: Readonly<Record<string, MediaKind | null>> = {
   'mureka-ai/describe-song': null,
 }
 
+// The facts of a NanoGPT speech model that its entry in the audio list
+// does not tell, by model id (`speechParameters`, nanogptFormat.ts;
+// `nanogptSpeechListPrice`, nanogptPrices.ts).
+export interface NanogptSpeechFacts {
+  // The voices of a model whose entry lists none.
+  voices?: OptionValue[]
+  // The request needs a voice: the model picks none of its own.
+  voiceRequired?: true
+  // What its price per clip (`per_generation`) is, for the note of the
+  // price.
+  priceNote?: string
+}
+
+export const NANOGPT_SPEECH_FACTS: Readonly<Record<string, NanogptSpeechFacts>> = {
+  // Its entry tells no parameter (`supported_parameters: {}`). Checked live
+  // 2026-12-08: another voice gets a 400 `unsupported_voice` (no cost) that
+  // lists these five, and a request with no voice gets a 400 "Choose
+  // exactly one preset voice or uploaded voice_id." (an uploaded voice is
+  // voice cloning, which Dez has no request of). NanoGPT charges the price
+  // of the entry at the submit, which is the price of 60 s of speech
+  // (`requestedDuration`), and gives back the rest after the job
+  // (`billingReconciliationAmount`, `clips.job` of nanogptFormat.ts): a
+  // clip of 1.3 s cost about $0.0018.
+  'mureka/api/generate/speech': {
+    voices: ['Ethan', 'Victoria', 'Jake', 'Luna', 'Emma'],
+    voiceRequired: true,
+    priceNote: 'at most; billed by the length of the speech',
+  },
+}
+
 // The facts of the input clips of one kind that a row of
 // `NANOGPT_VIDEO_INPUTS` tells. No size or link rule: the format adds
 // those to each field, from the 4 MB of the API (`clipKindRules`,

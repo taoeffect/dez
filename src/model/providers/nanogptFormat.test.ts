@@ -4,7 +4,7 @@ import { inputImageRulesFor, type InputImageRules } from './clipImages'
 import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import type { ClipFormat, ClipInput, ClipJob } from './mediaFormats'
-import { OPEN_BOUND, type ModelParameter } from './modelParameters'
+import { OPEN_BOUND, type ModelParameter, type OptionsParameter } from './modelParameters'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
 import { NANOGPT_VIDEO_INPUTS } from './nanogptModels'
@@ -145,7 +145,7 @@ describe('the parameters of a NanoGPT video model', () => {
     ])
   })
 
-  it('gives a clip model of the audio list no parameters', () => {
+  it('gives a music model no parameters', () => {
     expect(clips.parameters('music', undefined, nanogptVideoEntry('copycat/talking'), {})).toStrictEqual([])
     expect(clips.textRules?.('music', undefined, nanogptVideoEntry('copycat/talking'), {})).toBeUndefined()
   })
@@ -159,6 +159,116 @@ describe('the prompt rules of a NanoGPT video model', () => {
     expect(textRules(nanogptVideoEntry('kling-v30-std-motion-control'))).toStrictEqual({ maxPromptLength: 2500 })
     expect(textRules(entryWith({}, { max_prompt_characters: 300, prompt_length: { unit: 'unicode_code_points' } }))).toBeUndefined()
     expect(textRules(nanogptVideoEntry('latentsync'))).toBeUndefined()
+  })
+})
+
+// Rows of the audio list (2026-12-07), cut to a few values of each list.
+const QWEN_SPEECH = {
+  id: 'qwen-audio-3.1-tts-plus',
+  supported_parameters: {
+    max_chars: 20000,
+    voices: ['longanlingxin_v3.1', 'xunanchuan_v3.1'],
+    response_format: { values: ['mp3', 'wav', 'pcm'], default: 'mp3' },
+    sample_rate: { values: [8000, 16000, 22050], default: 22050 },
+    speed: { min: 0.5, max: 2, default: 1 },
+    pitch: { min: 0.5, max: 2, default: 1 },
+    volume: { min: 0, max: 100, default: 50 },
+    seed: { min: 0, max: 65535, default: 0 },
+    bit_rate: { min: 6, max: 510, default: 32, formats: ['mp3'] },
+    language: { values: ['Auto', 'Chinese', 'English'], default: 'Auto' },
+    instructions: { type: 'string', alias: 'instruction', max_length: 1000 },
+    enable_ssml: { type: 'boolean', default: false },
+    word_timestamp_enabled: { type: 'boolean', default: false, response: 'json_with_base64_audio_and_sentence_timestamps' },
+    stream: { delivery: 'buffered_audio_after_task_finished' },
+    payment_modes: ['account_balance'],
+  },
+}
+const HEYGEN_SPEECH = {
+  id: 'heygen/heygen-voice/turbo',
+  supported_parameters: {
+    voices: ['Jonah', 'Nadine'],
+    default_voice: 'Jonah',
+    max_chars: 5000,
+    response_format: { values: ['wav'], default: 'wav' },
+    sample_rates: [44100],
+    language: { values: ['ar', 'en'], autodetect_when_omitted: true },
+    reference_audio_url: { type: 'string', format: 'uri', required: false, max_used_duration_seconds: 180, overrides_voice: true },
+    expressiveness_boost: { min: 0, max: 1, default: 1 },
+  },
+}
+const KOKORO_SPEECH = { id: 'Kokoro-82m', supported_parameters: { max_chars: 10000, voices: ['af_bella', 'am_adam'] } }
+const MUREKA_SPEECH = { id: 'mureka/api/generate/speech', supported_parameters: {} }
+
+describe('the parameters of a NanoGPT speech model', () => {
+  const speechParameters = (mediaEntry: unknown) => clips.parameters('tts', undefined, mediaEntry, {})
+  const speechWith = (rows: Record<string, unknown>) => speechParameters({ id: 'test-speech', supported_parameters: rows })
+
+  it('reads the rows of the request fields, and leaves out the facts, the stream, and the word times', () => {
+    expect(speechParameters(QWEN_SPEECH)).toStrictEqual([
+      { name: 'voice', label: 'Voice', options: ['longanlingxin_v3.1', 'xunanchuan_v3.1'] },
+      { name: 'response_format', label: 'Format', options: ['mp3', 'wav'], default: 'mp3' },
+      { name: 'bit_rate', label: 'Bit rate (kbps)', min: 6, max: 510, step: 1, default: 32, shownWhen: { name: 'response_format', values: ['mp3'] } },
+      { name: 'sample_rate', label: 'Sample rate (Hz)', options: [8000, 16000, 22050], default: 22050 },
+      { name: 'language', label: 'Language', options: ['Auto', 'Chinese', 'English'], default: 'Auto' },
+      { name: 'speed', label: 'Speed', min: 0.5, max: 2, step: 0.05, anyNumber: true, default: 1 },
+      { name: 'pitch', label: 'Pitch', min: 0.5, max: 2, step: 0.05, anyNumber: true, default: 1 },
+      { name: 'volume', label: 'Volume', min: 0, max: 100, step: 1, anyNumber: true, default: 50 },
+      { name: 'seed', label: 'Seed', min: 0, max: 65535, step: 1, default: 0 },
+      { name: 'instructions', label: 'Instructions', options: [], custom: true, text: { maxLength: 1000 } },
+      { name: 'enable_ssml', label: 'SSML', default: false },
+    ])
+  })
+
+  it('takes the default voice of a model, and no default of a language that NanoGPT picks', () => {
+    expect(speechParameters(HEYGEN_SPEECH)).toStrictEqual([
+      { name: 'voice', label: 'Voice', options: ['Jonah', 'Nadine'], default: 'Jonah' },
+      { name: 'response_format', label: 'Format', options: ['wav'], default: 'wav' },
+      { name: 'language', label: 'Language', options: ['ar', 'en'] },
+      { name: 'expressiveness_boost', label: 'Expressiveness boost', min: 0, max: 1, step: 0.05, anyNumber: true, default: 1 },
+    ])
+    expect(speechParameters(KOKORO_SPEECH)).toStrictEqual([{ name: 'voice', label: 'Voice', options: ['af_bella', 'am_adam'] }])
+  })
+
+  // Mureka's entry tells no parameter; with no voice its request fails.
+  it('gives a model with no listed voices the needed voices of its row in the table, as a copy', () => {
+    const murekaVoice = [{ name: 'voice', label: 'Voice', options: ['Ethan', 'Victoria', 'Jake', 'Luna', 'Emma'], required: true }]
+    const [voice] = speechParameters(MUREKA_SPEECH) as OptionsParameter[]
+
+    voice?.options.push('Other')
+    expect(speechParameters(MUREKA_SPEECH)).toStrictEqual(murekaVoice)
+    expect(speechWith({})).toStrictEqual([])
+  })
+
+  it('drops the formats that Dez has no file type for, and the bit rate of a format that the model does not give', () => {
+    expect(speechWith({ response_format: { values: ['pcm'], default: 'pcm' }, bit_rate: { min: 6, max: 510, formats: ['pcm'] } })).toStrictEqual([])
+    expect(speechWith({ response_format: { values: ['wav', 'opus'] }, bit_rate: { min: 6, max: 510, formats: ['mp3'] } }))
+      .toStrictEqual([{ name: 'response_format', label: 'Format', options: ['wav', 'opus'] }])
+    expect(speechWith({ bit_rate: { min: 6, max: 510, formats: ['mp3'] } })).toStrictEqual([])
+  })
+
+  it('drops a range with no span, a default that the range does not take, the empty value of a list, and rows of another type', () => {
+    expect(speechWith({
+      speed: { min: 1, max: 1, default: 1 },
+      pitch: { min: 0.5, max: 2, default: 3 },
+      seed: { min: 0, max: 100, default: 0.5 },
+      language: { values: ['', 'en'], default: '' },
+      instructions: { type: 'json' },
+      enable_ssml: { type: 'string' },
+    })).toStrictEqual([
+      { name: 'language', label: 'Language', options: ['en'] },
+      { name: 'pitch', label: 'Pitch', min: 0.5, max: 2, step: 0.05, anyNumber: true },
+      { name: 'seed', label: 'Seed', min: 0, max: 100, step: 1 },
+    ])
+    expect(speechWith({ instructions: { type: 'string' } })).toStrictEqual([{ name: 'instructions', label: 'Instructions', options: [], custom: true, text: {} }])
+  })
+})
+
+describe('the prompt rules of a NanoGPT speech model', () => {
+  // NanoGPT counts the most characters (`max_chars`) in code points, and
+  // refuses a text over them at no cost.
+  it('needs a text, and does not count its most characters', () => {
+    expect(clips.textRules?.('tts', undefined, KOKORO_SPEECH, {})).toStrictEqual({ minPromptLength: 1 })
+    expect(clips.textRules?.('tts', undefined, MUREKA_SPEECH, {})).toStrictEqual({ minPromptLength: 1 })
   })
 })
 
@@ -206,7 +316,7 @@ const FAILED = {
 }
 
 const videoJob = (data: unknown = SUBMIT): ClipJob => clips.job('video', BASE_URL, MODEL, data)
-const request = (input: Partial<ClipInput>, kind: 'video' | 'imageToVideo' | 'tts' = 'video') =>
+const request = (input: Partial<ClipInput>, kind: 'video' | 'imageToVideo' | 'music' = 'video') =>
   clips.request(kind, BASE_URL, MODEL, { prompt: 'A red ball', images: [], values: {}, ...input })
 
 describe('the request of a NanoGPT video', () => {
@@ -218,8 +328,8 @@ describe('the request of a NanoGPT video', () => {
     expect(request({ prompt: ' ' }).body).toStrictEqual({ model: MODEL })
   })
 
-  it('does not make a speech or music clip', () => {
-    expect(thrownError(() => request({}, 'tts'))).toStrictEqual(new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.'))
+  it('does not make a music clip', () => {
+    expect(thrownError(() => request({}, 'music'))).toStrictEqual(new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.'))
   })
 
   const image = (data: string) => ({ type: 'image' as const, mediaType: 'image/png' as const, data })
@@ -490,5 +600,107 @@ describe('the job of a NanoGPT video', () => {
     expect(thrownError(() => videoJob().state({ data: { status: 'paused' } }))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: paused).'))
     expect(thrownError(() => videoJob().state({}))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: none).'))
     expect(thrownError(() => videoJob({ status: 'pending', cost: 0.015 }))).toStrictEqual(new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.'))
+  })
+})
+
+describe('the request of NanoGPT speech', () => {
+  it('sends the values of the model, the model, and the text to the speech route of the base URL', () => {
+    expect(clips.request('tts', `${BASE_URL}/`, 'Kokoro-82m', { prompt: 'Hello there', images: [], values: { voice: 'af_bella', speed: 1.2 } })).toStrictEqual({
+      url: 'https://api.nano-gpt.com/api/v1/audio/speech',
+      body: { voice: 'af_bella', speed: 1.2, model: 'Kokoro-82m', input: 'Hello there' },
+    })
+  })
+})
+
+const SPEECH_MODEL = 'mureka/api/generate/speech'
+// The answers of a live Mureka job (2026-12-08), with a made-up audio URL.
+const SPEECH_SUBMIT = {
+  status: 'pending',
+  runId: '01a25479-4a10-7200-ba55-8323cd706ed9',
+  model: SPEECH_MODEL,
+  charged: true,
+  cost: 0.08169999999999998,
+  paymentSource: 'USD',
+  isApiRequest: true,
+}
+const SPEECH_URL = 'https://v3b.fal.media/files/b/x/fake.mp3'
+const SPEECH_DONE = {
+  status: 'completed',
+  audioUrl: SPEECH_URL,
+  duration: 1.296,
+  contentType: 'audio/mpeg',
+  model: SPEECH_MODEL,
+  requestedDuration: 60,
+  billingReconciliationRefunded: true,
+  billingReconciliationAmount: 0.07993527999999998,
+  terminal: true,
+  audioUrls: null,
+}
+const SPEECH_POLL = 'https://api.nano-gpt.com/api/tts/status?runId=01a25479-4a10-7200-ba55-8323cd706ed9&model=mureka%2Fapi%2Fgenerate%2Fspeech'
+
+describe('the job of NanoGPT speech', () => {
+  const speechJob = (data: unknown = SPEECH_SUBMIT): ClipJob => clips.job('tts', BASE_URL, SPEECH_MODEL, data)
+
+  // The docs ask for the cost and its currency, so that NanoGPT can give
+  // the money back when the text is refused after the charge.
+  it('asks for the state of the job at the speech status route with the ticket of the submit, and keeps the ticket for a resume', () => {
+    const job = speechJob()
+
+    expect([job.id, job.poll, job.resume]).toStrictEqual([
+      SPEECH_SUBMIT.runId,
+      { url: `${SPEECH_POLL}&cost=0.08169999999999998&paymentSource=USD&isApiRequest=true` },
+      { runId: SPEECH_SUBMIT.runId, cost: 0.08169999999999998, paymentSource: 'USD' },
+    ])
+    const resumed = speechJob(job.resume)
+    expect([resumed.id, resumed.poll, resumed.resume, resumed.state(SPEECH_DONE)]).toStrictEqual([job.id, job.poll, job.resume, job.state(SPEECH_DONE)])
+    expect(speechJob({ runId: SPEECH_SUBMIT.runId }).poll.url).toBe(`${SPEECH_POLL}&isApiRequest=true`)
+  })
+
+  it.each(['pending', 'processing', 'Queued'])('runs in the state %s', (status) => {
+    expect(speechJob().state({ status })).toBe('running')
+  })
+
+  // Mureka charges the price of 60 s at the submit, and gives back the rest.
+  it('copies the audio of a done job, at the submit cost less what NanoGPT gave back', () => {
+    expect(speechJob().state(SPEECH_DONE)).toStrictEqual({ fileUrls: [SPEECH_URL], cost: 0.00176472 })
+    expect(speechJob().state({ ...SPEECH_DONE, billingReconciliationRefunded: false })).toStrictEqual({ fileUrls: [SPEECH_URL], cost: 0.0817 })
+    expect(speechJob().state({ status: 'completed', audioUrl: SPEECH_URL })).toStrictEqual({ fileUrls: [SPEECH_URL], cost: 0.0817 })
+    expect(speechJob().state({ ...SPEECH_DONE, billingReconciliationAmount: 0.1 })).toStrictEqual({ fileUrls: [SPEECH_URL], cost: 0 })
+    expect(speechJob({ runId: SPEECH_SUBMIT.runId }).state(SPEECH_DONE)).toStrictEqual({ fileUrls: [SPEECH_URL] })
+  })
+
+  it('counts no cost of a job paid in another currency than USD', () => {
+    const job = speechJob({ ...SPEECH_SUBMIT, paymentSource: 'XNO' })
+
+    expect(job.poll.url).toBe(`${SPEECH_POLL}&cost=0.08169999999999998&paymentSource=XNO&isApiRequest=true`)
+    expect(job.state(SPEECH_DONE)).toStrictEqual({ fileUrls: [SPEECH_URL] })
+  })
+
+  // Omnivoice lists its clip in `audioUrls` too.
+  it('copies each clip of the list of a done job once, and fails a done job with no usable audio URL', () => {
+    const second = 'https://example.cloudfront.net/speech/fake.mp3'
+
+    expect(speechJob().state({ status: 'completed', audioUrl: SPEECH_URL, audioUrls: [SPEECH_URL, second, SPEECH_URL] })).toStrictEqual({ fileUrls: [SPEECH_URL, second], cost: 0.0817 })
+    for (const answer of [{ status: 'completed' }, { status: 'completed', audioUrls: [] }, { status: 'completed', audioUrl: 'ftp://example.com/a.mp3' }]) {
+      expect(thrownError(() => speechJob().state(answer))).toStrictEqual(new UnusableAnswerError('The job is done, and its answer holds no audio URL.'))
+    }
+  })
+
+  // A failed job costs nothing only when its answer tells the refund.
+  it('fails a job that ended in an error, with its reason, and no cost only when NanoGPT gave the money back', () => {
+    const failed = thrownError(() => speechJob().state({ status: 'error', code: 'CONTENT_POLICY_VIOLATION', error: 'Content rejected by provider. Please modify your prompt and try again.' }))
+    const refunded = thrownError(() => speechJob().state({ status: 'error', error: 'Audio generation failed', refundAttempted: true, refundProcessed: true, rateLimited: false, terminal: true }))
+
+    expect(failed).toStrictEqual(new JobNotMadeError('State: error: Content rejected by provider. Please modify your prompt and try again.'))
+    expect((failed as JobNotMadeError).cost).toBeUndefined()
+    expect(refunded).toStrictEqual(new JobNotMadeError('State: error: Audio generation failed', { cost: 0 }))
+    expect((refunded as JobNotMadeError).cost).toBe(0)
+    expect(thrownError(() => speechJob().state({ status: 'failed' }))).toStrictEqual(new JobNotMadeError('State: failed'))
+  })
+
+  it('fails a job in a state that it does not know, an answer that names no job, and a music job', () => {
+    expect(thrownError(() => speechJob().state({ status: 'paused' }))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: paused).'))
+    expect(thrownError(() => speechJob({ status: 'pending', cost: 0.0817 }))).toStrictEqual(new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.'))
+    expect(thrownError(() => clips.job('music', BASE_URL, 'ACE-Step-v1.5-XL-Turbo', SPEECH_SUBMIT))).toStrictEqual(new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.'))
   })
 })

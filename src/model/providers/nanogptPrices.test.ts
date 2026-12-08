@@ -3,7 +3,7 @@ import type { ClipFormat } from './mediaFormats'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { roundedPrice } from './modelPrices'
 import { nanogptFormat } from './nanogptFormat'
-import { nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
+import { nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
 import { nanogptVideoEntry } from './testing'
 
 const clips = nanogptFormat.clips as ClipFormat
@@ -150,9 +150,9 @@ describe('the NanoGPT video models that have no price', () => {
     expect(listPrice(entry)).toBeUndefined()
   })
 
-  it('gives no price of a speech or music model, nor of an entry with no prices', () => {
-    expect(clips.entryPrice?.('tts', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
-    expect(nanogptFormat.listPrice?.('tts', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
+  it('gives no price of a music model, nor of an entry with no prices', () => {
+    expect(clips.entryPrice?.('music', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
+    expect(nanogptFormat.listPrice?.('music', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
     expect(nanogptVideoEntryPrice({}, { id: 'test-model' })).toBeUndefined()
     expect(nanogptVideoListPrice({}, { id: 'test-model' })).toBeUndefined()
   })
@@ -175,5 +175,48 @@ describe('the list price of a NanoGPT video model', () => {
   it('tells the price of a reference image, and gives none when the mode picks the rate', () => {
     expect(nanogptVideoListPrice({ mode: 'image-to-video', duration: '5' }, HEYGEN_VIDEO)).toStrictEqual({ unit: 'clip', usd: 0.18, note: '5 s, 768p; +$0.04 per reference image' })
     expect(listPrice(HEYGEN_VIDEO)).toBeUndefined()
+  })
+})
+
+// The `pricing` objects of speech entries of the live audio list
+// (2026-12-07).
+const speechEntry = (id: string, pricing: Record<string, unknown>) => ({ id, pricing, supported_parameters: {} })
+const KOKORO = speechEntry('Kokoro-82m', { per_thousand_chars: 0.0017, currency: 'USD' })
+const MUREKA = speechEntry('mureka/api/generate/speech', { per_generation: 0.08169999999999998, currency: 'USD' })
+const VIBEVOICE = speechEntry('microsoft/vibevoice', { per_generation: 0.15, per_thousand_chars: 0, currency: 'USD' })
+
+describe('the prices of a NanoGPT speech model', () => {
+  const speechEntryPrice = (mediaEntry: unknown) => clips.entryPrice?.('tts', {}, undefined, mediaEntry, {})
+  const speechListPrice = (mediaEntry: unknown) => nanogptFormat.listPrice?.('tts', {}, undefined, mediaEntry, {})
+
+  // The quote of a request counts the characters of its text at the list
+  // price (`textLengthCost`).
+  it('gives a price per 1000 characters as a list price per 1M characters, and no price of one request', () => {
+    expect(speechListPrice(KOKORO)).toStrictEqual({ unit: 'character', usd: 1.7 })
+    expect(speechEntryPrice(KOKORO)).toBeUndefined()
+  })
+
+  // Mureka charges at most the price of its entry (`NANOGPT_SPEECH_FACTS`).
+  it('gives a price per request as the price of one clip, with the note of the model\'s row', () => {
+    expect(speechEntryPrice(MUREKA)).toStrictEqual({ usd: 0.0817, note: 'at most; billed by the length of the speech' })
+    expect(speechListPrice(MUREKA)).toStrictEqual({ unit: 'clip', usd: 0.0817, note: 'at most; billed by the length of the speech' })
+    expect(speechEntryPrice(VIBEVOICE)).toStrictEqual({ usd: 0.15 })
+    expect(speechListPrice(VIBEVOICE)).toStrictEqual({ unit: 'clip', usd: 0.15 })
+  })
+
+  it.each([
+    ['a price per 1000 bytes', { per_thousand_utf8_bytes: 0.0255, currency: 'USD' }],
+    ['token prices', { prompt: 0.391, completion: 3.179, currency: 'USD', unit: 'per_million_tokens', usage_source: 'provider_task_finished' }],
+    ['two rates over 0', { per_generation: 0.15, per_thousand_chars: 0.01, currency: 'USD' }],
+    ['another currency', { per_thousand_chars: 0.0017, currency: 'EUR' }],
+    ['no rate over 0', { per_thousand_chars: 0, currency: 'USD' }],
+  ])('gives no price for %s', (_name, pricing) => {
+    const entry = speechEntry('test-speech', pricing)
+
+    expect([speechEntryPrice(entry), speechListPrice(entry)]).toStrictEqual([undefined, undefined])
+  })
+
+  it('gives no price of an entry with no prices', () => {
+    expect([nanogptSpeechEntryPrice({ id: 'test-speech' }), nanogptSpeechListPrice({ id: 'test-speech' })]).toStrictEqual([undefined, undefined])
   })
 })

@@ -2,14 +2,15 @@ import type { ModelOutput } from '../modelOutputs'
 import { bytesToBase64 } from '../../utils/base64'
 import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
+import type { JsonObject } from '../../utils/json'
 import { usageNumber } from './chatUsage'
 import { cloneInputImageRules, type InputImageRules } from './clipImages'
 import { cloneInputClipRules, type ClipKindRules, type InputClipRules, type InputField } from './clipInputs'
 import type { ClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import { isClipUrl, jobStateText } from './mediaFormatParts'
-import type { ClipFormat, ClipInput, ClipLocation, MediaFormat, MediaListModel } from './mediaFormats'
+import { isClipUrl, jobStateText, listedValues, optionsParameter, switchParameter } from './mediaFormatParts'
+import type { ClipFormat, ClipInput, ClipJob, ClipLocation, MediaFormat, MediaListModel } from './mediaFormats'
 import {
   isOptionValue,
   OPEN_BOUND,
@@ -21,9 +22,10 @@ import {
   type RangeParameter,
   type TextFacts,
 } from './modelParameters'
+import { roundedPrice } from './modelPrices'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_AUDIO_KINDS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
-import { nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_SPEECH_FACTS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
+import { nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
 import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
@@ -35,16 +37,22 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // its input images and clips (`imageRules`, `clipRules`); the facts that
 // an entry does not tell come from `NANOGPT_VIDEO_INPUTS`. A video request
 // sends its input files in those fields, as data URLs or as links, and
-// starts a job; Dez asks for its state until it ends (`clips`). The prices
-// of a video model come from the `pricing` object of its entry
-// (nanogptPrices.ts). The format has no request of the speech and music
-// models yet, so a request to one fails with a text that tells the user to
-// choose another model.
+// starts a job; Dez asks for its state until it ends (`clips`). A speech
+// model reads its parameters from the flat facts of its entry in the audio
+// list (`speechParameters`), with the facts of `NANOGPT_SPEECH_FACTS`; its
+// request goes to the speech route of the OpenAI form, which answers with
+// the clip, or with a job for some models. The prices of a video and a
+// speech model come from the `pricing` object of its entry
+// (nanogptPrices.ts). The format has no request of the music models yet,
+// so a request to one fails with a text that tells the user to choose
+// another model.
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
 // https://docs.nano-gpt.com/api-reference/video-generation.md
 // https://docs.nano-gpt.com/api-reference/endpoint/video-status-unified.md
+// https://docs.nano-gpt.com/api-reference/endpoint/speech.md
+// https://docs.nano-gpt.com/api-reference/endpoint/tts-status.md
 
 type Entry = Record<string, unknown>
 
@@ -341,6 +349,122 @@ function videoTextRules(mediaEntry: unknown): ClipTextRules | undefined {
   return Object.keys(rules).length > 0 ? rules : undefined
 }
 
+// A fact of an entry of the audio list. Its `supported_parameters` are
+// flat: the rows of the request fields (`speed: { min, max, default }`)
+// are beside facts that are no field (`max_chars`, `voices`).
+function speechRow(mediaEntry: unknown, name: string): unknown {
+  return valueAtPath(mediaEntry, `supported_parameters.${name}`)
+}
+
+function speechFacts(mediaEntry: unknown) {
+  return isRecord(mediaEntry) ? ownEntry(NANOGPT_SPEECH_FACTS, mediaEntry.id) : undefined
+}
+
+// The speech formats that Dez asks NanoGPT for: the ones that it has a
+// file type for (mediaFiles.ts). The Qwen rows also list `pcm`: raw
+// samples, whose size no data of NanoGPT tells (`pcmSampleBits`).
+const SPEECH_FORMATS: ReadonlySet<OptionValue> = new Set(['mp3', 'wav', 'flac', 'aac', 'opus'])
+
+// The range rows of a speech entry (`{ min, max, default }`), in the order
+// of the settings popup, each with the step of the arrows of its field.
+// The list tells no step and no type. A seed is a whole number; each other
+// row takes every number of its range (`anyNumber`), as a `number` row of
+// the video list does (`rowParameter`).
+const SPEECH_RANGES: readonly { name: string, label: string, step: number, anyNumber: boolean }[] = [
+  { name: 'speed', label: 'Speed', step: 0.05, anyNumber: true },
+  { name: 'pitch', label: 'Pitch', step: 0.05, anyNumber: true },
+  { name: 'volume', label: 'Volume', step: 1, anyNumber: true },
+  { name: 'expressiveness_boost', label: 'Expressiveness boost', step: 0.05, anyNumber: true },
+  { name: 'seed', label: 'Seed', step: 1, anyNumber: false },
+]
+
+// A range row, with its default when the range takes it; none when the
+// row tells no range. A range with no `anyNumber` takes the whole steps
+// from `min`.
+function speechRange(name: string, label: string, row: unknown, step: number, anyNumber: boolean): RangeParameter[] {
+  const min = numberValue(valueAtPath(row, 'min'))
+  const max = numberValue(valueAtPath(row, 'max'))
+  if (min === undefined || max === undefined || !(min < max)) return []
+  const range: RangeParameter = { name, label, min, max, step, ...(anyNumber && { anyNumber: true as const }) }
+  const value = numberValue(valueAtPath(row, 'default'))
+  return [value !== undefined && parameterTakes(range, value) ? { ...range, default: value } : range]
+}
+
+// A row `{ values, default }` as a list: its values that `keep` takes,
+// with its default when it is one of them. The empty value of the
+// language lists of some rows is no value (`listedValues`): with no
+// value, NanoGPT picks.
+function speechList(name: string, label: string, row: unknown, keep: (value: OptionValue) => boolean = () => true): ModelParameter[] {
+  return optionsParameter(name, label, listedValues(valueAtPath(row, 'values')).filter(keep), valueAtPath(row, 'default'))
+}
+
+// The `voice` of a speech model: the voices of its entry, with its
+// default voice when it lists it, else the voices of its row in
+// `NANOGPT_SPEECH_FACTS`. Each list is closed: NanoGPT answers another
+// voice with a 400 `unsupported_voice` (no cost) that lists the voices
+// (checked live 2026-12-08). A model with no default picks a voice of its
+// own (Kokoro-82m, gpt-4o-mini-tts, xai-tts: checked live), but for one
+// whose row tells that it needs one.
+function speechVoice(mediaEntry: unknown): ModelParameter[] {
+  const facts = speechFacts(mediaEntry)
+  const listed = listedValues(speechRow(mediaEntry, 'voices'))
+  // `listedValues` copies the voices of the table, which no parameter shares.
+  const voices = optionsParameter('voice', 'Voice', listed.length > 0 ? listed : listedValues(facts?.voices), speechRow(mediaEntry, 'default_voice'))
+  return facts?.voiceRequired ? voices.map((voice) => ({ ...voice, required: true as const })) : voices
+}
+
+// The bit rate of a speech file (`{ min, max, default, formats }`), which
+// takes effect only for the formats of the row (`mp3`): it shows only
+// while the format parameter has one of them, and not at all for a model
+// with no such format parameter.
+function speechBitRate(row: unknown, format: readonly ModelParameter[]): ModelParameter[] {
+  const formats = listedValues(valueAtPath(row, 'formats'))
+  const values = format.flatMap((parameter) => ('options' in parameter ? parameter.options.filter((option) => formats.includes(option)) : []))
+  if (values.length === 0) return []
+  return speechRange('bit_rate', 'Bit rate (kbps)', row, 1, false).map((range) => ({ ...range, shownWhen: { name: 'response_format', values } }))
+}
+
+// The text of `instructions` (`{ type: 'string', max_length }`): how to
+// speak (the tone, the pace), which the model does not speak. A `string`
+// row is one line, as in the video list (`rowParameter`).
+function speechInstructions(row: unknown): ModelParameter[] {
+  if (valueAtPath(row, 'type') !== 'string') return []
+  const maxLength = numberValue(valueAtPath(row, 'max_length'))
+  const text: TextFacts = maxLength !== undefined && Number.isInteger(maxLength) && maxLength > 0 ? { maxLength } : {}
+  return [{ name: 'instructions', label: 'Instructions', options: [], custom: true, text }]
+}
+
+// The parameters of a speech model, from the rows of its entry that are a
+// request field. Dez leaves out `word_timestamp_enabled` (its answer is
+// JSON, not a clip), `stream`, `reference_audio_url` (a voice clone), and
+// the facts that are no field.
+function speechParameters(mediaEntry: unknown): ModelParameter[] {
+  const row = (name: string) => speechRow(mediaEntry, name)
+  const format = speechList('response_format', 'Format', row('response_format'), (value) => SPEECH_FORMATS.has(value))
+  const ssml = row('enable_ssml')
+  const ssmlDefault = valueAtPath(ssml, 'default')
+  return [
+    ...speechVoice(mediaEntry),
+    ...format,
+    ...speechBitRate(row('bit_rate'), format),
+    ...speechList('sample_rate', 'Sample rate (Hz)', row('sample_rate')),
+    ...speechList('language', 'Language', row('language')),
+    ...SPEECH_RANGES.flatMap(({ name, label, step, anyNumber }) => speechRange(name, label, row(name), step, anyNumber)),
+    ...speechInstructions(row('instructions')),
+    ...switchParameter('enable_ssml', 'SSML', valueAtPath(ssml, 'type') === 'boolean', typeof ssmlDefault === 'boolean' ? ssmlDefault : undefined),
+  ]
+}
+
+// The text rules of a speech model: NanoGPT refuses an empty text (400
+// `TTS_INVALID_TEXT`, checked live 2026-12-08). Dez does not check
+// `max_chars`: NanoGPT counts code points (nanogptPrices.ts), and Dez
+// counts UTF-16 units (`clipTextProblem`), so Dez would refuse a text of
+// emoji that NanoGPT takes. A text that is too long gets a 400 that costs
+// nothing and tells the limit ("Text too long (10001 > 10000)").
+function speechTextRules(): ClipTextRules {
+  return { minPromptLength: 1 }
+}
+
 function isVideoKind(kind: ClipKind): boolean {
   return CLIP_KINDS[kind] === 'video'
 }
@@ -578,14 +702,15 @@ function inputFileFields(input: ClipInput): Record<string, unknown> {
   return body
 }
 
-// Dez has no request of a NanoGPT speech or music model yet.
+// Dez has no request of a NanoGPT music model yet.
 function noClipRequest(): never {
   throw new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.')
 }
 
-// The routes of the video jobs are under `/api` on the host of the API,
-// beside the `/api/v1` of the base URL (`https://api.nano-gpt.com/api/v1`).
-function videoApiRoot(baseUrl: string): string {
+// The routes of the video requests and of the states of the jobs are
+// under `/api` on the host of the API, beside the `/api/v1` of the base
+// URL (`https://api.nano-gpt.com/api/v1`).
+function nativeApiRoot(baseUrl: string): string {
   return trimTrailingSlashes(baseUrl).replace(/\/v1$/, '')
 }
 
@@ -600,6 +725,29 @@ function submittedRunId(data: unknown): string | undefined {
 // Dez asks again; the time limit of the job ends a job that stays in it.
 const RUNNING_STATES: ReadonlySet<string> = new Set(['in_queue', 'in_progress', 'queued', 'processing', 'pending', 'generating', 'delivering', 'unknown'])
 const FAILED_STATES: ReadonlySet<string> = new Set(['failed', 'canceled', 'cancelled', 'timed_out'])
+// A speech job also fails in `error`, the failed state of its docs.
+const SPEECH_FAILED_STATES: ReadonlySet<string> = new Set([...FAILED_STATES, 'error'])
+
+const NOT_A_JOB = 'The answer to the clip request is neither a clip nor a job.'
+
+// What a submit answer tells of its job, or a resume record of it: its id,
+// and `cost`, the estimated or charged price, in the currency of
+// `paymentSource`: `USD`, or `XNO` for a job paid from a Nano balance,
+// which is no price in USD (`submitCost` is then undefined). `ticket`, the
+// resume record, keeps only these.
+function jobTicket(data: unknown): { runId: string, ticket: JsonObject, paidInUsd: boolean, submitCost: number | undefined } {
+  const runId = submittedRunId(data)
+  if (runId === undefined) throw new UnusableAnswerError(NOT_A_JOB)
+  const cost = valueAtPath(data, 'cost')
+  const paymentSource = valueAtPath(data, 'paymentSource')
+  const paidInUsd = typeof paymentSource !== 'string' || paymentSource.toUpperCase() === 'USD'
+  return {
+    runId,
+    ticket: { runId, ...(typeof cost === 'number' && { cost }), ...(typeof paymentSource === 'string' && { paymentSource }) },
+    paidInUsd,
+    submitCost: paidInUsd ? usageNumber(cost) : undefined,
+  }
+}
 
 // A field of a status answer: under `data` in the live answers and in the
 // examples of the docs, at the top in the status schema of the docs.
@@ -650,49 +798,112 @@ function videoFiles(answer: unknown, baseUrl: string): Extract<ClipLocation, { f
   return { fileUrls: [first, ...rest], ...(known && { fetchExpires: Math.min(...ends) }) }
 }
 
-// The clip models: only an entry of the video list has rows of its
-// request; a speech or music model of the audio list has none.
+// The URLs of the clips of a done speech job: each one of `audioUrls` (a
+// list that some models give, such as Omnivoice), else `audioUrl`. A URL
+// that is not usable is left out. The URLs tell no end (fal.media and
+// CloudFront links in the live answers of 2026-12-08), so Dez copies the
+// clips.
+function speechFiles(answer: unknown, baseUrl: string): Extract<ClipLocation, { fileUrls: unknown }> {
+  const listed = valueAtPath(answer, 'audioUrls')
+  const values: unknown[] = Array.isArray(listed) && listed.length > 0 ? listed : [valueAtPath(answer, 'audioUrl')]
+  const [first, ...rest] = [...new Set(values.map((value) => outputUrl(value, baseUrl)).filter((url): url is string => url !== undefined))]
+  if (first === undefined) throw new UnusableAnswerError('The job is done, and its answer holds no audio URL.')
+  return { fileUrls: [first, ...rest] }
+}
+
+// The cost of a done speech job: the submit cost, less what NanoGPT gave
+// back after the job (`billingReconciliationAmount`, when
+// `billingReconciliationRefunded` is true). Mureka's speech charges the
+// price of 60 s at the submit, and gives back the price of the time that
+// the speech did not take (checked live 2026-12-08).
+function speechCost(answer: unknown, submitCost: number | undefined): number | undefined {
+  if (submitCost === undefined) return undefined
+  const refunded = valueAtPath(answer, 'billingReconciliationRefunded') === true
+  const refund = refunded ? usageNumber(valueAtPath(answer, 'billingReconciliationAmount')) ?? 0 : 0
+  return roundedPrice(Math.max(0, submitCost - refund))
+}
+
+// The job of a speech model whose answer is JSON, not the clip (checked
+// live 2026-12-08: Elevenlabs-Turbo-V2.5 and Qwen-3-TTS-1.7B answer 200,
+// Mureka and Omnivoice 202). Dez asks for its state at the TTS status
+// route with the ticket of the submit: the docs ask for its `cost`,
+// `paymentSource`, and `isApiRequest`, so that NanoGPT can give the money
+// back when the model's provider refuses the text after the charge. A
+// failed job costs nothing only when its answer tells that NanoGPT gave
+// the money back (`refundProcessed`, which a failed Mureka job of the same
+// route told); else Dez does not know its cost.
+function speechJob(baseUrl: string, modelId: string, data: unknown): ClipJob {
+  const { runId, ticket, submitCost } = jobTicket(data)
+  const query = new URLSearchParams({ runId, model: modelId })
+  if (ticket.cost !== undefined) query.set('cost', String(ticket.cost))
+  if (ticket.paymentSource !== undefined) query.set('paymentSource', String(ticket.paymentSource))
+  query.set('isApiRequest', 'true')
+  return {
+    id: runId,
+    resume: ticket,
+    poll: { url: `${nativeApiRoot(baseUrl)}/tts/status?${query}` },
+    state: (answer) => {
+      const status = valueAtPath(answer, 'status')
+      const state = typeof status === 'string' ? status.toLowerCase() : ''
+      if (RUNNING_STATES.has(state)) return 'running'
+      if (SPEECH_FAILED_STATES.has(state)) {
+        throw new JobNotMadeError(jobStateText(status, failureReason(answer)), valueAtPath(answer, 'refundProcessed') === true ? { cost: 0 } : {})
+      }
+      if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
+      const cost = speechCost(answer, submitCost)
+      return { ...speechFiles(answer, baseUrl), ...(cost !== undefined && { cost }) }
+    },
+  }
+}
+
+// The job of a video. A done job can tell its final cost, which then
+// counts over the submit cost. A job that failed costs nothing: NanoGPT
+// gives the money back ("Refunds are automatically issued when the job
+// returns a failure"). NanoGPT keeps a video for about a day, so Dez
+// copies it.
+function videoJob(baseUrl: string, data: unknown): ClipJob {
+  const { runId, ticket, paidInUsd, submitCost } = jobTicket(data)
+  return {
+    id: runId,
+    resume: ticket,
+    poll: { url: `${nativeApiRoot(baseUrl)}/video/status?requestId=${encodeURIComponent(runId)}` },
+    state: (answer) => {
+      const status = statusField(answer, 'status')
+      const state = typeof status === 'string' ? status.toLowerCase() : ''
+      if (RUNNING_STATES.has(state)) return 'running'
+      if (FAILED_STATES.has(state)) throw new JobNotMadeError(jobStateText(status, failureReason(answer)), { cost: 0 })
+      if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
+      const finalCost = paidInUsd ? usageNumber(statusField(answer, 'cost')) ?? submitCost : undefined
+      return { ...videoFiles(answer, baseUrl), ...(finalCost !== undefined && { cost: finalCost }) }
+    },
+  }
+}
+
+// The clip models: a video model reads the rows of its entry in the video
+// list, and a speech model the facts of its entry in the audio list. A
+// music model has no request yet.
 const clips: ClipFormat = {
-  parameters: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoParameters(mediaEntry) : []),
-  textRules: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoTextRules(mediaEntry) : undefined),
-  entryPrice: (kind, values, _entry, mediaEntry) => (isVideoKind(kind) ? nanogptVideoEntryPrice(values, mediaEntry) : undefined),
-  // The values of the rows of the model (a select value goes as its text,
-  // as the rows list it), with the model, the prompt, and the input files
-  // (`inputFileFields`). No `callback_url`: Dez asks for the state.
+  parameters: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoParameters(mediaEntry) : kind === 'tts' ? speechParameters(mediaEntry) : []),
+  textRules: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoTextRules(mediaEntry) : kind === 'tts' ? speechTextRules() : undefined),
+  entryPrice: (kind, values, _entry, mediaEntry) => (isVideoKind(kind) ? nanogptVideoEntryPrice(values, mediaEntry) : kind === 'tts' ? nanogptSpeechEntryPrice(mediaEntry) : undefined),
+  // A video: the values of the rows of the model (a select value goes as
+  // its text, as the rows list it), with the model, the prompt, and the
+  // input files (`inputFileFields`). No `callback_url`: Dez asks for the
+  // state. Speech: the speech route of the OpenAI form, for every speech
+  // model (Mureka's too: it reads `input` there, checked live 2026-12-08).
+  // It answers with the clip, or with a job (`speechJob`).
   request: (kind, baseUrl, modelId, input) => {
+    if (kind === 'tts') return { url: `${trimTrailingSlashes(baseUrl)}/audio/speech`, body: { ...input.values, model: modelId, input: input.prompt } }
     if (!isVideoKind(kind)) noClipRequest()
     return {
-      url: `${videoApiRoot(baseUrl)}/generate-video`,
+      url: `${nativeApiRoot(baseUrl)}/generate-video`,
       body: { ...input.values, model: modelId, ...(input.prompt.trim() !== '' && { prompt: input.prompt }), ...inputFileFields(input) },
     }
   },
-  // The submit answer tells `cost`, the estimated or charged price, in the
-  // currency of `paymentSource`: `USD`, or `XNO` for a job paid from a
-  // Nano balance, which is no price in USD. A done job can tell its final
-  // cost, which then counts. A job that failed costs nothing: NanoGPT gives
-  // the money back ("Refunds are automatically issued when the job returns
-  // a failure"). NanoGPT keeps a video for about a day, so Dez copies it.
-  job: (kind, baseUrl, _modelId, data) => {
-    const runId = submittedRunId(data)
-    if (!isVideoKind(kind) || runId === undefined) throw new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.')
-    const cost = valueAtPath(data, 'cost')
-    const paymentSource = valueAtPath(data, 'paymentSource')
-    const paidInUsd = typeof paymentSource !== 'string' || paymentSource.toUpperCase() === 'USD'
-    const submitCost = paidInUsd ? usageNumber(cost) : undefined
-    return {
-      id: runId,
-      resume: { runId, ...(typeof cost === 'number' && { cost }), ...(typeof paymentSource === 'string' && { paymentSource }) },
-      poll: { url: `${videoApiRoot(baseUrl)}/video/status?requestId=${encodeURIComponent(runId)}` },
-      state: (answer) => {
-        const status = statusField(answer, 'status')
-        const state = typeof status === 'string' ? status.toLowerCase() : ''
-        if (RUNNING_STATES.has(state)) return 'running'
-        if (FAILED_STATES.has(state)) throw new JobNotMadeError(jobStateText(status, failureReason(answer)), { cost: 0 })
-        if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
-        const finalCost = paidInUsd ? usageNumber(statusField(answer, 'cost')) ?? submitCost : undefined
-        return { ...videoFiles(answer, baseUrl), ...(finalCost !== undefined && { cost: finalCost }) }
-      },
-    }
+  job: (kind, baseUrl, modelId, data) => {
+    if (kind === 'tts') return speechJob(baseUrl, modelId, data)
+    if (!isVideoKind(kind)) throw new UnusableAnswerError(NOT_A_JOB)
+    return videoJob(baseUrl, data)
   },
 }
 
@@ -720,6 +931,10 @@ export const nanogptFormat: MediaFormat = {
   listModels,
   imageRules,
   clipRules,
-  listPrice: (kind, values, _entry, mediaEntry) => (isClipKind(kind) && isVideoKind(kind) ? nanogptVideoListPrice(values, mediaEntry) : undefined),
+  listPrice: (kind, values, _entry, mediaEntry) => {
+    if (!isClipKind(kind)) return undefined
+    if (isVideoKind(kind)) return nanogptVideoListPrice(values, mediaEntry)
+    return kind === 'tts' ? nanogptSpeechListPrice(mediaEntry) : undefined
+  },
   clips,
 }
