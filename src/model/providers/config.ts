@@ -476,15 +476,27 @@ export const providerConfigSchema = z.object({
   // server sends all the requests of a conversation to the machine that
   // holds its prompt cache. The Anthropic format ignores it.
   promptCacheKey: z.boolean().optional(),
-  // Anthropic format: mark the end of the fixed start of every chat request
-  // (the tools, then the system prompt) with `cache_control`: the system
-  // prompt, sent as one text block, or the last tool when the request has
-  // no system prompt. Anthropic reads only a cache entry that an earlier
-  // request wrote at a mark, and the marks of the last messages
-  // (`cacheBreakpoints`) are new in each conversation, so without this mark
-  // a new conversation pays the full price for its tools and system
-  // prompt. The OpenAI format ignores it.
+  // Mark the end of the fixed start of every chat request (the tools, then
+  // the system prompt) with `cache_control`: the system prompt, sent as one
+  // text block (in the OpenAI format, the system message as one text
+  // part), or the last tool when the request has no system prompt. Claude
+  // reads only a cache entry that an earlier request wrote at a mark, and
+  // the marks of the last messages (`cacheBreakpoints`, and the Anthropic
+  // format's own) are new in each conversation, so without this mark a new
+  // conversation pays the full price for its tools and system prompt.
   prefixCacheMark: z.boolean().optional(),
+  // OpenAI format, for a server that passes the cache marks
+  // (`cacheBreakpoints`, `prefixCacheMark`) on to only some of its models,
+  // or that bills a request with marks in another way: only a model whose
+  // id starts with one of `modelIdPrefixes`, and whose `/models` entry does
+  // not tell `true` at `unlessPath`, gets them (`ModelInfo.cacheMarks`). A
+  // `models` entry that the list does not have follows the prefixes alone;
+  // a model that the model cache does not have gets none. Missing: every
+  // model gets them. The Anthropic format ignores it.
+  modelCacheMarks: z.object({
+    modelIdPrefixes: z.array(z.string().min(1)).min(1, 'Model id prefixes must not be empty'),
+    unlessPath: modelEntryPathSchema.optional(),
+  }).optional(),
   // A fixed part of every chat request body, merged right after the API
   // format's body and before the settings and the thinking body, so those can
   // add keys to the same objects. A server that tells the token counts of a

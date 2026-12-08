@@ -171,6 +171,11 @@ export interface ModelInfo {
   // requests send no thinking fields. Missing: unknown, and the provider's
   // `thinking` config decides, as for a model that thinks.
   thinking?: boolean
+  // true: the chat requests to the model carry the cache marks of its
+  // provider; false: they carry none. Set by the provider's rule of the
+  // models that take them (`modelCacheMarks` in config.ts). Missing: the
+  // provider has no such rule.
+  cacheMarks?: boolean
   // The keys of the provider's config toggles (`settings` in config.ts) that
   // the model is known not to take: it gets neither their rows nor their
   // request fields. Never empty. Missing: none is known.
@@ -265,7 +270,7 @@ export interface ModelInfo {
   docsLoadedAt?: number
 }
 
-export type ModelCapabilities = Pick<ModelInfo, 'readableName' | 'released' | 'imageInput' | 'audioInput' | 'videoInput' | 'toolCalling' | 'thinking' | 'unsupportedSettings' | 'outputs' | 'request' | 'parameters' | 'text' | 'images' | 'clips' | 'unstoredOutput' | 'learnedImageLimit' | 'price' | 'priceLoadedAt' | 'contextWindow' | 'imageLimit' | 'messageImageLimit' | 'docs' | 'docsLoadedAt'>
+export type ModelCapabilities = Pick<ModelInfo, 'readableName' | 'released' | 'imageInput' | 'audioInput' | 'videoInput' | 'toolCalling' | 'thinking' | 'cacheMarks' | 'unsupportedSettings' | 'outputs' | 'request' | 'parameters' | 'text' | 'images' | 'clips' | 'unstoredOutput' | 'learnedImageLimit' | 'price' | 'priceLoadedAt' | 'contextWindow' | 'imageLimit' | 'messageImageLimit' | 'docs' | 'docsLoadedAt'>
 
 // What a clip model takes as the input of a request, besides the values of
 // its parameters.
@@ -471,6 +476,7 @@ export function providerModel(provider: ProviderId, id: string, name: string, ca
   if (capabilities.videoInput !== undefined) model.videoInput = capabilities.videoInput
   if (capabilities.toolCalling !== undefined) model.toolCalling = capabilities.toolCalling
   if (capabilities.thinking !== undefined) model.thinking = capabilities.thinking
+  if (capabilities.cacheMarks !== undefined) model.cacheMarks = capabilities.cacheMarks
   if (capabilities.unsupportedSettings?.length) model.unsupportedSettings = [...capabilities.unsupportedSettings]
   if (capabilities.outputs !== undefined) model.outputs = normalizeOutputs(capabilities.outputs)
   if (capabilities.request !== undefined) model.request = capabilities.request

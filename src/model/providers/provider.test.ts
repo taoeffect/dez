@@ -10,7 +10,7 @@ import { TooManyImagesError } from './clipImages'
 import { customProviderConfigSchema } from './config'
 import { providerStatusError } from './errors'
 import { modelToggles } from './modelToggles'
-import { Provider } from './provider'
+import { Provider, type ChatRequestModel } from './provider'
 import nanogptCatalog from './nanogptCatalog.chat.fixture.json'
 import { providerModel, type ChatMessage, type ChatPart, type ChatRequestContext, type ModelInfo } from './types'
 
@@ -392,6 +392,45 @@ describe('system prompt and tools', () => {
     const sent = requestBody(customProvider({ cacheBreakpoints: true }).chatRequest(messages, { id: 'm' }, key, {}, context).request).messages
 
     expect(sent).toEqual([{ role: 'system', content: 'You are m.' }, ...markedApiMessages])
+  })
+
+  it('marks the OpenAI-format system message as one text part, else the last tool, only for a config with prefixCacheMark', () => {
+    const marked = customProvider({ prefixCacheMark: true })
+    const body = (made: ChatRequestContext) => requestBody(marked.chatRequest(messages, { id: 'm' }, key, {}, made).request)
+    const searchTool = { type: 'function', function: { name: 'search', description: 'Search the notes.', parameters: searchSchema } }
+    const listTool = { type: 'function', function: { name: 'list', description: 'List the notes.', parameters: { type: 'object', properties: {} } } }
+    const LIST: ToolDefinition = { name: 'list', description: 'List the notes.', parameters: [] }
+
+    expect(body(context)).toEqual({
+      model: 'm',
+      messages: [{ role: 'system', content: [{ type: 'text', text: 'You are m.', cache_control: CACHE }] }, ...apiMessages],
+      stream: true,
+      tools: [searchTool],
+    })
+    expect(body({ tools: [SEARCH, LIST] }).tools).toEqual([searchTool, { ...listTool, cache_control: CACHE }])
+    // An empty text part cannot hold a mark.
+    expect(body({ system: '', tools: [SEARCH] })).toMatchObject({ messages: [{ role: 'system', content: '' }, ...apiMessages], tools: [{ ...searchTool, cache_control: CACHE }] })
+    expect(body({})).toEqual({ model: 'm', messages: apiMessages, stream: true })
+  })
+
+  // A request with a mark is a pay-as-you-go request on NanoGPT, also for a
+  // model of the user's subscription.
+  it('sends NanoGPT\'s cache marks only to a model that the model cache tells takes them', () => {
+    const nanogpt = builtInProvider('nanogpt')
+    const body = (model: ChatRequestModel) => requestBody(nanogpt.chatRequest(messages, model, key, {}, context).request)
+    const claude = 'anthropic/claude-haiku-5.5'
+
+    expect(body({ id: claude, cacheMarks: true })).toMatchObject({
+      messages: [{ role: 'system', content: [{ type: 'text', text: 'You are m.', cache_control: CACHE }] }, ...markedApiMessages],
+    })
+    // A model of the subscription, a model that is not Claude, and a model
+    // that the model cache does not have.
+    for (const model of [{ id: claude, cacheMarks: false }, { id: 'qwen/qwen3.8-27b', cacheMarks: false }, { id: claude }]) {
+      const sent = body(model)
+
+      expect(sent.messages, JSON.stringify(model)).toEqual([{ role: 'system', content: 'You are m.' }, ...apiMessages])
+      expect(JSON.stringify(sent), JSON.stringify(model)).not.toContain('cache_control')
+    }
   })
 
   it('marks the Anthropic-format system prompt, else the last tool, only for a config with prefixCacheMark', () => {
@@ -1452,6 +1491,8 @@ describe('provider models', () => {
         'anthropic/claude-haiku-5.5',
         'anthropic/claude-haiku-4.5',
         'anthropic/claude-haiku-4.5:thinking',
+        'google/gemini-3.1-flash-lite',
+        'Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted',
       ])
       expect(models.find((model) => model.id === 'anthropic/claude-haiku-5.5')).toStrictEqual({
         id: 'anthropic/claude-haiku-5.5',
@@ -1464,6 +1505,7 @@ describe('provider models', () => {
         outputs: ['text'],
         request: 'chat',
         contextWindow: 1000000,
+        cacheMarks: true,
       })
     })
 
@@ -1472,6 +1514,34 @@ describe('provider models', () => {
 
       expect(listed(nanogpt).map((model) => model.id))
         .toStrictEqual(listed(withoutThinking).map((model) => model.id).filter((id) => id !== 'qwen/qwen3.8-27b:thinking'))
+    })
+
+    // A request with a mark is a pay-as-you-go request, also for a model of
+    // the subscription. Gemini has cache prices but caches on its own, and
+    // the fine-tune is a Qwen model of the subscription with "Claude" in its
+    // name.
+    it('gives the cache marks only to a Claude model that the subscription does not hold', () => {
+      const marks = (provider: Provider, data: unknown) => Object.fromEntries(provider.parseModels(data).map((model) => [model.id, model.cacheMarks]))
+      const haiku = nanogptCatalog.data.find((entry) => entry.id === 'anthropic/claude-haiku-5.5')!
+
+      expect(marks(nanogpt, nanogptCatalog)).toStrictEqual({
+        'qwen/qwen3.8-27b': false,
+        'qwen/qwen3.8-27b:thinking': false,
+        'TEE/qwen3.8-27b': false,
+        'stepfun/step-3.7-flash:thinking': false,
+        'anthropic/claude-haiku-5.5': true,
+        'anthropic/claude-haiku-4.5': true,
+        'anthropic/claude-haiku-4.5:thinking': true,
+        'microsoft/wizardlm-2-8x22b': false,
+        'google/gemini-3.1-flash-lite': false,
+        'Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted': false,
+      })
+      expect(marks(nanogpt, { data: [{ ...haiku, subscription: { ...haiku.subscription, included: true } }] })).toStrictEqual({ 'anthropic/claude-haiku-5.5': false })
+      // A config model with no fetched entry follows the rule by its id.
+      const configured = new Provider({ ...nanogpt.config, models: [{ id: 'anthropic/claude-new' }, { id: 'qwen/new' }] }, { builtIn: true })
+      expect(configured.mergeModels([]).map((model) => model.cacheMarks)).toStrictEqual([true, false])
+      // With no rule, no model has the field: every model gets the marks.
+      expect(marks(customProvider({ cacheBreakpoints: true }), nanogptCatalog)['anthropic/claude-haiku-5.5']).toBeUndefined()
     })
 
     // The counts of two live replies of Claude Haiku 5.5 (2026-12-07), the

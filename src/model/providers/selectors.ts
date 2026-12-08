@@ -35,8 +35,8 @@ import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
 import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
-import { modelToggles, type ToggleModel } from './modelToggles'
-import type { Provider, ProviderChatRequest } from './provider'
+import { modelToggles } from './modelToggles'
+import type { ChatRequestModel, Provider, ProviderChatRequest } from './provider'
 import { getProvider, listProviders, requireProvider } from './registry'
 import type { RequestReader } from './requestReader'
 import { assertStreamResponseOk, streamProviderTokens } from './streaming'
@@ -375,9 +375,11 @@ async function requestImage(path: string, appDir: string, rules?: ImageSizeRules
 }
 
 // The model as the model cache knows it, for the rule of its toggles
-// (modelToggles.ts). A model that the cache does not have is only its id,
-// so every toggle of the provider applies to it.
-function toggleModel(providerId: ProviderId, modelId: string): ToggleModel {
+// (modelToggles.ts) and its cache marks. A model that the cache does not
+// have is only its id, so every toggle of the provider applies to it, and
+// a provider with a rule of the models that take the cache marks
+// (`modelCacheMarks`) sends it none.
+function requestModel(providerId: ProviderId, modelId: string): ChatRequestModel {
   return (sbp('dez.model/modelCache/model', providerId, modelId) as ModelInfo | null) ?? { id: modelId }
 }
 
@@ -389,7 +391,7 @@ async function nativeChatStream(
   refreshCopilot = false,
 ): Promise<{ result: NativeHttpStreamResult, thinking: ProviderChatRequest['thinking'] }> {
   const secretValue = await requestSecret(provider, refreshCopilot)
-  const { request, thinking } = provider.chatRequest(messages, toggleModel(provider.id, input.modelId), secretValue, input.providerSettings, input)
+  const { request, thinking } = provider.chatRequest(messages, requestModel(provider.id, input.modelId), secretValue, input.providerSettings, input)
   // The last step before the request: a cancel finds a request only from
   // here on (dez.http/stream keeps it under `requestId` at once), so an
   // abort during the reads above must stop here.
@@ -656,7 +658,7 @@ export default sbp('sbp/selectors/register', {
   'dez.provider/settingsDescriptor' (providerId: string, modelId: string): ProviderSettingsDescriptor | null {
     const provider = getProvider(providerId)
     return provider
-      ? { name: provider.name, ...modelToggles(provider.config, toggleModel(provider.id, modelId)) }
+      ? { name: provider.name, ...modelToggles(provider.config, requestModel(provider.id, modelId)) }
       : null
   },
 

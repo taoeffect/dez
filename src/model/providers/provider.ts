@@ -14,7 +14,7 @@ import { MEDIA_FORMATS, type AnswerCost, type ClipEntryPrice, type ClipFormat, t
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from './mediaTurns'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { modelTokenPrice, tokenTablePrice, type LoadedModelPrice } from './modelPrices'
-import { isRecord, modelCapability, modelCount, modelData, modelOutputsAndRequest, modelReadableName, modelReleased, unsupportedSettings } from './modelParsing'
+import { isRecord, modelCacheMarks, modelCapability, modelCount, modelData, modelOutputsAndRequest, modelReadableName, modelReleased, unsupportedSettings } from './modelParsing'
 import { isThinkingEnabled, modelToggles, toggleValue, type ToggleModel } from './modelToggles'
 import { multipartBody, type MultipartField } from './multipart'
 import { CLIP_KINDS, ProviderError, effectiveRequest, isClipKind, isTextKind, providerModel, type ChatMessage, type ChatRequestContext, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type ModelInfo, type ProviderInfo, type TextKind, type TranscriptTimes } from './types'
@@ -30,6 +30,10 @@ export interface ProviderChatRequest {
   // that the reply makes.
   thinking?: { prefixHash: string }
 }
+
+// What a chat request reads of its model: the toggles that apply to it
+// (modelToggles.ts), and whether it takes the cache marks.
+export type ChatRequestModel = ToggleModel & Pick<ModelInfo, 'cacheMarks'>
 
 // A server that accepts the connection but never answers (a stuck local
 // server, a dead SSH tunnel) would otherwise keep the provider "Checking…"
@@ -105,16 +109,17 @@ export class Provider {
   // (Anthropic-style) to the id (servers that report only ids). The readable
   // name, the release date, the image, audio, video, tool, and thinking
   // flags, the toggles that the model does not take, the outputs, the
-  // request kind, the context window, and the image limits are read only
-  // where the config's `modelReadableName`, `modelReleased`,
-  // `modelImageInput`, `modelAudioInput`, `modelVideoInput`,
-  // `modelToolCalling`, `modelThinking`, `settings[].modelSupport`,
-  // `modelOutputs`, `modelContextWindow`, `modelImageLimit`, and
-  // `modelMessageImageLimit` point. A chat model makes `audio` only with
-  // an `audioOutputs` entry: with none, Dez cannot ask it for audio, so
-  // the model lists, the picker, and the tools do not offer it as an audio
-  // model. A model that its entry tells is not available
-  // (`modelAvailable`) makes nothing, as a config model with `outputs: []`.
+  // request kind, the context window, the image limits, and the cache
+  // marks are read only where the config's `modelReadableName`,
+  // `modelReleased`, `modelImageInput`, `modelAudioInput`,
+  // `modelVideoInput`, `modelToolCalling`, `modelThinking`,
+  // `settings[].modelSupport`, `modelOutputs`, `modelContextWindow`,
+  // `modelImageLimit`, `modelMessageImageLimit`, and `modelCacheMarks`
+  // point. A chat model makes `audio` only with an `audioOutputs` entry:
+  // with none, Dez cannot ask it for audio, so the model lists, the
+  // picker, and the tools do not offer it as an audio model. A model that
+  // its entry tells is not available (`modelAvailable`) makes nothing, as
+  // a config model with `outputs: []`.
   // Models that make nothing stay in this list; `mergeModels` drops them, so
   // the diagnostics report shows what the server sent.
   parseModels(data: unknown): ModelInfo[] {
@@ -137,6 +142,7 @@ export class Provider {
         videoInput: modelCapability(model, this.config.modelVideoInput, 'video'),
         toolCalling: modelCapability(model, this.config.modelToolCalling, 'tools'),
         thinking: modelCapability(model, this.config.modelThinking, 'reasoning'),
+        cacheMarks: modelCacheMarks(id, model, this.config.modelCacheMarks),
         unsupportedSettings: unsupportedSettings(model, this.config.settings),
         outputs: madeOutputs,
         request,
@@ -153,13 +159,13 @@ export class Provider {
   // config does not list. Each id appears once. A name, capability flag,
   // outputs list, request kind, or context window set in the config wins
   // over the fetched one for the same id; the readable name, the release
-  // date, and the image limits are always the fetched ones. A fetched model
-  // that is known to make none of the output types (embeddings, rerank) is
-  // left out, and so is a copy that only makes a listed model think
-  // (`thinkingCopies`); a config model is always listed. A `fetchedOnly`
-  // config model is not: its facts win over those of the fetched model of
-  // its id, in the fetched model's place, and only while the server lists
-  // it.
+  // date, the image limits, and the cache marks are always the fetched
+  // ones. A fetched model that is known to make none of the output types
+  // (embeddings, rerank) is left out, and so is a copy that only makes a
+  // listed model think (`thinkingCopies`); a config model is always
+  // listed. A `fetchedOnly` config model is not: its facts win over those
+  // of the fetched model of its id, in the fetched model's place, and only
+  // while the server lists it.
   mergeModels(fetched: ModelInfo[]): ModelInfo[] {
     const fetchedById = new Map<string, ModelInfo>()
     for (const model of fetched) {
@@ -202,7 +208,8 @@ export class Provider {
   }
 
   // A config model (`models[]` entry) with the facts of the fetched model of
-  // its id that the entry does not set (`mergeModels`).
+  // its id that the entry does not set (`mergeModels`). With no fetched
+  // model, the cache marks follow the rule of the config by the id alone.
   private configModel(model: ProviderModelConfig, fetchedModel: ModelInfo | undefined): ModelInfo {
     return providerModel(this.id, model.id, model.name ?? fetchedModel?.name ?? model.id, {
       readableName: fetchedModel?.readableName,
@@ -212,6 +219,7 @@ export class Provider {
       videoInput: model.videoInput ?? fetchedModel?.videoInput,
       toolCalling: model.toolCalling ?? fetchedModel?.toolCalling,
       thinking: model.thinking ?? fetchedModel?.thinking,
+      cacheMarks: fetchedModel ? fetchedModel.cacheMarks : modelCacheMarks(model.id, {}, this.config.modelCacheMarks),
       unsupportedSettings: fetchedModel?.unsupportedSettings,
       outputs: model.outputs ?? fetchedModel?.outputs,
       request: model.request ?? fetchedModel?.request,
@@ -422,14 +430,15 @@ export class Provider {
   // it; only its id for a model that the cache does not have, and for a
   // diagnostics probe. The toggles that apply to it (`modelToggles`) decide
   // the thinking and settings fields, so the body holds what the provider
-  // settings popup shows for the model.
+  // settings popup shows for the model, and its `cacheMarks` the cache
+  // marks of a provider with `modelCacheMarks`.
   //
   // `overrides` are the user's stored toggle values for this provider
   // (settings.providerSettings[id]); missing keys use the setting default.
   // The Thinking toggle is one of them (thinking.ts).
   chatRequest(
     messages: ChatMessage[],
-    model: ToggleModel,
+    model: ChatRequestModel,
     secret: Secret<string> | null,
     overrides: Record<string, boolean> = {},
     context: ChatRequestContext = {},
@@ -441,7 +450,7 @@ export class Provider {
     const thinkingOn = thinking !== undefined && isThinkingEnabled(overrides)
     // Earlier thinking goes back only in a request that asks for thinking.
     const sentMessages = thinkingOn ? messages : messages.map(withoutThinking)
-    const { body, prefixHash } = this.format.chatBody(sentMessages, model.id, this.config, context)
+    const { body, prefixHash } = this.format.chatBody(sentMessages, model, this.config, context)
     if (this.config.requestBody) mergeBodyPart(body, this.config.requestBody)
     const ownPrompt = this.config.providerSystemPrompt
     if (ownPrompt) {

@@ -666,6 +666,22 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // the chunk with `finish_reason`.
     // https://docs.nano-gpt.com/migrate-from-openrouter.md
     requestBody: { stream_options: { include_usage: true } },
+    // Claude caches only a marked prompt; the other models cache on their
+    // own and need no marks. So only Claude (`anthropic/`) gets them: the
+    // ends of the last two turns (a tool message takes its mark on a text
+    // part), and the end of the system prompt, or of the tools when there
+    // is no system prompt, which a new conversation then reads (3 of the 4
+    // marks that Claude allows). But a request with a mark is a
+    // pay-as-you-go request, also for a model of the user's subscription,
+    // so a model that the subscription holds (`subscription.included`) gets
+    // none. No `anthropic/` entry tells `true` now. Each mark was checked
+    // live on 2026-12-07 with Claude Haiku 5.5. NanoGPT sends a request to
+    // one of several services, each with its own cache, so a request can
+    // miss a prompt that an earlier one wrote.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/prompt-caching.md
+    cacheBreakpoints: true,
+    prefixCacheMark: true,
+    modelCacheMarks: { modelIdPrefixes: ['anthropic/'], unlessPath: 'subscription.included' },
   },
   {
     id: 'charm_hyper',

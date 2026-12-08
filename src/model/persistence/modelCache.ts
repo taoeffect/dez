@@ -166,6 +166,7 @@ const modelInfoSchema = z.object({
   videoInput: z.boolean().optional(),
   toolCalling: z.boolean().optional(),
   thinking: z.boolean().optional(),
+  cacheMarks: z.boolean().optional(),
   unsupportedSettings: z.array(z.string()).min(1).optional(),
   outputs: z.array(z.enum(MODEL_OUTPUT_IDS)).optional(),
   request: z.enum(MODEL_REQUESTS).optional(),

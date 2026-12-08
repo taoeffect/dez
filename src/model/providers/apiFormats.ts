@@ -7,7 +7,7 @@ import { AnthropicStreamParser } from './anthropicSse'
 import { trimTrailingSlashes, type ApiFormatId, type ProviderConfig } from './config'
 import { OpenAiStreamParser } from './openaiSse'
 import { ThinkingPrefixHasher } from './thinking'
-import type { ChatMessage, ChatPart, ChatRequestContext, SseStreamParser } from './types'
+import type { ChatMessage, ChatPart, ChatRequestContext, ModelInfo, SseStreamParser } from './types'
 
 // Anthropic requires `max_tokens` on every /v1/messages request; current
 // Claude 4.x models accept this value.
@@ -30,7 +30,9 @@ export interface ApiFormat {
   headers: Record<string, string>
   // Sent only when a key is stored.
   authHeaders(secret: Secret<string>): Record<string, string>
-  chatBody(messages: ChatMessage[], modelId: string, config: ProviderConfig, context: ChatRequestContext): ChatBody
+  // `model`: the id of the request's model, and whether it takes the cache
+  // marks (`ModelInfo.cacheMarks`).
+  chatBody(messages: ChatMessage[], model: Pick<ModelInfo, 'id' | 'cacheMarks'>, config: ProviderConfig, context: ChatRequestContext): ChatBody
   // Merged into the chat body when the Thinking toggle is on and the config
   // sets no `thinking.enabledBody`.
   thinkingBody: JsonObject
@@ -309,6 +311,13 @@ function contentBlocks(message: WireMessage): WireMessage[] {
     : message.content as WireMessage[]
 }
 
+// The OpenAI format marks a model only when the config's rule picks it
+// (`ProviderConfig.modelCacheMarks`): a model that the model cache does not
+// have has no `cacheMarks`, so it gets no marks.
+function takesCacheMarks(config: ProviderConfig, model: Pick<ModelInfo, 'cacheMarks'>): boolean {
+  return config.modelCacheMarks === undefined || model.cacheMarks === true
+}
+
 // Anthropic roles alternate, and the results of a tool round must start the
 // user message after the calls, so a user message right after a results
 // message joins it, after the results. The prefix hash covers the messages
@@ -335,22 +344,28 @@ const openAiFormat: ApiFormat = {
   authHeaders: (secret) => ({ Authorization: `Bearer ${secret.reveal()}` }),
   // The system prompt is the first message. Tools go in `tools`, as
   // functions.
-  chatBody: (messages, modelId, config, context) => {
+  chatBody: (messages, model, config, context) => {
     const chat = wireChat(messages, context, openAiShapes)
+    const marks = takesCacheMarks(config, model)
     // Venice drops a mark on an `image_url` part (checked live), so the
     // mark goes on the last text part. A tool message takes its mark where
     // the config says (ProviderConfig.toolMessageCacheMark).
-    const conversation = config.cacheBreakpoints
+    const conversation = marks && config.cacheBreakpoints
       ? withCacheBreakpoints(chat.messages, (message) => message.role === 'tool' && config.toolMessageCacheMark === 'message'
         ? { ...message, cache_control: CACHE_MARK }
         : withMarkedBlock(message, (blocks) => blocks.findLastIndex((block) => block.type === 'text')))
       : chat.messages
+    // A marked system prompt is the content of the system message, as one
+    // text part.
+    const { system, tools } = marks && config.prefixCacheMark
+      ? withPrefixCacheMark(context.system, chat.tools)
+      : { system: context.system, tools: chat.tools }
     const body: Record<string, unknown> = {
-      model: modelId,
-      messages: context.system === undefined ? conversation : [{ role: 'system', content: context.system }, ...conversation],
+      model: model.id,
+      messages: system === undefined ? conversation : [{ role: 'system', content: system }, ...conversation],
       stream: true,
     }
-    if (chat.tools) body.tools = chat.tools
+    if (tools) body.tools = tools
     if (config.promptCacheKey && context.conversationId) body.prompt_cache_key = context.conversationId
     return { body, prefixHash: chat.prefixHash }
   },
@@ -392,13 +407,13 @@ const anthropicFormat: ApiFormat = {
   authHeaders: (secret) => ({ 'x-api-key': secret.reveal() }),
   // The system prompt is the top-level `system` field; Anthropic has no
   // system role.
-  chatBody: (messages, modelId, config, context) => {
+  chatBody: (messages, model, config, context) => {
     const chat = wireChat(messages, context, anthropicShapes)
     const { system, tools } = config.prefixCacheMark
       ? withPrefixCacheMark(context.system, chat.tools)
       : { system: context.system, tools: chat.tools }
     const body: Record<string, unknown> = {
-      model: modelId,
+      model: model.id,
       ...(system !== undefined && { system }),
       messages: withCacheBreakpoints(withResultsJoined(chat.messages), (message) => withMarkedBlock(message, (blocks) => blocks.length - 1)),
       stream: true,

@@ -50,6 +50,15 @@ export function modelCapability(model: Record<string, unknown>, capability: Mode
   return undefined
 }
 
+// Whether the chat requests to the model `id`, of the `/models` entry
+// `model` (empty for a model that only the config lists), carry the cache
+// marks, by the config's rule (`modelCacheMarks`). No rule is unknown.
+export function modelCacheMarks(id: string, model: Record<string, unknown>, rule: ProviderConfig['modelCacheMarks']): boolean | undefined {
+  if (rule === undefined) return undefined
+  const unless = rule.unlessPath !== undefined && valueAtPath(model, rule.unlessPath) === true
+  return !unless && rule.modelIdPrefixes.some((prefix) => id.startsWith(prefix))
+}
+
 // The readable name of a `/models` entry's model, at the config's
 // `modelReadableName` path: a string with text, trimmed. Anything else, or
 // no config, is unknown.

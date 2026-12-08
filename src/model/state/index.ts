@@ -233,7 +233,7 @@ function cloneProviderConfig(config: ProviderConfig): ProviderConfig {
     id, name, baseUrl, apiFormat, models, fetchModels, modelListQuery, modelImageInput, modelAudioInput, modelVideoInput, modelToolCalling,
     modelThinking, modelAvailable, thinkingCopySuffix, modelOutputs, modelReadableName, modelReleased, modelTokenPrices, tokenPrices, modelPriceRequest, modelContextWindow,
     modelImageLimit, modelMessageImageLimit, auth, headers, imageRequestHeaders,
-    maxOutputTokens, cacheBreakpoints, toolMessageCacheMark, promptCacheKey, prefixCacheMark, requestBody, providerSystemPrompt, chatClips, imageOutputBody,
+    maxOutputTokens, cacheBreakpoints, toolMessageCacheMark, promptCacheKey, prefixCacheMark, modelCacheMarks, requestBody, providerSystemPrompt, chatClips, imageOutputBody,
     audioOutputs, mediaApi, settings, thinking,
     ...uncopied
   } = config
@@ -280,6 +280,7 @@ function cloneProviderConfig(config: ProviderConfig): ProviderConfig {
   if (toolMessageCacheMark) clone.toolMessageCacheMark = toolMessageCacheMark
   if (promptCacheKey !== undefined) clone.promptCacheKey = promptCacheKey
   if (prefixCacheMark !== undefined) clone.prefixCacheMark = prefixCacheMark
+  if (modelCacheMarks) clone.modelCacheMarks = { ...modelCacheMarks, modelIdPrefixes: [...modelCacheMarks.modelIdPrefixes] }
   if (requestBody) clone.requestBody = cloneJsonObject(requestBody)
   if (providerSystemPrompt) clone.providerSystemPrompt = { ...providerSystemPrompt }
   if (chatClips) {
