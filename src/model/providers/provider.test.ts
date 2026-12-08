@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnthropicThinkingBlock, ThinkingReplay } from '../chat/types'
+import { takesChatClip } from '../modelInputs'
 import type { ToolCall, ToolDefinition } from '../tools/types'
 import { base64ToBytes } from '../../utils/base64'
 import type { NativeHttpRequest } from '../../utils/protocol/nativeHttp'
@@ -1493,6 +1494,7 @@ describe('provider models', () => {
         'anthropic/claude-haiku-4.5:thinking',
         'google/gemini-3.1-flash-lite',
         'Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted',
+        'qwen/qwen3.8-omni-flash',
       ])
       expect(models.find((model) => model.id === 'anthropic/claude-haiku-5.5')).toStrictEqual({
         id: 'anthropic/claude-haiku-5.5',
@@ -1500,6 +1502,8 @@ describe('provider models', () => {
         provider: 'nanogpt',
         released: '2026-10-07',
         imageInput: true,
+        audioInput: false,
+        videoInput: false,
         toolCalling: true,
         thinking: true,
         outputs: ['text'],
@@ -1514,6 +1518,23 @@ describe('provider models', () => {
 
       expect(listed(nanogpt).map((model) => model.id))
         .toStrictEqual(listed(withoutThinking).map((model) => model.id).filter((id) => id !== 'qwen/qwen3.8-27b:thinking'))
+    })
+
+    // Checked live (2026-12-07): Qwen3.8 Omni Flash read an audio clip and a
+    // video clip, and Gemini 3.1 Flash Lite a video clip, but NanoGPT
+    // refused its audio clip, although its entry tells `audio_input: true`.
+    it('offers a clip only to a model whose entry tells that it reads that kind, unless the config corrects the entry', () => {
+      const models = listed(nanogpt)
+      const { chatClips } = nanogpt.info(new Set())
+      const reads = (id: string) => {
+        const model = models.find((listedModel) => listedModel.id === id)!
+        return { audio: takesChatClip(model, chatClips, 'audio'), video: takesChatClip(model, chatClips, 'video') }
+      }
+
+      expect(reads('qwen/qwen3.8-omni-flash')).toStrictEqual({ audio: true, video: true })
+      expect(reads('google/gemini-3.1-flash-lite')).toStrictEqual({ audio: false, video: true })
+      expect(reads('qwen/qwen3.8-27b')).toStrictEqual({ audio: false, video: true })
+      expect(reads('anthropic/claude-haiku-5.5')).toStrictEqual({ audio: false, video: false })
     })
 
     // A request with a mark is a pay-as-you-go request, also for a model of
@@ -1535,6 +1556,7 @@ describe('provider models', () => {
         'microsoft/wizardlm-2-8x22b': false,
         'google/gemini-3.1-flash-lite': false,
         'Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-Derestricted': false,
+        'qwen/qwen3.8-omni-flash': false,
       })
       expect(marks(nanogpt, { data: [{ ...haiku, subscription: { ...haiku.subscription, included: true } }] })).toStrictEqual({ 'anthropic/claude-haiku-5.5': false })
       // A config model with no fetched entry follows the rule by its id.

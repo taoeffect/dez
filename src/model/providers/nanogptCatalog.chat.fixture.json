@@ -933,6 +933,81 @@
         "inputTokenMultiplier": 1,
         "note": "Included in subscription"
       }
+    },
+    {
+      "id": "qwen/qwen3.8-omni-flash",
+      "object": "model",
+      "created": 1789603200,
+      "owned_by": "qwen",
+      "name": "Qwen3.8 Omni Flash",
+      "aliases": [
+        "alibaba/qwen3.8-omni-flash"
+      ],
+      "context_length": 991808,
+      "max_output_tokens": 131072,
+      "architecture": {
+        "modality": "text+image+video+audio->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "vision": true,
+        "video_input": true,
+        "audio_input": true,
+        "reasoning": true,
+        "tool_calling": true,
+        "parallel_tool_calls": false,
+        "structured_output": true,
+        "pdf_upload": false,
+        "batch_api": false
+      },
+      "open_weights": false,
+      "reasoning_efforts": [
+        "none",
+        "high"
+      ],
+      "supported_service_tiers": [],
+      "supported_batch_endpoints": [],
+      "pricing": {
+        "prompt": 0.15,
+        "completion": 0.47,
+        "cacheReadInputPer1kTokens": 0.000016,
+        "currency": "USD",
+        "unit": "per_million_tokens"
+      },
+      "cost_estimate": 0.00031,
+      "icon_url": "/icons/Qwen.svg",
+      "category": "More",
+      "retirement_date": null,
+      "successor": null,
+      "providers": [
+        "alibaba"
+      ],
+      "privacy": {
+        "zero_data_retention": "unknown",
+        "tee": "unknown",
+        "zdr_lanes_count": null,
+        "availability_verified": false,
+        "providers": [
+          {
+            "provider": "alibaba",
+            "zdr_policy_eligible": false,
+            "attestation": null
+          }
+        ]
+      },
+      "subscription": {
+        "included": false,
+        "inputTokenMultiplier": 1,
+        "note": "Not included in subscription"
+      }
     }
   ]
 }

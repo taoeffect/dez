@@ -592,12 +592,54 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // The key goes as `Authorization: Bearer`, the header that the docs
     // recommend.
     apiFormat: 'openai',
-    models: [],
+    // The list tells `audio_input` and `video_input` for many models whose
+    // requests NanoGPT then refuses: a chat request with one short clip of
+    // each kind went to every such model that Dez lists, on 2026-12-07. Most
+    // Gemini rows and five Muse Spark rows answer 400 to an audio clip ("No
+    // available route for this model supports audio input"), most Gemini
+    // rows and three others 400 to a video clip; Inkling, Qwen3.7 Plus, and
+    // Seed 2.0 Code answer 503 to the clip while a text request works. These
+    // entries correct the flags, so that the picker and `model_invoke` do
+    // not offer a clip to them. A refusal costs nothing, so a model that
+    // gets a route later only loses its clips until this list changes.
+    models: [
+      { id: 'gemini-2.5-flash-lite', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3-flash-preview', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3-flash-preview-thinking', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.1-pro-preview', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.1-pro-preview-high', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.5-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.5-flash-lite', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.5-flash-thinking', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.6-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.7-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.8-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-flash-latest', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-flash-lite-latest', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-pro-latest', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.1-flash-lite', fetchedOnly: true, audioInput: false },
+      { id: 'google/gemini-3.1-pro-preview-low', fetchedOnly: true, audioInput: false },
+      { id: 'google/gemini-4-carbon', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.1', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.2', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.2-contributor', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.3', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.3-contributor', fetchedOnly: true, audioInput: false },
+      { id: 'thinkingmachines/inkling', fetchedOnly: true, audioInput: false },
+      { id: 'thinkingmachines/inkling:thinking', fetchedOnly: true, audioInput: false },
+      { id: 'bytedance-seed/seed-2.0-code', fetchedOnly: true, videoInput: false },
+      { id: 'minimax/minimax-m3.1-flash', fetchedOnly: true, videoInput: false },
+      { id: 'qwen/qwen3.7-plus', fetchedOnly: true, videoInput: false },
+      { id: 'qwen/qwen3.8-max:thinking', fetchedOnly: true, videoInput: false },
+      { id: 'stepfun/step-5-preview', fetchedOnly: true, videoInput: false },
+    ],
     fetchModels: true,
     // With no query, an entry has only `id`, `object`, `created`, and
     // `owned_by`: no name, capabilities, context, or availability.
     modelListQuery: { detailed: 'true' },
     modelImageInput: { path: 'capabilities.vision' },
+    modelAudioInput: { path: 'capabilities.audio_input' },
+    modelVideoInput: { path: 'capabilities.video_input' },
     modelToolCalling: { path: 'capabilities.tool_calling' },
     modelThinking: { path: 'capabilities.reasoning' },
     // `reasoning.enabled` names no effort, so each model thinks at its own
@@ -666,6 +708,23 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // the chunk with `finish_reason`.
     // https://docs.nano-gpt.com/migrate-from-openrouter.md
     requestBody: { stream_options: { include_usage: true } },
+    // A `model_invoke` call sends clips as base64. Each route that takes
+    // audio read `mp3` and `wav`, but Perceptron mk1.5 answers 503 to `ogg`
+    // and `m4a`. Each route that takes video read an H.264 MP4, but Seed 2.0
+    // Lite answers 503 to a WebM, and Gemini to a PNG-in-MOV clip (Dez's
+    // frame sequences with alpha), so other clips go as MP4 copies. A
+    // request takes at most 2 videos (400 `video_attachment_limit_exceeded`),
+    // each at most 20 MB (400 `video_attachment_too_large`), and a body of
+    // at most 32 MiB. `maxBytes` counts all clips together, so 20 MB keeps
+    // each video under its limit, and the base64 text (about 27 MB) under
+    // that of the body. Checked live on 2026-12-07.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/video-input.md
+    chatClips: {
+      audioFormats: ['wav', 'mp3'],
+      videoTypes: ['video/mp4'],
+      maxVideos: 2,
+      maxBytes: 20_000_000,
+    },
     // Claude caches only a marked prompt; the other models cache on their
     // own and need no marks. So only Claude (`anthropic/`) gets them: the
     // ends of the last two turns (a tool message takes its mark on a text
