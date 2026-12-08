@@ -102,8 +102,11 @@ const RESTYLE_ENTRY = {
   },
 }
 
-/** The price of a lyrics job, which its submit answer tells. */
-export const LYRICS_COST = 0.015
+/** The list price of a lyrics job (`per_generation`). */
+const LYRICS_PRICE = 0.015
+/** The cost that the submit answer of a lyrics job tells: not the list
+ *  price, so that a spec tells which of the two the tab counts. */
+export const LYRICS_COST = 0.012
 
 // The entries of the audio list (live, 2026-12-07; some fields cut). The
 // speech model lists two voices, the first one its default.
@@ -114,7 +117,7 @@ const LYRICS_ENTRY = {
   owned_by: 'mureka',
   name: LYRICS.name,
   architecture: { modality: 'text->text', input_modalities: ['text'], output_modalities: ['text'] },
-  pricing: { per_generation: LYRICS_COST, currency: 'USD' },
+  pricing: { per_generation: LYRICS_PRICE, currency: 'USD' },
   capabilities: { text_to_lyrics: true },
   supported_parameters: {},
   category: 'audio_lyrics',

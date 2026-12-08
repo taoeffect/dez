@@ -2597,7 +2597,9 @@ describe('a text that the provider writes as a job', () => {
     }
   })
 
-  // The done answer holds the lyrics as JSON text, and tells no cost.
+  // The done answer holds the lyrics as JSON text, and tells no cost. The
+  // submit cost is not the list price ($0.015), so that the test tells the
+  // two apart.
   it('sends the text of the message to a model that writes lyrics, and gives the title and the lyrics at the price of the submit', async () => {
     vi.useFakeTimers()
     try {
@@ -2609,8 +2611,8 @@ describe('a text that the provider writes as a job', () => {
         models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
         mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
       })
-      const ticket = { runId: 'run-2', cost: 0.015, paymentSource: 'USD' }
-      const poll = `${NANO_ROOT}/tts/status?runId=run-2&model=mureka-ai%2Fgenerate-lyrics&cost=0.015&paymentSource=USD&isApiRequest=true`
+      const ticket = { runId: 'run-2', cost: 0.012, paymentSource: 'USD' }
+      const poll = `${NANO_ROOT}/tts/status?runId=run-2&model=mureka-ai%2Fgenerate-lyrics&cost=0.012&paymentSource=USD&isApiRequest=true`
       const output = JSON.stringify({ title: 'Sunny Purr', lyrics: '[Verse]\nLa la' })
       streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
       streamAnswers.set(poll, () => ({ status: 200, json: { status: 'completed', output, outputs: [output], contentType: 'application/json', model: LYRICS, cost: null } }))
@@ -2625,7 +2627,7 @@ describe('a text that the provider writes as a job', () => {
       }) as Promise<ProviderGenerateMediaResult>
       await vi.advanceTimersByTimeAsync(5000)
 
-      expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Sunny Purr\n\n[Verse]\nLa la', cost: 0.015 }, [0.015]])
+      expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Sunny Purr\n\n[Verse]\nLa la', cost: 0.012 }, [0.015]])
       expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/tts`, poll])
       expect(jsonBody(streamRequests[0])).toStrictEqual({ model: LYRICS, prompt: 'A cat in the sun' })
     } finally {

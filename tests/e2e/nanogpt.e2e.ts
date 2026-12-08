@@ -358,8 +358,10 @@ describe('NanoGPT', () => {
     await submit(browser, prompt)
 
     const request = await takeRequest(setup, IMAGE_PATH, { quality: 'medium', model: IMAGE_MODEL.id, prompt })
-    // The live form of the answer (2026-12-08), with some fields cut.
-    answerHeld(request.reply, 'application/json', JSON.stringify({ created: 1796700000, data: [{ b64_json: MADE_PNG.toString('base64') }], cost: 0.01, paymentSource: 'USD', remainingBalance: 5 }))
+    // The live form of the answer (2026-12-08), with some fields cut. Its
+    // cost is not the list price ($0.01), so that the test tells the two
+    // apart.
+    answerHeld(request.reply, 'application/json', JSON.stringify({ created: 1796700000, data: [{ b64_json: MADE_PNG.toString('base64') }], cost: 0.0085, paymentSource: 'USD', remainingBalance: 5 }))
     const name = await newFileIn(browser, generatedImagesDir(setup.app.home), before)
     expect(name).toMatch(storedFileName('png'))
     const file = path.join(generatedImagesDir(setup.app.home), name)
@@ -369,7 +371,7 @@ describe('NanoGPT', () => {
       { role: 'agent', text: `![id=a|model=${mockModelKey(NANO, IMAGE_MODEL.id)}](${file})` },
       { role: 'user', text: '' },
     ])
-    expect(await tabCost()).toEqual({ cost: { usd: 0.01, requests: 1, unpriced: 0 } })
+    expect(await tabCost()).toEqual({ cost: { usd: 0.0085, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })
