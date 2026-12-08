@@ -65,6 +65,34 @@ describe('OpenAiStreamParser reasoning text', () => {
     expect(events).toStrictEqual([{ kind: 'thinking', token: 'Once.' }])
   })
 
+  // A live NanoGPT reply of Claude Haiku 5.5 (2026-12-07; cut: no ids, a
+  // short signature). It streams `reasoning`, then sends the whole text
+  // again in `reasoning_details`, with the signature. Its `anthropic_event`
+  // chunks hold the text a third time, in a field that Dez does not read.
+  it('shows the text once when the details repeat the text of a field that streamed', () => {
+    const pieces = ['I\'m fact', 'oring 1001 into ', '7 ×', ' 11 × 13, so', ' it is', 'n\'t prime.', '\n\n']
+    const anthropicEvent = (delta: Delta) =>
+      chunk({ anthropic_event: { event: { type: 'content_block_delta', index: 0, delta }, blockType: 'thinking' } })
+    const details = [{ type: 'reasoning.text', text: pieces.join(''), format: 'anthropic-claude-v1', index: 0, signature: 'CAQS0gMK' }]
+    const answer = 'No, 1001 is not prime because it equals 7 × 11 × 13.'
+    const { events, end } = run([
+      chunk({ role: 'assistant' }),
+      ...pieces.flatMap((piece) => [anthropicEvent({ type: 'thinking_delta', thinking: piece }), chunk({ reasoning: piece })]),
+      anthropicEvent({ type: 'signature_delta', signature: 'CAQS0gMK' }),
+      chunk({ reasoning_details: details }),
+      chunk({ content: answer }),
+      chunk({}, 'stop'),
+      '[DONE]',
+    ])
+
+    expect(joined(events)).toStrictEqual([
+      { kind: 'thinking', token: pieces.join('') },
+      { kind: 'token', token: answer },
+      { kind: 'done' },
+    ])
+    expect(end.replay).toStrictEqual({ kind: 'reasoningDetails', details })
+  })
+
   it('shows the text and summary of reasoning_details when no text field is set', () => {
     const { events } = run([
       chunk({ reasoning_details: [{ type: 'reasoning.summary', summary: 'Short. ', index: 0 }] }),

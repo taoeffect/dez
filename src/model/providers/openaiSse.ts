@@ -376,10 +376,15 @@ export class OpenAiStreamParser implements SseStreamParser {
     }
   }
 
+  // A chunk's text comes from its first text field, else from its
+  // `reasoning_details`. Once a text field has streamed, the details only
+  // feed the replay: NanoGPT streams `reasoning`, then sends the whole text
+  // again in one `reasoning_details` chunk at the end of the block (checked
+  // live on 2026-12-07 with Claude Haiku 5.5).
   private readReasoning(delta: OpenAiChoiceDelta, events: SseTokenEvent[]): void {
     const field = REASONING_TEXT_FIELDS.find((name) => nonEmptyString(delta[name]))
     const details = Array.isArray(delta.reasoning_details) ? delta.reasoning_details.filter(isRecord) : []
-    const text = field ? delta[field] as string : reasoningDetailsText(details)
+    const text = field ? delta[field] as string : this.firstTextField === null ? reasoningDetailsText(details) : ''
 
     this.mergeDetails(details)
     if (nonEmptyString(delta.reasoning_opaque)) this.opaque = delta.reasoning_opaque

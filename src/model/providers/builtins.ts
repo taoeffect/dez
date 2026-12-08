@@ -600,6 +600,16 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     modelImageInput: { path: 'capabilities.vision' },
     modelToolCalling: { path: 'capabilities.tool_calling' },
     modelThinking: { path: 'capabilities.reasoning' },
+    // `reasoning.enabled` names no effort, so each model thinks at its own
+    // default effort (the list tells 31 sets of efforts). No `disabledBody`:
+    // `reasoning.enabled: false` turns thinking off for some models, but one
+    // that always thinks refuses it with 400 `reasoning_required` (Claude
+    // Opus 5.5, GLM 5.3). So with the toggle off, a model that thinks on its
+    // own still thinks (Claude Haiku 5.5). Claude models also send signed
+    // `reasoning_details`, which NanoGPT passes on when they come back in a
+    // tool round. Checked live on 2026-12-07 with nine models.
+    // https://docs.nano-gpt.com/migrate-from-openrouter.md
+    thinking: { enabledBody: { reasoning: { enabled: true } } },
     // The paused models of a private enclave (`TEE/` ids) tell `false`;
     // the others tell `null` or leave it out, and the docs say to skip
     // only `false` (15 entries in the list).

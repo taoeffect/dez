@@ -618,6 +618,7 @@ describe('thinking request bodies', () => {
     expect(bodyWith(builtInProvider('minimax'))).toEqual({ ...markedBase, max_tokens: 65536, thinking: { type: 'adaptive' } })
     expect(bodyWith(builtInProvider('venice')).reasoning).toEqual({ enabled: true })
     expect(bodyWith(builtInProvider('trustedrouter'))).toEqual({ ...base, stream_options: { include_usage: true }, reasoning: { enabled: true } })
+    expect(bodyWith(builtInProvider('nanogpt'))).toEqual({ ...base, stream_options: { include_usage: true }, reasoning: { enabled: true } })
   })
 
   it('adds only the format default to a built-in with an empty thinking config', () => {
@@ -638,6 +639,7 @@ describe('thinking request bodies', () => {
     expect(bodyWith(builtInProvider('minimax'), { thinking: false })).toEqual({ ...markedBase, max_tokens: 65536 })
     expect(bodyWith(builtInProvider('kimi'), { thinking: false })).toEqual({ ...markedBase, max_tokens: 32000 })
     expect(bodyWith(builtInProvider('trustedrouter'), { thinking: false })).toEqual({ ...base, stream_options: { include_usage: true } })
+    expect(bodyWith(builtInProvider('nanogpt'), { thinking: false })).toEqual({ ...base, stream_options: { include_usage: true } })
   })
 
   it('merges the Venice disabledBody into the venice_parameters that the settings wrote', () => {
@@ -1440,10 +1442,11 @@ describe('provider models', () => {
     it('lists each model that takes requests, in list order, with the facts of its entry', () => {
       const models = listed(nanogpt)
 
-      // `microsoft/wizardlm-2-8x22b` tells `available: false`.
+      // `microsoft/wizardlm-2-8x22b` tells `available: false`, and
+      // `qwen/qwen3.8-27b:thinking` is the thinking copy of a model that
+      // thinks, which the Thinking toggle replaces.
       expect(models.map((model) => model.id)).toStrictEqual([
         'qwen/qwen3.8-27b',
-        'qwen/qwen3.8-27b:thinking',
         'TEE/qwen3.8-27b',
         'stepfun/step-3.7-flash:thinking',
         'anthropic/claude-haiku-5.5',
@@ -1464,11 +1467,11 @@ describe('provider models', () => {
       })
     })
 
-    it('leaves out, with a Thinking toggle, only the thinking copy of a model that thinks', () => {
-      const withThinking = new Provider({ ...nanogpt.config, thinking: {} }, { builtIn: true })
+    it('keeps the thinking copy of a model that thinks only for a config with no Thinking toggle', () => {
+      const withoutThinking = new Provider({ ...nanogpt.config, thinking: undefined }, { builtIn: true })
 
-      expect(listed(withThinking).map((model) => model.id))
-        .toStrictEqual(listed(nanogpt).map((model) => model.id).filter((id) => id !== 'qwen/qwen3.8-27b:thinking'))
+      expect(listed(nanogpt).map((model) => model.id))
+        .toStrictEqual(listed(withoutThinking).map((model) => model.id).filter((id) => id !== 'qwen/qwen3.8-27b:thinking'))
     })
 
     // The counts of two live replies of Claude Haiku 5.5 (2026-12-07), the
