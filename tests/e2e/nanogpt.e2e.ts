@@ -114,8 +114,8 @@ describe('NanoGPT', () => {
   })
 
   // Picks the video model, and gives its required row "Style" the value
-  // "Anime". Each test that sends to the video model calls it, so that the
-  // test also passes alone (`-t`), or after a failure of an earlier test.
+  // "Anime". Each test that needs this value calls it, so that the test
+  // also passes alone (`-t`), or after a failure of an earlier test.
   const storeAnimeStyle = async () => {
     await pickModel(browser, NANO.name, RESTYLE.name)
     await openPopup(browser)
