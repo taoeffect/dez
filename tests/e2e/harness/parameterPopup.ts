@@ -7,11 +7,13 @@ import type { E2EBrowser } from './session'
 
 /** One row of the "Model Parameters" section, with what its control
  *  shows. `text` is the text field of a value that the list does not hold:
- *  next to a list only while the list shows "Other…". */
+ *  next to a list only while the list shows "Other…". `required`: the
+ *  label has the mark of a row that needs a value (a list or a number row;
+ *  a switch always has one). */
 export type ParameterRow =
-  | { name: string, label: string, options: string[], picked: string, text?: string }
-  | { name: string, label: string, text: string }
-  | { name: string, label: string, number: string, min: string, max: string, step: string }
+  | { name: string, label: string, required?: true, options: string[], picked: string, text?: string }
+  | { name: string, label: string, required?: true, text: string }
+  | { name: string, label: string, required?: true, number: string, min: string, max: string, step: string }
   | { name: string, label: string, on: boolean }
 
 export interface PopupView {
@@ -42,7 +44,8 @@ export async function popupView (browser: E2EBrowser): Promise<PopupView> {
   return browser.execute(() => {
     const text = (el: Element | null): string => el?.textContent?.trim() ?? ''
     const rows = Array.from(document.querySelectorAll<HTMLElement>('.provider-settings-popup [data-parameter]'), (row): ParameterRow => {
-      const base = { name: row.dataset.parameter ?? '', label: text(row.querySelector('.provider-settings-label')) }
+      const label = row.querySelector('.provider-settings-label')
+      const base = { name: row.dataset.parameter ?? '', label: text(label), ...(label?.classList.contains('provider-settings-label--required') && { required: true as const }) }
       const select = row.querySelector('select')
       const textField = row.querySelector<HTMLInputElement>('input[type="text"]')
       if (select) {

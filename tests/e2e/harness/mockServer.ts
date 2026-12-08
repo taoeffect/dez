@@ -47,10 +47,11 @@ export async function startMockServer (handler: MockHandler): Promise<MockServer
   }
 }
 
-/** Passes the chat requests (a POST to one of `chatPaths`) to `onChat`.
- *  A GET or another POST to a path of `jsonAnswers` gets the value of that
- *  path as JSON at once, such as a model list or a price. A GET to a path
- *  of `textAnswers` gets that text at once, such as a page of the API docs
+/** Passes the chat requests (any request to one of `chatPaths`, such as a
+ *  chat POST, or the GET of the state of a job) to `onChat`. A GET or
+ *  another POST to a path of `jsonAnswers` gets the value of that path as
+ *  JSON at once, such as a model list or a price. A GET to a path of
+ *  `textAnswers` gets that text at once, such as a page of the API docs
  *  of a provider. Every other request gets a 404. */
 export async function startChatMock (
   chatPaths: readonly string[],
@@ -60,7 +61,7 @@ export async function startChatMock (
 ): Promise<MockServer> {
   return startMockServer((req, res, body, bytes) => {
     const path = req.url ?? ''
-    if (req.method === 'POST' && chatPaths.includes(path)) return onChat(req, res, body, bytes)
+    if (chatPaths.includes(path)) return onChat(req, res, body, bytes)
     if ((req.method === 'GET' || req.method === 'POST') && Object.hasOwn(jsonAnswers, path)) {
       res.writeHead(200, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(jsonAnswers[path]))
@@ -76,11 +77,15 @@ export async function startChatMock (
   })
 }
 
-/** A chat request whose response the mock keeps open, with nothing sent,
- *  until the test answers it. */
+/** A request to a held path (a chat request, or a request of a media
+ *  API) whose response the mock keeps open, with nothing sent, until the
+ *  test answers it. */
 export interface HeldRequest {
-  /** The request path, e.g. `mockChatPath(provider)`. */
+  /** The request path with its query, e.g. `mockChatPath(provider)`. */
   path: string
+  /** The HTTP method: a chat request is a POST, and the state of a job or
+   *  the download of a clip can be a GET. */
+  method: string
   /** The request body as UTF-8 text. */
   body: string
   /** The request body as it came, and the request headers: a form
@@ -130,8 +135,8 @@ export interface HoldingChatMock extends MockServer {
   dropOpenReplies: (browser: E2EBrowser) => Promise<void>
 }
 
-/** Starts a chat mock for POST to each of `chatPaths` that holds each
- *  request for the test: the test takes it with `waitForRequest` and
+/** Starts a chat mock that holds each request to each of `chatPaths`, of
+ *  any method, for the test: the test takes it with `waitForRequest` and
  *  answers it. `jsonAnswers`, `textAnswers`: see `startChatMock`. */
 export async function startHoldingChatMock (
   chatPaths: readonly string[],
@@ -141,7 +146,7 @@ export async function startHoldingChatMock (
   const sinceDrop: HeldRequest[] = []
   const waiting: HeldRequest[] = []
   const server = await startChatMock(chatPaths, (req, res, body, bytes) => {
-    const request: HeldRequest = { path: req.url ?? '', body, bytes, headers: req.headers, reply: res, closed: false }
+    const request: HeldRequest = { path: req.url ?? '', method: req.method ?? '', body, bytes, headers: req.headers, reply: res, closed: false }
     res.on('close', () => { request.closed = !res.writableEnded })
     sinceDrop.push(request)
     waiting.push(request)

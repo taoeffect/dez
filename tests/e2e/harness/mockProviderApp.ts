@@ -24,8 +24,9 @@ export interface MockProviderAppOptions extends AppOptions {
    *  the URL of the mock, for a field that holds a whole URL (such as
    *  `modelPriceRequest.url`). */
   moreProviders?: ReadonlyArray<{ provider: MockProvider, config?: Record<string, unknown> | ((serverUrl: string) => Record<string, unknown>) }>
-  /** More POST paths that the mock holds for the test as it holds chat
-   *  requests, such as a media API path. */
+  /** More paths (with their query) that the mock holds for the test as it
+   *  holds chat requests, of any method: a POST of a media API, or a GET
+   *  such as the state of a job or the download of a clip. */
   heldPaths?: readonly string[]
   /** GET and POST paths that the mock answers with JSON at once, such as
    *  the model list of a provider whose config has `fetchModels: true`, or

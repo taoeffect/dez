@@ -108,6 +108,20 @@ export function magicYuvClip (app: RunningApp, file: string): string {
   return file
 }
 
+/** Writes a VP9 MP4 video of noise to `file`, with the ffmpeg of the build
+ *  of `app`, and gives its bytes: 320x240, 2 s, no sound, lossless, so
+ *  about 4.3 MB. That is a little over the 4,000,000 bytes of a NanoGPT
+ *  input file, and the CI GStreamer decodes it. Noise does not compress,
+ *  so the size changes little from build to build of libvpx. */
+export function largeVideoClip (app: RunningApp, file: string): Buffer {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  programRun(app, 'dez-ffmpeg', [
+    '-v', 'error', '-f', 'lavfi', '-i', "nullsrc=s=320x240:r=26:d=2,geq=lum='random(1)*255':cb=128:cr=128,format=yuv420p",
+    '-c:v', 'libvpx-vp9', '-lossless', '1', '-deadline', 'realtime', '-cpu-used', '8', '-an', '-y', file,
+  ])
+  return fs.readFileSync(file)
+}
+
 /** One file of a clip server. */
 export interface ServedClip {
   /** The `Content-Type` of the answer. */
@@ -159,21 +173,25 @@ export type ClipKind = 'audio' | 'video'
 
 /** The text of a media tag, written out here so that the specs do not take
  *  the format from the code under test. No value needs an escape. `model`
- *  is the mark of the model that made the clip (`providerId/modelId`). */
-export function clipTag (kind: ClipKind, fields: { id: string, type: string, src?: string, url?: string, expires?: string, model?: string }): string {
-  const attributes = (['id', 'type', 'src', 'url', 'expires', 'model'] as const)
-    .flatMap((name) => fields[name] === undefined ? [] : [` ${name}="${fields[name]}"`])
+ *  is the mark of the model that made the clip (`providerId/modelId`).
+ *  `fetchUrl` and `fetchExpires` (a link at which a provider gave the file,
+ *  and its end) go only as a pair, as the app writes them. */
+export function clipTag (kind: ClipKind, fields: { id: string, type: string, src?: string, url?: string, expires?: string, fetchUrl?: string, fetchExpires?: string, model?: string }): string {
+  const fetched = fields.fetchUrl !== undefined && fields.fetchExpires !== undefined
+  const attributes = ([['id', 'id'], ['type', 'type'], ['src', 'src'], ['url', 'url'], ['expires', 'expires'], ['fetch-url', 'fetchUrl'], ['fetch-expires', 'fetchExpires'], ['model', 'model']] as const)
+    .flatMap(([name, field]) => fields[field] === undefined || (!fetched && name.startsWith('fetch-')) ? [] : [` ${name}="${fields[field]}"`])
   return `<dez:${kind}${attributes.join('')}/>`
 }
 
 /** Writes `bytes` as the temp copy `name` of a clip in the test HOME
  *  `home`, and gives its tag with the id `id` and a time that ends in one
  *  hour. An audio clip is a WAV file, a video clip an MP4 file. The copy
- *  is a new file, so the cleanup of old temp copies leaves it. */
-export async function tempClipTag (home: string, kind: ClipKind, id: string, name: string, bytes: Buffer): Promise<string> {
+ *  is a new file, so the cleanup of old temp copies leaves it. `fetch`
+ *  adds a fetch link to the tag. */
+export async function tempClipTag (home: string, kind: ClipKind, id: string, name: string, bytes: Buffer, fetch: { fetchUrl?: string, fetchExpires?: string } = {}): Promise<string> {
   const src = await writeTestFile(path.join(mediaTempDir(home), name), bytes)
   const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString()
-  return clipTag(kind, { id, type: kind === 'audio' ? 'audio/wav' : 'video/mp4', src, expires })
+  return clipTag(kind, { id, type: kind === 'audio' ? 'audio/wav' : 'video/mp4', src, expires, ...fetch })
 }
 
 /** A job of Venice's queue API, for `finishVeniceJob`. */
