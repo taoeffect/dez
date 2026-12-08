@@ -2632,6 +2632,34 @@ describe('a text that the provider writes as a job', () => {
       vi.useRealTimers()
     }
   })
+
+  // NanoGPT's state rule of a text job is that of its speech jobs, whose
+  // error names a clip.
+  it('tells that the provider did not make the text of a job that failed', async () => {
+    vi.useFakeTimers()
+    try {
+      sbp('dez.model/customProviders/save', {
+        id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
+      })
+      sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+        ok: true,
+        models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
+        mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
+      })
+      const ticket = { runId: 'run-3', cost: 0.015, paymentSource: 'USD' }
+      streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
+      streamAnswers.set(`${NANO_ROOT}/tts/status?runId=run-3&model=mureka-ai%2Fgenerate-lyrics&cost=0.015&paymentSource=USD&isApiRequest=true`, () => ({ status: 200, json: { status: 'error' } }))
+
+      const failure = sbp('dez.provider/generateMedia', { providerId: 'nano', modelId: LYRICS, kind: 'lyrics', prompt: 'A cat in the sun' }) as Promise<ProviderGenerateMediaResult>
+      const told = expect(failure).rejects.toThrow('Nano did not make the text. ')
+      await vi.advanceTimersByTimeAsync(5000)
+
+      await told
+      await expect(failure).rejects.toThrow('To ask Nano about this text, give its job id: run-3.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 // APIMart takes the input images and clips of an image or video request

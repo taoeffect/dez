@@ -641,8 +641,21 @@ async function imageJobResult(run: JobRun, job: ImageJob, apiRequest: ApiRequest
 async function textJobResult(run: JobRun, kind: TextKind, job: TextJob, apiRequest: ApiRequest, pollNow: boolean): Promise<TextResult> {
   for (let first = true; ; first = false) {
     if (!(pollNow && first)) await jobPollDelay(run.signal)
-    const state = job.state(jsonBody(await sendJobRequest(run, kind, apiRequest(job.poll), true)))
+    const state = textJobState(job, jsonBody(await sendJobRequest(run, kind, apiRequest(job.poll), true)))
     if (state !== 'running') return state
+  }
+}
+
+// The state of the text job `job` that the answer `data` tells. A format
+// can share the state rule of its text jobs with its clip jobs, so its
+// `JobNotMadeError` can name a clip: a text job that ended with nothing
+// made did not make a text.
+function textJobState(job: TextJob, data: unknown): ReturnType<TextJob['state']> {
+  try {
+    return job.state(data)
+  } catch (error) {
+    if (!(error instanceof JobNotMadeError)) throw error
+    throw new JobNotMadeError(error.message, { ...(error.cost !== undefined && { cost: error.cost }), made: 'text' })
   }
 }
 

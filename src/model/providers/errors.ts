@@ -305,9 +305,9 @@ export class UnusableAnswerError extends Error {
 // failed task back: 0).
 export class JobNotMadeError extends Error {
   readonly cost: number | undefined
-  readonly made: 'clip' | 'image'
+  readonly made: 'clip' | 'image' | 'text'
 
-  constructor(message: string, { cost, made = 'clip' }: { cost?: number, made?: 'clip' | 'image' } = {}) {
+  constructor(message: string, { cost, made = 'clip' }: { cost?: number, made?: 'clip' | 'image' | 'text' } = {}) {
     super(message)
     this.name = 'JobNotMadeError'
     this.cost = cost
