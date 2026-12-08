@@ -2257,16 +2257,24 @@ describe('the price of a clip', () => {
   })
 })
 
-// APIMart takes the input images of an image or video request only at a
-// web address: Dez uploads each one first (`MediaFormat.inputUpload`).
-describe('input images that the provider takes only at a web address', () => {
+// APIMart takes the input images and clips of an image or video request
+// only at a web address: Dez uploads each one first
+// (`MediaFormat.inputUpload`).
+describe('input files that the provider takes only at a web address', () => {
   const UPLOAD_URL = `${MEDIA_BASE_URL}/uploads/images?retention_days=3`
+  const AUDIO_UPLOAD_URL = `${MEDIA_BASE_URL}/uploads/audios?retention_days=3`
   const PRICE_URL = `${MEDIA_BASE_URL}/pricing/model?model=m&duration=4`
   const UPLOADED = ['https://cdn.example.com/u/1.png', 'https://cdn.example.com/u/2.png']
   const path = `${APP_DIR}/assets/images/red.png`
+  // An OGG clip: the model takes WAV and MP3, so it goes as a WAV copy.
+  const AUDIO: ClipAttachment = { kind: 'audio', id: 'a1', type: 'audio/ogg', src: `${APP_DIR}/assets/audio/a1.ogg`, url: null, expires: null }
   const generate = (input: Record<string, unknown>) =>
     sbp('dez.provider/generateMedia', { providerId: 'mart', modelId: 'm', kind: 'video', prompt: 'A red fox', images: [path, path], requestId: 'reply-1', ...input }) as Promise<ProviderGenerateMediaResult>
   const uploads = () => streamRequests.filter((request) => request.url === UPLOAD_URL)
+  const uploadedFiles = () => Promise.all(streamRequests.map(async (request) => {
+    const file = (await requestForm(request)).get('file') as File
+    return [request.url, file.name, file.type, new Uint8Array(await file.arrayBuffer())]
+  }))
 
   beforeEach(() => {
     sbp('dez.model/customProviders/save', {
@@ -2285,6 +2293,7 @@ describe('input images that the provider takes only at a web address', () => {
           { name: 'images_as', label: 'Images as', options: ['frames', 'references'], default: 'frames' },
         ],
         images: { maxImages: 2, whenParameter: { name: 'images_as', value: 'references', rules: { maxImages: 5, references: {} } } },
+        clips: { audio: { use: 'reference', maxClips: 5, minSeconds: 2, maxSeconds: 30, types: ['audio/wav', 'audio/mpeg'] } },
       }],
     })
     httpAnswers.set(PRICE_URL, { status: 200, json: { total_usd: 0.2 } })
@@ -2294,6 +2303,8 @@ describe('input images that the provider takes only at a web address', () => {
       count += 1
       return { status: 200, json: { url: UPLOADED[count - 1], ...(count === 2 && { overage: { charged: true, cost_usd: 0.001 } }) } }
     })
+    clipFiles = { a1: new TextEncoder().encode('OggS') }
+    streamAnswers.set(AUDIO_UPLOAD_URL, () => ({ status: 200, json: { url: 'https://cdn.example.com/u/a1.wav' } }))
   })
 
   // The check before the uploads has no price: Dez cannot know the price
@@ -2369,6 +2380,63 @@ describe('input images that the provider takes only at a web address', () => {
 
     await expect(generate({ onProgress: (progress: MediaProgress) => steps.push(progress) })).rejects.toThrow('Dez could not upload an input image to Mart')
     expect([steps, uploads().length, downloadRequests]).toStrictEqual([[{ phase: 'uploaded', jobId: null, ...cost }], 1, []])
+  })
+
+  // The check before the upload keeps the clip on this computer when the
+  // money limit of the tab refuses a request with no known price.
+  it('checks, then uploads the audio clip of a video request with no image, then checks the quote and sends the request', async () => {
+    const steps: unknown[] = []
+    await generate({
+      images: [],
+      clips: [AUDIO],
+      beforeSend: (usd: number | undefined) => steps.push(['check', usd, streamRequests.length]),
+      onProgress: ({ phase, cost, quote }: MediaProgress) => steps.push([phase, cost ?? quote, streamRequests.length, downloadRequests.length]),
+    })
+
+    expect(steps).toStrictEqual([
+      ['check', undefined, 0],
+      ['uploaded', 0, 1, 0],
+      ['check', 0.2, 1],
+      ['sent', 0.2, 1, 0],
+    ])
+    expect(await uploadedFiles()).toStrictEqual([[AUDIO_UPLOAD_URL, 'audio-1.wav', 'audio/wav', WAV_COPY]])
+    expect(downloadRequests).toHaveLength(1)
+  })
+
+  it('uploads the images, then the clips, each with the number of its kind, and sends the web addresses of the images', async () => {
+    await generate({ images: [path], clips: [AUDIO] })
+
+    expect(await uploadedFiles()).toStrictEqual([[UPLOAD_URL, 'image-1.png', 'image/png', STORED_IMAGE], [AUDIO_UPLOAD_URL, 'audio-1.wav', 'audio/wav', WAV_COPY]])
+    expect(jsonBody(downloadRequests[0])).toStrictEqual({ duration: 4, image_with_roles: [{ url: UPLOADED[0], role: 'first_frame' }], model: 'm', prompt: 'A red fox' })
+  })
+
+  it('uploads no clip and sends nothing when the check before the uploads refuses', async () => {
+    const refusal = new ExplainedError('Over the money limit.')
+
+    await expect(generate({ images: [], clips: [AUDIO], beforeSend: () => { throw refusal } })).rejects.toBe(refusal)
+    expect([streamRequests, downloadRequests, httpRequests]).toStrictEqual([[], [], []])
+  })
+
+  it('names the audio clip when its upload fails, and sends no request', async () => {
+    streamAnswers.set(AUDIO_UPLOAD_URL, () => ({ status: 400, json: { error: { type: 'invalid_request_error', message: 'Damaged file' } } }))
+
+    const error = await generate({ images: [], clips: [AUDIO] }).catch((thrown: unknown) => thrown) as ExplainedError
+    expect(error.message).toMatch(/^Dez could not upload an input audio clip to Mart, which takes the audio clips of this model only at a web address\. /)
+    expect(error.details).toContain('Damaged file')
+    expect(downloadRequests).toStrictEqual([])
+  })
+
+  // The transcription endpoint takes the clip as a form file.
+  it('uploads nothing for a transcription, and sends its clip in the form of the request', async () => {
+    sbp('dez.model/modelCache/applyProviderResult', 'mart', {
+      ok: true,
+      models: [{ id: 'whisper-1', name: 'Whisper', provider: 'mart', outputs: ['text'], request: 'transcription', clips: { audio: { use: 'source', maxClips: 1, types: ['audio/wav', 'audio/mpeg'] } } }],
+    })
+
+    const result = await generate({ modelId: 'whisper-1', kind: 'transcription', images: [], clips: [AUDIO] })
+
+    expect(result.text).toBe(' Hello there. ')
+    expect(await uploadedFiles()).toStrictEqual([[`${MEDIA_BASE_URL}/audio/transcriptions`, 'clip.wav', 'audio/wav', WAV_COPY]])
   })
 
   // An image request of APIMart is a task: Dez asks for its state, then

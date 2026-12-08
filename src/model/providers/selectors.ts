@@ -883,11 +883,13 @@ export default sbp('sbp/selectors/register', {
   // the result's `cost` is the price that the answer tells, else that one.
   // A text request has no quote.
   //
-  // A provider whose API takes the input images of a request only at a
-  // web address (`Provider.inputUpload`) gets each image in an upload
-  // first, with an `uploaded` step that tells its price. An upload can
-  // cost money, at a price that Dez cannot know before it, so `beforeSend`
-  // comes before the uploads too, with no price.
+  // A provider whose API takes the input files of a request only at a web
+  // address (`Provider.inputUpload`) gets each one in an upload first: the
+  // images, and the clips of a clip request that Dez read (a `urlOnly`
+  // clip goes by its own URL). Each upload has an `uploaded` step that
+  // tells its price. An upload can cost money, at a price that Dez cannot
+  // know before it, so `beforeSend` comes before the uploads too, with no
+  // price.
   //
   // At most `Provider.mediaRequestsAtOnce` calls of one provider run at one
   // time, of all tabs together (mediaTurns.ts): a call after them waits
@@ -1008,18 +1010,27 @@ export default sbp('sbp/selectors/register', {
       const { run, secret, apiRequest } = await startJobRun()
       // The uploads end before the quote and the last check (`send`), so
       // that no wait comes between that check and the paid request. The
-      // check before them keeps the images on this computer when the money
-      // limit of the tab refuses a request with no known price. Their time
-      // counts in the time limit of `run`, which starts before them:
-      // `timeoutMs` (the `timeout_seconds` of `model_invoke`, whose job
-      // counts the uploads too) is not only the time of the provider's job.
-      const upload = readImages.length > 0 ? provider.inputUpload(secret) : null
+      // check before them keeps the images and the clips on this computer
+      // when the money limit of the tab refuses a request with no known
+      // price. Their time counts in the time limit of `run`, which starts
+      // before them: `timeoutMs` (the `timeout_seconds` of `model_invoke`,
+      // whose job counts the uploads too) is not only the time of the
+      // provider's job.
+      const upload = provider.inputUpload(secret)
+      const uploadFiles: InputUploadFile[] = upload === null ? [] : [
+        ...readImages.map((image): InputUploadFile => ({ kind: 'image', ...image })),
+        ...(isClipKind(kind) ? clipParts.flatMap((part): InputUploadFile[] => ('bytes' in part ? [{ kind: part.kind, bytes: part.bytes, mediaType: part.mediaType }] : [])) : []),
+      ]
       let imageUrls: string[] | undefined
-      if (upload) {
+      let sentClipParts = clipParts
+      if (upload && uploadFiles.length > 0) {
         signal?.throwIfAborted()
         input.beforeSend?.(undefined)
-        const files = readImages.map((image): InputUploadFile => ({ kind: 'image', ...image }))
-        imageUrls = await uploadInputFiles(run, upload, files, ({ cost }) => progress('uploaded', cost === undefined ? {} : { cost }))
+        const urls = await uploadInputFiles(run, upload, uploadFiles, ({ cost }) => progress('uploaded', cost === undefined ? {} : { cost }))
+        if (readImages.length > 0) imageUrls = urls.slice(0, readImages.length)
+        // The clips that went in an upload follow the images in `urls`.
+        let nextClipUrl = readImages.length
+        sentClipParts = clipParts.map((part): InputClipPart => ('bytes' in part ? { kind: part.kind, use: part.use, url: urls[nextClipUrl++] } : part))
       }
 
       if (!isClipKind(kind)) {
@@ -1040,7 +1051,7 @@ export default sbp('sbp/selectors/register', {
       const clipInput = {
         prompt: input.prompt,
         images,
-        clips: clipParts,
+        clips: sentClipParts,
         values,
         ...(cachedModel?.parameters && { parameters: cachedModel.parameters }),
         ...(input.lyrics !== undefined && { lyrics: input.lyrics }),

@@ -72,9 +72,10 @@ export interface ProviderStreamChatResult {
 // - `waiting`: the provider has as many media requests as it takes at one
 //   time (`mediaApi.maxRequestsAtOnce`, mediaTurns.ts), and this one waits
 //   for its turn. Only a request that must wait has this step.
-// - `uploaded`: Dez uploaded one input image to the provider, whose API
-//   takes the images of an image or clip request only at a web address
-//   (`MediaFormat.inputUpload`). One step for each image, before `sent`.
+// - `uploaded`: Dez uploaded one input image or clip to the provider,
+//   whose API takes the input files of an image or clip request only at a
+//   web address (`MediaFormat.inputUpload`). One step for each file,
+//   before `sent`.
 // - `sent`: the inputs are read, and the first request goes now.
 // - `queued`: the provider runs the request as a job, and Dez asks for
 //   its state.
@@ -150,9 +151,9 @@ export interface ProviderGenerateMediaInput {
   // input, with the price that Dez knows of it (in USD; undefined when Dez
   // knows none). A throw stops the request: generateMedia then rejects
   // with that error, and that request did not go.
-  // - Before the uploads of the input images (`uploaded`), once, with no
-  //   price: an upload can cost money, and Dez cannot know its price
-  //   before it.
+  // - Before the uploads of the input images and clips (`uploaded`), once,
+  //   with no price: an upload can cost money, and Dez cannot know its
+  //   price before it.
   // - Before the request of the image, the clip, or the text, after the
   //   quote, with the quote that the `sent` step gives. The call and the
   //   `sent` step come in the same tick, so a check here and a hold of the

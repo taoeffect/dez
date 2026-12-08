@@ -1318,8 +1318,8 @@ async function runChatRounds(args: StreamStartArgs, reply: ReplyRuntime): Promis
 // The input of the media request of a new reply (`runMediaRound`): the
 // prompt and the inputs of the newest user message, the model parameters
 // that the user chose, and the money gate, right before each paid request
-// goes: once before the uploads of the input images, with no price, and
-// then before the request, with its quote.
+// goes: once before the uploads of the input images and clips, with no
+// price, and then before the request, with its quote.
 function mediaRoundRequest(args: StreamStartArgs, reply: ReplyRuntime, kind: MediaKind, requestId: string, onProgress: (progress: MediaProgress) => void): ProviderGenerateMediaInput {
   const tab = sbp('dez.model/tab', args.tabId) as Tab | null
   const input = mediaRequestInput(kind, args.newestUserMessage, tab?.sections ?? [], args.inputRules)

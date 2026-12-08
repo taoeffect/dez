@@ -131,10 +131,10 @@ function withUploadCost(uploadCost: number | null, usd: number | null): number |
 //   the time limit): the provider can have taken the money. A stopped or
 //   timed-out job keeps its quote too: `TabJobs` takes no report after the
 //   end of a job.
-// - The paid uploads of the input images (`uploaded`) come before the
-//   request, and the provider took their money at once: each report adds
-//   their price, also that of a refused request. `TabJobs` keeps one cost
-//   for each job, so the sum is that one cost.
+// - The paid uploads of the input images and clips (`uploaded`) come
+//   before the request, and the provider took their money at once: each
+//   report adds their price, also that of a refused request. `TabJobs`
+//   keeps one cost for each job, so the sum is that one cost.
 async function invokeMediaModel(invocation: MediaInvocation, conversationId: string, signal: AbortSignal, report: JobReport, reportCost: (usd: number | null) => void, { checkMoney }: InvocationRights): Promise<JobOutcome> {
   const { provider, model, kind, request, parameters, timeoutMs } = invocation
   report(INVOCATION_READS_INPUTS)

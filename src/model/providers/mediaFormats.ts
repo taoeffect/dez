@@ -67,13 +67,16 @@ export interface MediaInput {
 }
 
 // One input clip of a request, with its use (`ClipKindRules.use`): the
-// bytes that Dez read, or, for a kind that the model takes only by a web
-// address (`ClipKindRules.urlOnly`), the clip's own `https` URL.
+// bytes that Dez read, or a web address. A clip goes by its web address
+// when the model takes its kind only so (`ClipKindRules.urlOnly`: the
+// clip's own `https` URL), or when the API takes the input files of a
+// request only at a web address (`MediaFormat.inputUpload`: the address of
+// its upload).
 export type InputClipPart =
   | { kind: MediaTagKind, use: ClipUse, url: string }
   | { kind: MediaTagKind, use: ClipUse, mediaType: string, bytes: Uint8Array }
 
-// The URL of a clip in a JSON body: its own URL, or a data URL of its
+// The URL of a clip in a JSON body: its web address, or a data URL of its
 // bytes. Made only where a body needs it, so a clip that goes as a form
 // file is never base64.
 function clipUrl(clip: InputClipPart): string {
@@ -105,7 +108,8 @@ export type InputUploadFile =
 // The upload of one input file of a request (an image or a clip request),
 // for an API that takes its input files only at a web address, never as
 // data. generateMedia uploads each file before the request, which then
-// gets their addresses (`MediaInput.imageUrls` for the images).
+// gets their addresses (`MediaInput.imageUrls` for the images, the `url`
+// of each `InputClipPart` for the clips).
 export interface InputUploadFormat {
   // The request that uploads `file`, the file number `number` of its kind
   // in the request (1 for the first image, 1 for the first audio clip).
