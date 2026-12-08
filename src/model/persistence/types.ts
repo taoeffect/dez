@@ -140,9 +140,9 @@ export interface StoredProviderJob {
   /** The price in USD that Dez got before the request: the cost of the
    *  result when the provider tells none. Absent when it is unknown. */
   quote?: number
-  /** The price of the paid uploads of the input images, which the cost
-   *  of a `model_invoke` job holds too; null when unknown, absent for
-   *  none. */
+  /** The price of the paid uploads of the input images and clips, which
+   *  the cost of a `model_invoke` job holds too; null when unknown, absent
+   *  for none. */
   uploadCost?: number | null
 }
 

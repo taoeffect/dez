@@ -15,8 +15,8 @@ import { CLIP_KINDS, type ClipKind, type GeneratedClip } from './types'
 
 // The steps of dez.provider/generateMedia for a clip (speech, music, video)
 // and for the images of a job (`ImageFormat.job`): one request of the job,
-// the uploads of its input images, and the wait between two requests. The
-// selector holds the order of the steps (the job loop).
+// the uploads of its input images and clips, and the wait between two
+// requests. The selector holds the order of the steps (the job loop).
 
 // The time between two requests for the state of a job.
 export const JOB_POLL_INTERVAL_MS = 5_000

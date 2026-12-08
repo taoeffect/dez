@@ -1021,15 +1021,19 @@ function onOverlayClick(event: MouseEvent) {
                and the `thinking` of its literal in
                src/model/providers/builtins.ts. APIMart: the
                `modelPriceRequest`, the `docsIndexUrl`, and the cache marks
-               of its literal there; the `inputUpload`, the clip quote
+               of its literal there; the `inputUpload`, the clips that a
+               request sends (`videoClipFields`, with the images that a clip
+               makes references in `videoImageFields`), the clip quote
                (`clips.quote`, with its length rule), the image quote
                (`images.quote`), and the fields that get no row as the
                quote does not count their price (`UNSHOWN_FIELDS`) of
                src/model/providers/apimartFormat.ts; the price rules of
-               `APIMART_IMAGE_MODELS` (`pricedResolutions`, `defaults`) and
-               the image counts of src/model/providers/apimartModels.ts;
-               the doc reads (`dez.controller/modelCache/loadDocs`, its
-               callers, and `DOCS_LIFETIME_MS`); and the upload gate of
+               `APIMART_IMAGE_MODELS` (`pricedResolutions`, `defaults`), the
+               image counts, and the clip rules (`APIMART_VIDEO_CLIPS`) of
+               src/model/providers/apimartModels.ts; the WAV copy of a clip
+               (`needsWavCopy`, src/model/providers/clipInputs.ts); the doc
+               reads (`dez.controller/modelCache/loadDocs`, its callers, and
+               `DOCS_LIFETIME_MS`); and the upload gate of
                dez.provider/generateMedia. -->
           <section v-if="page === 'providers'" class="help-page help-page--providers">
             <p>
@@ -1058,10 +1062,19 @@ function onOverlayClick(event: MouseEvent) {
               earlier request put in the cache.
             </p>
             <p>
-              The video and image models of APIMart take an input image only at a web address. So
-              Dez first uploads each image of a video request or an image edit to APIMart, which
-              gives the image a web address. APIMart keeps the image {{ APIMART_UPLOAD_DAYS }} days,
-              and in that time anyone who has the address can open the image.
+              The video and image models of APIMart take an input image or clip only at a web
+              address. So Dez first uploads each image of a video request or an image edit, and
+              each audio clip of a request to the video model MAGI-2, to APIMart, which gives the
+              file a web address. APIMart keeps the file {{ APIMART_UPLOAD_DAYS }} days, and in that
+              time anyone who has the address can open it. A WAV or MP3 clip goes as its file, with
+              its metadata (for example the tags of a song or the device of a recording); a clip of
+              another type goes as a WAV copy, with no metadata.
+            </p>
+            <p>
+              With an audio clip, MAGI-2 takes the images of the request as references, also when
+              its setting "Images as" is frames; the number of images that it takes stays that of
+              the setting. MAGI-2 does not keep the sound of a clip as it is: a clip only guides the
+              video, for example with a voice or a style of music.
             </p>
             <p>
               Your APIMart account has a number of free uploads. After them, an upload costs money
@@ -1069,8 +1082,8 @@ function onOverlayClick(event: MouseEvent) {
               not. Dez cannot know the price of an upload before it. So in a tab with a money limit
               (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
-              page), Dez sends a request with input images to an APIMart video or image model only
-              when you check "Allow unknown prices".
+              page), Dez sends a request with input images or clips to an APIMart video or image
+              model only when you check "Allow unknown prices".
             </p>
             <p>
               Dez reads the settings of an APIMart video or image model (for example its lengths
