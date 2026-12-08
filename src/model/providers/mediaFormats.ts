@@ -101,7 +101,10 @@ export type InputUploadFile =
 // for an API that takes its input files only at a web address, never as
 // data. generateMedia uploads each file before the request, which then
 // gets their addresses (`MediaInput.imageUrls` for the images, the `url`
-// of each `InputClipPart` for the clips).
+// of each `InputClipPart` for the clips). The provider's service fetches
+// the file at its address, so Dez takes the address as public: an audio
+// clip goes in an upload as a WAV copy, with no metadata of its file
+// (`wavCopyReason`, clipInputs.ts).
 export interface InputUploadFormat {
   // The request that uploads `file`, the file number `number` of its kind
   // in the request (1 for the first image, 1 for the first audio clip).

@@ -104,9 +104,10 @@ export const APIMART_VIDEO_CLIPS: Readonly<Record<string, InputClipRules>> = {
   // recommend 30 seconds in all, and the provider can cut the rest, so no
   // total is refused. The most bytes are Sand AI's 15 MB, under the 15 MiB
   // of the upload. The types are those that both take (Sand AI: WAV and
-  // MP3; the upload: MP3, WAV, and M4A); another audio clip goes as a WAV
-  // copy. The docs tell no name of a clip in the prompt, so the prompt
-  // keeps the @id.
+  // MP3; the upload: MP3, WAV, and M4A). The upload is public, so each
+  // audio clip goes as a WAV copy, with no metadata of its file
+  // (`wavCopyReason`). The docs tell no name of a clip in the prompt, so
+  // the prompt keeps the @id.
   // https://docs.apimart.ai/en/api-reference/videos/magi-2/generation
   // https://docs.apimart.ai/en/api-reference/uploads/audios
   // https://sand.ai/resource/magi-2-prompt-guide/ (checked 2026-12-07)

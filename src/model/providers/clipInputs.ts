@@ -43,8 +43,9 @@ export interface ClipKindRules {
   /** The most bytes of one clip. Missing: no known limit. */
   maxBytes?: number
   /** The media types that the model takes (`canonicalMediaType` form).
-   *  Missing: any. An audio clip of another type goes as a WAV copy when
-   *  the list holds `audio/wav` (`needsWavCopy`). Never empty. */
+   *  Missing: any. When the list holds `audio/wav`, an audio clip of
+   *  another type, and every audio clip that goes in a public upload,
+   *  goes as a WAV copy (`wavCopyReason`). Never empty. */
   types?: string[]
   /** The name that the model's prompt gives the n-th clip of the kind,
    *  with `{n}` for the number: `@Audio{n}`, `<Video {n}>`. Missing: the
@@ -75,10 +76,36 @@ export type ClipAttachment = Pick<MediaTagData, 'kind' | 'id' | 'type' | 'src' |
 
 const WAV_TYPE = 'audio/wav'
 
-/** Whether a clip of `type` goes as a WAV copy: an audio clip of a type
- *  that the model does not take, when it takes WAV. */
+/** Whether a clip of `type` goes as a WAV copy for its type: an audio clip
+ *  of a type that the model does not take, when it takes WAV. */
 export function needsWavCopy(kind: MediaTagKind, rules: ClipKindRules, type: string): boolean {
   return kind === 'audio' && rules.types !== undefined && !rules.types.includes(canonicalMediaType(type)) && rules.types.includes(WAV_TYPE)
+}
+
+/** Why a clip goes as Dez's WAV copy, not as its own file:
+ *  - `type`: the model does not take its type (`needsWavCopy`);
+ *  - `upload`: it goes in an upload of the provider
+ *    (`MediaFormat.inputUpload`), at a web address that anyone who has it
+ *    can open (APIMart's: for 3 days). The copy holds no metadata of the
+ *    clip's file (a title, a place, the name of a program), which can
+ *    name private things, as the copies of chatClips.ts. */
+export type WavCopyReason = 'type' | 'upload'
+
+/** Why a clip of `type` goes as a WAV copy, in a request where it goes in
+ *  an upload when `uploaded`; null when it goes as it is. A copy goes only
+ *  to a model that takes WAV: to another, an uploaded clip goes as it
+ *  is. */
+export function wavCopyReason(kind: MediaTagKind, rules: ClipKindRules, type: string, uploaded: boolean): WavCopyReason | null {
+  if (needsWavCopy(kind, rules, type)) return 'type'
+  return uploaded && kind === 'audio' && rules.types?.includes(WAV_TYPE) ? 'upload' : null
+}
+
+/** The sentence that tells why Dez sends the audio clip `clip` to the
+ *  model `modelName` as a WAV copy, for `reason`. */
+export function wavCopyText(modelName: string, clip: ClipAttachment, reason: WavCopyReason): string {
+  return reason === 'type'
+    ? `Dez sends the audio clip @${clip.id} as a WAV copy, because ${modelName} takes no audio clip of the type ${canonicalMediaType(clip.type)}.`
+    : `Dez sends the audio clip @${clip.id} as a WAV copy, with no metadata of its file, because the clip goes to a public web address.`
 }
 
 /** Whether `rules` limit the length of a clip or of all clips of the
@@ -169,7 +196,7 @@ const CLIP_FIX_ACTS: Readonly<Record<NonNullable<ClipFix>, string>> = {
 }
 
 // What to do about a clip that breaks a rule of its kind. Dez changes no
-// clip of a request by itself (but for the WAV copy, `needsWavCopy`). A
+// clip of a request by itself (but for the WAV copy, `wavCopyReason`). A
 // Dez tool can make a new clip that fits: `audio clip` cuts an audio clip,
 // and the ffmpeg of the `video` tool cuts and converts audio and video
 // clips. A model that reads the text can call the tool itself, and the
@@ -255,9 +282,9 @@ export interface ReadInputClip {
   clip: ClipAttachment
   seconds: number | null
   byteLength: number
-  /** The file that goes is Dez's WAV copy of the clip (`needsWavCopy`), not
-   *  the clip's own file. */
-  wavCopy?: boolean
+  /** Why the file that goes is Dez's WAV copy of the clip, not the clip's
+   *  own file (`wavCopyReason`). Missing: the clip's own file. */
+  wavCopy?: WavCopyReason
 }
 
 /** Why the clips `read` do not go to the model `modelName` with the clip
@@ -281,7 +308,7 @@ export function clipFileProblem(modelName: string, rules: InputClipRules | undef
     }
     if (kindRules.maxBytes !== undefined && byteLength > kindRules.maxBytes) {
       const size = wavCopy
-        ? `Dez sends the audio clip @${clip.id} as a WAV copy, because ${modelName} takes no audio clip of the type ${canonicalMediaType(clip.type)}. The copy is ${byteSizeText(byteLength)}`
+        ? `${wavCopyText(modelName, clip, wavCopy)} The copy is ${byteSizeText(byteLength)}`
         : `The ${clip.kind} clip @${clip.id} is ${byteSizeText(byteLength)}`
       // The audio tool makes an audio clip smaller with a cut; the video
       // tool has more ways for a video.

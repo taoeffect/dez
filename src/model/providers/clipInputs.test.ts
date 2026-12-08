@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaTagKind } from '../chat/mediaTags'
-import { clipFileProblem, clipTagProblem, cloneInputClipRules, maxInputClips, missingClipProblem, needsWavCopy, type ClipAttachment, type ClipKindRules, type InputClipRules, type ReadInputClip } from './clipInputs'
+import { clipFileProblem, clipTagProblem, cloneInputClipRules, maxInputClips, missingClipProblem, needsWavCopy, wavCopyReason, type ClipAttachment, type ClipKindRules, type InputClipRules, type ReadInputClip, type WavCopyReason } from './clipInputs'
 
 const MP3_OR_WAV: ClipKindRules = { use: 'reference', maxClips: 2, types: ['audio/mpeg', 'audio/wav'] }
 
@@ -27,6 +27,23 @@ describe('needsWavCopy', () => {
     ['a video clip', 'video', { use: 'reference', types: ['video/mp4', 'audio/wav'] }, 'video/webm'],
   ])('makes no copy of %s', (_name, kind, rules, type) => {
     expect(needsWavCopy(kind, rules, type)).toBe(false)
+  })
+})
+
+// An upload is public, so an audio clip in one goes as a copy with no
+// metadata of its file.
+describe('wavCopyReason', () => {
+  it.each<[string, MediaTagKind, ClipKindRules, string, boolean, WavCopyReason | null]>([
+    ['an MP3 clip in an upload', 'audio', MP3_OR_WAV, 'audio/mpeg', true, 'upload'],
+    ['a WAV clip in an upload', 'audio', MP3_OR_WAV, 'audio/wav', true, 'upload'],
+    ['an Ogg clip, in an upload or not', 'audio', MP3_OR_WAV, 'audio/ogg', true, 'type'],
+    ['an MP3 clip that goes in no upload', 'audio', MP3_OR_WAV, 'audio/mpeg', false, null],
+    // A copy goes only to a model that tells that it takes WAV.
+    ['an MP3 clip in an upload to a model that takes no WAV', 'audio', { use: 'reference', types: ['audio/mpeg'] }, 'audio/mpeg', true, null],
+    ['an MP3 clip in an upload to a model that takes any type', 'audio', { use: 'reference' }, 'audio/mpeg', true, null],
+    ['a video clip in an upload', 'video', { use: 'reference', types: ['video/mp4', 'audio/wav'] }, 'video/mp4', true, null],
+  ])('gives the reason of the copy of %s', (_name, kind, rules, type, uploaded, reason) => {
+    expect(wavCopyReason(kind, rules, type, uploaded)).toBe(reason)
   })
 })
 
@@ -216,12 +233,13 @@ describe('clipFileProblem', () => {
     expect(problem).not.toContain('1.5 MB')
   })
 
-  it('names a WAV copy that is too large as Dez\'s copy, not as the clip', () => {
-    const problem = clipFileProblem('Film', LIMITS, [{ clip: clip('audio', 'a1', 'audio/ogg'), seconds: 5, byteLength: 1.5 * MB, wavCopy: true }])
+  it.each<[WavCopyReason, string, string]>([
+    ['type', 'audio/ogg', 'Dez sends the audio clip @a1 as a WAV copy, because Film takes no audio clip of the type audio/ogg. The copy is 1.5 MB'],
+    ['upload', 'audio/mpeg', 'Dez sends the audio clip @a1 as a WAV copy, with no metadata of its file, because the clip goes to a public web address. The copy is 1.5 MB'],
+  ])('names a WAV copy (for its %s) that is too large as Dez\'s copy, not as the clip, with the reason of the copy', (reason, type, size) => {
+    const problem = clipFileProblem('Film', LIMITS, [{ clip: clip('audio', 'a1', type), seconds: 5, byteLength: 1.5 * MB, wavCopy: reason }])
 
-    expect(problem).toContain('WAV copy')
-    expect(problem).toContain('The copy is 1.5 MB')
-    expect(problem).not.toContain('@a1 is 1.5 MB')
+    expect(problem).toBe(`${size}, and Film takes audio clips of at most 1.0 MB. Ask the chat model to cut it with the audio tool (\`audio clip\`), then name the new clip.`)
   })
 
   // A length that breaks a limit is rounded away from it, so the two

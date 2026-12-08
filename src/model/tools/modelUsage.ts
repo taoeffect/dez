@@ -108,10 +108,10 @@ export const USAGE_TEXTS = {
   transcriptResult: 'It answers with the words of the speech, which go into the reply as text.',
   noClips: 'It takes no input clip: the clips of the message (pasted, or named with @id) do not go.',
   // `clipTagProblem`, `clipFileProblem` (clipInputs.ts). Dez cuts no clip of
-  // a request, and the WAV copy (`needsWavCopy`) is its one conversion, so
+  // a request, and the WAV copy (`wavCopyReason`) is its one conversion, so
   // a model gets either `wavCopy` or `noConversion`.
   clipRules: 'Dez refuses a clip that breaks the rules of its kind in `dez.clips` (media types, seconds, bytes). Dez cuts no clip by itself.',
-  wavCopy: 'Dez converts no clip by itself, but an audio clip of a type that the model does not take goes as a WAV copy.',
+  wavCopy: 'Dez converts no clip by itself, but an audio clip goes as a WAV copy when the model does not take its type, or when Dez must first upload it to a public web address for the provider.',
   noConversion: 'Dez converts no clip by itself.',
   // The refusal of a clip names the same tools (`fixText`, clipInputs.ts):
   // keep the two the same.

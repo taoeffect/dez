@@ -537,13 +537,20 @@ export class Provider {
     return this.withModelBody(kind, modelId, this.clipFormat().request(kind, this.config.baseUrl, modelId, input))
   }
 
+  // Whether the media API takes the input files of an image or a clip
+  // request only at a web address, so that each one goes in an upload
+  // first (`inputUpload`).
+  get uploadsInputFiles(): boolean {
+    return this.mediaFormatOrNone()?.inputUpload !== undefined
+  }
+
   // The upload of the input files of an image or a clip request, for an
   // API that takes them only at a web address (`MediaFormat.inputUpload`):
   // the request of `file`, the file number `number` of its kind (1 for the
   // first one), with the key, as Dez builds its URL; the readers of the
   // price and of the web address in the JSON of its 2xx response; and the
   // cause of a refusal, when the answer tells one (`UploadRefusal`). Null
-  // when the API takes the files as data.
+  // when the API takes the files as data (`uploadsInputFiles`).
   inputUpload(secret: Secret<string> | null): {
     request(file: InputUploadFile, number: number): NativeHttpRequest
     cost(data: unknown): AnswerCost

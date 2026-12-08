@@ -1967,7 +1967,7 @@ describe('media requests', () => {
       audioSeconds = new Error('EncodingError: Unable to decode audio data')
 
       await expect(generate({ kind: 'video', clips: [clip('audio', 'a1', 'audio/ogg')] })).rejects.toThrow(
-        'M takes no audio clip of the type audio/ogg, and Dez could not make a WAV copy of the audio clip @a1: this app cannot decode its audio. Use another audio clip.\n\nDetails: EncodingError: Unable to decode audio data',
+        'Dez sends the audio clip @a1 as a WAV copy, because M takes no audio clip of the type audio/ogg. This app cannot decode its audio, so Dez cannot make the copy. Use another audio clip.\n\nDetails: EncodingError: Unable to decode audio data',
       )
       expect(downloadRequests).toEqual([])
     })
@@ -2268,6 +2268,9 @@ describe('input files that the provider takes only at a web address', () => {
   const path = `${APP_DIR}/assets/images/red.png`
   // An OGG clip: the model takes WAV and MP3, so it goes as a WAV copy.
   const AUDIO: ClipAttachment = { kind: 'audio', id: 'a1', type: 'audio/ogg', src: `${APP_DIR}/assets/audio/a1.ogg`, url: null, expires: null }
+  // An MP3 clip, of a type that the model takes.
+  const MP3: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null }
+  const MP3_BYTES = new TextEncoder().encode('ID3\x04')
   const generate = (input: Record<string, unknown>) =>
     sbp('dez.provider/generateMedia', { providerId: 'mart', modelId: 'm', kind: 'video', prompt: 'A red fox', images: [path, path], requestId: 'reply-1', ...input }) as Promise<ProviderGenerateMediaResult>
   const uploads = () => streamRequests.filter((request) => request.url === UPLOAD_URL)
@@ -2303,7 +2306,7 @@ describe('input files that the provider takes only at a web address', () => {
       count += 1
       return { status: 200, json: { url: UPLOADED[count - 1], ...(count === 2 && { overage: { charged: true, cost_usd: 0.001 } }) } }
     })
-    clipFiles = { a1: new TextEncoder().encode('OggS') }
+    clipFiles = { a1: new TextEncoder().encode('OggS'), m1: MP3_BYTES }
     streamAnswers.set(AUDIO_UPLOAD_URL, () => ({ status: 200, json: { url: 'https://cdn.example.com/u/a1.wav' } }))
   })
 
@@ -2428,17 +2431,40 @@ describe('input files that the provider takes only at a web address', () => {
     expect(downloadRequests).toStrictEqual([])
   })
 
-  // The transcription endpoint takes the clip as a form file.
-  it('uploads nothing for a transcription, and sends its clip in the form of the request', async () => {
+  // An upload is public: a clip of a type that the model takes goes as a
+  // copy too, with no metadata of its file.
+  it('uploads an audio clip of a type that the model takes as a WAV copy', async () => {
+    await generate({ images: [], clips: [MP3] })
+
+    expect(await uploadedFiles()).toStrictEqual([[AUDIO_UPLOAD_URL, 'audio-1.wav', 'audio/wav', WAV_COPY]])
+    expect(jsonBody(downloadRequests[0])).toStrictEqual({ duration: 4, audio_urls: ['https://cdn.example.com/u/a1.wav'], model: 'm', prompt: 'A red fox' })
+  })
+
+  it('refuses an audio clip that goes in an upload and that the webview cannot decode, before any upload', async () => {
+    audioSeconds = new Error('EncodingError: Unable to decode audio data')
+
+    await expect(generate({ images: [], clips: [MP3] })).rejects.toThrow(
+      'Dez sends the audio clip @m1 as a WAV copy, with no metadata of its file, because the clip goes to a public web address. This app cannot decode its audio, so Dez cannot make the copy. Use another audio clip.\n\nDetails: EncodingError: Unable to decode audio data',
+    )
+    expect([streamRequests, downloadRequests]).toStrictEqual([[], []])
+  })
+
+  // The transcription endpoint takes the clip as a form file, which goes
+  // to the provider alone: so only a clip of a type that the model does
+  // not take goes as a copy.
+  it.each<[string, ClipAttachment, [string, string, Uint8Array]]>([
+    ['an MP3 clip as it is', MP3, ['clip.mp3', 'audio/mpeg', MP3_BYTES]],
+    ['an OGG clip as a WAV copy', AUDIO, ['clip.wav', 'audio/wav', WAV_COPY]],
+  ])('uploads nothing for a transcription, and sends %s in the form of the request', async (_name, clip, file) => {
     sbp('dez.model/modelCache/applyProviderResult', 'mart', {
       ok: true,
       models: [{ id: 'whisper-1', name: 'Whisper', provider: 'mart', outputs: ['text'], request: 'transcription', clips: { audio: { use: 'source', maxClips: 1, types: ['audio/wav', 'audio/mpeg'] } } }],
     })
 
-    const result = await generate({ modelId: 'whisper-1', kind: 'transcription', images: [], clips: [AUDIO] })
+    const result = await generate({ modelId: 'whisper-1', kind: 'transcription', images: [], clips: [clip] })
 
     expect(result.text).toBe(' Hello there. ')
-    expect(await uploadedFiles()).toStrictEqual([[`${MEDIA_BASE_URL}/audio/transcriptions`, 'clip.wav', 'audio/wav', WAV_COPY]])
+    expect(await uploadedFiles()).toStrictEqual([[`${MEDIA_BASE_URL}/audio/transcriptions`, ...file]])
   })
 
   // An image request of APIMart is a task: Dez asks for its state, then

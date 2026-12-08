@@ -47,6 +47,26 @@ export function silentWav (seconds: number): Buffer {
   return monoWav(Buffer.alloc(Math.round(seconds * WAV_SAMPLE_RATE), 128), 1)
 }
 
+// A RIFF chunk: its id, the size of its body, the body, and a pad byte
+// when the size is odd.
+function riffChunk (id: string, body: Buffer): Buffer {
+  const header = Buffer.alloc(8)
+  header.write(id, 0, 'ascii')
+  header.writeUInt32LE(body.length, 4)
+  return Buffer.concat([header, body, Buffer.alloc(body.length % 2)])
+}
+
+/** `silentWav(seconds)` with the title `title` in a LIST INFO chunk after
+ *  the samples, where recorders and tag editors write such metadata. */
+export function titledWav (seconds: number, title: string): Buffer {
+  const wav = silentWav(seconds)
+  const info = riffChunk('LIST', Buffer.concat([Buffer.from('INFO', 'ascii'), riffChunk('INAM', Buffer.from(`${title}\0`, 'latin1'))]))
+  // The data chunk gets its pad byte before the next chunk.
+  const file = Buffer.concat([wav, Buffer.alloc(wav.length % 2), info])
+  file.writeUInt32LE(file.length - 8, 4)
+  return file
+}
+
 /** A VP9 WebM video of one color: 48 x 36 px (4:3), 2 s, no sound. Made
  *  with:
  *

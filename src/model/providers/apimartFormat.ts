@@ -701,7 +701,9 @@ export const apimartFormat: MediaFormat = {
   // A transcription model takes one audio clip, of the types of the docs
   // that Dez stores (mp3, mp4, m4a, wav; the docs also tell mpeg, mpga,
   // and webm). Another audio clip goes as a WAV copy (`needsWavCopy`). A
-  // video model takes the clips of its entry in `APIMART_VIDEO_CLIPS`.
+  // video model takes the clips of its entry in `APIMART_VIDEO_CLIPS`,
+  // each in a public upload, so an audio clip as a WAV copy
+  // (`wavCopyReason`).
   // https://docs.apimart.ai/en/api-reference/audios/whisper-1
   clipRules: (kind, entry) => {
     if (kind === 'transcription') return { audio: { use: 'source', maxClips: 1, maxBytes: MAX_TRANSCRIPTION_BYTES, types: ['audio/mpeg', 'audio/mp4', 'audio/wav'] } }

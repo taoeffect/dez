@@ -1031,7 +1031,7 @@ function onOverlayClick(event: MouseEvent) {
                `APIMART_IMAGE_MODELS` (`pricedResolutions`, `defaults`), the
                image counts, and the clip rules (`APIMART_VIDEO_CLIPS`) of
                src/model/providers/apimartModels.ts; the WAV copy of a clip
-               (`needsWavCopy`, src/model/providers/clipInputs.ts); the doc
+               (`wavCopyReason`, src/model/providers/clipInputs.ts); the doc
                reads (`dez.controller/modelCache/loadDocs`, its callers, and
                `DOCS_LIFETIME_MS`); and the upload gate of
                dez.provider/generateMedia. -->
@@ -1066,9 +1066,9 @@ function onOverlayClick(event: MouseEvent) {
               address. So Dez first uploads each image of a video request or an image edit, and
               each audio clip of a request to the video model MAGI-2, to APIMart, which gives the
               file a web address. APIMart keeps the file {{ APIMART_UPLOAD_DAYS }} days, and in that
-              time anyone who has the address can open it. A WAV or MP3 clip goes as its file, with
-              its metadata (for example the tags of a song or the device of a recording); a clip of
-              another type goes as a WAV copy, with no metadata.
+              time anyone who has the address can open it. Each audio clip goes as a WAV copy, with
+              no metadata of its file (for example the tags of a song or the device of a
+              recording).
             </p>
             <p>
               With an audio clip, MAGI-2 takes the images of the request as references, also when

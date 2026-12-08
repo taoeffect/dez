@@ -21,7 +21,7 @@ import { nativeResponseJson, nativeResponseText, readNativeChunkBytes, type Nati
 import { saveChatAudio } from './chatAudio'
 import { chatImageCopies, chatImageKey } from './chatImageCopies'
 import { chatRequestCost } from './chatUsage'
-import { clipFileProblem, clipTagProblem, hasLengthRules, missingClipProblem, needsWavCopy, type ClipAttachment, type ClipUse, type InputClipRules } from './clipInputs'
+import { clipFileProblem, clipTagProblem, hasLengthRules, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
 import { inputImageRulesFor, missingImageProblem } from './clipImages'
 import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
 import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, UnusableAnswerError } from './errors'
@@ -74,15 +74,17 @@ function clipReadProblemText(clip: ClipAttachment, problem: ClipReadProblem, rea
 }
 
 // A clip of a request as it goes: by its web address, or as the bytes that
-// Dez read.
+// Dez read, or as its WAV copy (`wavCopy`).
 type ClipSource =
   | { clip: ClipAttachment, use: ClipUse, url: string }
-  | { clip: ClipAttachment, use: ClipUse, mediaType: string, bytes: Uint8Array, seconds: number | null, wavCopy: boolean }
+  | { clip: ClipAttachment, use: ClipUse, mediaType: string, bytes: Uint8Array, seconds: number | null, wavCopy: WavCopyReason | null }
 
 // The clips of a request to the model `modelName` with the clip rules
 // `rules`, as the request sends them: each one read
-// (`dez.controller/media/readClip`), an audio clip of a type that the model
-// does not take as a WAV copy (`needsWavCopy`), with the use of its kind.
+// (`dez.controller/media/readClip`), with the use of its kind. An audio
+// clip goes as a WAV copy when the model does not take its type, or when
+// it goes in an upload of the provider (`uploaded`), which is public
+// (`wavCopyReason`).
 // A clip of a kind that the model takes only by its web address
 // (`urlOnly`) goes by its `url`, unread: `clipTagProblem` let only one
 // with a live `https` address through.
@@ -99,6 +101,7 @@ async function inputClipParts(
   modelName: string,
   rules: InputClipRules | undefined,
   clips: readonly ClipAttachment[],
+  uploaded: boolean,
   signal: AbortSignal | undefined,
   reader: RequestReader,
 ): Promise<InputClipPart[]> {
@@ -123,28 +126,29 @@ async function inputClipParts(
     const mediaType = canonicalMediaType(clip.type)
     if (clip.kind === 'video') {
       const bytes = new Uint8Array(await file.arrayBuffer())
-      return { clip, use: kindRules.use, mediaType, bytes, seconds: MP4_TYPES[mediaType] ? mp4DurationSeconds(bytes) : null, wavCopy: false }
+      return { clip, use: kindRules.use, mediaType, bytes, seconds: MP4_TYPES[mediaType] ? mp4DurationSeconds(bytes) : null, wavCopy: null }
     }
-    const wav = needsWavCopy('audio', kindRules, clip.type)
-    if (!wav && !hasLengthRules(kindRules)) {
-      return { clip, use: kindRules.use, mediaType, bytes: new Uint8Array(await file.arrayBuffer()), seconds: null, wavCopy: false }
+    const wav = wavCopyReason('audio', kindRules, clip.type, uploaded)
+    if (wav === null && !hasLengthRules(kindRules)) {
+      return { clip, use: kindRules.use, mediaType, bytes: new Uint8Array(await file.arrayBuffer()), seconds: null, wavCopy: null }
     }
-    const decoded = await (sbp('dez.controller/media/decodeAudio', file, { wav }) as Promise<DecodedAudio>).catch((error: unknown) => {
+    const decoded = await (sbp('dez.controller/media/decodeAudio', file, { wav: wav !== null }) as Promise<DecodedAudio>).catch((error: unknown) => {
       console.error(`Failed to decode the audio clip @${clip.id} of a media request:`, error)
       // A clip that goes as it is does not need the decode: its length is
-      // then unknown, and the provider checks it.
-      if (!wav) return null
+      // then unknown, and the provider checks it. A clip that must go as a
+      // copy never goes as its own file.
+      if (wav === null) return null
       throw new ExplainedError(
-        `${modelName} takes no audio clip of the type ${mediaType}, and Dez could not make a WAV copy of the audio clip @${clip.id}: this app cannot decode its audio. Use another audio clip.`,
+        `${wavCopyText(modelName, clip, wav)} This app cannot decode its audio, so Dez cannot make the copy. Use another audio clip.`,
         rawErrorText(error),
         { cause: error },
       )
     })
     const copy = decoded?.wav ?? null
     const bytes = copy ?? new Uint8Array(await file.arrayBuffer())
-    return { clip, use: kindRules.use, mediaType: copy ? 'audio/wav' : mediaType, bytes, seconds: decoded?.seconds ?? null, wavCopy: copy !== null }
+    return { clip, use: kindRules.use, mediaType: copy ? 'audio/wav' : mediaType, bytes, seconds: decoded?.seconds ?? null, wavCopy: copy && wav }
   }))
-  const problem = clipFileProblem(modelName, rules, sources.flatMap((source) => ('bytes' in source ? [{ clip: source.clip, seconds: source.seconds, byteLength: source.bytes.length, wavCopy: source.wavCopy }] : [])), reader)
+  const problem = clipFileProblem(modelName, rules, sources.flatMap((source) => ('bytes' in source ? [{ clip: source.clip, seconds: source.seconds, byteLength: source.bytes.length, ...(source.wavCopy && { wavCopy: source.wavCopy }) }] : [])), reader)
   if (problem !== null) throw new ExplainedError(problem)
   return sources.map((source) => ('bytes' in source
     ? { kind: source.clip.kind, use: source.use, mediaType: source.mediaType, bytes: source.bytes }
@@ -886,7 +890,9 @@ export default sbp('sbp/selectors/register', {
   // A provider whose API takes the input files of a request only at a web
   // address (`Provider.inputUpload`) gets each one in an upload first: the
   // images, and the clips of a clip request that Dez read (a `urlOnly`
-  // clip goes by its own URL). Each upload has an `uploaded` step that
+  // clip goes by its own URL). An upload is public, so an audio clip goes
+  // in it as a WAV copy, with no metadata of its file, to a model that
+  // takes WAV (`wavCopyReason`). Each upload has an `uploaded` step that
   // tells its price. An upload can cost money, at a price that Dez cannot
   // know before it, so `beforeSend` comes before the uploads too, with no
   // price.
@@ -995,7 +1001,11 @@ export default sbp('sbp/selectors/register', {
         return { bytes, mediaType }
       }))
       const images = readImages.map(({ bytes, mediaType }): ChatImagePart => ({ type: 'image', mediaType, data: bytesToBase64(bytes) }))
-      const clipParts = await inputClipParts(modelName, cachedModel?.clips, clips, signal, reader)
+      // The clips of a clip request go in an upload when the API takes the
+      // input files only at a web address (an image request sends no clip,
+      // and a text request sends its clip in the form of its request).
+      const clipsUploaded = isClipKind(kind) && provider.uploadsInputFiles
+      const clipParts = await inputClipParts(modelName, cachedModel?.clips, clips, clipsUploaded, signal, reader)
 
       if (isTextKind(kind)) {
         const request = provider.textRequest(kind, modelId, { prompt: input.prompt, images, clips: clipParts, values, ...(input.wordTimes && { wordTimes: true }) }, await requestSecret(provider))
@@ -1017,10 +1027,10 @@ export default sbp('sbp/selectors/register', {
       // whose job counts the uploads too) is not only the time of the
       // provider's job.
       const upload = provider.inputUpload(secret)
-      // The clip parts that go in the upload: those with bytes, of a clip
-      // request (an image request sends no clip). The upload and the
-      // addresses of the request both read this one list.
-      const uploadedClips = upload !== null && isClipKind(kind) ? clipParts.filter((part) => 'bytes' in part) : []
+      // The clip parts that go in the upload: those with bytes (a `urlOnly`
+      // clip goes by its own URL). The upload and the addresses of the
+      // request both read this one list.
+      const uploadedClips = clipsUploaded ? clipParts.filter((part) => 'bytes' in part) : []
       const uploadFiles: InputUploadFile[] = upload === null ? [] : [
         ...readImages.map((image): InputUploadFile => ({ kind: 'image', ...image })),
         ...uploadedClips.map((part): InputUploadFile => ({ kind: part.kind, bytes: part.bytes, mediaType: part.mediaType })),

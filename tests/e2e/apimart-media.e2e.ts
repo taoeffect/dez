@@ -5,7 +5,7 @@ import { apimartConfig, DOC_ANSWERS, FLOW_MUSIC, GENERAL_MODEL, IMAGE_MODEL, MAG
 import { click, consoleErrors, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { filesIn, newFileIn, storedFileName } from './harness/fixtures'
 import { generatedImagesDir, pasteImageReference, solidPng } from './harness/images'
-import { MP4_VIDEO, shownPlayers, silentWav, startClipServer, tempClipTag, type ClipServer } from './harness/media'
+import { MP4_VIDEO, shownPlayers, silentWav, startClipServer, tempClipTag, titledWav, type ClipServer } from './harness/media'
 import { startMockProviderApp, takeRequest, type MockProviderApp } from './harness/mockProviderApp'
 import { answerHeld, mockModelKey, requestForm } from './harness/mockServer'
 import { changeParameterField, closePopup, openPopup, popupOpen, popupView } from './harness/parameterPopup'
@@ -31,9 +31,11 @@ import { activeTabId, closeToasts, editorDoc, focusEditor, newTab, openSeededCon
 //   as the first frame;
 // - magi-2 gets the audio clip that a message names the same way: the
 //   image and the clip go first to their uploads (`/uploads/images`, then
-//   `/uploads/audios`), and the request sends their web addresses; a clip
-//   makes the images references, also when "Images as" is frames; a clip
-//   shorter than the model takes gets an error toast, and nothing goes;
+//   `/uploads/audios`), and the request sends their web addresses; the
+//   upload is public, so the clip goes as Dez's WAV copy, without the
+//   title of its file; a clip makes the images references, also when
+//   "Images as" is frames; a clip shorter than the model takes gets an
+//   error toast, and nothing goes;
 // - a task that failed shows an error toast with the task id, and costs
 //   what the task tells (APIMart gives the money back);
 // - a music request is one POST to `/music/generations` with the fields of
@@ -299,8 +301,10 @@ describe('APIMart media models', () => {
     const imageUrl = 'https://cdn.example.com/uploads/face.png'
     const audioUrl = 'https://cdn.example.com/uploads/voice.wav'
     // 2 s is the least length of magi-2, and the decode of the webview
-    // reads the clip as a few samples shorter: it still goes.
-    const voice = silentWav(2)
+    // reads the clip as a few samples shorter: it still goes. Its title is
+    // metadata of its file, which the public upload must not get.
+    const title = 'Voice memo at 12 Hill Road'
+    const voice = titledWav(2, title)
     const tag = await tempClipTag(setup.app.home, 'audio', 'a', 'voice.wav', voice)
     await openSeededConversation(browser, setup.app.home, 'apimart-magi-voice', [
       { role: 'user', text: 'Make a clip' },
@@ -314,15 +318,28 @@ describe('APIMart media models', () => {
     const message = (await threadSections(browser)).at(-1)?.text ?? ''
     await submit(browser, '')
 
-    // The image goes first, then the clip, each with a neutral name. A WAV
-    // clip goes as its own file.
+    // The image goes first, then the clip, each with a neutral name. The
+    // upload is public, so the clip goes as Dez's WAV copy: the 44-byte
+    // header of a 16-bit WAV at 48 kHz, then the samples, with no chunk
+    // after them, so no title (`wavFileOfChannels`).
     const imageUpload = await takeRequest(setup, IMAGE_UPLOAD_PATH)
     expect(await requestForm(imageUpload)).toStrictEqual([{ name: 'file', fileName: 'image-1.png', type: 'image/png', bytes: FRAME_PNG }])
     answerHeld(imageUpload.reply, 'application/json', uploaded(imageUrl))
     const audioUpload = await takeRequest(setup, AUDIO_UPLOAD_PATH)
     expect(audioUpload.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/)
-    expect(await requestForm(audioUpload)).toStrictEqual([{ name: 'file', fileName: 'audio-1.wav', type: 'audio/wav', bytes: voice }])
-    answerHeld(audioUpload.reply, 'application/json', uploadedAudio(audioUrl, voice))
+    const [audioFile, ...otherFields] = await requestForm(audioUpload)
+    if (audioFile === undefined || !('bytes' in audioFile)) throw new Error('The audio upload holds no file.')
+    const copy = audioFile.bytes
+    expect([{
+      ...audioFile,
+      bytes: { riff: copy.toString('ascii', 0, 4), wave: copy.toString('ascii', 8, 12), rate: copy.readUInt32LE(24), bits: copy.readUInt16LE(34), headerBytes: copy.length - copy.readUInt32LE(40), title: copy.includes(title) },
+    }, ...otherFields]).toStrictEqual([{
+      name: 'file',
+      fileName: 'audio-1.wav',
+      type: 'audio/wav',
+      bytes: { riff: 'RIFF', wave: 'WAVE', rate: 48000, bits: 16, headerBytes: 44, title: false },
+    }])
+    answerHeld(audioUpload.reply, 'application/json', uploadedAudio(audioUrl, copy))
 
     // "Images as" is frames (the default), but APIMart takes the images of
     // a request with a clip as references, so the request says so. The
