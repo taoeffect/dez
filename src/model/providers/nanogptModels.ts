@@ -46,13 +46,19 @@ export type NanogptClipFacts = Partial<Pick<ClipKindRules, 'use' | 'minClips' | 
 // - `audio`, `video`: facts over the clip rules of the entry; with no rule
 //   of the kind in the entry, over the rule of the generic field of the
 //   kind (`audioUrl` or `videoUrl`, with the data URL fields of the docs);
-// - `text`: facts over the prompt rules of the entry.
+// - `text`: facts over the prompt rules of the entry;
+// - `priceBy`: the input clip whose length sets the price of a request,
+//   for a model whose `pricing` has a rate per second and tells neither
+//   that rule (`unit`) nor the length of the video it makes
+//   (nanogptPrices.ts). Its billing text or note tells the input, or its
+//   description tells that the made video is as long as it.
 export interface NanogptVideoInputs {
   kind?: MediaKind
   images?: Pick<InputImageRules, 'minImages'> & { whenParameter?: { name: string, value: OptionValue, rules: Omit<InputImageRules, 'whenParameter' | 'maxBytes'> } }
   audio?: NanogptClipFacts
   video?: NanogptClipFacts
   text?: ClipTextRules
+  priceBy?: 'audio' | 'video'
 }
 
 // The audio types of the models whose descriptions tell "WAV or MP3":
@@ -77,11 +83,16 @@ const HEYGEN_AVATAR_6: NanogptVideoInputs = {
 // (checked live 2026-12-07, at no cost).
 const NEEDS_SPEECH: NanogptVideoInputs = { audio: { minClips: 1 } }
 
+// As `NEEDS_SPEECH`, for a model whose price is by the length of the
+// speech: "Audio duration determines cost" (longcat-avatar), and the
+// made video is as long as the speech.
+const PRICED_BY_SPEECH: NanogptVideoInputs = { ...NEEDS_SPEECH, priceBy: 'audio' }
+
 // A model whose video field takes only a public HTTPS link: a data URL
 // gets the 400 "requires a public HTTP(S) video URL" (checked live
 // 2026-12-07, at no cost).
 function linkOnlyVideo(maxSeconds: number): NanogptVideoInputs {
-  return { video: { maxSeconds, urlOnly: true } }
+  return { video: { maxSeconds, urlOnly: true }, priceBy: 'video' }
 }
 
 // The descriptions of the entries are from the video list (checked
@@ -106,10 +117,11 @@ export const NANOGPT_VIDEO_INPUTS: Readonly<Record<string, NanogptVideoInputs>> 
   'heygen/avatar-v': { audio: { maxSeconds: 600, types: SPEECH_TYPES } },
   // Longer speech is cut to the most billed seconds, not refused, so no
   // most length is here.
-  'longcat-avatar': NEEDS_SPEECH,
-  'longcat-avatar-1.5': NEEDS_SPEECH,
+  'longcat-avatar': PRICED_BY_SPEECH,
+  'longcat-avatar-1.5': PRICED_BY_SPEECH,
   // "Requires an image plus left and right audio URLs"; a data URL in
   // each field passes the submit.
+  // Two speech clips: no price by the length of one (nanogptPrices.ts).
   'longcat-avatar-1.5/multi': { audio: { minClips: 2 } },
   // One person: the speech goes in `audio`. Its two-person mode takes
   // `left_audio` and `right_audio` in place of it, which no rule of Dez
@@ -121,13 +133,15 @@ export const NANOGPT_VIDEO_INPUTS: Readonly<Record<string, NanogptVideoInputs>> 
   'infinitetalk': { audio: { minClips: 1, maxClips: 1, fields: [{ name: 'audio' }] } },
   'minimax/h3-max/lip-sync/image-to-video': { audio: { minClips: 1, minSeconds: 5, maxSeconds: 15 } },
   'bytedance/seedance-2.5/talking-avatar': { audio: { minClips: 1, maxSeconds: 120 } },
-  'pruna-ai/p-video/avatar': NEEDS_SPEECH,
-  'wan-s2v': NEEDS_SPEECH,
+  'pruna-ai/p-video/avatar': PRICED_BY_SPEECH,
+  'wan-s2v': PRICED_BY_SPEECH,
   // A video of 2 to 10 seconds, and the prompt is the text that it says:
   // a submit with no prompt gets the 400 "requires prompt text to generate
   // narration".
   'kling-lipsync-t2v': { video: { minSeconds: 2, maxSeconds: 10 }, text: { minPromptLength: 1 } },
-  'kling-lipsync-a2v': { audio: { minClips: 1 }, video: { minSeconds: 2, maxSeconds: 10 } },
+  // The speech sets the price ("Upload a 2–10 second focal video and a
+  // matching audio track").
+  'kling-lipsync-a2v': { audio: { minClips: 1 }, video: { minSeconds: 2, maxSeconds: 10 }, priceBy: 'audio' },
   // The entry lists only a video input, but the model syncs the video to
   // a speech clip, and bills by its length.
   'latentsync': NEEDS_SPEECH,
@@ -148,4 +162,12 @@ export const NANOGPT_VIDEO_INPUTS: Readonly<Record<string, NanogptVideoInputs>> 
   'veed/dubbing': linkOnlyVideo(600),
   'veed/dubbing/pro': linkOnlyVideo(600),
   'ai-video-editor/video-translator': linkOnlyVideo(7200),
+  // The models that change one input video, and bill by its length: their
+  // billing texts tell "source", or "Duration rounded up to whole seconds"
+  // of a made video as long as the input.
+  'ai-video-editor/video-captioner': { priceBy: 'video' },
+  'video-music-remover': { priceBy: 'video' },
+  'seedvr2-video-upscaler': { priceBy: 'video' },
+  'pruna-ai/p-video/animate': { priceBy: 'video' },
+  'pixverse/motion-control/mimic': { priceBy: 'video' },
 }

@@ -560,6 +560,19 @@ describe('modelCost', () => {
     expect(cost({ unit: 'clip', usd: 0.5 })).toStrictEqual({ usdPerClip: 0.5 })
   })
 
+  // The call cannot give the length of an input clip, so the rate goes
+  // with its rule.
+  it('gives a price by the length of an input clip as a rate per second, with its rule', () => {
+    const byInputLength = { clipKind: 'audio' as const, usdPerSecond: 0.04, stepSeconds: 1, minSeconds: 3 }
+    const listed: ModelInfo = { ...VIDEO, price: { unit: 'clip', usd: 0.5 } }
+
+    expect(modelCost(OPENROUTER, listed, { byInputLength, note: 'Each reference image adds 0.04 USD.' })).toStrictEqual({
+      usdPerSecond: 0.04,
+      note: '`usdPerSecond` is for each second of the one input audio clip of the request (input audio, whole seconds, at least 3 s billed). '
+        + 'Dez reads the length of the clip before the request goes. Each reference image adds 0.04 USD.',
+    })
+  })
+
   it('tells why there is no price', () => {
     expect(modelCost(OPENROUTER, VIDEO, { records: [{ cost: 1 }] })).toStrictEqual({
       error: 'OpenRouter gives no one price of a request with these values: its price records are in `priceEntry`. '

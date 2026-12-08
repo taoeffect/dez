@@ -23,6 +23,7 @@ import {
 } from './modelParameters'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
 import { NANOGPT_AUDIO_KINDS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
+import { nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
 import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
@@ -34,9 +35,11 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // its input images and clips (`imageRules`, `clipRules`); the facts that
 // an entry does not tell come from `NANOGPT_VIDEO_INPUTS`. A video request
 // sends its input files in those fields, as data URLs or as links, and
-// starts a job; Dez asks for its state until it ends (`clips`). The format
-// has no request of the speech and music models yet, so a request to one
-// fails with a text that tells the user to choose another model.
+// starts a job; Dez asks for its state until it ends (`clips`). The prices
+// of a video model come from the `pricing` object of its entry
+// (nanogptPrices.ts). The format has no request of the speech and music
+// models yet, so a request to one fails with a text that tells the user to
+// choose another model.
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
@@ -652,6 +655,7 @@ function videoFiles(answer: unknown, baseUrl: string): Extract<ClipLocation, { f
 const clips: ClipFormat = {
   parameters: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoParameters(mediaEntry) : []),
   textRules: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoTextRules(mediaEntry) : undefined),
+  entryPrice: (kind, values, _entry, mediaEntry) => (isVideoKind(kind) ? nanogptVideoEntryPrice(values, mediaEntry) : undefined),
   // The values of the rows of the model (a select value goes as its text,
   // as the rows list it), with the model, the prompt, and the input files
   // (`inputFileFields`). No `callback_url`: Dez asks for the state.
@@ -716,5 +720,6 @@ export const nanogptFormat: MediaFormat = {
   listModels,
   imageRules,
   clipRules,
+  listPrice: (kind, values, _entry, mediaEntry) => (isClipKind(kind) && isVideoKind(kind) ? nanogptVideoListPrice(values, mediaEntry) : undefined),
   clips,
 }

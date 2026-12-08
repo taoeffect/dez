@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import type { ClipFormat } from './mediaFormats'
+import { effectiveParameterValues, type ParameterValues } from './modelParameters'
+import { roundedPrice } from './modelPrices'
+import { nanogptFormat } from './nanogptFormat'
+import { nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
+import { nanogptVideoEntry } from './testing'
+
+const clips = nanogptFormat.clips as ClipFormat
+
+const WHERE = 'The prices of the model are in `pricing` of `mediaEntry` (model_info with `part: mediaEntry`).'
+const priceError = (reason: string) => ({ error: `Dez cannot compute the price of a request with these values: ${reason}. ${WHERE}` })
+
+// The entries of models that the fixture does not hold, with the
+// `pricing` objects and the rows of the price of the live list
+// (2026-12-07).
+const KLING_V26_PRO = {
+  id: 'kling-v26-pro',
+  pricing: { currency: 'USD', per_duration: { 5: 0.35, 10: 0.7 }, unit: 'per_video', audio_multiplier: 2 },
+  supported_parameters: { parameters: { duration: { type: 'select', default: '5', options: [{ value: '5' }, { value: '10' }] }, sound: { type: 'switch', default: true } } },
+}
+const VEO3 = {
+  id: 'veo3-video',
+  pricing: { currency: 'USD', with_audio: 4.8, without_audio: 3.2, fixed_duration_seconds: 8 },
+  supported_parameters: { parameters: { generateAudio: { type: 'boolean', default: true } } },
+}
+const HEYGEN_VIDEO = {
+  id: 'heygen/heygen-video-1',
+  pricing: {
+    currency: 'USD',
+    per_second_by_mode_and_resolution: {
+      text_to_video: { '480p': 0.02, '768p': 0.036 },
+      image_to_video: { '480p': 0.02, '768p': 0.036 },
+      reference_to_video: { '480p': 0.07, '768p': 0.1 },
+    },
+    reference_image_price: 0.04,
+    supported_durations: [5, 6, 7, 8, 9, 10],
+    default_resolution: '768p',
+  },
+  supported_parameters: { parameters: {
+    mode: { type: 'select', default: 'auto', options: [{ value: 'auto' }, { value: 'text-to-video' }, { value: 'image-to-video' }, { value: 'reference-to-video' }] },
+    duration: { type: 'select', default: '5', options: [{ value: '5' }, { value: '10' }] },
+  } },
+}
+const LUMA_RAY = {
+  id: 'luma/agent/ray/v3.2',
+  pricing: { currency: 'USD', per_second_by_resolution: { '540p': 0.1, '720p': 0.2, '1080p': 0.4 }, default_duration: 5, default_resolution: '540p' },
+  supported_parameters: { parameters: {
+    duration: { type: 'select', default: '5s', options: [{ value: '5s' }, { value: '10s' }] },
+    resolution: { type: 'select', default: '540p', options: [{ value: '540p' }, { value: '720p' }, { value: '1080p' }] },
+  } },
+}
+const VEED_REFRAME = {
+  id: 'veed/reframe',
+  pricing: { currency: 'USD', unit: 'input_video_minute', pricePerMinute: 0.5, minimum: 0.5, maxSeconds: 600, note: 'Billed per started input-video minute.' },
+}
+const HAILUO = { id: 'minimax-hailuo-23-pro', pricing: { currency: 'USD', per_second: 0.098, supported_durations: [5] } }
+
+// The list price of a model for the default values of its rows, as the
+// model check gives it.
+function listPrice(mediaEntry: unknown) {
+  const values = effectiveParameterValues(clips.parameters('video', undefined, mediaEntry, {}))
+  return nanogptFormat.listPrice?.('video', values, undefined, mediaEntry, {})
+}
+
+function entryPrice(values: ParameterValues, mediaEntry: unknown) {
+  return clips.entryPrice?.('video', values, undefined, mediaEntry, {})
+}
+
+describe('the price of a NanoGPT video request by the length that it asks for', () => {
+  // copycat/talking: $0.70 a request, plus the rate of the resolution for
+  // each second, 8 to 60 seconds billed.
+  it('adds the price of a request to the rate of the resolution, for the billed seconds', () => {
+    const talking = nanogptVideoEntry('copycat/talking')
+
+    expect(entryPrice({ duration: 15, resolution: '720p' }, talking)).toStrictEqual({ usd: 2.2 })
+    expect(entryPrice({ duration: 15 }, talking)).toStrictEqual({ usd: 2.2 })
+    expect(entryPrice({ duration: 5, resolution: '480p' }, talking)).toStrictEqual({ usd: 1.1 })
+    expect(entryPrice({ duration: 90, resolution: '1080P' }, talking)).toStrictEqual({ usd: 12.7 })
+    expect(entryPrice({ duration: 15, resolution: '4k' }, talking)).toStrictEqual(priceError('`per_second_by_resolution` has no price over 0 for the resolution 4k'))
+  })
+
+  it('reads a length with its unit, and the default length of a request with none', () => {
+    expect(entryPrice({ duration: '10s', resolution: '1080p' }, LUMA_RAY)).toStrictEqual({ usd: 4 })
+    expect(entryPrice({}, LUMA_RAY)).toStrictEqual({ usd: 0.5 })
+  })
+
+  it('takes the one length of a model with no length row', () => {
+    expect(entryPrice({}, HAILUO)).toStrictEqual({ usd: 0.49 })
+    expect(entryPrice({}, VEO3)).toStrictEqual(priceError('the prices of `with_audio` and `without_audio` differ by sound, and the request does not tell whether the video has sound'))
+  })
+
+  it('reads the price of a length, and a price per video', () => {
+    expect(entryPrice({ duration: '5' }, nanogptVideoEntry('bytedance-waver-1.0'))).toStrictEqual({ usd: 0.35 })
+    expect(entryPrice({ duration: '10' }, nanogptVideoEntry('bytedance-waver-1.0'))).toStrictEqual(priceError('`per_duration` has no price over 0 for 10 s'))
+    expect(entryPrice({}, nanogptVideoEntry('kling-lipsync-t2v'))).toStrictEqual({ usd: 0.14 })
+  })
+
+  it('counts the sound of the video', () => {
+    expect([true, 'true', false].map((sound) => entryPrice({ duration: '10', sound }, KLING_V26_PRO))).toStrictEqual([{ usd: 1.4 }, { usd: 1.4 }, { usd: 0.7 }])
+    expect(entryPrice({ duration: '5' }, KLING_V26_PRO)).toStrictEqual(priceError('the price of a video with sound is `audio_multiplier` times the price, and the request does not tell whether the video has sound'))
+    expect([true, false].map((generateAudio) => entryPrice({ generateAudio }, VEO3))).toStrictEqual([{ usd: 4.8 }, { usd: 3.2 }])
+  })
+
+  // heygen/heygen-video-1: the mode `auto` lets the model pick the mode
+  // from the inputs, and the reference mode costs more.
+  it('reads the rate of the mode, and tells the price of a reference image', () => {
+    expect(entryPrice({ mode: 'text-to-video', duration: '5' }, HEYGEN_VIDEO)).toStrictEqual({
+      usd: 0.18,
+      note: 'The price is for a request with no reference image: each reference image adds 0.04 USD.',
+    })
+    expect(entryPrice({ mode: 'auto', duration: '5' }, HEYGEN_VIDEO))
+      .toStrictEqual(priceError('the prices of `per_second_by_mode_and_resolution` differ by mode, and the request leaves the mode to the model'))
+  })
+})
+
+describe('the price of a NanoGPT video request by the length of its input clip', () => {
+  it('reads the input clip from the unit of the price', () => {
+    expect(entryPrice({}, nanogptVideoEntry('latentsync'))).toStrictEqual({ byInputLength: { clipKind: 'audio', usdPerSecond: 0.01, stepSeconds: 1, minSeconds: 3 } })
+    expect(entryPrice({}, VEED_REFRAME)).toStrictEqual({ byInputLength: { clipKind: 'video', usdPerSecond: roundedPrice(0.5 / 60), stepSeconds: 60, minUsd: 0.5 } })
+    expect(entryPrice({ resolution: '720p' }, nanogptVideoEntry('longcat-avatar-1.6')))
+      .toStrictEqual({ byInputLength: { clipKind: 'audio', usdPerSecond: 0.08, stepSeconds: 1, minSeconds: 3, maxSeconds: 64 } })
+  })
+
+  // Their units tell no input clip, but their table rows do
+  // (`NANOGPT_VIDEO_INPUTS`).
+  it('reads the input clip of a model whose unit does not tell it from its table row', () => {
+    expect(entryPrice({ resolution: '720p' }, nanogptVideoEntry('longcat-avatar')))
+      .toStrictEqual({ byInputLength: { clipKind: 'audio', usdPerSecond: 0.08, stepSeconds: 1, minSeconds: 3, maxSeconds: 120 } })
+    expect(entryPrice({}, nanogptVideoEntry('veed/dubbing'))).toStrictEqual({ byInputLength: { clipKind: 'video', usdPerSecond: 0.11, stepSeconds: 1, minUsd: 0.11 } })
+    expect(entryPrice({}, nanogptVideoEntry('ai-video-editor/video-translator')))
+      .toStrictEqual({ byInputLength: { clipKind: 'video', usdPerSecond: roundedPrice(0.425 / 60), stepSeconds: 60, minUsd: 0.425 } })
+  })
+})
+
+describe('the NanoGPT video models that have no price', () => {
+  it.each([
+    ['heygen/avatar-6', 'the price is by the unit `generated_video_second`, and no data tells how many of them a request takes'],
+    ['minimax/h3-lite', 'the model tells only a least price (`minimum`), and its note tells that the price comes from the length and the resolution of the request'],
+    ['tbc/mischief-1', 'no data tells the rule of the prices `per_requested_second`, `durations_seconds`, `default_duration_seconds`'],
+    ['longstories/story-fast', '`per_second` is no price over 0'],
+    // Many lengths, and no row of the length of the request.
+    ['kling-v2-avatar-pro', 'the price is by the length, and the request has no length (`duration`)'],
+    // Two speech clips: their lengths add up, or the longer counts.
+    ['longcat-avatar-1.5/multi', 'the price is by the length, and the request has no length (`duration`)'],
+  ])('gives %s no price', (id, reason) => {
+    const entry = nanogptVideoEntry(id)
+
+    expect(entryPrice({}, entry)).toStrictEqual(priceError(reason))
+    expect(listPrice(entry)).toBeUndefined()
+  })
+
+  it('gives no price of a speech or music model, nor of an entry with no prices', () => {
+    expect(clips.entryPrice?.('tts', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
+    expect(nanogptFormat.listPrice?.('tts', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
+    expect(nanogptVideoEntryPrice({}, { id: 'test-model' })).toBeUndefined()
+    expect(nanogptVideoListPrice({}, { id: 'test-model' })).toBeUndefined()
+  })
+})
+
+describe('the list price of a NanoGPT video model', () => {
+  it('gives the price of one clip with the default values, with the length and the resolution in its note', () => {
+    expect(listPrice(nanogptVideoEntry('copycat/talking'))).toStrictEqual({ unit: 'clip', usd: 2.2, note: '15 s, 720p' })
+    expect(listPrice(LUMA_RAY)).toStrictEqual({ unit: 'clip', usd: 0.5, note: '5 s, 540p' })
+    expect(listPrice(HAILUO)).toStrictEqual({ unit: 'clip', usd: 0.49, note: '5 s' })
+    expect(listPrice(KLING_V26_PRO)).toStrictEqual({ unit: 'clip', usd: 0.7, note: '5 s' })
+  })
+
+  it('gives the rate of a price by the length of an input clip, with its rule', () => {
+    expect(listPrice(nanogptVideoEntry('latentsync'))).toStrictEqual({ unit: 'second', usd: 0.01, note: 'input audio, whole seconds, at least 3 s billed' })
+    expect(listPrice(nanogptVideoEntry('longcat-avatar'))).toStrictEqual({ unit: 'second', usd: 0.04, note: '480p, input audio, whole seconds, 3–120 s billed' })
+    expect(listPrice(VEED_REFRAME)).toStrictEqual({ unit: 'second', usd: roundedPrice(0.5 / 60), note: 'input video, started minutes, at least $0.50' })
+  })
+
+  it('tells the price of a reference image, and gives none when the mode picks the rate', () => {
+    expect(nanogptVideoListPrice({ mode: 'image-to-video', duration: '5' }, HEYGEN_VIDEO)).toStrictEqual({ unit: 'clip', usd: 0.18, note: '5 s, 768p; +$0.04 per reference image' })
+    expect(listPrice(HEYGEN_VIDEO)).toBeUndefined()
+  })
+})

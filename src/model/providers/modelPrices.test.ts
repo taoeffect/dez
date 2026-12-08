@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN_PROVIDER_CONFIGS } from './builtins'
-import { freshQuote, modelTokenPrice, PRICE_LIFETIME_MS, priceText, tokenTablePrice, usdText, withQuote, type PriceQuote } from './modelPrices'
+import { freshQuote, inputLengthCost, inputLengthText, modelTokenPrice, PRICE_LIFETIME_MS, priceText, tokenTablePrice, usdText, withQuote, type InputLengthPrice, type PriceQuote } from './modelPrices'
 
 const tokenPrices = (id: string) => BUILT_IN_PROVIDER_CONFIGS.find((config) => config.id === id)?.modelTokenPrices
 
@@ -191,6 +191,42 @@ describe('price texts', () => {
     expect(priceText({ unit: 'second', usd: 0.006, note: 'turbo' })).toBe('$0.006 per second (turbo)')
     expect(priceText({ unit: 'image', usd: 0.04 })).toBe('$0.04 per image')
     expect(priceText({ unit: 'clip', usd: 1.2 })).toBe('$1.20 per clip')
+  })
+})
+
+describe('prices by the length of an input clip', () => {
+  const speech: InputLengthPrice = { clipKind: 'audio', usdPerSecond: 0.04, stepSeconds: 1, minSeconds: 3, maxSeconds: 30 }
+  const audio = (seconds: number | null) => ({ kind: 'audio' as const, seconds })
+
+  it('counts whole seconds within the billed lengths', () => {
+    expect(inputLengthCost(speech, [audio(10.2)])).toBe(0.44)
+    expect(inputLengthCost(speech, [audio(1)])).toBe(0.12)
+    expect(inputLengthCost(speech, [audio(95)])).toBe(1.2)
+  })
+
+  it('counts started minutes, the price of a request, and the least price', () => {
+    const minutes: InputLengthPrice = { clipKind: 'video', usdPerSecond: 0.5 / 60, stepSeconds: 60, minUsd: 0.5 }
+    const video = (seconds: number) => ({ kind: 'video' as const, seconds })
+
+    expect([inputLengthCost(minutes, [video(61)]), inputLengthCost(minutes, [video(10)])]).toStrictEqual([1, 0.5])
+    expect(inputLengthCost({ ...speech, baseUsd: 0.7 }, [audio(5)])).toBe(0.9)
+    expect(inputLengthCost({ clipKind: 'audio', usdPerSecond: 0.01, stepSeconds: 1, minUsd: 0.11 }, [audio(2)])).toBe(0.11)
+  })
+
+  // No data tells the price of two clips, nor of one whose length Dez
+  // cannot tell (sent by its link).
+  it('gives no price unless the request has exactly one clip of the kind, of a known length', () => {
+    expect(inputLengthCost(speech, [{ kind: 'video', seconds: 5 }])).toBeUndefined()
+    expect(inputLengthCost(speech, [audio(5), audio(5)])).toBeUndefined()
+    expect(inputLengthCost(speech, [audio(null)])).toBeUndefined()
+    expect(inputLengthCost(undefined, [audio(5)])).toBeUndefined()
+    expect(inputLengthCost(speech, [{ kind: 'video', seconds: 5 }, audio(5)])).toBe(0.2)
+  })
+
+  it('tells the rule of the price', () => {
+    expect(inputLengthText({ ...speech, baseUsd: 0.7 })).toBe('input audio, whole seconds, 3–30 s billed, +$0.70 a request')
+    expect(inputLengthText({ clipKind: 'video', usdPerSecond: 0.11, stepSeconds: 60, minUsd: 0.11 })).toBe('input video, started minutes, at least $0.11')
+    expect(inputLengthText({ clipKind: 'video', usdPerSecond: 0.11, stepSeconds: 1, maxSeconds: 600 })).toBe('input video, whole seconds, at most 600 s billed')
   })
 })
 

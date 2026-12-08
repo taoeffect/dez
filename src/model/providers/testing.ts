@@ -1,4 +1,13 @@
+import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import type { ModelDisplayNames, ProviderInfo } from './types'
+
+/** Unit tests only: the entry of the model `id` in the fixture of the
+ *  NanoGPT video list. */
+export function nanogptVideoEntry(id: string): unknown {
+  const entry = nanogptVideoList.data.find((candidate) => candidate.id === id)
+  if (!entry) throw new Error(`The video fixture has no model ${id}.`)
+  return entry
+}
 
 /** Unit tests only: the info of a custom OpenAI-format provider with no
  *  thinking, configured (with a key) unless `configured` is false. */

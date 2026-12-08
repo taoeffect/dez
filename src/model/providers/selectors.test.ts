@@ -32,6 +32,7 @@ import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
 import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
 import nanogptImageList from './nanogptCatalog.image.fixture.json'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
+import { nanogptVideoEntry } from './testing'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../state/index'
@@ -616,6 +617,12 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['veed/dubbing', 'videoToVideo', ['video'], 0],
     ['veed/dubbing/pro', 'videoToVideo', ['video'], 0],
     ['ai-video-editor/video-translator', 'videoToVideo', ['video'], 0],
+    // Rows of the table only for the input clip of their price.
+    ['ai-video-editor/video-captioner', 'videoToVideo', ['video'], 0],
+    ['video-music-remover', 'videoToVideo', ['video'], 0],
+    ['seedvr2-video-upscaler', 'videoToVideo', ['video'], 0],
+    ['pruna-ai/p-video/animate', 'videoToVideo', ['video'], 0],
+    ['pixverse/motion-control/mimic', 'videoToVideo', ['video'], 0],
   ]
   // Lyrics, a song that only a web address gives, and a voice clone are
   // no models of Dez.
@@ -2483,6 +2490,42 @@ describe('the price of a clip', () => {
 
     await expect(request).rejects.toBe(refusal)
     expect([checks, steps, downloadRequests]).toStrictEqual([[0.07], [], []])
+  })
+
+  // NanoGPT's latentsync bills each second of its input speech, at least 3
+  // seconds (nanogptPrices.ts): Dez decodes the clip for its length, though
+  // the model takes its type.
+  it('gives the check the price by the length of the input clip, from its decode', async () => {
+    sbp('dez.model/customProviders/save', {
+      id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
+    })
+    sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+      ok: true,
+      models: [{ id: 'latentsync', name: 'LatentSync', provider: 'nano', request: 'video', clips: { audio: { use: 'background', maxClips: 1, types: ['audio/mpeg'] } } }],
+      mediaEntries: new Map([['latentsync', nanogptVideoEntry('latentsync')]]),
+    })
+    clipFiles = { m1: new TextEncoder().encode('ID3\x04') }
+    const speech: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
+    const refusal = new ExplainedError('Over the money limit.')
+    const checks: Array<number | undefined> = []
+    const generate = () => sbp('dez.provider/generateMedia', {
+      providerId: 'nano',
+      modelId: 'latentsync',
+      kind: 'video',
+      prompt: '',
+      clips: [speech],
+      beforeSend: (usd: number | undefined) => {
+        checks.push(usd)
+        throw refusal
+      },
+    })
+
+    audioSeconds = 12.3
+    await expect(generate()).rejects.toBe(refusal)
+    audioSeconds = 1
+    await expect(generate()).rejects.toBe(refusal)
+
+    expect([checks, audioDecodes, httpRequests, downloadRequests]).toStrictEqual([[0.13, 0.03], 2, [], []])
   })
 })
 

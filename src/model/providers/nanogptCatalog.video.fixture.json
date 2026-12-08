@@ -7258,9 +7258,1560 @@
         "video-to-video"
       ],
       "category": "video"
+    },
+    {
+      "id": "ai-video-editor/video-captioner",
+      "object": "model",
+      "created": 1791244800,
+      "owned_by": "nanogpt",
+      "name": "AI Video Captioner",
+      "description": "Caption a talking video. Only the first two hours are processed. Billed per started source minute; silence removal does not reduce the charge. MP4, SRT and VTT outputs.",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "pricePerMinute": 0.08,
+        "minimum": 0.08,
+        "maxMinutes": 120,
+        "note": "Source duration rounded up to a whole minute, capped at 120 minutes. Only the first two hours are processed. Server verifies duration before billing."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "template": {
+            "type": "select",
+            "label": "Template",
+            "default": "bold-pop",
+            "options": [
+              {
+                "value": "bold-pop",
+                "label": "bold-pop"
+              },
+              {
+                "value": "box",
+                "label": "box"
+              },
+              {
+                "value": "karaoke",
+                "label": "karaoke"
+              },
+              {
+                "value": "one-word",
+                "label": "one-word"
+              },
+              {
+                "value": "word-by-word",
+                "label": "word-by-word"
+              },
+              {
+                "value": "minimal",
+                "label": "minimal"
+              },
+              {
+                "value": "focus",
+                "label": "focus"
+              },
+              {
+                "value": "neon",
+                "label": "neon"
+              },
+              {
+                "value": "comic",
+                "label": "comic"
+              },
+              {
+                "value": "headline",
+                "label": "headline"
+              },
+              {
+                "value": "bar",
+                "label": "bar"
+              },
+              {
+                "value": "playful",
+                "label": "playful"
+              }
+            ]
+          },
+          "language": {
+            "type": "select",
+            "label": "Language",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "en",
+                "label": "en"
+              },
+              {
+                "value": "zh-CN",
+                "label": "zh-CN"
+              },
+              {
+                "value": "zh-TW",
+                "label": "zh-TW"
+              },
+              {
+                "value": "yue",
+                "label": "yue"
+              },
+              {
+                "value": "es",
+                "label": "es"
+              },
+              {
+                "value": "fr",
+                "label": "fr"
+              },
+              {
+                "value": "de",
+                "label": "de"
+              },
+              {
+                "value": "it",
+                "label": "it"
+              },
+              {
+                "value": "pt",
+                "label": "pt"
+              },
+              {
+                "value": "ru",
+                "label": "ru"
+              },
+              {
+                "value": "ja",
+                "label": "ja"
+              },
+              {
+                "value": "ko",
+                "label": "ko"
+              },
+              {
+                "value": "ar",
+                "label": "ar"
+              },
+              {
+                "value": "hi",
+                "label": "hi"
+              },
+              {
+                "value": "tr",
+                "label": "tr"
+              },
+              {
+                "value": "vi",
+                "label": "vi"
+              },
+              {
+                "value": "th",
+                "label": "th"
+              },
+              {
+                "value": "id",
+                "label": "id"
+              },
+              {
+                "value": "ms",
+                "label": "ms"
+              },
+              {
+                "value": "nl",
+                "label": "nl"
+              },
+              {
+                "value": "pl",
+                "label": "pl"
+              },
+              {
+                "value": "uk",
+                "label": "uk"
+              },
+              {
+                "value": "sv",
+                "label": "sv"
+              },
+              {
+                "value": "fi",
+                "label": "fi"
+              },
+              {
+                "value": "da",
+                "label": "da"
+              },
+              {
+                "value": "no",
+                "label": "no"
+              },
+              {
+                "value": "nn",
+                "label": "nn"
+              },
+              {
+                "value": "cs",
+                "label": "cs"
+              },
+              {
+                "value": "sk",
+                "label": "sk"
+              },
+              {
+                "value": "ro",
+                "label": "ro"
+              },
+              {
+                "value": "hu",
+                "label": "hu"
+              },
+              {
+                "value": "el",
+                "label": "el"
+              },
+              {
+                "value": "bg",
+                "label": "bg"
+              },
+              {
+                "value": "hr",
+                "label": "hr"
+              },
+              {
+                "value": "sr",
+                "label": "sr"
+              },
+              {
+                "value": "sl",
+                "label": "sl"
+              },
+              {
+                "value": "bs",
+                "label": "bs"
+              },
+              {
+                "value": "mk",
+                "label": "mk"
+              },
+              {
+                "value": "sq",
+                "label": "sq"
+              },
+              {
+                "value": "lt",
+                "label": "lt"
+              },
+              {
+                "value": "lv",
+                "label": "lv"
+              },
+              {
+                "value": "et",
+                "label": "et"
+              },
+              {
+                "value": "he",
+                "label": "he"
+              },
+              {
+                "value": "fa",
+                "label": "fa"
+              },
+              {
+                "value": "ur",
+                "label": "ur"
+              },
+              {
+                "value": "ps",
+                "label": "ps"
+              },
+              {
+                "value": "sd",
+                "label": "sd"
+              },
+              {
+                "value": "bn",
+                "label": "bn"
+              },
+              {
+                "value": "as",
+                "label": "as"
+              },
+              {
+                "value": "pa",
+                "label": "pa"
+              },
+              {
+                "value": "gu",
+                "label": "gu"
+              },
+              {
+                "value": "mr",
+                "label": "mr"
+              },
+              {
+                "value": "ne",
+                "label": "ne"
+              },
+              {
+                "value": "sa",
+                "label": "sa"
+              },
+              {
+                "value": "ta",
+                "label": "ta"
+              },
+              {
+                "value": "te",
+                "label": "te"
+              },
+              {
+                "value": "kn",
+                "label": "kn"
+              },
+              {
+                "value": "ml",
+                "label": "ml"
+              },
+              {
+                "value": "si",
+                "label": "si"
+              },
+              {
+                "value": "my",
+                "label": "my"
+              },
+              {
+                "value": "km",
+                "label": "km"
+              },
+              {
+                "value": "lo",
+                "label": "lo"
+              },
+              {
+                "value": "bo",
+                "label": "bo"
+              },
+              {
+                "value": "ka",
+                "label": "ka"
+              },
+              {
+                "value": "hy",
+                "label": "hy"
+              },
+              {
+                "value": "az",
+                "label": "az"
+              },
+              {
+                "value": "kk",
+                "label": "kk"
+              },
+              {
+                "value": "uz",
+                "label": "uz"
+              },
+              {
+                "value": "tg",
+                "label": "tg"
+              },
+              {
+                "value": "tk",
+                "label": "tk"
+              },
+              {
+                "value": "mn",
+                "label": "mn"
+              },
+              {
+                "value": "ba",
+                "label": "ba"
+              },
+              {
+                "value": "tt",
+                "label": "tt"
+              },
+              {
+                "value": "be",
+                "label": "be"
+              },
+              {
+                "value": "is",
+                "label": "is"
+              },
+              {
+                "value": "fo",
+                "label": "fo"
+              },
+              {
+                "value": "cy",
+                "label": "cy"
+              },
+              {
+                "value": "br",
+                "label": "br"
+              },
+              {
+                "value": "eu",
+                "label": "eu"
+              },
+              {
+                "value": "gl",
+                "label": "gl"
+              },
+              {
+                "value": "ca",
+                "label": "ca"
+              },
+              {
+                "value": "oc",
+                "label": "oc"
+              },
+              {
+                "value": "lb",
+                "label": "lb"
+              },
+              {
+                "value": "la",
+                "label": "la"
+              },
+              {
+                "value": "mt",
+                "label": "mt"
+              },
+              {
+                "value": "af",
+                "label": "af"
+              },
+              {
+                "value": "sw",
+                "label": "sw"
+              },
+              {
+                "value": "so",
+                "label": "so"
+              },
+              {
+                "value": "am",
+                "label": "am"
+              },
+              {
+                "value": "ha",
+                "label": "ha"
+              },
+              {
+                "value": "yo",
+                "label": "yo"
+              },
+              {
+                "value": "ln",
+                "label": "ln"
+              },
+              {
+                "value": "sn",
+                "label": "sn"
+              },
+              {
+                "value": "mg",
+                "label": "mg"
+              },
+              {
+                "value": "tl",
+                "label": "tl"
+              },
+              {
+                "value": "jw",
+                "label": "jw"
+              },
+              {
+                "value": "su",
+                "label": "su"
+              },
+              {
+                "value": "haw",
+                "label": "haw"
+              },
+              {
+                "value": "mi",
+                "label": "mi"
+              },
+              {
+                "value": "ht",
+                "label": "ht"
+              },
+              {
+                "value": "yi",
+                "label": "yi"
+              }
+            ]
+          },
+          "translate_to": {
+            "type": "select",
+            "label": "Translate to",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "none"
+              },
+              {
+                "value": "en",
+                "label": "en"
+              },
+              {
+                "value": "zh-CN",
+                "label": "zh-CN"
+              },
+              {
+                "value": "zh-TW",
+                "label": "zh-TW"
+              },
+              {
+                "value": "yue",
+                "label": "yue"
+              },
+              {
+                "value": "es",
+                "label": "es"
+              },
+              {
+                "value": "fr",
+                "label": "fr"
+              },
+              {
+                "value": "de",
+                "label": "de"
+              },
+              {
+                "value": "it",
+                "label": "it"
+              },
+              {
+                "value": "pt",
+                "label": "pt"
+              },
+              {
+                "value": "ru",
+                "label": "ru"
+              },
+              {
+                "value": "ja",
+                "label": "ja"
+              },
+              {
+                "value": "ko",
+                "label": "ko"
+              },
+              {
+                "value": "ar",
+                "label": "ar"
+              },
+              {
+                "value": "hi",
+                "label": "hi"
+              },
+              {
+                "value": "tr",
+                "label": "tr"
+              },
+              {
+                "value": "vi",
+                "label": "vi"
+              },
+              {
+                "value": "th",
+                "label": "th"
+              },
+              {
+                "value": "id",
+                "label": "id"
+              },
+              {
+                "value": "ms",
+                "label": "ms"
+              },
+              {
+                "value": "nl",
+                "label": "nl"
+              },
+              {
+                "value": "pl",
+                "label": "pl"
+              },
+              {
+                "value": "uk",
+                "label": "uk"
+              },
+              {
+                "value": "sv",
+                "label": "sv"
+              },
+              {
+                "value": "fi",
+                "label": "fi"
+              },
+              {
+                "value": "da",
+                "label": "da"
+              },
+              {
+                "value": "no",
+                "label": "no"
+              },
+              {
+                "value": "nn",
+                "label": "nn"
+              },
+              {
+                "value": "cs",
+                "label": "cs"
+              },
+              {
+                "value": "sk",
+                "label": "sk"
+              },
+              {
+                "value": "ro",
+                "label": "ro"
+              },
+              {
+                "value": "hu",
+                "label": "hu"
+              },
+              {
+                "value": "el",
+                "label": "el"
+              },
+              {
+                "value": "bg",
+                "label": "bg"
+              },
+              {
+                "value": "hr",
+                "label": "hr"
+              },
+              {
+                "value": "sr",
+                "label": "sr"
+              },
+              {
+                "value": "sl",
+                "label": "sl"
+              },
+              {
+                "value": "bs",
+                "label": "bs"
+              },
+              {
+                "value": "mk",
+                "label": "mk"
+              },
+              {
+                "value": "sq",
+                "label": "sq"
+              },
+              {
+                "value": "lt",
+                "label": "lt"
+              },
+              {
+                "value": "lv",
+                "label": "lv"
+              },
+              {
+                "value": "et",
+                "label": "et"
+              },
+              {
+                "value": "he",
+                "label": "he"
+              },
+              {
+                "value": "fa",
+                "label": "fa"
+              },
+              {
+                "value": "ur",
+                "label": "ur"
+              },
+              {
+                "value": "ps",
+                "label": "ps"
+              },
+              {
+                "value": "sd",
+                "label": "sd"
+              },
+              {
+                "value": "bn",
+                "label": "bn"
+              },
+              {
+                "value": "as",
+                "label": "as"
+              },
+              {
+                "value": "pa",
+                "label": "pa"
+              },
+              {
+                "value": "gu",
+                "label": "gu"
+              },
+              {
+                "value": "mr",
+                "label": "mr"
+              },
+              {
+                "value": "ne",
+                "label": "ne"
+              },
+              {
+                "value": "sa",
+                "label": "sa"
+              },
+              {
+                "value": "ta",
+                "label": "ta"
+              },
+              {
+                "value": "te",
+                "label": "te"
+              },
+              {
+                "value": "kn",
+                "label": "kn"
+              },
+              {
+                "value": "ml",
+                "label": "ml"
+              },
+              {
+                "value": "si",
+                "label": "si"
+              },
+              {
+                "value": "my",
+                "label": "my"
+              },
+              {
+                "value": "km",
+                "label": "km"
+              },
+              {
+                "value": "lo",
+                "label": "lo"
+              },
+              {
+                "value": "bo",
+                "label": "bo"
+              },
+              {
+                "value": "ka",
+                "label": "ka"
+              },
+              {
+                "value": "hy",
+                "label": "hy"
+              },
+              {
+                "value": "az",
+                "label": "az"
+              },
+              {
+                "value": "kk",
+                "label": "kk"
+              },
+              {
+                "value": "uz",
+                "label": "uz"
+              },
+              {
+                "value": "tg",
+                "label": "tg"
+              },
+              {
+                "value": "tk",
+                "label": "tk"
+              },
+              {
+                "value": "mn",
+                "label": "mn"
+              },
+              {
+                "value": "ba",
+                "label": "ba"
+              },
+              {
+                "value": "tt",
+                "label": "tt"
+              },
+              {
+                "value": "be",
+                "label": "be"
+              },
+              {
+                "value": "is",
+                "label": "is"
+              },
+              {
+                "value": "fo",
+                "label": "fo"
+              },
+              {
+                "value": "cy",
+                "label": "cy"
+              },
+              {
+                "value": "br",
+                "label": "br"
+              },
+              {
+                "value": "eu",
+                "label": "eu"
+              },
+              {
+                "value": "gl",
+                "label": "gl"
+              },
+              {
+                "value": "ca",
+                "label": "ca"
+              },
+              {
+                "value": "oc",
+                "label": "oc"
+              },
+              {
+                "value": "lb",
+                "label": "lb"
+              },
+              {
+                "value": "la",
+                "label": "la"
+              },
+              {
+                "value": "mt",
+                "label": "mt"
+              },
+              {
+                "value": "af",
+                "label": "af"
+              },
+              {
+                "value": "sw",
+                "label": "sw"
+              },
+              {
+                "value": "so",
+                "label": "so"
+              },
+              {
+                "value": "am",
+                "label": "am"
+              },
+              {
+                "value": "ha",
+                "label": "ha"
+              },
+              {
+                "value": "yo",
+                "label": "yo"
+              },
+              {
+                "value": "ln",
+                "label": "ln"
+              },
+              {
+                "value": "sn",
+                "label": "sn"
+              },
+              {
+                "value": "mg",
+                "label": "mg"
+              },
+              {
+                "value": "tl",
+                "label": "tl"
+              },
+              {
+                "value": "jw",
+                "label": "jw"
+              },
+              {
+                "value": "su",
+                "label": "su"
+              },
+              {
+                "value": "haw",
+                "label": "haw"
+              },
+              {
+                "value": "mi",
+                "label": "mi"
+              },
+              {
+                "value": "ht",
+                "label": "ht"
+              },
+              {
+                "value": "yi",
+                "label": "yi"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "original",
+            "options": [
+              {
+                "value": "original",
+                "label": "original"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          "font": {
+            "type": "select",
+            "label": "Font",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "Montserrat-Black",
+                "label": "Montserrat-Black"
+              },
+              {
+                "value": "Montserrat-ExtraBold",
+                "label": "Montserrat-ExtraBold"
+              },
+              {
+                "value": "Poppins-Black",
+                "label": "Poppins-Black"
+              },
+              {
+                "value": "Poppins-Bold",
+                "label": "Poppins-Bold"
+              },
+              {
+                "value": "Inter-ExtraBold",
+                "label": "Inter-ExtraBold"
+              },
+              {
+                "value": "Inter-SemiBold",
+                "label": "Inter-SemiBold"
+              },
+              {
+                "value": "Anton-Regular",
+                "label": "Anton-Regular"
+              },
+              {
+                "value": "BebasNeue-Regular",
+                "label": "BebasNeue-Regular"
+              },
+              {
+                "value": "Bangers-Regular",
+                "label": "Bangers-Regular"
+              },
+              {
+                "value": "LuckiestGuy-Regular",
+                "label": "LuckiestGuy-Regular"
+              },
+              {
+                "value": "ArchivoBlack-Regular",
+                "label": "ArchivoBlack-Regular"
+              },
+              {
+                "value": "NotoSans-Black",
+                "label": "NotoSans-Black"
+              }
+            ]
+          },
+          "stroke": {
+            "type": "select",
+            "label": "Stroke",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "none",
+                "label": "none"
+              },
+              {
+                "value": "thin",
+                "label": "thin"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "thick",
+                "label": "thick"
+              }
+            ]
+          },
+          "shadow": {
+            "type": "select",
+            "label": "Shadow",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "none",
+                "label": "none"
+              },
+              {
+                "value": "soft",
+                "label": "soft"
+              },
+              {
+                "value": "hard",
+                "label": "hard"
+              },
+              {
+                "value": "glow",
+                "label": "glow"
+              }
+            ]
+          },
+          "text_case": {
+            "type": "select",
+            "label": "Text case",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "upper",
+                "label": "upper"
+              },
+              {
+                "value": "original",
+                "label": "original"
+              }
+            ]
+          },
+          "highlight_keywords": {
+            "type": "switch",
+            "label": "Highlight keywords",
+            "default": true
+          },
+          "emoji": {
+            "type": "switch",
+            "label": "Emoji",
+            "default": true
+          },
+          "remove_silence": {
+            "type": "switch",
+            "label": "Remove silence",
+            "default": false
+          },
+          "remove_filler_words": {
+            "type": "switch",
+            "label": "Remove filler words",
+            "default": false
+          },
+          "font_size": {
+            "type": "number",
+            "label": "Font size",
+            "description": "Scale relative to the template.",
+            "default": 1,
+            "min": 0.5,
+            "max": 2,
+            "step": 0.1
+          },
+          "position": {
+            "type": "number",
+            "label": "Position",
+            "description": "Vertical center as a percentage from the top. -1 uses the template.",
+            "default": -1,
+            "min": -1,
+            "max": 100,
+            "step": 1
+          },
+          "words_per_screen": {
+            "type": "number",
+            "label": "Words per screen",
+            "description": "1–12 words, or -1 to use the template.",
+            "default": -1,
+            "min": -1,
+            "max": 12,
+            "step": 1
+          },
+          "text_color": {
+            "type": "text",
+            "label": "Text color",
+            "description": "Leave empty for the template color; otherwise use #RRGGBB or #RRGGBBAA.",
+            "default": ""
+          },
+          "highlight_color": {
+            "type": "text",
+            "label": "Highlight color",
+            "description": "Leave empty for the template color; otherwise use #RRGGBB or #RRGGBBAA.",
+            "default": ""
+          },
+          "keyword_color": {
+            "type": "text",
+            "label": "Keyword color",
+            "description": "Leave empty for the template color; otherwise use #RRGGBB or #RRGGBBAA.",
+            "default": ""
+          },
+          "stroke_color": {
+            "type": "text",
+            "label": "Stroke color",
+            "description": "Leave empty for the template color; otherwise use #RRGGBB or #RRGGBBAA.",
+            "default": ""
+          },
+          "dictionary": {
+            "type": "text",
+            "label": "Dictionary",
+            "description": "Up to 100 names or terms, one per line.",
+            "default": ""
+          },
+          "transcript": {
+            "type": "text",
+            "label": "Transcript override",
+            "description": "Optional exact script to replace automatic transcription.",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "template": "bold-pop",
+          "language": "auto",
+          "translate_to": "none",
+          "aspect_ratio": "original",
+          "font": "default",
+          "stroke": "default",
+          "shadow": "default",
+          "text_case": "default",
+          "highlight_keywords": true,
+          "emoji": true,
+          "remove_silence": false,
+          "remove_filler_words": false,
+          "font_size": 1,
+          "position": -1,
+          "words_per_screen": -1,
+          "text_color": "",
+          "highlight_color": "",
+          "keyword_color": "",
+          "stroke_color": "",
+          "dictionary": "",
+          "transcript": ""
+        }
+      },
+      "icon_url": "/icons/icon-192x192.png",
+      "tags": [
+        "captions",
+        "subtitles",
+        "video-to-video",
+        "translation"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "video-music-remover",
+      "object": "model",
+      "created": 1790812800,
+      "owned_by": "nanogpt",
+      "name": "Video Music Remover",
+      "description": "Upload a video to remove its background music while keeping dialogue and sound effects. The picture stays unchanged. Videos longer than 10 minutes are trimmed to the first 10 minutes. Billing uses source duration rounded up to seconds, with a 3-second minimum.",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second": 0.002,
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 600,
+        "billing": "verified source-video duration, rounded up to whole seconds; longer videos are trimmed to 10 minutes"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {}
+      },
+      "icon_url": "/icons/icon-192x192.png",
+      "label": "NEW",
+      "tags": [
+        "video-to-video",
+        "music-removal"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "seedvr2-video-upscaler",
+      "object": "model",
+      "created": 1765756800,
+      "owned_by": "bytedance",
+      "name": "SeedVR2 Video",
+      "description": "Upscale an existing video (max 10 minutes) with SeedVR2. Choose the desired output resolution.",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "720p": 0.02,
+          "1080p": 0.04,
+          "2k": 0.06,
+          "4k": 0.08
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 600,
+        "default_duration": 5,
+        "default_resolution": "1080p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "type": "select",
+            "label": "Target Resolution",
+            "default": "1080p",
+            "options": [
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              },
+              {
+                "value": "2k",
+                "label": "2K (1440p)"
+              },
+              {
+                "value": "4k",
+                "label": "4K (2160p)"
+              }
+            ],
+            "description": "Choose the desired output resolution"
+          }
+        },
+        "defaults": {
+          "resolution": "1080p"
+        }
+      },
+      "icon_url": "/icons/ByteDance.png",
+      "tags": [
+        "upscale",
+        "video-to-video",
+        "seedvr2"
+      ],
+      "category": "More"
+    },
+    {
+      "id": "pruna-ai/p-video/animate",
+      "object": "model",
+      "created": 1779926400,
+      "owned_by": "prunaai",
+      "name": "P-Video Animate",
+      "description": "Motion-control video generation that animates a reference image using movement from a source video, with optional prompt guidance, audio preservation, frame-rate control, and 720p or 1080p output.",
+      "architecture": {
+        "modality": "image+video->video",
+        "input_modalities": [
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "720p": 0.03,
+          "1080p": 0.06
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 1,
+        "maximum_billable_duration": 20,
+        "default_duration": 5,
+        "default_resolution": "720p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "label": "Resolution",
+            "description": "Output video resolution",
+            "type": "select",
+            "options": [
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              }
+            ],
+            "default": "720p"
+          },
+          "fps": {
+            "label": "FPS",
+            "description": "Target output frame rate",
+            "type": "select",
+            "options": [
+              {
+                "value": "original",
+                "label": "Original"
+              },
+              {
+                "value": "24",
+                "label": "24 fps"
+              },
+              {
+                "value": "48",
+                "label": "48 fps"
+              }
+            ],
+            "default": "original"
+          },
+          "save_audio": {
+            "label": "Save Audio",
+            "description": "Save the output video with audio",
+            "type": "boolean",
+            "default": true
+          },
+          "seed": {
+            "label": "Seed",
+            "description": "Control reproducibility (-1 for random)",
+            "type": "number",
+            "default": -1
+          }
+        },
+        "defaults": {
+          "resolution": "720p",
+          "fps": "original",
+          "save_audio": true,
+          "seed": -1
+        }
+      },
+      "icon_url": "/icons/PrunaAI.svg",
+      "label": "NEW",
+      "tags": [
+        "motion-control",
+        "image-to-video",
+        "video-to-video",
+        "prunaai"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "pixverse/motion-control/mimic",
+      "object": "model",
+      "created": 1779753600,
+      "owned_by": "pixverse",
+      "name": "PixVerse Motion Control Mimic",
+      "description": "Motion control. Requires a target image and a 1-30 second motion video.",
+      "architecture": {
+        "modality": "image+video->video",
+        "input_modalities": [
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "360p": 0.09,
+          "540p": 0.1,
+          "720p": 0.12
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 1,
+        "maximum_billable_duration": 30,
+        "default_duration": 1,
+        "default_resolution": "360p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "type": "select",
+            "label": "Quality",
+            "default": "360p",
+            "options": [
+              {
+                "value": "360p",
+                "label": "360p"
+              },
+              {
+                "value": "540p",
+                "label": "540p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ],
+            "description": "Video quality of the generated output"
+          }
+        },
+        "defaults": {
+          "resolution": "360p"
+        }
+      },
+      "icon_url": "/icons/Pixverse.svg",
+      "label": "NEW",
+      "tags": [
+        "pixverse",
+        "motion-control",
+        "video-to-video"
+      ],
+      "category": "video"
     }
   ],
   "meta": {
-    "count": 37
+    "count": 42
   }
 }

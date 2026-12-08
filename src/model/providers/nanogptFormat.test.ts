@@ -8,16 +8,10 @@ import { OPEN_BOUND, type ModelParameter } from './modelParameters'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
 import { NANOGPT_VIDEO_INPUTS } from './nanogptModels'
-import { thrownError } from './testing'
+import { nanogptVideoEntry, thrownError } from './testing'
 import type { MediaKind } from './types'
 
 const clips = nanogptFormat.clips as ClipFormat
-
-function listEntry(id: string): unknown {
-  const entry = nanogptVideoList.data.find((candidate) => candidate.id === id)
-  if (!entry) throw new Error(`The video fixture has no model ${id}.`)
-  return entry
-}
 
 // An entry of the video list with these rows and defaults.
 function entryWith(parameters: Record<string, unknown>, more: Record<string, unknown> = {}): unknown {
@@ -31,7 +25,7 @@ function parameters(mediaEntry: unknown): Omit<ModelParameter, 'help'>[] {
 
 describe('the parameters of a NanoGPT video model', () => {
   it('reads the rows of a model: labels, ranges, switches, conditions, and texts', () => {
-    expect(parameters(listEntry('copycat/talking'))).toStrictEqual([
+    expect(parameters(nanogptVideoEntry('copycat/talking'))).toStrictEqual([
       { name: 'duration', label: 'Duration', min: 8, max: 60, default: 15 },
       {
         name: 'resolution',
@@ -56,12 +50,12 @@ describe('the parameters of a NanoGPT video model', () => {
   })
 
   it('keeps the help of a row', () => {
-    const [duration] = clips.parameters('video', undefined, listEntry('copycat/talking'), {})
+    const [duration] = clips.parameters('video', undefined, nanogptVideoEntry('copycat/talking'), {})
     expect(duration?.help).toMatch(/^Requested length in whole seconds\./)
   })
 
   it('takes the defaults of the model for rows with no default of their own, and the values of a condition', () => {
-    const rows = parameters(listEntry('pruna-ai/p-video-2-pro/text-to-video'))
+    const rows = parameters(nanogptVideoEntry('pruna-ai/p-video-2-pro/text-to-video'))
     const kept = ['auto', 'text-to-video', 'image-to-video', 'reference-to-video']
 
     expect(rows.map(({ name }) => name)).toStrictEqual(['generation_mode', 'mode', 'duration', 'resolution', 'aspect_ratio', 'prompt_upsampler', 'keep_audio', 'seed'])
@@ -71,14 +65,14 @@ describe('the parameters of a NanoGPT video model', () => {
   })
 
   it('keeps the number texts of a select, and makes a seed of the number type a range of any number', () => {
-    const rows = parameters(listEntry('tbc/mischief-1'))
+    const rows = parameters(nanogptVideoEntry('tbc/mischief-1'))
 
     expect(rows[0]).toStrictEqual({ name: 'duration', label: 'Duration', options: ['3', '5'], optionLabels: ['3 seconds', '5 seconds'], default: '5' })
     expect(rows.at(-1)).toStrictEqual({ name: 'seed', label: 'Seed', min: -1, max: 2147483647, step: 1, anyNumber: true, default: -1 })
   })
 
   it('makes a text of a JSON value one line, and a list of no user value no parameter', () => {
-    expect(parameters(listEntry('lightricks/ltx-2.5/upscale')).at(-1)).toStrictEqual({ name: 'placement', label: 'Placement', options: [], custom: true, text: {} })
+    expect(parameters(nanogptVideoEntry('lightricks/ltx-2.5/upscale')).at(-1)).toStrictEqual({ name: 'placement', label: 'Placement', options: [], custom: true, text: {} })
     expect(parameters(entryWith({
       tier_labels: { type: 'array', label: 'Tier labels' },
       reference_roles: { type: 'array' },
@@ -86,7 +80,7 @@ describe('the parameters of a NanoGPT video model', () => {
   })
 
   it('gives a model with no rows no parameters', () => {
-    expect(parameters(listEntry('latentsync'))).toStrictEqual([])
+    expect(parameters(nanogptVideoEntry('latentsync'))).toStrictEqual([])
     expect(parameters({ id: 'no-rows' })).toStrictEqual([])
   })
 
@@ -152,8 +146,8 @@ describe('the parameters of a NanoGPT video model', () => {
   })
 
   it('gives a clip model of the audio list no parameters', () => {
-    expect(clips.parameters('music', undefined, listEntry('copycat/talking'), {})).toStrictEqual([])
-    expect(clips.textRules?.('music', undefined, listEntry('copycat/talking'), {})).toBeUndefined()
+    expect(clips.parameters('music', undefined, nanogptVideoEntry('copycat/talking'), {})).toStrictEqual([])
+    expect(clips.textRules?.('music', undefined, nanogptVideoEntry('copycat/talking'), {})).toBeUndefined()
   })
 })
 
@@ -161,10 +155,10 @@ describe('the prompt rules of a NanoGPT video model', () => {
   const textRules = (mediaEntry: unknown) => clips.textRules?.('video', undefined, mediaEntry, {})
 
   it('needs a prompt when its row is required, and counts the most characters only in UTF-16 code units', () => {
-    expect(textRules(listEntry('copycat/talking'))).toStrictEqual({ minPromptLength: 1, maxPromptLength: 4000 })
-    expect(textRules(listEntry('kling-v30-std-motion-control'))).toStrictEqual({ maxPromptLength: 2500 })
+    expect(textRules(nanogptVideoEntry('copycat/talking'))).toStrictEqual({ minPromptLength: 1, maxPromptLength: 4000 })
+    expect(textRules(nanogptVideoEntry('kling-v30-std-motion-control'))).toStrictEqual({ maxPromptLength: 2500 })
     expect(textRules(entryWith({}, { max_prompt_characters: 300, prompt_length: { unit: 'unicode_code_points' } }))).toBeUndefined()
-    expect(textRules(listEntry('latentsync'))).toBeUndefined()
+    expect(textRules(nanogptVideoEntry('latentsync'))).toBeUndefined()
   })
 })
 
@@ -348,7 +342,7 @@ describe('the input images and clips of a NanoGPT video model', () => {
       video: byData('reference', 3, [{ name: 'reference_videos', list: true }]),
     }],
   ])('reads the fields of %s from the rows of its entry', (id, kind, images, clips) => {
-    expect(rules(kind, listEntry(id))).toStrictEqual([images, clips])
+    expect(rules(kind, nanogptVideoEntry(id))).toStrictEqual([images, clips])
   })
 
   it('takes the generic fields by name or by alias, and a list row by its own name only', () => {
@@ -367,13 +361,13 @@ describe('the input images and clips of a NanoGPT video model', () => {
   })
 
   it('gives no input files to a model that makes no video', () => {
-    expect(rules('tts', listEntry('heygen/avatar-v'))).toStrictEqual([undefined, undefined])
+    expect(rules('tts', nanogptVideoEntry('heygen/avatar-v'))).toStrictEqual([undefined, undefined])
   })
 
   describe('the rows of `NANOGPT_VIDEO_INPUTS`', () => {
     const kindOf = (mediaEntry: unknown) => nanogptFormat.listModels?.(0, { data: [mediaEntry] })[0]?.request
     // The entry of a model, under an id that has no row in the table.
-    const withNoRow = (id: string) => ({ ...(listEntry(id) as Record<string, unknown>), id: 'test-model' })
+    const withNoRow = (id: string) => ({ ...(nanogptVideoEntry(id) as Record<string, unknown>), id: 'test-model' })
 
     it('names only models of the video list', () => {
       const ids = new Set(nanogptVideoList.data.map(({ id }) => id))
@@ -381,7 +375,7 @@ describe('the input images and clips of a NanoGPT video model', () => {
     })
 
     it('puts the kind and the clip facts of a row over those of the entry', () => {
-      const avatar = listEntry('heygen/avatar-6')
+      const avatar = nanogptVideoEntry('heygen/avatar-6')
       const [, avatarClips] = rules('video', avatar)
       const [, entryClips] = rules('videoToVideo', withNoRow('heygen/avatar-6'))
 
@@ -397,16 +391,16 @@ describe('the input images and clips of a NanoGPT video model', () => {
     })
 
     it('gives a model that needs speech an audio field that the entry does not tell', () => {
-      expect(rules('imageToVideo', listEntry('kling-v2-avatar-pro'))).toStrictEqual([frames([{ name: 'imageDataUrl', frame: 'first' }]), { audio: { ...byData('background', 1, [AUDIO]), minClips: 1 } }])
+      expect(rules('imageToVideo', nanogptVideoEntry('kling-v2-avatar-pro'))).toStrictEqual([frames([{ name: 'imageDataUrl', frame: 'first' }]), { audio: { ...byData('background', 1, [AUDIO]), minClips: 1 } }])
       expect(rules('imageToVideo', withNoRow('kling-v2-avatar-pro'))).toStrictEqual([frames([{ name: 'imageDataUrl', frame: 'first' }]), undefined])
     })
 
     it('sends the video of a dubbing model only by its link', () => {
-      expect(rules('videoToVideo', listEntry('veed/dubbing'))).toStrictEqual([undefined, { video: { use: 'source', maxClips: 1, fields: [VIDEO], maxSeconds: 600, urlOnly: true } }])
+      expect(rules('videoToVideo', nanogptVideoEntry('veed/dubbing'))).toStrictEqual([undefined, { video: { use: 'source', maxClips: 1, fields: [VIDEO], maxSeconds: 600, urlOnly: true } }])
     })
 
     it('needs a portrait image of an avatar model only in the mode that takes one', () => {
-      const [images] = rules('video', listEntry('heygen/avatar-iv'))
+      const [images] = rules('video', nanogptVideoEntry('heygen/avatar-iv'))
       const preset = frames([FIRST])
 
       expect(images).toStrictEqual(frames([FIRST], { minImages: 1, whenParameter: { name: 'mode', value: 'preset', rules: preset } }))
@@ -416,15 +410,15 @@ describe('the input images and clips of a NanoGPT video model', () => {
     it('puts the prompt rules of a row over those of the entry', () => {
       const textRules = (mediaEntry: unknown) => clips.textRules?.('imageToVideo', undefined, mediaEntry, {})
 
-      expect([textRules(listEntry('bytedance-waver-1.0')), textRules(withNoRow('bytedance-waver-1.0'))]).toStrictEqual([{ minPromptLength: 1 }, undefined])
+      expect([textRules(nanogptVideoEntry('bytedance-waver-1.0')), textRules(withNoRow('bytedance-waver-1.0'))]).toStrictEqual([{ minPromptLength: 1 }, undefined])
     })
 
     it('gives rules that share no object with the table', () => {
-      const [images, clipRules] = rules('video', listEntry('heygen/avatar-iv')) as [InputImageRules, InputClipRules]
+      const [images, clipRules] = rules('video', nanogptVideoEntry('heygen/avatar-iv')) as [InputImageRules, InputClipRules]
       images.whenParameter?.rules.fields?.push(LAST)
       clipRules.audio?.types?.push('audio/flac')
 
-      expect(rules('video', listEntry('heygen/avatar-iv'))).not.toStrictEqual([images, clipRules])
+      expect(rules('video', nanogptVideoEntry('heygen/avatar-iv'))).not.toStrictEqual([images, clipRules])
       expect([NANOGPT_VIDEO_INPUTS['heygen/avatar-iv']?.images?.whenParameter?.rules.fields, NANOGPT_VIDEO_INPUTS['heygen/avatar-iv']?.audio?.types]).toStrictEqual([[FIRST], SPEECH_TYPES])
     })
   })

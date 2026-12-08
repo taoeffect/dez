@@ -30,18 +30,18 @@ import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
 import { knownLimitsOf, type KnownLimit } from './knownLimits'
 import { learnedImageLimitRow, learnedImagesProblem } from './learnedImageLimit'
 import { jsonBody } from './mediaFormatParts'
-import type { AnswerCost, ClipJob, ImageJob, InputClipPart, InputUploadFile, MediaWireRequest } from './mediaFormats'
+import type { AnswerCost, ClipEntryPrice, ClipJob, ImageJob, InputClipPart, InputUploadFile, MediaWireRequest } from './mediaFormats'
 import { takeMediaTurn, takeMediaTurnNow } from './mediaTurns'
 import { cappedModelDocs, DOCS_LIFETIME_MS, type ModelDocs } from './modelDocs'
 import { effectiveParameterValues, missingValueProblem, type ParameterValues } from './modelParameters'
-import { textLengthCost, type LoadedModelPrice, type PriceQuote } from './modelPrices'
+import { inputLengthCost, textLengthCost, type ClipLength, type LoadedModelPrice, type PriceQuote } from './modelPrices'
 import { modelToggles } from './modelToggles'
 import type { ChatRequestModel, Provider, ProviderChatRequest } from './provider'
 import { getProvider, listProviders, requireProvider } from './registry'
 import type { RequestReader } from './requestReader'
 import { assertStreamResponseOk, streamProviderTokens } from './streaming'
 import type { MediaProgress, ProviderChatInputMessage, ProviderGenerateMediaInput, ProviderGenerateMediaResult, ProviderMediaQuote, ProviderMediaQuoteInput, ProviderStreamChatInput, ProviderStreamChatResult } from './streamTypes'
-import { CLIP_KINDS, ProviderNotConfiguredError, effectiveRequest, isClipKind, isTextKind, type ChatImagePart, type ChatMessage, type ChatPart, type GeneratedClip, type GeneratedMedia, type ModelDisplayNames, type ModelInfo, type ProviderId, type ProviderInfo, type ProviderInputImageRules, type ProviderModelsResult, type ProviderSettingsDescriptor } from './types'
+import { CLIP_KINDS, ProviderNotConfiguredError, effectiveRequest, isClipKind, isTextKind, type ChatImagePart, type ChatMessage, type ChatPart, type ClipKind, type GeneratedClip, type GeneratedMedia, type ModelDisplayNames, type ModelInfo, type ProviderId, type ProviderInfo, type ProviderInputImageRules, type ProviderModelsResult, type ProviderSettingsDescriptor } from './types'
 import { unstoredOutputMessage } from './unusableModel'
 
 // The file of a stored image.
@@ -97,18 +97,22 @@ type ClipSource =
 // all before a paid request. The length of an audio clip comes from its
 // decode, and the length of a video from its MP4 header; a clip whose
 // length Dez cannot tell gets no length check. An audio clip is decoded
-// only for its WAV copy or a length rule of the model: a decode holds all
-// its samples in memory, and a transcription of a long recording has
-// neither. A stop of `signal` ends the download of a clip from its URL,
-// and rejects with the stop.
+// only for its WAV copy, a length rule of the model, or a price by its
+// length (`measureAudio`): a decode holds all its samples in memory, and
+// a transcription of a long recording has none of these. A stop of
+// `signal` ends the download of a clip from its URL, and rejects with the
+// stop. Gives the parts, and the length of each clip, in the order of
+// `clips`, for a price by the length of an input clip
+// (`inputLengthCost`).
 async function inputClipParts(
   modelName: string,
   rules: InputClipRules | undefined,
   clips: readonly ClipAttachment[],
   uploaded: boolean,
+  measureAudio: boolean,
   signal: AbortSignal | undefined,
   reader: RequestReader,
-): Promise<InputClipPart[]> {
+): Promise<{ parts: InputClipPart[], lengths: ClipLength[] }> {
   const now = Date.now()
   const sources = await Promise.all(clips.map(async (clip): Promise<ClipSource> => {
     const kindRules = rules?.[clip.kind]
@@ -135,7 +139,7 @@ async function inputClipParts(
       return { clip, use: kindRules.use, mediaType, bytes, seconds: MP4_TYPES[mediaType] ? mp4DurationSeconds(bytes) : null, wavCopy: null }
     }
     const wav = wavCopyReason('audio', kindRules, clip.type, uploaded)
-    if (wav === null && !hasLengthRules(kindRules)) {
+    if (wav === null && !hasLengthRules(kindRules) && !measureAudio) {
       return { clip, use: kindRules.use, mediaType, bytes: new Uint8Array(await file.arrayBuffer()), seconds: null, wavCopy: null }
     }
     const decoded = await (sbp('dez.controller/media/decodeAudio', file, { wav: wav !== null }) as Promise<DecodedAudio>).catch((error: unknown) => {
@@ -165,13 +169,14 @@ async function inputClipParts(
     : []))
   const problem = clipFileProblem(modelName, rules, read, reader)
   if (problem !== null) throw new ExplainedError(problem)
-  return sources.map((source, index): InputClipPart => {
+  const parts = sources.map((source, index): InputClipPart => {
     if (!('bytes' in source)) return { kind: source.clip.kind, use: source.use, url: source.url }
     const link = links[index]
     return link === null
       ? { kind: source.clip.kind, use: source.use, mediaType: source.mediaType, bytes: source.bytes }
       : { kind: source.clip.kind, use: source.use, url: link }
   })
+  return { parts, lengths: sources.map((source) => ({ kind: source.clip.kind, seconds: 'seconds' in source ? source.seconds : null })) }
 }
 
 // The stored key, or null when there is none. Throws for GitHub Copilot when
@@ -580,11 +585,13 @@ function quoteNeedsText(provider: Provider, needs: readonly string[], values: Pa
 // The price in USD of one image or clip request before it goes, as far as
 // Dez can tell it at no cost: a fresh quote of the quote cache, else the
 // answer to the provider's free price request (dez.provider/mediaQuote,
-// which fills that cache), else, for speech with a list price per
-// character, that price for the characters of the prompt. Undefined when
-// no price is known. A price request that fails is only logged: the media
-// request goes all the same. A stop of `input.signal` rejects.
-async function mediaRequestQuote(provider: Provider, input: ProviderGenerateMediaInput, values: ParameterValues, model: ModelInfo | null): Promise<number | undefined> {
+// which fills that cache), else, for a price by the length of an input
+// clip, that price for the lengths of the input clips of the request
+// (`lengths`), else, for speech with a list price per character, that
+// price for the characters of the prompt. Undefined when no price is
+// known. A price request that fails is only logged: the media request
+// goes all the same. A stop of `input.signal` rejects.
+async function mediaRequestQuote(provider: Provider, input: ProviderGenerateMediaInput, values: ParameterValues, model: ModelInfo | null, lengths: readonly ClipLength[] = []): Promise<number | undefined> {
   const { kind, modelId, signal } = input
   const cached = sbp('dez.model/modelCache/quote', { providerId: provider.id, modelId, kind, values }) as PriceQuote | null
   if (cached) return cached.usd
@@ -592,11 +599,20 @@ async function mediaRequestQuote(provider: Provider, input: ProviderGenerateMedi
     const request = () => sbp('dez.provider/mediaQuote', { providerId: provider.id, modelId, kind, parameters: input.parameters }) as Promise<ProviderMediaQuote | null>
     const quote = await (signal ? untilAborted(request, signal) : request())
     if (quote?.usd !== undefined) return quote.usd
+    if (quote?.byInputLength) return inputLengthCost(quote.byInputLength, lengths)
   } catch (error) {
     if (signal?.aborted) throw error
     console.error(`Failed to get the price of a request to ${modelId} of ${provider.name}; the request goes with no known price:`, error)
   }
   return kind === 'tts' ? textLengthCost(model?.price, input.prompt) : undefined
+}
+
+// The price of a clip request with `values` that the raw entries of the
+// model in the model cache tell (`Provider.clipEntryPrice`).
+function entryClipPrice(provider: Provider, kind: ClipKind, modelId: string, values: ParameterValues): ClipEntryPrice | undefined {
+  const entry = sbp('dez.model/modelCache/rawModel', provider.id, modelId) as unknown
+  const mediaEntry = sbp('dez.model/modelCache/rawModel', provider.id, modelId, 'media') as unknown
+  return provider.clipEntryPrice(kind, values, entry, mediaEntry)
 }
 
 // A request of the media API of `run`, which gets the API key.
@@ -1053,9 +1069,12 @@ export default sbp('sbp/selectors/register', {
       const images = readImages.map(({ bytes, mediaType }): ChatImagePart => ({ type: 'image', mediaType, data: bytesToBase64(bytes) }))
       // The clips of a clip request go in an upload when the API takes the
       // input files only at a web address (an image request sends no clip,
-      // and a text request sends its clip in the form of its request).
+      // and a text request sends its clip in the form of its request). An
+      // audio clip is decoded for its length when the price is by it.
       const clipsUploaded = isClipKind(kind) && provider.uploadsInputFiles
-      const clipParts = await inputClipParts(modelName, cachedModel?.clips, clips, clipsUploaded, signal, reader)
+      const entryPrice = isClipKind(kind) ? entryClipPrice(provider, kind, modelId, values) : undefined
+      const measureAudio = entryPrice !== undefined && 'byInputLength' in entryPrice && entryPrice.byInputLength.clipKind === 'audio'
+      const { parts: clipParts, lengths: clipLengths } = await inputClipParts(modelName, cachedModel?.clips, clips, clipsUploaded, measureAudio, signal, reader)
 
       if (isTextKind(kind)) {
         const request = provider.textRequest(kind, modelId, { prompt: input.prompt, images, clips: clipParts, values, ...(input.wordTimes && { wordTimes: true }) }, await requestSecret(provider))
@@ -1143,7 +1162,7 @@ export default sbp('sbp/selectors/register', {
       // field value that the model needs: the request goes once more with
       // it (`Provider.clipRequestAfterRefusal`).
       const firstRequest = provider.clipRequest(kind, modelId, clipInput)
-      const quote = await mediaRequestQuote(provider, input, values, cachedModel)
+      const quote = await mediaRequestQuote(provider, input, values, cachedModel, clipLengths)
       signal?.throwIfAborted()
       send(quote)
       const sentAt = Date.now()
@@ -1210,8 +1229,7 @@ export default sbp('sbp/selectors/register', {
       } else if (priceRequest) {
         quote = { usd: priceRequest.usd(await jsonResponse(provider, priceRequest.request)) }
       } else {
-        const mediaEntry = sbp('dez.model/modelCache/rawModel', provider.id, modelId, 'media') as unknown
-        quote = provider.clipEntryPrice(kind, values, entry, mediaEntry) ?? null
+        quote = entryClipPrice(provider, kind, modelId, values) ?? null
       }
     } else {
       const imageQuote = provider.imageQuote(kind, modelId, values, await requestSecret(provider))

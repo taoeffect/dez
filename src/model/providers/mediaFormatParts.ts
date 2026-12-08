@@ -61,6 +61,13 @@ export function resolutionLines(resolution: OptionValue): number {
   return match ? Number(match[1]) * (match[2].toLowerCase() === 'k' ? 1000 : 1) : Number.NaN
 }
 
+// The error of a video price that Dez cannot compute: why, then `where`,
+// the sentence that tells the calling model where the prices are, so that
+// it can read them itself.
+export function videoPriceError(reason: string, where: string): { error: string } {
+  return { error: `Dez cannot compute the price of a request with these values: ${reason}. ${where}` }
+}
+
 // The parameter of a length or a resolution, from the list of a model
 // entry. Its default is the lowest value: Dez shows no price before a
 // request, so with no choice a request asks for the cheapest clip that the

@@ -1,0 +1,324 @@
+import type { ClipEntryPrice } from './mediaFormats'
+import { lengthSeconds, videoPriceError } from './mediaFormatParts'
+import type { ParameterValues } from './modelParameters'
+import { inputLengthText, priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
+import { isRecord, ownEntry, valueAtPath } from './modelParsing'
+import { NANOGPT_VIDEO_INPUTS } from './nanogptModels'
+
+// The prices of the NanoGPT video models, from the `pricing` object of
+// their entries in the video list. The objects have many shapes: a rate
+// per second (one rate, or rates by resolution, by mode, or by sound), a
+// price by length, or a price per video; with a price for each request, a
+// least price, a factor for sound, and the lengths that count. Dez reads
+// only the keys whose rule it knows (`KNOWN_KEYS`): an object with another
+// key gives no price, as that key can change the price in a way that Dez
+// does not count, and the error tells the calling model to read `pricing`
+// itself. A price never comes from a guess: a rate of 0, a least price
+// with no rate (`minimum`, with a `note` that tells "the generation
+// quote"), and a unit whose count Dez cannot tell (`job`: a live quote of
+// the input video, which needs a public link of it) are no price.
+//
+// Most models bill the length that the request asks for (`duration`).
+// Some bill the length of an input clip: their `unit` tells it, or their
+// row in `NANOGPT_VIDEO_INPUTS` (`priceBy`). Dez knows that length only
+// when it has read the clip, so their price is an `InputLengthPrice`.
+// https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
+// https://api.nano-gpt.com/api/v1/video-models?detailed=true (2026-12-07)
+
+type Pricing = Record<string, unknown>
+
+// The price of one request with the values of a call, with the facts that
+// a list price tells in its note: the length and the resolution that the
+// price is for, and the price of each reference image.
+type VideoPrice =
+  | { usd: number, seconds?: number, resolution?: string, referenceImageUsd?: number }
+  | { byInputLength: InputLengthPrice, resolution?: string, referenceImageUsd?: number }
+  | { error: string }
+
+const WHERE = 'The prices of the model are in `pricing` of `mediaEntry` (model_info with `part: mediaEntry`).'
+
+function priceError(reason: string): { error: string } {
+  return videoPriceError(reason, WHERE)
+}
+
+// The keys of `pricing` whose rule Dez knows. The texts (`billing`,
+// `note`) tell the rules for people; the limits of a request or of its
+// input are in the parameters and the clip rules of the model.
+const KNOWN_KEYS: ReadonlySet<string> = new Set([
+  'currency', 'unit', 'billing', 'note',
+  'per_second', 'per_second_by_resolution', 'per_second_by_mode_and_resolution',
+  'with_audio_per_second_by_resolution', 'without_audio_per_second_by_resolution',
+  'pricePerSecond', 'pricePerMinute', 'per_duration', 'per_video', 'with_audio', 'without_audio',
+  'fixed_per_request', 'minimum', 'audio_multiplier', 'audio_surcharge', 'reference_image_price',
+  'minimum_billable_duration', 'maximum_billable_duration', 'supported_durations', 'default_duration', 'default_resolution', 'fixed_duration_seconds',
+  'min_duration', 'max_duration', 'maxSeconds', 'maxMinutes', 'maximum_input_audio_seconds', 'variant',
+])
+
+// The rates of `pricing`, each with the keys that it needs: a request has
+// the price of the one rate of its model.
+const RATES: readonly (readonly string[])[] = [
+  ['per_second'],
+  ['per_second_by_resolution'],
+  ['per_second_by_mode_and_resolution'],
+  ['with_audio_per_second_by_resolution', 'without_audio_per_second_by_resolution'],
+  ['pricePerSecond'],
+  ['pricePerMinute'],
+  ['per_duration'],
+  ['per_video'],
+  ['with_audio', 'without_audio'],
+]
+
+// The units of a price by the length that the request asks for, or by the
+// request.
+const REQUEST_UNITS: ReadonlySet<unknown> = new Set(['per_video', 'per_second', 'USD/requested_second', 'USD/clip'])
+
+// The switch of the sound of a video, by the name of its request field.
+const SOUND_FIELDS = ['generateAudio', 'generate_audio', 'enable_audio', 'sound']
+
+const code = (key: string) => `\`${key}\``
+
+// A rate of `pricing`: a price over 0. A rate of 0 is no price.
+function rateNumber(value: unknown): number | undefined {
+  const rate = priceNumber(value)
+  return rate !== undefined && rate > 0 ? rate : undefined
+}
+
+function keyRate(pricing: Pricing, key: string): number | { error: string } {
+  return rateNumber(pricing[key]) ?? priceError(`${code(key)} is no price over 0`)
+}
+
+// The seconds of a length: a number, or a text such as `5` or `5s`.
+function secondsOf(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'string') return undefined
+  const seconds = lengthSeconds(value)
+  return Number.isFinite(seconds) ? seconds : undefined
+}
+
+function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+// Whether the video of a request has sound: the value of the first sound
+// switch of the model's rows (a switch, or the text `true` or `false`);
+// undefined for a model with no such row, or a request with no value.
+function requestSound(values: ParameterValues, mediaEntry: unknown): boolean | undefined {
+  const rows = valueAtPath(mediaEntry, 'supported_parameters.parameters')
+  const field = SOUND_FIELDS.find((name) => isRecord(rows) && Object.hasOwn(rows, name))
+  const value = field === undefined ? undefined : values[field]
+  return value === true || value === 'true' ? true : value === false || value === 'false' ? false : undefined
+}
+
+// The length in seconds that a request asks for: the value of its
+// `duration` row, else the default length of `pricing`. A model with no
+// such row makes a video of one length: `fixed_duration_seconds`, or the
+// only length of `supported_durations`. Else undefined: the default
+// length of `pricing` alone is not the length of the video (an avatar
+// model makes a video as long as its speech).
+function requestSeconds(pricing: Pricing, values: ParameterValues, mediaEntry: unknown): number | undefined {
+  const rows = valueAtPath(mediaEntry, 'supported_parameters.parameters')
+  if (isRecord(rows) && Object.hasOwn(rows, 'duration')) return secondsOf(values.duration ?? pricing.default_duration)
+  const fixed = secondsOf(pricing.fixed_duration_seconds)
+  if (fixed !== undefined) return fixed
+  const listed = pricing.supported_durations
+  return Array.isArray(listed) && listed.length === 1 ? secondsOf(listed[0]) : undefined
+}
+
+// The rate of `table` (rates by resolution, at `key`) for `resolution`.
+// The names compare with no case (`2K`, `2k`). With no resolution, the
+// rate only when all are the same.
+function resolutionRate(table: unknown, resolution: string | undefined, key: string): number | { error: string } {
+  if (!isRecord(table)) return priceError(`${code(key)} is no table of prices by resolution`)
+  const rates = new Map(Object.entries(table).map(([name, value]) => [name.toLowerCase(), rateNumber(value)]))
+  if (resolution === undefined) {
+    const distinct = new Set(rates.values())
+    const [only] = distinct
+    return distinct.size === 1 && only !== undefined ? only : priceError(`the prices of ${code(key)} differ by resolution, and the request has no resolution`)
+  }
+  return rates.get(resolution.toLowerCase()) ?? priceError(`${code(key)} has no price over 0 for the resolution ${resolution}`)
+}
+
+// The rate of `per_second_by_mode_and_resolution` (tables by resolution,
+// by mode) for the mode of a request (`text-to-video` is the key
+// `text_to_video`) and `resolution`. With no mode, or the mode `auto`
+// (the model picks it from the inputs), the rate only when all the modes
+// have the same one.
+function modeRate(table: unknown, mode: unknown, resolution: string | undefined): number | { error: string } {
+  const key = 'per_second_by_mode_and_resolution'
+  if (!isRecord(table)) return priceError(`${code(key)} is no table of prices by mode`)
+  const named = typeof mode === 'string' && mode !== 'auto' ? mode.replaceAll('-', '_') : undefined
+  if (named !== undefined) {
+    return Object.hasOwn(table, named) ? resolutionRate(table[named], resolution, key) : priceError(`${code(key)} has no prices of the mode ${String(mode)}`)
+  }
+  const rates = Object.values(table).map((rows) => resolutionRate(rows, resolution, key))
+  const [first] = rates
+  return typeof first === 'number' && rates.every((rate) => rate === first)
+    ? first
+    : priceError(`the prices of ${code(key)} differ by mode, and the request leaves the mode to the model`)
+}
+
+// The one of two prices that the sound of a request picks; with no known
+// sound, the price only when both are the same.
+function soundRate(sound: boolean | undefined, withSound: number | { error: string }, withoutSound: number | { error: string }, keys: string): number | { error: string } {
+  if (sound !== undefined) return sound ? withSound : withoutSound
+  return typeof withSound === 'number' && withSound === withoutSound
+    ? withSound
+    : priceError(`the prices of ${keys} differ by sound, and the request does not tell whether the video has sound`)
+}
+
+// The factor of the price of a video with sound (`audio_multiplier`); 1
+// for a model with none, and for a video with no sound.
+function soundFactor(pricing: Pricing, sound: boolean | undefined): number | { error: string } {
+  if (!Object.hasOwn(pricing, 'audio_multiplier')) return 1
+  const factor = rateNumber(pricing.audio_multiplier)
+  if (factor === undefined) return priceError(`${code('audio_multiplier')} is no number over 0`)
+  if (factor === 1 || sound === false) return 1
+  return sound ? factor : priceError(`the price of a video with sound is ${code('audio_multiplier')} times the price, and the request does not tell whether the video has sound`)
+}
+
+// The rate of a request: a price per second (counted in whole steps of
+// `stepSeconds`), with the resolution that it is for; or a price per
+// request, for the length that the request asks for (`seconds`).
+type Rate = { perSecond: number, stepSeconds: number, resolution?: string } | { perRequest: number }
+
+function pricingRate(pricing: Pricing, rateKeys: readonly string[], values: ParameterValues, sound: boolean | undefined, seconds: number | undefined, resolution: string | undefined): Rate | { error: string } {
+  const perSecond = (rate: number | { error: string }, used?: string): Rate | { error: string } => (typeof rate === 'number'
+    ? { perSecond: rate, stepSeconds: 1, ...(used !== undefined && { resolution: used }) }
+    : rate)
+  const perRequest = (rate: number | { error: string }): Rate | { error: string } => (typeof rate === 'number' ? { perRequest: rate } : rate)
+  switch (rateKeys[0]) {
+    case 'per_second':
+    case 'pricePerSecond':
+      return perSecond(keyRate(pricing, rateKeys[0]))
+    case 'pricePerMinute': {
+      const rate = keyRate(pricing, 'pricePerMinute')
+      return typeof rate === 'number' ? { perSecond: rate / 60, stepSeconds: 60 } : rate
+    }
+    case 'per_second_by_resolution':
+      return perSecond(resolutionRate(pricing.per_second_by_resolution, resolution, 'per_second_by_resolution'), resolution)
+    case 'per_second_by_mode_and_resolution':
+      return perSecond(modeRate(pricing.per_second_by_mode_and_resolution, values.mode, resolution), resolution)
+    case 'with_audio_per_second_by_resolution':
+      return perSecond(soundRate(
+        sound,
+        resolutionRate(pricing.with_audio_per_second_by_resolution, resolution, 'with_audio_per_second_by_resolution'),
+        resolutionRate(pricing.without_audio_per_second_by_resolution, resolution, 'without_audio_per_second_by_resolution'),
+        `${code('with_audio_per_second_by_resolution')} and ${code('without_audio_per_second_by_resolution')}`,
+      ), resolution)
+    case 'per_duration': {
+      const table = pricing.per_duration
+      if (seconds === undefined) return priceError(`the prices of ${code('per_duration')} are by length, and the request has no length (\`duration\`)`)
+      const listed = isRecord(table) && Object.hasOwn(table, String(seconds)) ? table[String(seconds)] : undefined
+      return perRequest(rateNumber(listed) ?? priceError(`${code('per_duration')} has no price over 0 for ${seconds} s`))
+    }
+    case 'per_video':
+      return perRequest(keyRate(pricing, 'per_video'))
+    case 'with_audio':
+      return perRequest(soundRate(sound, keyRate(pricing, 'with_audio'), keyRate(pricing, 'without_audio'), `${code('with_audio')} and ${code('without_audio')}`))
+    default:
+      return priceError('no data tells the rule of the prices')
+  }
+}
+
+// What the price of a request counts: the length that it asks for
+// (`request`), or the length of its input clip of a kind.
+function priceBasis(pricing: Pricing, mediaEntry: unknown): 'request' | 'audio' | 'video' | { error: string } {
+  const unit = pricing.unit
+  if (unit === 'USD/input_audio_second') return 'audio'
+  if (unit === 'USD/input_video_second' || unit === 'input_video_minute') return 'video'
+  if (unit === undefined || REQUEST_UNITS.has(unit)) return (isRecord(mediaEntry) ? ownEntry(NANOGPT_VIDEO_INPUTS, mediaEntry.id)?.priceBy : undefined) ?? 'request'
+  return priceError(typeof unit === 'string' ? `the price is by the unit ${code(unit)}, and no data tells how many of them a request takes` : `${code('unit')} is no text`)
+}
+
+// The price of one request with `values` from the `pricing` object of a
+// model's entry in the video list (`mediaEntry`); undefined for an entry
+// with none.
+function videoPrice(values: ParameterValues, mediaEntry: unknown): VideoPrice | undefined {
+  const pricing = valueAtPath(mediaEntry, 'pricing')
+  if (!isRecord(pricing)) return undefined
+  const unknownKeys = Object.keys(pricing).filter((key) => !KNOWN_KEYS.has(key))
+  if (unknownKeys.length > 0) return priceError(`no data tells the rule of the prices ${unknownKeys.map(code).join(', ')}`)
+  if (pricing.currency !== undefined && pricing.currency !== 'USD') return priceError(`the prices are in ${String(pricing.currency)}, not in USD`)
+  if (Object.hasOwn(pricing, 'audio_surcharge') && priceNumber(pricing.audio_surcharge) !== 0) return priceError(`no data tells the rule of ${code('audio_surcharge')}`)
+
+  const rates = RATES.filter((keys) => keys.some((key) => Object.hasOwn(pricing, key)))
+  if (rates.length === 0) {
+    return priceError(Object.hasOwn(pricing, 'minimum')
+      ? `the model tells only a least price (${code('minimum')}), and its note tells that the price comes from the length and the resolution of the request`
+      : 'the model tells no rate')
+  }
+  if (rates.length > 1) return priceError(`the model tells several rates (${rates.map((keys) => keys.map(code).join(', ')).join('; ')}), and no data tells which one applies`)
+  const [rateKeys] = rates
+
+  const basis = priceBasis(pricing, mediaEntry)
+  if (typeof basis === 'object') return basis
+  const sound = requestSound(values, mediaEntry)
+  const seconds = requestSeconds(pricing, values, mediaEntry)
+  const resolution = textOf(values.resolution) ?? textOf(pricing.default_resolution)
+  const rate = pricingRate(pricing, rateKeys, values, sound, seconds, resolution)
+  if ('error' in rate) return rate
+  const factor = soundFactor(pricing, sound)
+  if (typeof factor === 'object') return factor
+
+  const baseUsd = priceNumber(pricing.fixed_per_request) ?? 0
+  const minUsd = rateNumber(pricing.minimum)
+  const minSeconds = rateNumber(pricing.minimum_billable_duration)
+  const maxSeconds = rateNumber(pricing.maximum_billable_duration)
+  const referenceImageUsd = rateNumber(pricing.reference_image_price)
+  const facts = {
+    ...('resolution' in rate && rate.resolution !== undefined && { resolution: rate.resolution }),
+    ...(referenceImageUsd !== undefined && { referenceImageUsd }),
+  }
+
+  if (basis !== 'request') {
+    if (!('perSecond' in rate)) return priceError(`the price is by the length of the input ${basis} clip, and the rate of the model is no rate per second`)
+    const byInputLength: InputLengthPrice = {
+      clipKind: basis,
+      usdPerSecond: roundedPrice(rate.perSecond * factor),
+      stepSeconds: rate.stepSeconds,
+      ...(minSeconds !== undefined && { minSeconds }),
+      ...(maxSeconds !== undefined && { maxSeconds }),
+      ...(baseUsd > 0 && { baseUsd }),
+      ...(minUsd !== undefined && { minUsd }),
+    }
+    return { byInputLength, ...facts }
+  }
+
+  let usd: number
+  if ('perSecond' in rate) {
+    if (seconds === undefined) return priceError('the price is by the length, and the request has no length (`duration`)')
+    const stepped = Math.ceil(seconds / rate.stepSeconds) * rate.stepSeconds
+    const billed = Math.min(Math.max(stepped, minSeconds ?? 0), maxSeconds ?? Infinity)
+    usd = baseUsd + billed * rate.perSecond * factor
+  } else {
+    usd = baseUsd + rate.perRequest * factor
+  }
+  return { usd: roundedPrice(Math.max(usd, minUsd ?? 0)), ...(seconds !== undefined && { seconds }), ...facts }
+}
+
+/** The price of one request of a NanoGPT video model with `values`, from
+ *  its entry in the video list, for the model that reads `model_info`
+ *  (`ClipFormat.entryPrice`); undefined for an entry with no `pricing`. */
+export function nanogptVideoEntryPrice(values: ParameterValues, mediaEntry: unknown): ClipEntryPrice | undefined {
+  const price = videoPrice(values, mediaEntry)
+  if (price === undefined || 'error' in price) return price
+  const note = price.referenceImageUsd === undefined ? undefined : `The price is for a request with no reference image: each reference image adds ${price.referenceImageUsd} USD.`
+  return 'usd' in price
+    ? { usd: price.usd, ...(note !== undefined && { note }) }
+    : { byInputLength: price.byInputLength, ...(note !== undefined && { note }) }
+}
+
+/** The list price of a NanoGPT video model for the default values of its
+ *  parameters (`MediaFormat.listPrice`): the price of one clip, with the
+ *  length and the resolution in its note, or the price of each second of
+ *  the input clip that sets the price; undefined when Dez has no price. */
+export function nanogptVideoListPrice(values: ParameterValues, mediaEntry: unknown): ModelPrice | undefined {
+  const price = videoPrice(values, mediaEntry)
+  if (price === undefined || 'error' in price) return undefined
+  const resolution = price.resolution === undefined ? [] : [price.resolution]
+  const reference = price.referenceImageUsd === undefined ? [] : [`+${usdText(price.referenceImageUsd)} per reference image`]
+  if ('byInputLength' in price) {
+    return unitPrice('second', price.byInputLength.usdPerSecond, [[...resolution, inputLengthText(price.byInputLength)].join(', '), ...reference].join('; '))
+  }
+  const options = [...(price.seconds === undefined ? [] : [`${price.seconds} s`]), ...resolution].join(', ')
+  return unitPrice('clip', price.usd, [...(options === '' ? [] : [options]), ...reference].join('; '))
+}

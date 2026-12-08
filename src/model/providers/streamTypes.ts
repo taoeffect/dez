@@ -4,6 +4,7 @@ import type { StreamedToolCall } from '../tools/types'
 import type { ChatUsage } from './chatUsage'
 import type { ClipAttachment } from './clipInputs'
 import type { ParameterValues } from './modelParameters'
+import type { InputLengthPrice } from './modelPrices'
 import type { RequestReader } from './requestReader'
 import type { ChatRequestContext, GeneratedClip, GeneratedMedia, MediaKind, ProviderId, TranscriptTimes } from './types'
 
@@ -207,8 +208,13 @@ export interface ProviderMediaQuote {
   // The price in USD of one request with the input's parameter values.
   // Absent when the provider's data tells no one price for it.
   usd?: number
-  // With `usd`: what else changes the price, or that it is an estimate.
+  // With `usd` or `byInputLength`: what else changes the price, or that it
+  // is an estimate.
   note?: string
+  // The price by the length of an input clip, which Dez counts only when it
+  // has read the clip (`ClipEntryPrice`). Never in the quote cache: it is
+  // no price of the values alone.
+  byInputLength?: InputLengthPrice
   // Why the model's entries, which hold its prices, tell no one price of
   // the request (`ClipFormat.entryPrice`), or which values the provider's
   // price request needs (`QuoteNeeds`).

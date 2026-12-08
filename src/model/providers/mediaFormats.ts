@@ -18,10 +18,10 @@ import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { generatedBase64Image, generatedImage } from './generatedImages'
 import { imageSizeRules, positiveLimit, type ImageSizeRules, type InputImageLimits } from './imageSize'
 import type { MultipartField } from './multipart'
-import { clipFormFile, clipUrl, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes } from './mediaFormatParts'
+import { clipFormFile, clipUrl, isClipUrl, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes, videoPriceError } from './mediaFormatParts'
 import type { ModelDocs } from './modelDocs'
 import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
-import { priceNumber, roundedPrice, unitPrice, usdText, type ModelPrice } from './modelPrices'
+import { priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 import { CLIP_KINDS, type ChatImagePart, type ClipKind, type GeneratedMedia, type ImageKind, type MediaKind, type TextKind, type TranscriptTimes } from './types'
 import { VENICE_AUDIO_TYPES, VENICE_MAX_AUDIO_BYTES, VENICE_REFERENCE_FIELDS, VENICE_VIDEO_TYPES, veniceFamilyByIdPrefix, veniceReferenceBody, veniceReferenceClipRules, veniceReferenceFamily } from './veniceReferences'
@@ -306,10 +306,12 @@ export interface ClipQuoteFormat {
 
 // The price of one clip request that the entries of a model tell
 // (`ClipFormat.entryPrice`): the price in USD, with a note when the inputs
-// of the request change it or it is an estimate; or why the entries, which
-// hold the model's prices, tell no one price of the request. The texts are
-// for the model that reads `model_info`.
-export type ClipEntryPrice = { usd: number, note?: string } | { error: string }
+// of the request change it or it is an estimate; the price by the length
+// of an input clip, which Dez counts when it has read the clip
+// (`InputLengthPrice`); or why the entries, which hold the model's prices,
+// tell no one price of the request. The texts are for the model that
+// reads `model_info`.
+export type ClipEntryPrice = { usd: number, note?: string } | { byInputLength: InputLengthPrice, note?: string } | { error: string }
 
 // The clip requests (speech, music, video) of a media API. A 2xx response
 // to `request` is the clip's bytes, or JSON that names a job (`job`).
@@ -1600,13 +1602,6 @@ function openRouterVideoSku(key: string, price: number): OpenRouterVideoSku | nu
     }
   }
   return null
-}
-
-// The error of a video price that Dez cannot compute: why, then `where`,
-// the sentence that tells the calling model where the prices are, so that
-// it can read them itself.
-function videoPriceError(reason: string, where: string): { error: string } {
-  return { error: `Dez cannot compute the price of a request with these values: ${reason}. ${where}` }
 }
 
 // The sound of a video request, in the text of a price error.

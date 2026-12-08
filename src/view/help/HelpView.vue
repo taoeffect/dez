@@ -290,10 +290,13 @@ function onOverlayClick(event: MouseEvent) {
               to a media model that runs counts with the price that Dez expects for it, so
               that requests that run at the same time cannot go over the limit together. The price
               of a chat request is known only after it: Dez sends one while the cost is under the
-              limit, so the cost can end a little over it. Dez also sends no request whose price it
-              does not know, unless you check "Allow unknown prices": such a request is then in the
-              count only when its provider tells its cost. No model can change the limit. A saved
-              conversation keeps its limit.
+              limit, so the cost can end a little over it. Some video models cost an amount for each
+              second of an input clip: Dez reads the length of the clip before the request. When Dez
+              cannot read it (a video that is not MP4, a clip that goes only by its web address),
+              the price is unknown. Dez also sends no request whose price it does not know, unless
+              you check "Allow unknown prices": such a request is then in the count only when its
+              provider tells its cost. No model can change the limit. A saved conversation keeps
+              its limit.
             </p>
             <p>
               A long conversation can get too large for one request to the model. Dez then compacts

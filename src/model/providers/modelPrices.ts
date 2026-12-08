@@ -21,7 +21,9 @@ export const PRICE_UNITS = ['token', ...SINGLE_PRICE_UNITS] as const
 //   (`cachedInput`) and per 1M input tokens that a request puts into that
 //   cache (`cacheWrite`).
 // - `character`: per 1M characters of the request's text (speech).
-// - `second`: per second of audio that the model makes or reads.
+// - `second`: per second of audio that the model makes or reads, or per
+//   second of the input clip of a price by its length (the note tells it,
+//   `inputLengthText`).
 // - `image`: per image that the model makes.
 // - `clip`: per clip that the model makes or reads (one request), for the
 //   default values of its parameters.
@@ -66,6 +68,61 @@ export function unitPrice(unit: typeof SINGLE_PRICE_UNITS[number], usd: number |
  *  a person counts it. */
 export function textLengthCost(price: ModelPrice | undefined, text: string): number | undefined {
   return price?.unit === 'character' ? roundedPrice(Array.from(text).length * price.usd / 1_000_000) : undefined
+}
+
+/** A price by the length of the one input clip of `clipKind` of a request
+ *  (a lip sync by its speech, an upscale by its video): `usdPerSecond` for
+ *  each second of the clip, which counts in whole steps of `stepSeconds`
+ *  (1: whole seconds; 60: started minutes), then within `minSeconds` and
+ *  `maxSeconds`; plus `baseUsd` for each request, and at least `minUsd`.
+ *  Dez knows the length of a clip only after it reads the clip, so the
+ *  price of a request is known only before it goes (`inputLengthCost`). */
+export interface InputLengthPrice {
+  clipKind: 'audio' | 'video'
+  usdPerSecond: number
+  stepSeconds: number
+  minSeconds?: number
+  maxSeconds?: number
+  baseUsd?: number
+  minUsd?: number
+}
+
+/** The length of one input clip of a request; `seconds` is null when Dez
+ *  cannot tell it (a clip that goes by its link, unread; an audio clip
+ *  that the webview cannot decode). */
+export interface ClipLength {
+  kind: 'audio' | 'video'
+  seconds: number | null
+}
+
+/** The price in USD of a request whose price is by the length of its input
+ *  clip (`InputLengthPrice`), with the lengths of its input clips.
+ *  Undefined unless the request has exactly one clip of the kind, of a
+ *  known length: no data tells the price of two. */
+export function inputLengthCost(price: InputLengthPrice | undefined, lengths: readonly ClipLength[]): number | undefined {
+  if (!price) return undefined
+  const [clip, ...others] = lengths.filter(({ kind }) => kind === price.clipKind)
+  if (clip?.seconds == null || others.length > 0) return undefined
+  const stepped = Math.ceil(clip.seconds / price.stepSeconds) * price.stepSeconds
+  const billed = Math.min(Math.max(stepped, price.minSeconds ?? 0), price.maxSeconds ?? Infinity)
+  return roundedPrice(Math.max(price.minUsd ?? 0, (price.baseUsd ?? 0) + billed * price.usdPerSecond))
+}
+
+/** The rule of a price by the length of an input clip as a short text:
+ *  `input audio, whole seconds, 3–64 s billed, +$0.70 a request`. */
+export function inputLengthText(price: InputLengthPrice): string {
+  const { minSeconds: min, maxSeconds: max } = price
+  const step = price.stepSeconds === 1 ? 'whole seconds' : price.stepSeconds === 60 ? 'started minutes' : `steps of ${price.stepSeconds} s`
+  const billed = min !== undefined && max !== undefined
+    ? `${min}–${max} s billed`
+    : min !== undefined ? `at least ${min} s billed` : max !== undefined ? `at most ${max} s billed` : undefined
+  return [
+    `input ${price.clipKind}`,
+    step,
+    ...(billed === undefined ? [] : [billed]),
+    ...(price.baseUsd ? [`+${usdText(price.baseUsd)} a request`] : []),
+    ...(price.minUsd ? [`at least ${usdText(price.minUsd)}`] : []),
+  ].join(', ')
 }
 
 /** How long a price stays good without a new check (`isFresh`): a quote

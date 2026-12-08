@@ -8,7 +8,7 @@ import type { KnownLimit } from '../providers/knownLimits'
 import { imageRulesWithLearnedLimit } from '../providers/learnedImageLimit'
 import { contextWindowOf, imageLimitOf, messageImageLimitOf } from '../providers/modelFamilies'
 import { OPEN_BOUND, type ParameterValues } from '../providers/modelParameters'
-import { roundedPrice, type ModelPrice } from '../providers/modelPrices'
+import { inputLengthText, roundedPrice, type ModelPrice } from '../providers/modelPrices'
 import type { ProviderMediaQuote } from '../providers/streamTypes'
 import { effectiveRequest, MODEL_REQUESTS, type ModelInfo, type ProviderInfo, type ProviderInputImageRules } from '../providers/types'
 import { unstoredOutputMessage, unusableModelMessage } from '../providers/unusableModel'
@@ -188,10 +188,17 @@ function listPriceCost(price: ModelPrice): ModelInfoCost {
  *  request of one request (dez.provider/mediaQuote; null for a model with
  *  no such request) and the model's list price. The quote wins: it is for
  *  the values of the call, and the list price is for the default values.
- *  So does its error, which tells why those values have no one price. */
+ *  So does its error, which tells why those values have no one price, and
+ *  its price by the length of an input clip, which the call cannot give. */
 export function modelCost(provider: ProviderInfo, model: ModelInfo, quote: ProviderMediaQuote | null): ModelInfoCost {
   if (quote?.usd !== undefined) return { usd: quote.usd, ...(quote.note !== undefined && { note: quote.note }) }
   if (quote?.error !== undefined) return { error: quote.error }
+  if (quote?.byInputLength) {
+    const price = quote.byInputLength
+    const rule = `\`usdPerSecond\` is for each second of the one input ${price.clipKind} clip of the request (${inputLengthText(price)}). `
+      + 'Dez reads the length of the clip before the request goes.'
+    return { usdPerSecond: price.usdPerSecond, note: quote.note === undefined ? rule : `${rule} ${quote.note}` }
+  }
   if (model.price) return listPriceCost(model.price)
   if (quote?.records !== undefined) {
     return {
