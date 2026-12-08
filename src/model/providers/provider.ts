@@ -625,8 +625,10 @@ export class Provider {
     return this.config.audioOutputs?.find((entry) => modelId.startsWith(entry.modelIdPrefix))
   }
 
-  clipJob(kind: ClipKind, modelId: string, data: unknown): ClipJob {
-    return this.clipFormat().job(kind, this.config.baseUrl, modelId, data)
+  // The job that the answer `data` of a clip request names; `sentAt` as
+  // for `ClipFormat.job`.
+  clipJob(kind: ClipKind, modelId: string, data: unknown, sentAt?: number): ClipJob {
+    return this.clipFormat().job(kind, this.config.baseUrl, modelId, data, sentAt)
   }
 
   // The job of an image request that a resume names (`ImageJob.resume`),

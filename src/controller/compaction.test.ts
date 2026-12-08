@@ -28,7 +28,7 @@ import '../model/state/index'
 const FOX = `${APP_DIR}/assets/images/fox.png`
 const DRAFT = `${APP_DIR}/assets/generated/images/draft.png`
 const SCENE = `${APP_DIR}/assets/generated/video/scene.mp4`
-const SCENE_TAG = mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: SCENE, url: null, expires: null, other: [] })
+const SCENE_TAG = mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: SCENE, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
 /** A conversation with the image `a` of the user, and the image `b` and
  *  the video clip `c` that the model made, in a reply (`r`) that runs. */
@@ -474,7 +474,7 @@ describe('compactConversation', () => {
     streamChat = async (input) => {
       input.onSent?.()
       input.onImage({ mediaType: 'image/png', bytes: new Uint8Array([1]) })
-      await input.onClip({ kind: 'audio', mediaType: 'audio/wav', src: audio, url: null, expires: '2026-11-16T00:00:00.000Z', jobId: null })
+      await input.onClip({ kind: 'audio', mediaType: 'audio/wav', src: audio, url: null, expires: '2026-11-16T00:00:00.000Z', fetchUrl: null, fetchExpires: null, jobId: null })
       input.onToken(NOTES)
     }
 

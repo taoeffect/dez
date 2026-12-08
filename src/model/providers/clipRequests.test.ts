@@ -213,7 +213,7 @@ describe('a clip that the first answer holds', () => {
 
     expect(result).toStrictEqual({
       media: [],
-      clips: [{ kind: 'audio', mediaType: 'audio/mpeg', src: tempPath(1, 'mp3'), url: null, expires: isoAfter(DAY_MS), jobId: null }],
+      clips: [{ kind: 'audio', mediaType: 'audio/mpeg', src: tempPath(1, 'mp3'), url: null, expires: isoAfter(DAY_MS), fetchUrl: null, fetchExpires: null, jobId: null }],
     })
     // Only audio is saved, so that a JSON answer never becomes a clip.
     expect(downloads).toStrictEqual([{
@@ -267,7 +267,7 @@ describe('a clip that the first answer holds', () => {
 
     expect(result).toStrictEqual({
       media: [],
-      clips: [{ kind: 'audio', mediaType: 'audio/wav', src: tempPath(1, 'wav'), url: null, expires: isoAfter(DAY_MS), jobId: null }],
+      clips: [{ kind: 'audio', mediaType: 'audio/wav', src: tempPath(1, 'wav'), url: null, expires: isoAfter(DAY_MS), fetchUrl: null, fetchExpires: null, jobId: null }],
     })
     expect(loaded).toStrictEqual([tempFile(1, 'part')])
     expect(saved).toStrictEqual([{ ...tempFile(1, 'wav'), content: wavFile(SAMPLES, { rate: 44100, channels: 1, sampleBits: 16 }) }])
@@ -367,7 +367,7 @@ describe('a clip job', () => {
     // The copy is there for a day from the request that gave it.
     expect(await result).toStrictEqual({
       media: [],
-      clips: [{ kind: 'audio', mediaType: 'audio/wav', src: tempPath(3, 'wav'), url: null, expires: isoAfter(10 * SECOND_MS + DAY_MS), jobId: 'q-1' }],
+      clips: [{ kind: 'audio', mediaType: 'audio/wav', src: tempPath(3, 'wav'), url: null, expires: isoAfter(10 * SECOND_MS + DAY_MS), fetchUrl: null, fetchExpires: null, jobId: 'q-1' }],
       cost: QUOTE_USD,
     })
     const retrieve = { method: 'POST', url: `${VENICE_URL}/audio/retrieve`, headers: POST_HEADERS, body: JSON.stringify({ model: 'm', queue_id: 'q-1' }) }
@@ -419,10 +419,11 @@ describe('a clip job', () => {
     const result = generate({ kind: 'video', prompt: 'A red fox' })
     await vi.advanceTimersByTimeAsync(10 * SECOND_MS)
 
-    // The tag gets no `url`: the clip does not play from that URL.
+    // The tag gets no `url`: the clip does not play from that URL. It is
+    // the fetch link of the clip until 24 hours after the request.
     expect(await result).toStrictEqual({
       media: [],
-      clips: [{ kind: 'video', mediaType: 'video/mp4', src: tempPath(4, 'mp4'), url: null, expires: isoAfter(10 * SECOND_MS + DAY_MS), jobId: 'q-1' }],
+      clips: [{ kind: 'video', mediaType: 'video/mp4', src: tempPath(4, 'mp4'), url: null, expires: isoAfter(10 * SECOND_MS + DAY_MS), fetchUrl: url, fetchExpires: isoAfter(DAY_MS), jobId: 'q-1' }],
       cost: QUOTE_USD,
     })
     expect(requestUrls()).toStrictEqual([`POST ${VENICE_URL}/video/queue`, `POST ${VENICE_URL}/video/retrieve`, `POST ${VENICE_URL}/video/retrieve`, `GET ${url}`])
@@ -452,8 +453,8 @@ describe('a clip job', () => {
     expect(await result).toStrictEqual({
       media: [],
       clips: [
-        { kind: 'audio', mediaType: 'audio/mpeg', src: tempPath(3, 'mp3'), url: null, expires, jobId: 'task-1' },
-        { kind: 'audio', mediaType: 'audio/mp4', src: tempPath(4, 'm4a'), url: null, expires, jobId: 'task-1' },
+        { kind: 'audio', mediaType: 'audio/mpeg', src: tempPath(3, 'mp3'), url: null, expires, fetchUrl: null, fetchExpires: null, jobId: 'task-1' },
+        { kind: 'audio', mediaType: 'audio/mp4', src: tempPath(4, 'm4a'), url: null, expires, fetchUrl: null, fetchExpires: null, jobId: 'task-1' },
       ],
       cost: 0.05,
     })
@@ -491,7 +492,7 @@ describe('a clip job', () => {
 
     expect(await result).toStrictEqual({
       media: [],
-      clips: [{ kind: 'video', mediaType: 'video/mp4', src: url, url, expires: isoAfter(DAY_MS), jobId: 'gen-1' }],
+      clips: [{ kind: 'video', mediaType: 'video/mp4', src: url, url, expires: isoAfter(DAY_MS), fetchUrl: null, fetchExpires: null, jobId: 'gen-1' }],
     })
     expect(requestUrls()).toStrictEqual([`POST ${OPENROUTER_URL}/videos`, `GET ${OPENROUTER_URL}/videos/gen-1`])
     expect(moves).toEqual([])
@@ -587,7 +588,7 @@ describe('a clip job', () => {
 
     expect(await result).toStrictEqual({
       media: [],
-      clips: [{ kind: 'video', mediaType: 'video/mp4', src: tempPath(4, 'mp4'), url: null, expires: isoAfter(10 * SECOND_MS + DAY_MS), jobId: 'gen-1' }],
+      clips: [{ kind: 'video', mediaType: 'video/mp4', src: tempPath(4, 'mp4'), url: null, expires: isoAfter(10 * SECOND_MS + DAY_MS), fetchUrl: null, fetchExpires: null, jobId: 'gen-1' }],
     })
     // The aspect ratio has no default, so the request names none. The key
     // goes only to URLs that Dez builds from the job id.
@@ -696,7 +697,7 @@ describe('a clip job', () => {
     // Each step, and how many requests went before it.
     expect(steps).toStrictEqual([
       [{ phase: 'sent', jobId: null }, 0],
-      [{ phase: 'queued', jobId: 'gen-1', resume: { id: 'gen-1' } }, 1],
+      [{ phase: 'queued', jobId: 'gen-1', resume: { id: 'gen-1' }, sentAt: STARTED_AT }, 1],
       [{ phase: 'downloading', jobId: 'gen-1' }, 3],
     ])
   })
@@ -740,7 +741,7 @@ describe('the price of a clip', () => {
     await vi.advanceTimersByTimeAsync(5 * SECOND_MS)
 
     expect((await result).cost).toBe(QUOTE_USD)
-    expect(steps).toStrictEqual([[{ phase: 'sent', jobId: null, quote: QUOTE_USD }, 0], [{ phase: 'queued', jobId: 'q-1', resume: { queue_id: 'q-1' } }, 1]])
+    expect(steps).toStrictEqual([[{ phase: 'sent', jobId: null, quote: QUOTE_USD }, 0], [{ phase: 'queued', jobId: 'q-1', resume: { queue_id: 'q-1' }, sentAt: STARTED_AT }, 1]])
     expect(JSON.parse(httpRequests[0].body as string)).toStrictEqual({ model: 'm', duration: '4s', resolution: '480p', aspect_ratio: '16:9' })
   })
 
@@ -1005,7 +1006,7 @@ describe('a clip job of an earlier start', () => {
 
     const result = await resumeVideo({ beforeSend, onProgress: (progress: MediaProgress) => steps.push(progress) })
 
-    expect(result).toStrictEqual({ media: [], clips: [{ kind: 'video', mediaType: 'video/mp4', jobId: 'q-1', src: tempPath(2, 'mp4'), url: null, expires: isoAfter(DAY_MS) }], cost: 0.4 })
+    expect(result).toStrictEqual({ media: [], clips: [{ kind: 'video', mediaType: 'video/mp4', jobId: 'q-1', src: tempPath(2, 'mp4'), url: null, expires: isoAfter(DAY_MS), fetchUrl: null, fetchExpires: null }], cost: 0.4 })
     expect(requestUrls()).toStrictEqual([`POST ${VENICE_URL}/video/retrieve`, 'GET https://share.example.com/v1/share/token-1'])
     expect(steps).toStrictEqual([
       { phase: 'queued', jobId: 'q-1', resume: { queue_id: 'q-1', download_url: 'https://share.example.com/v1/share/token-1' } },

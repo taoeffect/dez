@@ -58,7 +58,7 @@ const CACHE: ModelCache = {
 const RED = '/home/u/.config/dez/assets/images/red.png'
 const FOX = '/home/u/.config/dez/assets/generated/images/fox.webp'
 const SKY = '/home/u/.config/dez/assets/images/sky.png'
-const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, other: [] }
+const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 
 // A conversation with the images `a`, `b`, and `d`, and the audio clip `c`.
 const CONVERSATION = [
@@ -67,7 +67,7 @@ const CONVERSATION = [
 ]
 
 // The conversation above, with the video clips `e` and `f`.
-const FILM: MediaTagData = { kind: 'video', id: 'e', type: 'video/mp4', src: '/home/u/.cache/dez/media/v1.mp4', url: null, expires: null, other: [] }
+const FILM: MediaTagData = { kind: 'video', id: 'e', type: 'video/mp4', src: '/home/u/.cache/dez/media/v1.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 const FILMS = [...CONVERSATION, reply('a2', `${mediaTagText(FILM)}\n${mediaTagText({ ...FILM, id: 'f', src: '/home/u/.cache/dez/media/v2.mp4' })}`)]
 
 // What a test knows besides the call; the rest is as in the conversation

@@ -95,8 +95,8 @@ export function conversationAssets(sections: readonly Section[]): ConversationAs
       if (reference.id !== null) images.set(reference.id, { kind: 'image', id: reference.id, section: index, reference })
     }
     for (const { tag, rule } of partsMediaTags(parts)) {
-      const { kind, id, type, src, url, expires } = tag
-      clips.set(id, { kind: 'clip', id, section: index, tag, clip: { kind, id, type, src: sectionClipSource(src, rule), url, expires } })
+      const { kind, id, type, src, url, expires, fetchUrl, fetchExpires } = tag
+      clips.set(id, { kind: 'clip', id, section: index, tag, clip: { kind, id, type, src: sectionClipSource(src, rule), url, expires, fetchUrl, fetchExpires } })
     }
   })
   for (const id of images.keys()) clips.delete(id)

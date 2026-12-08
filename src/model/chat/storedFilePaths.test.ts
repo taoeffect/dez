@@ -83,7 +83,7 @@ describe('withoutStoredFilePaths', () => {
 
   it('leaves no path of a media tag that goes as plain text', () => {
     for (const src of [AUDIO, VIDEO, CACHED, PASTED_AUDIO, PASTED_VIDEO]) {
-      const tag = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src, url: null, expires: null, other: [{ name: 'poster', value: PNG }] })
+      const tag = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [{ name: 'poster', value: PNG }] })
       const sent = withoutStoredFilePaths(`User text\n${tag}\nmore`)
 
       expect(sent, tag).not.toContain('/home/ann')

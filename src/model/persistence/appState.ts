@@ -81,7 +81,8 @@ function isResumableKind(value: unknown): value is ClipKind | ImageKind {
 }
 
 // `StoredProviderJob`. The resume value is copied, so that a `__proto__`
-// key of a hand edit stays a plain key.
+// key of a hand edit stays a plain key. A bad send time drops only that
+// field: the job then gives its files no fetch link.
 const providerJobSchema = z.object({
   providerId: z.string(),
   modelId: z.string(),
@@ -90,6 +91,7 @@ const providerJobSchema = z.object({
   resume: z.custom<JsonObject>(isJsonObject).transform(cloneJsonObject),
   quote: z.number().nonnegative().optional(),
   uploadCost: z.number().nonnegative().nullable().optional(),
+  sentAt: z.number().nonnegative().optional().catch(undefined),
 })
 
 // `StoredJob`. A bad provider job or cost drops only that field: the job

@@ -33,6 +33,17 @@ import { IMAGE_ID_SOURCE, KEPT_MARK_VALUE, linkedPathCounts, type LinkedPathRule
 //     is deleted. It is a signed URL, which is a secret.
 //   - `expires`: the ISO time after which the source that is not saved (the
 //     URL, or the temp copy) stops working.
+//   - `fetch-url`: a link at which a provider gave the file of the clip, but
+//     that no player can play from (`fileUrls` of mediaFormats.ts), and
+//     that another provider can download (`clipLink`, clipInputs.ts). Dez
+//     never plays the clip from it: it only sends the clip by it to a model
+//     that takes a clip larger than its data limit by a link. It is a
+//     signed URL, which is a secret, as `url`. Only an `https:` link.
+//   - `fetch-expires`: the ISO time after which `fetch-url` stops working.
+//     A tag has both, or neither:
+//
+//   <dez:video id="c" type="video/mp4" src="/home/u/.cache/dez/media/c.mp4" expires="2026-11-11T09:30:00.000Z" fetch-url="https://files.example/c.mp4?sig=2" fetch-expires="2026-11-11T09:00:00.000Z"/>
+//
 //   - Any other attribute is metadata that the tag code does not read, as
 //     the marks of the work of a tool (`tool`, `job`, `made-by`, `hidden`),
 //     the mark of the model that made the clip (`model`), and the mark of a
@@ -55,9 +66,10 @@ import { IMAGE_ID_SOURCE, KEPT_MARK_VALUE, linkedPathCounts, type LinkedPathRule
 //   user section through `mediaTagsForRequest`, and of an agent section
 //   through `agentTextForRequest` (toolBlocks.ts). A tag in code goes in
 //   its request form too: it is text, but its whole text holds the signed
-//   URL and the path of the clip. The tag of a clip that a Dez tool made
+//   URLs and the path of the clip. The tag of a clip that a Dez tool made
 //   does not go at all when a result of that tool names the clip
-//   (`roundRequestText`, streams/messages.ts).
+//   (`roundRequestText`, streams/messages.ts). The links go to a provider
+//   only in the media request that sends the clip (`clipLink`).
 
 /** The kinds of clips: the tag of a kind is `dez:<kind>`. */
 export const MEDIA_TAG_KINDS = ['audio', 'video'] as const
@@ -163,6 +175,9 @@ export interface MediaTagData {
   src: string | null
   url: string | null
   expires: string | null
+  /** Both null, or both set: an `https:` link and its ISO end. */
+  fetchUrl: string | null
+  fetchExpires: string | null
   /** The other attributes, in text order. A name must fit the attribute
    *  grammar (markerAttribute.ts); one with the name of a field above is
    *  not written. */
@@ -227,7 +242,18 @@ const TAG_PREFIX = '<dez:'
 // line break. The second group holds the attributes.
 const TAG_LINE = new RegExp(String.raw`^<dez:(${MEDIA_TAG_KINDS.join('|')})(${MARKER_ATTRIBUTES})\/>$`)
 const MEDIA_ID = new RegExp(`^${IMAGE_ID_SOURCE}$`)
-const FIELD_ATTRIBUTES = ['id', 'type', 'src', 'url', 'expires'] as const
+// The attributes of the fields, in the order of a written tag.
+const FIELD_ATTRIBUTES = ['id', 'type', 'src', 'url', 'expires', 'fetch-url', 'fetch-expires'] as const
+
+const FIELD_OF_ATTRIBUTE: Readonly<Record<typeof FIELD_ATTRIBUTES[number], keyof MediaTagData>> = {
+  id: 'id',
+  type: 'type',
+  src: 'src',
+  url: 'url',
+  expires: 'expires',
+  'fetch-url': 'fetchUrl',
+  'fetch-expires': 'fetchExpires',
+}
 
 // The text of a tag with these attributes, in this order. Live sentinels in
 // doc text break the editor's section and pill scan, and a value can come
@@ -242,10 +268,12 @@ function tagText(kind: MediaTagKind, attributes: Iterable<readonly [string, stri
  *  value. */
 export function mediaTagText(tag: MediaTagData): string {
   // A Map keeps the first position of a name, and the fields come first.
+  // The fetch link goes only with its end.
+  const fetched = tag.fetchUrl !== null && tag.fetchExpires !== null
   const attributes = new Map<string, string>()
   for (const name of FIELD_ATTRIBUTES) {
-    const value = tag[name]
-    if (value !== null) attributes.set(name, value)
+    const value = tag[FIELD_OF_ATTRIBUTE[name]]
+    if (typeof value === 'string' && (fetched || !name.startsWith('fetch-'))) attributes.set(name, value)
   }
   for (const { name, value } of tag.other) {
     if (!FIELD_ATTRIBUTES.some((field) => field === name)) attributes.set(name, value)
@@ -280,7 +308,8 @@ export function mediaTagRequestText(tag: Pick<MediaTagData, 'kind' | 'id' | 'typ
 // `expires` tells the end of the source that is not saved. Both functions
 // below keep it only with a `url`: it is then the end of that URL, which
 // the clip needs again when its saved file is deleted. The end of a temp
-// copy means nothing once the copy is a saved file.
+// copy means nothing once the copy is a saved file. The fetch link and its
+// end stay as they are: they are no source.
 
 /** The tag of a clip after its file was saved at `path` (Save): the saved
  *  file is the source that plays. */
@@ -292,6 +321,13 @@ export function savedMediaTag<T extends MediaTagData>(tag: T, path: string): T {
  *  its `url` again, and a clip with no `url` has no source any more. */
 export function unsavedMediaTag<T extends MediaTagData>(tag: T): T {
   return { ...tag, src: tag.url, expires: tag.url === null ? null : tag.expires }
+}
+
+// The fetch link of a tag's attributes: an `https:` link with no space, and
+// a valid end. Else none: a link that Dez cannot send is no link.
+function fetchLink(url: string | undefined, expires: string | undefined): Pick<MediaTagData, 'fetchUrl' | 'fetchExpires'> {
+  if (url === undefined || !/^https:\/\/\S+$/i.test(url) || expires === undefined || Number.isNaN(Date.parse(expires))) return { fetchUrl: null, fetchExpires: null }
+  return { fetchUrl: url, fetchExpires: expires }
 }
 
 // The tag that is the whole of `line`; null when the line is not a tag. An
@@ -314,6 +350,7 @@ function readTag(line: string): MediaTagData | null {
     src: attributes.get('src') || null,
     url: attributes.get('url') || null,
     expires: attributes.get('expires') || null,
+    ...fetchLink(attributes.get('fetch-url'), attributes.get('fetch-expires')),
     other,
   }
 }

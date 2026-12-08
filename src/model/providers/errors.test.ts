@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
 import { NativeHttpError } from '../../utils/protocol/errors'
 import { BUILT_IN_PROVIDER_CONFIGS } from './builtins'
-import { JobNotMadeError, explainedProviderError, notMadeJobCost, providerConnectionError, providerStatusError, providerStreamError, UnusableAnswerError } from './errors'
+import { JobNotMadeError, explainedProviderError, notMadeJobCost, providerConnectionError, providerStatusError, providerStreamError, UnusableAnswerError, withoutLinks } from './errors'
 import { Provider } from './provider'
 
 function builtInProvider(id: string): Provider {
@@ -28,6 +28,22 @@ describe('provider status errors', () => {
     ['no body', '', 'HTTP 404'],
   ])('puts the status and the provider\'s text of %s into the details', (_name, body, details) => {
     expect(statusError(404, body).details).toBe(details)
+  })
+
+  // A provider can quote the link of a clip that a request sent by it.
+  it('hides each link that the request sent, as it is and URL-encoded', () => {
+    const link = 'https://files.example.com/v.mp4?sig=a&b=1'
+    const quoted = JSON.stringify({ error: `Cannot fetch ${link} (from ?url=${encodeURIComponent(link)})` })
+
+    expect([
+      withoutLinks(`${link} ${encodeURIComponent(link)} https://files.example.com/other.mp4`, [link]),
+      providerStatusError(venice, { status: 400, headers: {} }, quoted, true, [link]).details,
+      providerStatusError(venice, { status: 400, headers: {} }, `Bad link ${link}`, true, [link]).details,
+    ]).toStrictEqual([
+      '[link] [link] https://files.example.com/other.mp4',
+      'HTTP 400: Cannot fetch [link] (from ?url=[link])',
+      'HTTP 400: Bad link [link]',
+    ])
   })
 
   it('adds the field texts of a refusal of the request\'s fields', () => {

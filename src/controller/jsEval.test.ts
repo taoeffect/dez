@@ -55,7 +55,7 @@ import {
 // The clock of the computer stands still unless a test moves it, so a run
 // takes no time.
 
-const CLIP: Omit<MediaTagData, 'id' | 'other'> = { kind: 'audio', type: 'audio/wav', src: '/x/voice.wav', url: null, expires: null }
+const CLIP: Omit<MediaTagData, 'id' | 'other'> = { kind: 'audio', type: 'audio/wav', src: '/x/voice.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null }
 const FLUX = { providerId: 'venice', modelId: 'flux' }
 // The entry of a `jobs_list` call of the code that gave `TOOL_DONE`.
 const LIST_CALL = { name: 'jobs_list', arguments: {}, status: 'success', result: TOOL_DONE.content }

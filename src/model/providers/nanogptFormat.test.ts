@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
+import type { InputImageRules } from './clipImages'
+import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import type { ClipFormat, ClipInput, ClipJob } from './mediaFormats'
 import { OPEN_BOUND, type ModelParameter } from './modelParameters'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
-import { nanogptFormat } from './nanogptFormat'
+import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
 import { thrownError } from './testing'
+import type { MediaKind } from './types'
 
 const clips = nanogptFormat.clips as ClipFormat
 
@@ -220,13 +223,142 @@ describe('the request of a NanoGPT video', () => {
     expect(request({ prompt: ' ' }).body).toStrictEqual({ model: MODEL })
   })
 
-  // The video would leave out the input that the user meant.
-  it('does not go with an input image or clip, and a speech request does not go', () => {
-    const refusal = new ExplainedError('Dez cannot send input images or clips to the video models of this provider yet. Send the request with no image or clip, or choose another model.')
-
-    expect(thrownError(() => request({ images: [{ type: 'image', mediaType: 'image/png', data: 'AAAA' }] }, 'imageToVideo'))).toStrictEqual(refusal)
-    expect(thrownError(() => request({ clips: [{ kind: 'audio', use: 'voice', mediaType: 'audio/wav', bytes: new Uint8Array(4) }] }))).toStrictEqual(refusal)
+  it('does not make a speech or music clip', () => {
     expect(thrownError(() => request({}, 'tts'))).toStrictEqual(new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.'))
+  })
+
+  const image = (data: string) => ({ type: 'image' as const, mediaType: 'image/png' as const, data })
+  const wav = { kind: 'audio' as const, use: 'background' as const, mediaType: 'audio/wav', bytes: Uint8Array.from([1, 2, 3]) }
+  const linked = (kind: 'audio' | 'video', url: string) => ({ kind, use: kind === 'audio' ? 'background' as const : 'source' as const, url })
+  const AVATAR_FIELDS = { images: [{ name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' as const }], audio: [{ name: 'audio', dataName: 'audioDataUrl' }] }
+
+  it('sends each input file in the field of the model: a data URL in its data field, and a link in the field itself', () => {
+    expect([
+      request({ images: [image('AAAA')], clips: [wav], inputFields: AVATAR_FIELDS }, 'imageToVideo').body,
+      request({ images: [image('AAAA')], clips: [linked('audio', 'https://files.example.com/a.wav')], inputFields: AVATAR_FIELDS }, 'imageToVideo').body,
+    ]).toStrictEqual([
+      { model: MODEL, prompt: 'A red ball', imageDataUrl: 'data:image/png;base64,AAAA', audioDataUrl: 'data:audio/wav;base64,AQID' },
+      { model: MODEL, prompt: 'A red ball', imageDataUrl: 'data:image/png;base64,AAAA', audio: 'https://files.example.com/a.wav' },
+    ])
+  })
+
+  it('sends the files after the single fields as the list of the last field', () => {
+    const inputFields = {
+      images: [{ name: 'presenter_image' }, { name: 'reference_images', list: true as const }],
+      video: [{ name: 'videoUrl', dataName: 'videoDataUrl' }, { name: 'reference_videos', list: true as const }],
+    }
+    const clips = [linked('video', 'https://files.example.com/v.mp4'), { kind: 'video' as const, use: 'source' as const, mediaType: 'video/mp4', bytes: Uint8Array.from([4]) }]
+
+    expect(request({ images: [image('AAAA'), image('BBBB'), image('CCCC')], clips, inputFields }).body).toStrictEqual({
+      model: MODEL,
+      prompt: 'A red ball',
+      presenter_image: 'data:image/png;base64,AAAA',
+      reference_images: ['data:image/png;base64,BBBB', 'data:image/png;base64,CCCC'],
+      videoUrl: 'https://files.example.com/v.mp4',
+      reference_videos: ['data:video/mp4;base64,BA=='],
+    })
+  })
+
+  // A model cache from before the rules had fields.
+  it('sends the files of a model whose rules name no field in the generic fields of the docs', () => {
+    expect(request({ images: [image('AAAA')], clips: [wav, linked('video', 'https://files.example.com/v.mp4')] }).body).toStrictEqual({
+      model: MODEL,
+      prompt: 'A red ball',
+      imageDataUrl: 'data:image/png;base64,AAAA',
+      audioDataUrl: 'data:audio/wav;base64,AQID',
+      videoUrl: 'https://files.example.com/v.mp4',
+    })
+  })
+
+  // The checks of the request let no more files go than the fields take.
+  it('throws on more files of a kind than its fields take', () => {
+    expect(thrownError(() => request({ images: [image('AAAA'), image('BBBB')], inputFields: AVATAR_FIELDS })))
+      .toStrictEqual(new Error('The request has 2 input files of a kind, and the model has fields for 1.'))
+  })
+
+  // The data URL head `data:image/png;base64,` is 22 characters.
+  it('refuses data URLs that do not fit in the body that the API takes, and takes them up to that size', () => {
+    const room = 32 * 1024 * 1024 - 256 * 1024
+    const fields = { images: [{ name: 'images', list: true as const }] }
+
+    expect(request({ images: [image('A'.repeat(room - 22))], inputFields: fields }).body?.images).toHaveLength(1)
+    expect(thrownError(() => request({ images: [image('A'.repeat(17_000_000)), image('A'.repeat(17_000_000))], inputFields: fields }))).toStrictEqual(new ExplainedError(
+      'The images and clips of this request are 32.4 MB as data, and the provider takes at most 31.8 MB of them in one request. Send fewer or smaller images and clips.',
+    ))
+  })
+})
+
+describe('the input images and clips of a NanoGPT video model', () => {
+  const MAX = NANOGPT_MAX_INPUT_BYTES
+  // A clip kind whose clips go as data URLs, and by their links when they
+  // are larger.
+  const byData = (use: ClipKindRules['use'], maxClips: number, fields: InputField[]): ClipKindRules => ({ use, maxClips, fields, maxBytes: MAX, takesLinks: true })
+  const frames = (fields: InputField[], more: Partial<InputImageRules> = {}): InputImageRules => ({ maxImages: fields.length, maxBytes: MAX, fields, ...more })
+  const references = (maxImages: number, fields: InputField[]): InputImageRules => ({ maxImages, maxBytes: MAX, references: {}, fields })
+  const FIRST = { name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' } as const
+  const LAST = { name: 'lastImageUrl', dataName: 'lastImageDataUrl', frame: 'last' } as const
+  const rules = (kind: MediaKind, mediaEntry: unknown) => [nanogptFormat.imageRules?.(kind, undefined, mediaEntry), nanogptFormat.clipRules?.(kind, undefined, mediaEntry, {})]
+
+  it.each<[string, MediaKind, InputImageRules | undefined, InputClipRules | undefined]>([
+    ['lightricks/ltx-2.5/upscale', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoUrl', dataName: 'videoDataUrl' }]) }],
+    ['heygen/avatar-v', 'video', undefined, { audio: byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]) }],
+    ['tbc/mischief-1', 'imageToVideo', frames([FIRST]), undefined],
+    ['longstories/story-fast', 'video', undefined, undefined],
+    // The model takes images and videos, and no row names a field.
+    ['kling-v30-std-motion-control', 'videoToVideo', frames([{ name: 'imageDataUrl', frame: 'first' }]), { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
+    ['grok-imagine-video-extend', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
+    ['mirelo-ai/sfx2.0', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
+    ['latentsync', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
+    ['copycat/talking', 'video', references(7, [{ name: 'presenter_image' }, { name: 'reference_images', list: true }]), {
+      audio: { use: 'background', maxClips: 2, fields: [{ name: 'presenter_audio' }, { name: 'background_music' }], urlOnly: true },
+    }],
+    // Its list of reference images tells no count.
+    ['pruna-ai/p-video-2-pro/text-to-video', 'video', frames([{ name: 'start_image', dataName: 'imageDataUrl', frame: 'first' }, { name: 'end_image', dataName: 'lastImageDataUrl', frame: 'last' }], {
+      whenParameter: { name: 'generation_mode', value: 'reference-to-video', rules: references(9, [{ name: 'images', list: true }]) },
+    }), {
+      audio: byData('background', 4, [{ name: 'audio' }, { name: 'audios', list: true }]),
+      video: byData('source', 4, [{ name: 'video' }, { name: 'videos', list: true }]),
+    }],
+    ['kling-4.0', 'video', frames([FIRST, LAST], {
+      whenParameter: { name: 'mode', value: 'reference-to-video', rules: references(10, [{ name: 'reference_images', list: true }]) },
+    }), {
+      audio: byData('reference', 3, [{ name: 'reference_audios', list: true }]),
+      video: byData('source', 6, [{ name: 'videoUrl' }, { name: 'reference_videos', list: true }]),
+    }],
+    ['copycat/clone', 'videoToVideo', references(8, [{ name: 'presenter_image' }, { name: 'guest_image' }, { name: 'reference_images', list: true }]), {
+      audio: { use: 'background', maxClips: 3, fields: [{ name: 'presenter_audio' }, { name: 'guest_audio' }, { name: 'background_music' }], urlOnly: true },
+      video: byData('source', 1, [{ name: 'videoUrl', dataName: 'videoDataUrl' }]),
+    }],
+    ['longcat-avatar-1.6', 'imageToVideo', frames([FIRST]), {
+      audio: byData('background', 3, [{ name: 'audio', dataName: 'audioDataUrl' }, { name: 'left_audio' }, { name: 'right_audio' }]),
+    }],
+    ['minimax/h3-lite', 'video', frames([FIRST, LAST], {
+      whenParameter: { name: 'mode', value: 'reference-to-video', rules: references(9, [{ name: 'reference_images', list: true }]) },
+    }), {
+      audio: byData('reference', 3, [{ name: 'reference_audios', list: true }]),
+      video: byData('reference', 3, [{ name: 'reference_videos', list: true }]),
+    }],
+  ])('reads the fields of %s from the rows of its entry', (id, kind, images, clips) => {
+    expect(rules(kind, listEntry(id))).toStrictEqual([images, clips])
+  })
+
+  it('takes the generic fields by name or by alias, and a list row by its own name only', () => {
+    const avatar = entryWith({
+      audio: { type: 'string', required: true, aliases: ['audioUrl', 'audio_url', 'audioDataUrl'] },
+      imageUrl: { type: 'string', aliases: ['image', 'image_url', 'imageDataUrl'] },
+      videoUrl: { type: 'string', aliases: ['video', 'video_url', 'videoDataUrl'] },
+    })
+    const audioList = entryWith({ audios: { type: 'array', aliases: ['audioUrl'], max_items: 3 } })
+
+    expect(rules('video', avatar)).toStrictEqual([frames([FIRST]), {
+      audio: byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]),
+      video: byData('source', 1, [{ name: 'videoUrl', dataName: 'videoDataUrl' }]),
+    }])
+    expect(rules('video', audioList)).toStrictEqual([undefined, { audio: byData('reference', 3, [{ name: 'audios', list: true }]) }])
+  })
+
+  it('gives no input files to a model that makes no video', () => {
+    expect(rules('tts', listEntry('heygen/avatar-v'))).toStrictEqual([undefined, undefined])
   })
 })
 
@@ -246,30 +378,32 @@ describe('the job of a NanoGPT video', () => {
   })
 
   // The content route comes as a path; the submit cost counts when the
-  // done job tells none.
+  // done job tells none. The route tells the end of its link (`expires`).
   it('copies the video of a done job from its whole URL, at the submit cost', () => {
-    expect(videoJob().state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL], cost: 0.015 })
+    expect(videoJob().state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL], fetchExpires: 1_800_000_000_000, cost: 0.015 })
   })
 
   it('takes the final cost of a done job over the submit cost', () => {
-    expect(videoJob().state({ data: { ...COMPLETED.data, cost: 0.012 } })).toStrictEqual({ fileUrls: [CONTENT_URL], cost: 0.012 })
-    expect(videoJob({ runId: 'vid_test1' }).state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL] })
+    expect(videoJob().state({ data: { ...COMPLETED.data, cost: 0.012 } })).toStrictEqual({ fileUrls: [CONTENT_URL], fetchExpires: 1_800_000_000_000, cost: 0.012 })
+    expect(videoJob({ runId: 'vid_test1' }).state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL], fetchExpires: 1_800_000_000_000 })
   })
 
   // A job paid from a Nano balance tells its cost in XNO.
   it('counts no cost of a job paid in another currency than USD', () => {
     const job = videoJob({ ...SUBMIT, paymentSource: 'XNO' })
 
-    expect(job.state({ data: { ...COMPLETED.data, cost: 0.35 } })).toStrictEqual({ fileUrls: [CONTENT_URL] })
-    expect(videoJob(job.resume).state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL] })
+    expect(job.state({ data: { ...COMPLETED.data, cost: 0.35 } })).toStrictEqual({ fileUrls: [CONTENT_URL], fetchExpires: 1_800_000_000_000 })
+    expect(videoJob(job.resume).state(COMPLETED)).toStrictEqual({ fileUrls: [CONTENT_URL], fetchExpires: 1_800_000_000_000 })
   })
 
+  // The links end at the earliest end; a URL that tells no end gives none.
   it('copies each video of a done job that made more than one, and a URL of the model\'s provider as it is', () => {
-    const second = CONTENT_PATH.replace('video-0', 'video-1')
+    const second = CONTENT_PATH.replace('video-0', 'video-1').replace('expires=1800000000', 'expires=1700000000')
     const providerUrl = 'https://cdn.example.com/videos/out.mp4'
 
     expect(videoJob().state({ data: { status: 'completed', output: { videoUrls: [CONTENT_PATH, second, CONTENT_PATH] } } }))
-      .toStrictEqual({ fileUrls: [CONTENT_URL, `https://api.nano-gpt.com${second}`], cost: 0.015 })
+      .toStrictEqual({ fileUrls: [CONTENT_URL, `https://api.nano-gpt.com${second}`], fetchExpires: 1_700_000_000_000, cost: 0.015 })
+    expect(videoJob().state({ data: { status: 'completed', output: { videoUrls: [CONTENT_PATH, providerUrl] } } })).toStrictEqual({ fileUrls: [CONTENT_URL, providerUrl], cost: 0.015 })
     expect(videoJob().state({ status: 'completed', videoUrl: providerUrl })).toStrictEqual({ fileUrls: [providerUrl], cost: 0.015 })
     expect(videoJob().state({ data: { status: 'COMPLETED', output: { url: providerUrl } } })).toStrictEqual({ fileUrls: [providerUrl], cost: 0.015 })
   })

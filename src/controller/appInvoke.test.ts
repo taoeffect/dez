@@ -485,7 +485,7 @@ describe('runScriptJob', () => {
     expect(outcome.assets).toStrictEqual([
       { kind: 'image', path: first },
       { kind: 'image', path: second },
-      { kind: 'clip', clip: { kind: 'audio', type: 'audio/wav', src: third, url: null, expires: null } },
+      { kind: 'clip', clip: { kind: 'audio', type: 'audio/wav', src: third, url: null, expires: null, fetchUrl: null, fetchExpires: null } },
     ])
     // Until the result names a file, only this list keeps it from Delete
     // Unreferenced Files.
@@ -556,7 +556,7 @@ describe('runScriptJob', () => {
     const [image] = stored().map(({ path }) => `${APP_DIR}/${path}`)
     expect(outcome.assets).toStrictEqual([
       { kind: 'image', path: image },
-      { kind: 'clip', clip: { kind: 'video', type: 'video/mp4', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null } },
+      { kind: 'clip', clip: { kind: 'video', type: 'video/mp4', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null, fetchUrl: null, fetchExpires: null } },
     ])
     expect(keptAssets).toStrictEqual(outcome.assets)
     expect(states).toStrictEqual([PROGRAM_READS_INPUTS, APP_RUNS_STATE, FRAMES_ENCODE_STATE])
@@ -971,7 +971,7 @@ describe('runAppFrameJob', () => {
     const [first, second] = stored().map(({ path }) => `${APP_DIR}/${path}`)
     expect(outcome.assets).toStrictEqual([
       { kind: 'image', path: first },
-      { kind: 'clip', clip: { kind: 'audio', type: 'audio/wav', src: second, url: null, expires: null } },
+      { kind: 'clip', clip: { kind: 'audio', type: 'audio/wav', src: second, url: null, expires: null, fetchUrl: null, fetchExpires: null } },
     ])
     // Until the result names a file, only this list keeps it from Delete
     // Unreferenced Files.

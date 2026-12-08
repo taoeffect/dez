@@ -452,14 +452,14 @@ describe('apimart video tasks', () => {
   it.each(['submitted', 'pending', 'processing'])('waits while the task is %s', (status) => {
     expect(job().state(poll({ status, progress: 30 }))).toBe('running')
   })
-
   // MiniMax-H3 docs: a text; Seedance 2.5 Flash docs and the image tasks:
-  // a list. The link ends after about 24 hours, so Dez copies the file.
+  // a list. The link ends after about 24 hours (`expires_at`), so Dez
+  // copies the file.
   it.each([
     ['a text', VIDEO_URL],
     ['a list', [VIDEO_URL, 'https://upload.apimart.ai/f/video/other.mp4']],
   ])('copies the file of the video whose URL is %s, at the cost of the task', (_name, url) => {
-    expect(job().state(poll({ status: 'completed', cost: 0.22848, result: { videos: [{ url, expires_at: 1763174708 }] } }))).toStrictEqual({ fileUrls: [VIDEO_URL], cost: 0.22848 })
+    expect(job().state(poll({ status: 'completed', cost: 0.22848, result: { videos: [{ url, expires_at: 1763174708 }] } }))).toStrictEqual({ fileUrls: [VIDEO_URL], fetchExpires: 1763174708000, cost: 0.22848 })
   })
 
   // Seedance settles its price by tokens a few seconds after the end.
@@ -848,6 +848,13 @@ describe('apimart music tasks', () => {
       job().state(doneSuno(SONG_URLS.map(song))),
       job().state(doneSuno([song(SONG_URLS[0]), song('file:///etc/passwd'), { title: 'No file' }, song(SONG_URLS[1])])),
     ]).toStrictEqual([{ fileUrls: SONG_URLS, cost: 0.05 }, { fileUrls: SONG_URLS, cost: 0.05 }])
+  })
+
+  it('ends the links of the songs at the earliest end, and gives no end when a song tells none', () => {
+    expect([
+      job().state(doneSuno([{ ...song(SONG_URLS[0]), expires_at: 1763174708 }, { ...song(SONG_URLS[1]), expires_at: 1763170000 }])),
+      job().state(doneSuno([{ ...song(SONG_URLS[0]), expires_at: 1763174708 }, song(SONG_URLS[1])])),
+    ]).toStrictEqual([{ fileUrls: SONG_URLS, fetchExpires: 1763170000000, cost: 0.05 }, { fileUrls: SONG_URLS, cost: 0.05 }])
   })
 
   it('tells that a done task with no usable song URL holds no song', () => {

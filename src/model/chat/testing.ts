@@ -89,6 +89,8 @@ export function hiddenClip(jobId: string, id = 'c', kind: MediaTagKind = 'audio'
     src: HIDDEN_CLIP_PATH,
     url: 'https://clips.example/one.wav',
     expires: '2026-11-14T00:00:00.000Z',
+    fetchUrl: null,
+    fetchExpires: null,
     other: [{ name: MEDIA_TOOL_ATTRIBUTE, value: 'model_invoke' }, { name: MEDIA_HIDDEN_ATTRIBUTE, value: jobId }],
   })
 }

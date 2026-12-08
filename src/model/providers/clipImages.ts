@@ -1,3 +1,5 @@
+import { byteSizeText } from '../../utils/byteSize'
+import type { InputField } from './clipInputs'
 import type { ImageSizeRules } from './imageSize'
 import type { OptionValue, ParameterValues } from './modelParameters'
 import { requestHas, type RequestReader } from './requestReader'
@@ -52,8 +54,15 @@ export interface InputImageRules {
   // The size rules of each image (imageSize.ts), for a model whose
   // provider tells some. Never empty.
   size?: ImageSizeRules
+  // The most bytes of one image file, as the request sends it (after the
+  // fit of `size`). Dez makes no smaller copy by bytes: it refuses a larger
+  // image. Missing: no known limit.
+  maxBytes?: number
   // Set for a video model that takes its images as references.
   references?: ReferenceImages
+  // The request fields of the images (`InputField`, clipInputs.ts).
+  // Missing: the format knows its fields.
+  fields?: InputField[]
   // The rules that apply in place of these when the model parameter
   // `name` has `value` (`inputImageRulesFor`): an OpenRouter or an APIMart
   // video model takes its images as frames, or as references when the
@@ -63,7 +72,12 @@ export interface InputImageRules {
 
 // A copy of rules with no `whenParameter`, which shares no object with them.
 function cloneOwnRules(rules: Omit<InputImageRules, 'whenParameter'>): Omit<InputImageRules, 'whenParameter'> {
-  return { ...rules, ...(rules.size && { size: { ...rules.size } }), ...(rules.references && { references: { ...rules.references } }) }
+  return {
+    ...rules,
+    ...(rules.size && { size: { ...rules.size } }),
+    ...(rules.references && { references: { ...rules.references } }),
+    ...(rules.fields && { fields: rules.fields.map((field) => ({ ...field })) }),
+  }
 }
 
 // A copy that shares no object with `rules`.
@@ -158,4 +172,18 @@ export function missingImageProblem(modelName: string, kind: MediaKind, imageCou
   }
   const fix = reader === 'user' ? 'Paste an image, or name one with @id.' : 'Name an image with @id in `prompt`.'
   return `${modelName} ${NEEDS_INPUT_IMAGE[kind] ?? 'needs an input image'}. ${fix}`
+}
+
+/** Why the image number `number` of a request (1 for the first one),
+ *  whose file is `byteLength` bytes as it goes, does not go to the model
+ *  `modelName`, which takes images of at most `maxBytes`
+ *  (`InputImageRules.maxBytes`), as a sentence for `reader`; null when it
+ *  can go. Dez makes no smaller copy by bytes. */
+export function imageBytesProblem(modelName: string, number: number, byteLength: number, maxBytes: number, reader: RequestReader = 'user'): string | null {
+  if (byteLength <= maxBytes) return null
+  const image = reader === 'user' ? `Image ${number} of this message` : `Image ${number} that the prompt names`
+  const fix = reader === 'user'
+    ? 'Use a smaller image (fewer pixels, or JPEG), or choose another model.'
+    : 'Name a smaller image (fewer pixels, or JPEG) in `prompt`, or choose another model.'
+  return `${image} is ${byteSizeText(byteLength)} as it goes, and ${modelName} takes images of at most ${byteSizeText(maxBytes)}. ${fix}`
 }

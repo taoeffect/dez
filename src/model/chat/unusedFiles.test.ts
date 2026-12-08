@@ -196,7 +196,7 @@ describe('removeNamedFiles', () => {
   })
 
   it('takes out the file of a media tag', () => {
-    const tag = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src: `${APP_DIR}/assets/generated/video/${MP4}`, url: null, expires: null, other: [] })
+    const tag = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src: `${APP_DIR}/assets/generated/video/${MP4}`, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
     expect(notNamed(`A clip:\n${tag}\n`)).toEqual([PNG, WEBP])
   })

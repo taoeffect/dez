@@ -40,7 +40,7 @@ afterEach(() => {
 })
 
 function tag(kind: MediaTagKind, id: string): string {
-  return mediaTagText({ kind, id, type: `${kind}/webm`, src: `https://cdn.example/${id}.webm`, url: `https://cdn.example/${id}.webm`, expires: null, other: [] })
+  return mediaTagText({ kind, id, type: `${kind}/webm`, src: `https://cdn.example/${id}.webm`, url: `https://cdn.example/${id}.webm`, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 }
 
 /** A state whose doc is `texts`, one section each, with the roles of
@@ -123,7 +123,7 @@ describe('renderedMedia', () => {
 // The label changes in place (`updatePlayer`): a clip that plays goes on.
 describe('the model label of a player', () => {
   it('names the model of its mark, else the model of its own reply, follows the names, and keeps the players', () => {
-    const marked = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/webm', src: null, url: 'https://cdn.example/c.webm', expires: null, other: clipModelMark({ providerId: 'studio', modelId: 'paint' }) })
+    const marked = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/webm', src: null, url: 'https://cdn.example/c.webm', expires: null, fetchUrl: null, fetchExpires: null, other: clipModelMark({ providerId: 'studio', modelId: 'paint' }) })
     const state = withSectionModels(createThreadState([tag('video', 'a'), `${tag('video', 'b')}\n\n${marked}`], ['user', 'agent']), [undefined, { providerId: 'mock', modelId: 'alpha' }])
     const named = state.update({ effects: setModelDisplayNamesEffect.of(displayNames({ 'mock/alpha': 'Alpha One', 'studio/paint': 'Paint Pro' })) }).state
 
@@ -211,7 +211,7 @@ describe('deleteSavedClip (the trash of a player)', () => {
   it('deletes a pasted clip and its tag line, in a step that undo skips', async () => {
     const path = '/home/u/.config/dez/assets/video/x.mp4'
 
-    const state = await deleteClip({ kind: 'video', id: 'b', type: 'video/mp4', src: path, url: null, expires: null, other: [] })
+    const state = await deleteClip({ kind: 'video', id: 'b', type: 'video/mp4', src: path, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
     expect(confirmMessages).toStrictEqual(['Are you sure you want to delete this clip?'])
     expect(deletedPaths).toStrictEqual([path])
@@ -221,7 +221,7 @@ describe('deleteSavedClip (the trash of a player)', () => {
 
   it('deletes the saved file of a generated clip, and gives its tag the provider URL again', async () => {
     const path = '/home/u/.config/dez/assets/generated/video/x.mp4'
-    const clip: MediaTagData = { kind: 'video', id: 'b', type: 'video/mp4', src: path, url: 'https://cdn.example/x.mp4', expires: null, other: [] }
+    const clip: MediaTagData = { kind: 'video', id: 'b', type: 'video/mp4', src: path, url: 'https://cdn.example/x.mp4', expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 
     const state = await deleteClip(clip)
 
@@ -236,7 +236,7 @@ describe('deleteSavedClip (the trash of a player)', () => {
   it('makes the delete of a clip of a reply a change of the reply by the user', async () => {
     const path = '/home/u/.config/dez/assets/generated/video/x.mp4'
 
-    const state = await deleteClip({ kind: 'video', id: 'b', type: 'video/mp4', src: path, url: 'https://cdn.example/x.mp4', expires: null, other: [] }, 'agent')
+    const state = await deleteClip({ kind: 'video', id: 'b', type: 'video/mp4', src: path, url: 'https://cdn.example/x.mp4', expires: null, fetchUrl: null, fetchExpires: null, other: [] }, 'agent')
 
     expect(deletedPaths).toStrictEqual([path])
     expect(state.doc.toString()).toContain('src="https://cdn.example/x.mp4"')
@@ -244,7 +244,7 @@ describe('deleteSavedClip (the trash of a player)', () => {
   })
 
   it('removes the tag line of a linked clip, whose file stays, in a step that undo takes back', async () => {
-    const clip: MediaTagData = { kind: 'audio', id: 'b', type: 'audio/wav', src: '/home/u/Music/song.wav', url: null, expires: null, other: [] }
+    const clip: MediaTagData = { kind: 'audio', id: 'b', type: 'audio/wav', src: '/home/u/Music/song.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 
     const state = await deleteClip(clip)
 
@@ -256,7 +256,7 @@ describe('deleteSavedClip (the trash of a player)', () => {
 
   it('warns at the delete of a saved file when the URL that the clip goes back to has expired', async () => {
     const path = '/home/u/.config/dez/assets/generated/video/x.mp4'
-    const clip = (expires: number): MediaTagData => ({ kind: 'video', id: 'b', type: 'video/mp4', src: path, url: 'https://cdn.example/x.mp4', expires: new Date(expires).toISOString(), other: [] })
+    const clip = (expires: number): MediaTagData => ({ kind: 'video', id: 'b', type: 'video/mp4', src: path, url: 'https://cdn.example/x.mp4', expires: new Date(expires).toISOString(), fetchUrl: null, fetchExpires: null, other: [] })
 
     await deleteClip(clip(Date.now() - 1000))
     await deleteClip(clip(Date.now() + 60 * 60 * 1000))

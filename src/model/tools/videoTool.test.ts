@@ -182,8 +182,8 @@ describe('ffmpegCall', () => {
 
     expect(call.args).toStrictEqual(['-nostdin', '-hide_banner', '-v', 'warning', '-stats', '-i', 'c.webm', '-i', 'b.wav', '-map', '0:v', '-map', '1:a', 'out.mp4'])
     expect(call.inputs).toStrictEqual([
-      { kind: 'video', id: 'c', name: 'c.webm', clip: { kind: 'video', id: 'c', type: 'video/webm', src: FILM.src, url: null, expires: null } },
-      { kind: 'audio', id: 'b', name: 'b.wav', clip: { kind: 'audio', id: 'b', type: 'audio/wav', src: SONG.src, url: null, expires: null } },
+      { kind: 'video', id: 'c', name: 'c.webm', clip: { kind: 'video', id: 'c', type: 'video/webm', src: FILM.src, url: null, expires: null, fetchUrl: null, fetchExpires: null } },
+      { kind: 'audio', id: 'b', name: 'b.wav', clip: { kind: 'audio', id: 'b', type: 'audio/wav', src: SONG.src, url: null, expires: null, fetchUrl: null, fetchExpires: null } },
     ])
     expect(call.nullOutput).toBe(false)
   })
@@ -196,7 +196,7 @@ describe('ffmpegCall', () => {
   })
 
   it('names a clip by its media type, and a clip of an unknown type as .bin', () => {
-    const odd = mediaTagText({ kind: 'video', id: 'a', type: 'video/x-matroska', src: null, url: 'https://clips.example/one', expires: null, other: [] })
+    const odd = mediaTagText({ kind: 'video', id: 'a', type: 'video/x-matroska', src: null, url: 'https://clips.example/one', expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
     expect(ffmpegCall({ arguments: '-i @d out.mp4' }, videoContext(CONVERSATION)).inputs[0].name).toBe('d.webm')
     expect(ffmpegCall({ arguments: '-i @a out.mp4' }, videoContext([reply('a1', odd)])).inputs[0].name).toBe('a.bin')
@@ -497,7 +497,7 @@ describe('ffprobeCall', () => {
   it('puts its own arguments first, and has the rules of an ffmpeg call', () => {
     expect(ffprobeCall({ arguments: 'ffprobe -v error -show_format -of json @c /work/a.mp4' }, videoContext(CONVERSATION))).toStrictEqual({
       args: ['-hide_banner', '-v', 'error', '-show_format', '-of', 'json', 'c.webm', 'work/a.mp4'],
-      inputs: [{ kind: 'video', id: 'c', name: 'c.webm', clip: { kind: 'video', id: 'c', type: 'video/webm', src: FILM.src, url: null, expires: null } }],
+      inputs: [{ kind: 'video', id: 'c', name: 'c.webm', clip: { kind: 'video', id: 'c', type: 'video/webm', src: FILM.src, url: null, expires: null, fetchUrl: null, fetchExpires: null } }],
       workInputs: [{ virtual: '/work/a.mp4', name: 'work/a.mp4', file: `work/${CONVERSATION_ID}/a.mp4` }],
     })
     expect(ffprobeCall({ arguments: '-encoders' }, videoContext(CONVERSATION))).toStrictEqual({ args: ['-hide_banner', '-encoders'], inputs: [], workInputs: [] })

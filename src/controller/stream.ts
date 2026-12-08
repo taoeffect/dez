@@ -797,6 +797,8 @@ async function writeReplyClip(tabId: string, reply: ReplyRuntime, clip: Generate
     src: clip.src,
     url: clip.url,
     expires: clip.expires,
+    fetchUrl: clip.fetchUrl,
+    fetchExpires: clip.fetchExpires,
     other: clipModelMark(model),
   })) !== null
   if (!written) await discardMadeAssets([generatedClipAsset(clip)])
@@ -1414,7 +1416,7 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
     if (progress.phase === 'queued') {
       queued = true
       if (progress.jobId !== null && progress.resume && !isTextKind(kind)) {
-        recordMediaReply(args, reply, { providerId: args.model.providerId, modelId: args.model.modelId, kind, jobId: progress.jobId, resume: progress.resume, ...(typeof sentCost === 'number' && { quote: sentCost }) })
+        recordMediaReply(args, reply, { providerId: args.model.providerId, modelId: args.model.modelId, kind, jobId: progress.jobId, resume: progress.resume, ...(typeof sentCost === 'number' && { quote: sentCost }), ...(progress.sentAt !== undefined && { sentAt: progress.sentAt }) })
       }
     }
   }
@@ -1425,7 +1427,7 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
       modelId: args.model.modelId,
       kind,
       prompt: '',
-      resume: { data: resume.resume, ...(resume.quote !== undefined && { quote: resume.quote }) },
+      resume: { data: resume.resume, ...(resume.quote !== undefined && { quote: resume.quote }), ...(resume.sentAt !== undefined && { sentAt: resume.sentAt }) },
       requestId,
       signal: reply.abort.signal,
       onProgress,
@@ -1492,6 +1494,8 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
       src: clip.src,
       url: clip.url,
       expires: clip.expires,
+      fetchUrl: clip.fetchUrl,
+      fetchExpires: clip.fetchExpires,
       other: [...clipModelMark(args.model), ...(clip.jobId === null ? [] : [{ name: MEDIA_JOB_ATTRIBUTE, value: clip.jobId }])],
     })),
   ]

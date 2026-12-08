@@ -907,7 +907,7 @@ describe('dez.controller/tools/run', () => {
 
       expect(native.runs.map(({ run }) => run.inputs)).toStrictEqual([[{ name: 'b.mp3', source: song }]])
       expect(native.moves.map(({ to }) => to.path)).toStrictEqual([expect.stringMatching(/^assets\/generated\/audio\/[0-9a-f-]{36}\.wav$/)])
-      expect(written).toStrictEqual([{ kind: 'audio', type: 'audio/wav', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null }])
+      expect(written).toStrictEqual([{ kind: 'audio', type: 'audio/wav', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null, fetchUrl: null, fetchExpires: null }])
       expect(deletedClips).toStrictEqual([])
     })
 
@@ -1100,7 +1100,7 @@ describe('dez.controller/tools/run', () => {
       const { id } = jobs.start('model_invoke', async () => ({
         text: '',
         isError: false,
-        assets: [{ kind: 'image', path: IMAGE }, { kind: 'clip', clip: { kind: 'audio', type: 'audio/mpeg', src: SONG, url: null, expires: null } }],
+        assets: [{ kind: 'image', path: IMAGE }, { kind: 'clip', clip: { kind: 'audio', type: 'audio/mpeg', src: SONG, url: null, expires: null, fetchUrl: null, fetchExpires: null } }],
       }), LONG)
 
       expect((await jobTool('jobs_wait')).content).toBe(
@@ -1231,13 +1231,13 @@ describe('dez.controller/tools/run', () => {
       const SKETCHER: ModelInfo = { id: 'sketcher', name: 'Sketcher', provider: 'venice', outputs: ['text', 'image'] }
       // A text model that makes audio too.
       const SINGER: ModelInfo = { id: 'singer', name: 'Singer', provider: 'venice', outputs: ['text', 'audio'] }
-      const MADE_SONG = { kind: 'audio', mediaType: 'audio/mpeg', src: '/home/u/.cache/dez/media/song.mp3', url: null, expires: '2026-12-01T00:00:00.000Z', jobId: null } as const
+      const MADE_SONG = { kind: 'audio', mediaType: 'audio/mpeg', src: '/home/u/.cache/dez/media/song.mp3', url: null, expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, jobId: null } as const
       const FOX = '/home/u/.config/dez/assets/images/fox.png'
       // A linked file: its name is private.
       const LINKED = '/home/u/Pictures/private-name.png'
-      const SPEECH: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.config/dez/assets/audio/speech.mp3', url: null, expires: null, other: [] }
+      const SPEECH: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.config/dez/assets/audio/speech.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
       const TEMP_COPY = '/home/u/.cache/dez/media/made.mp4'
-      const MADE_VIDEO = { kind: 'video', mediaType: 'video/mp4', src: TEMP_COPY, url: null, expires: '2026-12-01T00:00:00.000Z', jobId: 'q-17' } as const
+      const MADE_VIDEO = { kind: 'video', mediaType: 'video/mp4', src: TEMP_COPY, url: null, expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, jobId: 'q-17' } as const
       const PNG = { bytes: new Uint8Array([1]), mediaType: 'image/png' } as const
       const PAINT = { model: 'venice/painter', prompt: 'The fox of @a in snow.' }
       const FILM = { model: 'venice/filmer', prompt: 'A fox runs.' }
@@ -1678,7 +1678,7 @@ describe('dez.controller/tools/run', () => {
           expect(await resume(PROVIDER_JOB, (usd) => costs.push(usd))).toStrictEqual({
             text: '',
             isError: false,
-            assets: [{ kind: 'clip', clip: { kind: 'video', type: 'video/mp4', src: TEMP_COPY, url: null, expires: MADE_VIDEO.expires }, jobId: 'q-17' }],
+            assets: [{ kind: 'clip', clip: { kind: 'video', type: 'video/mp4', src: TEMP_COPY, url: null, expires: MADE_VIDEO.expires, fetchUrl: null, fetchExpires: null }, jobId: 'q-17' }],
           })
           expect(mediaRequests).toMatchObject([{ providerId: 'venice', modelId: 'filmer', kind: 'video', resume: { data: { queue_id: 'q-17' }, quote: 0.3 }, timeoutMs: 60_000, reader: 'model' }])
           expect(mediaRequests[0]).not.toHaveProperty('beforeSend')
@@ -2007,6 +2007,8 @@ describe('dez.controller/tools/run', () => {
         src: SCENE,
         url: null,
         expires: null,
+        fetchUrl: null,
+        fetchExpires: null,
         other: [{ name: 'tool', value: 'model_invoke' }, { name: 'made-by', value: 'j-aaaa' }, { name: 'hidden', value: 'j-aaaa' }],
       })
       sbp('dez.model/tabs/replaceSections', tabId, [

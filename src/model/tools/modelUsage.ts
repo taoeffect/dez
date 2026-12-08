@@ -1,8 +1,9 @@
 import type { MediaTagKind } from '../chat/mediaTags'
 import { effectiveOutputs, type ModelOutput } from '../modelOutputs'
 import { takesChatClip } from '../modelInputs'
+import { byteSizeText } from '../../utils/byteSize'
 import { imagesText, maxInputImages, minInputImages } from '../providers/clipImages'
-import { clipsText, maxInputClips, neededClipKind, type ClipUse, type InputClipRules } from '../providers/clipInputs'
+import { clipsText, maxInputClips, neededClipKind, type ClipUse, type InputClipRules, type InputField } from '../providers/clipInputs'
 import { lyricsHowTo } from '../providers/clipText'
 import type { ChatClipRules } from '../providers/config'
 import { toolsApply } from '../providers/modelToggles'
@@ -159,13 +160,33 @@ export function clipNamesUsage(kind: MediaTagKind, promptName: string): string {
   return `Each ${kind} clip that goes is named in the prompt as the model names it, ${name(1)} for the first, ${name(2)} for the second, and so on, in place of its tag and its @id mentions. ${NAMES_ARE_PUT_IN}`
 }
 
+// The end of a web address must be an hour away or more for the clip to
+// go by it (`LINK_SAFETY_MS`, `clipLink`).
+const LINK_LIFE = 'it goes while its address works for at least an hour more'
+
 // A model that takes the clips of `kind` only by their web address
 // (`ClipKindRules.urlOnly`, `clipTagProblem`). A clip that the `audio` or
 // the `video` tool made has no web address: Dez stores its file at once.
 export function urlOnlyClipsUsage(kind: MediaTagKind): string {
   const clip = kind === 'audio' ? 'an audio clip' : 'a video clip'
   const lead = kind === 'audio' ? 'An audio clip' : 'A video clip'
-  return `${lead} goes only by its web address, which the provider downloads: only a clip that a model made goes, while its address works (the tag's \`expires\`). Dez refuses ${clip} that is only a file (pasted, dropped, or made by the audio tool or the video tool).`
+  return `${lead} goes only by its web address, which the provider downloads: only a clip that a model made can have one, and ${LINK_LIFE}. Dez refuses ${clip} that is only a file (pasted, dropped, or made by the audio tool or the video tool).`
+}
+
+// A model that takes the clips of `kind` as files of at most `maxBytes`,
+// and a larger one by its web address (`ClipKindRules.takesLinks`,
+// `inputClipParts`).
+export function linkClipsUsage(kind: MediaTagKind, maxBytes: number): string {
+  const lead = kind === 'audio' ? 'An audio clip' : 'A video clip'
+  return `${lead} of at most ${byteSizeText(maxBytes)} goes as a file. A larger one goes by its web address, which the provider downloads: only a clip that a model made can have one, and ${LINK_LIFE}. Dez refuses a larger clip that is only a file.`
+}
+
+// The request fields that the files of one kind go into, in text order
+// (`InputField`): their names tell a model that knows the API what each
+// file is.
+export function inputFieldsUsage(fields: readonly InputField[]): string {
+  const names = fields.map((field) => (field.list ? `the list \`${field.name}\` (all the others)` : `\`${field.name}\``))
+  return `They go into the request fields of the model in text order: ${names.join(', then ')}.`
 }
 
 // What the input clips of a request are (`mediaRequestInput`), and what
@@ -184,9 +205,11 @@ function inputClipsUsage(kind: MediaKind, clips: InputClipRules | undefined): st
     return [
       takenClipsUsage(clipKind, maxInputClips(clips, clipKind)),
       CLIP_USE_USAGE[rules.use],
+      ...(rules.fields && rules.fields.length > 1 ? [inputFieldsUsage(rules.fields)] : []),
       ...(rules.promptName === undefined ? [] : [clipNamesUsage(clipKind, rules.promptName)]),
       ...(clipKind === 'audio' && (rules.use === 'reference' || rules.use === 'voice') && !rules.urlOnly ? [USAGE_TEXTS.characterVoices] : []),
       ...(rules.urlOnly ? [urlOnlyClipsUsage(clipKind)] : []),
+      ...(rules.takesLinks && rules.maxBytes !== undefined ? [linkClipsUsage(clipKind, rules.maxBytes)] : []),
     ]
   })
   return [
@@ -268,18 +291,25 @@ function inputImagesUsage(kind: MediaKind, model: ModelInfo): string[] {
   // `mediaRequestInput` gives one.
   if (model.imageInput === false) return [takesNewest ? USAGE_TEXTS.newestImageOnly : USAGE_TEXTS.noImagesRead]
   const references = model.images?.references
-  const frames = !references && MEDIA_USAGE[kind].images === USAGE_TEXTS.frames
-  const role = references ? USAGE_TEXTS.videoReferences : frames && max === 1 ? USAGE_TEXTS.firstFrame : MEDIA_USAGE[kind].images
+  // A model that names the fields of its images (`InputImageRules.fields`)
+  // tells its frames by their fields; the others by their kind.
+  const fields = model.images?.fields
+  const frames = !references && MEDIA_USAGE[kind].images === USAGE_TEXTS.frames && (fields === undefined || fields[0]?.frame === 'first')
+  const lastFrame = fields === undefined ? max > 1 : fields[1]?.frame === 'last'
+  const role = references ? USAGE_TEXTS.videoReferences : frames ? (lastFrame ? USAGE_TEXTS.frames : USAGE_TEXTS.firstFrame) : fields ? undefined : MEDIA_USAGE[kind].images
   // A video request with a reference clip sends its images as references
   // too, whatever the image rules (OpenRouter: frames would drop the clips,
   // mediaFormats.ts; APIMart: a clip makes the request one of references,
-  // apimartFormat.ts). A background clip keeps the frames (Venice).
-  const clipsMakeReferences = frames && (model.clips?.audio?.use === 'reference' || model.clips?.video?.use === 'reference')
+  // apimartFormat.ts). A background clip keeps the frames (Venice), and so
+  // does a clip of a model whose images have fields of their own (NanoGPT:
+  // each file goes in its field).
+  const clipsMakeReferences = frames && !fields && (model.clips?.audio?.use === 'reference' || model.clips?.video?.use === 'reference')
   // A video clip takes the place of the newest image (`mediaRequestInput`).
   const newest = model.clips?.video ? USAGE_TEXTS.newestImageOrVideo : USAGE_TEXTS.newestImage
   return [
     `It takes ${takenImages(min, max)} of the message (pasted, or named with @id)${max === 1 ? '' : ', in text order'}.`,
     ...(role === undefined ? [] : [role]),
+    ...(fields && fields.length > 1 ? [inputFieldsUsage(fields)] : []),
     ...(references ? [USAGE_TEXTS.characterSheets] : []),
     ...(frames ? [USAGE_TEXTS.frameShape, USAGE_TEXTS.nextScene] : []),
     ...(clipsMakeReferences ? [USAGE_TEXTS.clipsMakeReferences] : []),

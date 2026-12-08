@@ -41,9 +41,12 @@ export interface JobRun {
   signal: AbortSignal | undefined
 }
 
-// What all requests of one clip have in common.
+// What all requests of one clip have in common. `hiddenLinks`: the links
+// that the first request sent (`clipLink`), which no error text may hold
+// (`providerStatusError`); empty after a resume, which does not know them.
 export interface ClipRun extends JobRun {
   kind: ClipKind
+  hiddenLinks: readonly string[]
 }
 
 // `30 minutes`, `90 seconds`: a time limit in whole minutes when it is
@@ -77,7 +80,7 @@ function jobTimeoutError(run: JobRun, made: 'clip' | 'images', requestError?: un
  *  the copy is there until the clip's `expires` (see
  *  `MEDIA_TEMP_LIFETIME_MS`). */
 export function tempCopyClip(clip: Pick<GeneratedClip, 'kind' | 'mediaType' | 'jobId'>, file: string, cacheDir: string, startedAt: number): GeneratedClip {
-  return { ...clip, src: `${cacheDir}/${file}`, url: null, expires: new Date(startedAt + MEDIA_TEMP_LIFETIME_MS).toISOString() }
+  return { ...clip, src: `${cacheDir}/${file}`, url: null, expires: new Date(startedAt + MEDIA_TEMP_LIFETIME_MS).toISOString(), fetchUrl: null, fetchExpires: null }
 }
 
 // Sends one request of a clip, with the time that the clip has left as its
@@ -127,7 +130,7 @@ export async function sendClipRequest(
       { cause: error },
     )
   }
-  if (!responseOk(download)) throw providerStatusError(run.provider, download, textFromNativeBody(download.body), keyed)
+  if (!responseOk(download)) throw providerStatusError(run.provider, download, textFromNativeBody(download.body), keyed, run.hiddenLinks)
   if (!download.saved) {
     try {
       return { data: JSON.parse(textFromNativeBody(download.body)) as unknown }

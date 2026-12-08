@@ -12,8 +12,8 @@ import type { ModelRef, Section } from './types'
 const RED = '/home/u/.config/dez/assets/images/red.png'
 const FOX = '/home/u/.config/dez/assets/generated/images/fox.webp'
 const LINKED = '/home/u/Pictures/@b/cat.png'
-const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, other: [] }
-const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', other: [] }
+const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, other: [] }
 
 const user = (text: string): MentionSection => ({ role: 'user', text })
 const agent = (text: string): MentionSection => ({ role: 'agent', text })

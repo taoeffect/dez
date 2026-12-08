@@ -9,9 +9,9 @@ const PASTED = '/home/u/.config/dez/assets/images/red.png'
 const GENERATED = '/home/u/.config/dez/assets/generated/images/fox.webp'
 const LINKED = '/home/u/Pictures/cat.png'
 
-const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, other: [] }
-const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', other: [] }
-const RAIN: MediaTagData = { kind: 'audio', id: 'e', type: 'audio/wav', src: '/home/u/.config/dez/assets/generated/audio/r.wav', url: null, expires: null, other: [] }
+const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, other: [] }
+const RAIN: MediaTagData = { kind: 'audio', id: 'e', type: 'audio/wav', src: '/home/u/.config/dez/assets/generated/audio/r.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 // A clip as a request takes it: no unknown attribute.
 const attached = ({ other: _other, ...clip }: MediaTagData) => clip
 

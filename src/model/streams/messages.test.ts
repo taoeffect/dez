@@ -22,9 +22,9 @@ const OTHER_IMAGE = '/home/u/.config/dez/assets/images/blue.png'
 const LINKED_IMAGE = '/home/u/Pictures/den.png'
 
 // The clips of a tab, as players of earlier replies show them.
-const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, other: [] }
-const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', other: [] }
-const RAIN: MediaTagData = { kind: 'audio', id: 'e', type: 'audio/wav', src: '/home/u/.config/dez/assets/generated/audio/r.wav', url: null, expires: null, other: [] }
+const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, other: [] }
+const RAIN: MediaTagData = { kind: 'audio', id: 'e', type: 'audio/wav', src: '/home/u/.config/dez/assets/generated/audio/r.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 
 // A block of the model list tool, as the stream controller writes it.
 function block(id: string, filter: string, result: string, status: ToolBlockStatus = 'success'): string {
@@ -302,6 +302,8 @@ describe('agentSectionMessages', () => {
       src: '/home/u/.config/dez/assets/generated/video/v1.mp4',
       url: 'https://cdn.example/v.mp4?sig=secret',
       expires: '2026-11-11T09:30:00.000Z',
+      fetchUrl: null,
+      fetchExpires: null,
       other: [{ name: 'job', value: 'j-1' }],
     }
     const SENT_CLIP = '<dez:video id="b" type="video/mp4"/>'
@@ -615,8 +617,8 @@ describe('agentSectionMessages', () => {
 const GENERATED = '/home/u/.config/dez/assets/generated/images/fox.webp'
 
 // Clip files that the user pasted or dropped into a message.
-const PASTED_DANCE: MediaTagData = { kind: 'video', id: 'f', type: 'video/mp4', src: '/home/u/.config/dez/assets/video/v1.mp4', url: null, expires: null, other: [] }
-const PASTED_VOICE: MediaTagData = { kind: 'audio', id: 'g', type: 'audio/wav', src: '/home/u/.config/dez/assets/audio/a1.wav', url: null, expires: null, other: [] }
+const PASTED_DANCE: MediaTagData = { kind: 'video', id: 'f', type: 'video/mp4', src: '/home/u/.config/dez/assets/video/v1.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+const PASTED_VOICE: MediaTagData = { kind: 'audio', id: 'g', type: 'audio/wav', src: '/home/u/.config/dez/assets/audio/a1.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 const SENT_DANCE = '<dez:video id="f" type="video/mp4"/>'
 const SENT_VOICE = '<dez:audio id="g" type="audio/wav"/>'
 // A clip as a request takes it: no unknown attribute.
@@ -1423,7 +1425,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
       ...(final === null ? [] : [`### Final message\n\n${messagePart(final)}`]),
     ].join('\n\n')
     const partsBlock = (notes: string, linked?: string[]) => reply('c', compactionBlockText({ count: 1, lastId: 'c', pictures: [], linked }, notes))
-    const LINKED_CLIP: MediaTagData = { kind: 'video', id: 'f', type: 'video/mp4', src: '/home/u/Videos/trip.mp4', url: null, expires: null, other: [] }
+    const LINKED_CLIP: MediaTagData = { kind: 'video', id: 'f', type: 'video/mp4', src: '/home/u/Videos/trip.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 
     it('sends each message at its place in a code fence, with each image part in the fence right after its reference, and no start or end line', () => {
       const notes = notesText(`The fox: ![id=b](${GENERATED})`, `Make a fox like ![id=a](${IMAGE})`, 'Now make @b red.', [`End on ![id=d](${OTHER_IMAGE}).`])

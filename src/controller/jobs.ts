@@ -43,7 +43,7 @@ export type MadeAsset = (
 export function generatedClipAsset(clip: GeneratedClip): MadeAsset {
   return {
     kind: 'clip',
-    clip: { kind: clip.kind, type: clip.mediaType, src: clip.src, url: clip.url, expires: clip.expires },
+    clip: { kind: clip.kind, type: clip.mediaType, src: clip.src, url: clip.url, expires: clip.expires, fetchUrl: clip.fetchUrl, fetchExpires: clip.fetchExpires },
     ...(clip.jobId !== null && { jobId: clip.jobId }),
   }
 }

@@ -661,7 +661,7 @@ describe('toolCallLabel', () => {
 
 describe('the label and the type symbols of an intermediate chip', () => {
   const image = { kind: 'image', path: HIDDEN_IMAGE_PATH, id: 'b', linked: false, model: null } as const
-  const clip = (kind: 'audio' | 'video') => ({ kind: 'clip', tag: { kind, id: 'c', type: `${kind}/x`, src: null, url: null, expires: null, other: [] }, linkedSrc: false, model: null }) as const
+  const clip = (kind: 'audio' | 'video') => ({ kind: 'clip', tag: { kind, id: 'c', type: `${kind}/x`, src: null, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }, linkedSrc: false, model: null }) as const
 
   function call(more: Partial<IntermediateCall>): IntermediateCall {
     return { jobIds: ['j-aaaa'], assets: [], text: '', status: null, ...more }

@@ -185,6 +185,7 @@ async function invokeMediaModel(invocation: MediaInvocation, conversationId: str
               resume: progress.resume,
               ...(quote !== undefined && { quote }),
               ...(uploadCost !== 0 && { uploadCost }),
+              ...(progress.sentAt !== undefined && { sentAt: progress.sentAt }),
             }
           }
         }
@@ -239,7 +240,7 @@ async function resultAssets(result: ProviderGenerateMediaResult, signal: AbortSi
  *  the model. */
 export function resumeModelInvocation(providerJob: StoredProviderJob, timeoutMs: number): JobWork {
   return async (signal, report, reportCost) => {
-    const { providerId, modelId, kind, resume, quote, uploadCost = 0 } = providerJob
+    const { providerId, modelId, kind, resume, quote, sentAt, uploadCost = 0 } = providerJob
     const provider = getProvider(providerId)
     const model = { name: (sbp('dez.model/modelCache/model', providerId, modelId) as ModelInfo | null)?.name ?? modelId }
     if (provider === null) {
@@ -254,7 +255,7 @@ export function resumeModelInvocation(providerJob: StoredProviderJob, timeoutMs:
         modelId,
         kind,
         prompt: '',
-        resume: { data: resume, ...(quote !== undefined && { quote }) },
+        resume: { data: resume, ...(quote !== undefined && { quote }), ...(sentAt !== undefined && { sentAt }) },
         signal,
         timeoutMs,
         onProgress: (progress: MediaProgress) => report(invocationStateText(provider.name, progress)),

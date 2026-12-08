@@ -26,7 +26,7 @@ describe('the model mark', () => {
     ['an id with the chars that a reference or a tag escapes', { providerId: 'custom', modelId: String.raw`a|b]c[d\e"f&g` }],
   ])('of an image and of a clip gives back the model that made it, for %s', (_case, model) => {
     const reference = imageOf(imageMarkdown(PNG, [{ key: 'id', value: 'a' }, ...imageModelMark(model)]))
-    const tag = clipOf(mediaTagText({ kind: 'audio', id: 'a', type: 'audio/mpeg', src: SONG, url: null, expires: null, other: clipModelMark(model) }))
+    const tag = clipOf(mediaTagText({ kind: 'audio', id: 'a', type: 'audio/mpeg', src: SONG, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: clipModelMark(model) }))
     for (const section of [{ role: 'user' as const }, agent]) {
       expect(assetModel(reference, section, false)).toStrictEqual(model)
       expect(assetModel(tag, section, false)).toStrictEqual(model)

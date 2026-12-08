@@ -28,6 +28,22 @@ export const CLIP_USES = ['reference', 'background', 'voice', 'source'] as const
 
 export type ClipUse = typeof CLIP_USES[number]
 
+/** One request field of the input images or clips of a kind (`fields` of
+ *  `InputImageRules` and `ClipKindRules`), for an API that names a field
+ *  for each input: the n-th file of the kind goes in the n-th field. A
+ *  `list` field takes all the files that are left, as a JSON array; only
+ *  the last field can be one. A file that goes as data (a data URL) goes
+ *  in `dataName` when the API has a field of its own for data, else in
+ *  `name`; one that goes by a link goes in `name`. `frame`: the field of
+ *  an image is the first or the last frame of the video (the use text of
+ *  `model_info` reads it). */
+export interface InputField {
+  name: string
+  dataName?: string
+  list?: true
+  frame?: 'first' | 'last'
+}
+
 /** What a model takes of the clips of one kind. */
 export interface ClipKindRules {
   use: ClipUse
@@ -40,7 +56,8 @@ export interface ClipKindRules {
   minSeconds?: number
   maxSeconds?: number
   maxTotalSeconds?: number
-  /** The most bytes of one clip. Missing: no known limit. */
+  /** The most bytes of one clip that goes as data. Missing: no known
+   *  limit. A larger clip goes by its link with `takesLinks`. */
   maxBytes?: number
   /** The media types that the model takes (`canonicalMediaType` form).
    *  Missing: any. When the list holds `audio/wav`, an audio clip of
@@ -53,10 +70,18 @@ export interface ClipKindRules {
   promptName?: string
   /** The model takes a clip of the kind only by a web (`https`) address,
    *  which the provider downloads: the provider is known to refuse data
-   *  URLs. Such a clip goes by the `url` of its tag, which only a clip
-   *  that a provider made can have; a clip that is only a file, or whose
-   *  address expired, does not go (`clipTagProblem`). */
+   *  URLs. Such a clip goes by its link (`clipLink`: the `url` of its tag,
+   *  else its fetch link), which only a clip that a provider made can
+   *  have; a clip that is only a file, or whose links ended, does not go
+   *  (`clipTagProblem`). */
   urlOnly?: true
+  /** The model takes a clip of the kind as data, and also by a public
+   *  `https` link, which the provider downloads: a clip larger than
+   *  `maxBytes` goes by its link (`clipLink`), while it works. */
+  takesLinks?: true
+  /** The request fields of the clips of the kind (`InputField`). Missing:
+   *  the format knows its fields. */
+  fields?: InputField[]
 }
 
 /** What a model takes as input clips. A kind with no rules is not taken. */
@@ -68,11 +93,30 @@ export interface InputClipRules {
 }
 
 /** The fields of a media tag that a request needs of a clip: its kind and
- *  id for the checks and the prompt, its type, and its sources for the
- *  read (`dez.controller/media/readClip`). No path goes to a provider; the
- *  `url` goes only to a model that takes the clip's kind only by its web
- *  address (`ClipKindRules.urlOnly`). */
-export type ClipAttachment = Pick<MediaTagData, 'kind' | 'id' | 'type' | 'src' | 'url' | 'expires'>
+ *  id for the checks and the prompt, its type, its sources for the read
+ *  (`dez.controller/media/readClip`), and its links. No path goes to a
+ *  provider; a link goes only in the media request that sends the clip by
+ *  it (`clipLink`). */
+export type ClipAttachment = Pick<MediaTagData, 'kind' | 'id' | 'type' | 'src' | 'url' | 'expires' | 'fetchUrl' | 'fetchExpires'>
+
+// The least time that a link must have left to go to a provider. A
+// provider can download an input late: NanoGPT keeps a video job in its
+// queue for minutes before it reads the inputs, and a link that ends in
+// that time makes the job fail.
+export const LINK_SAFETY_MS = 60 * 60 * 1000
+
+/** The web address by which the clip `clip` can go to a provider at the
+ *  time `now`: its `url` until its `expires`, else its `fetchUrl` until its
+ *  `fetchExpires`, each only an `https:` link with at least
+ *  `LINK_SAFETY_MS` left. A `url` with no `expires` works: its provider
+ *  tells when it ends. Null when it has none that works. */
+export function clipLink(clip: Pick<ClipAttachment, 'url' | 'expires' | 'fetchUrl' | 'fetchExpires'>, now: number): string | null {
+  const works = (link: string | null, expires: string | null, endNeeded: boolean): link is string =>
+    link !== null && /^https:\/\//i.test(link) && (expires === null ? !endNeeded : Date.parse(expires) - LINK_SAFETY_MS > now)
+  if (works(clip.url, clip.expires, false)) return clip.url
+  if (works(clip.fetchUrl, clip.fetchExpires, true)) return clip.fetchUrl
+  return null
+}
 
 const WAV_TYPE = 'audio/wav'
 
@@ -158,7 +202,11 @@ export function missingClipProblem(modelName: string, kind: MediaKind, clips: re
 
 // A copy that shares no object with `rules`.
 function cloneKindRules(rules: ClipKindRules): ClipKindRules {
-  return { ...rules, ...(rules.types && { types: [...rules.types] }) }
+  return {
+    ...rules,
+    ...(rules.types && { types: [...rules.types] }),
+    ...(rules.fields && { fields: rules.fields.map((field) => ({ ...field })) }),
+  }
 }
 
 /** A copy that shares no object with `rules`. */
@@ -248,19 +296,11 @@ export function clipTagProblem(
     return `${modelName} takes only ${clip.kind} clips of the type ${typeList}, and @${clip.id} is ${canonicalMediaType(clip.type)}. ${fixText(clip.kind, kindRules.urlOnly ? null : 'convert', reader)}`
   }
   for (const clip of clips) {
-    if (!rules?.[clip.kind]?.urlOnly) continue
+    if (!rules?.[clip.kind]?.urlOnly || clipLink(clip, now) !== null) continue
     const lead = `${modelName} takes ${clip.kind} clips only by a web address that its provider downloads, and`
-    if (clip.url === null) {
-      return `${lead} @${clip.id} has none: Dez has it only as a file. Use a ${clip.kind} clip that a model made, while its web address works, or choose another model.`
-    }
-    if (!/^https:\/\//i.test(clip.url)) {
-      return `${lead} the web address of @${clip.id} is not https. Use a ${clip.kind} clip that a model made, while its web address works, or choose another model.`
-    }
-    // A tag with a `url` has the time of the address in `expires`
-    // (`savedMediaTag`); with no time, the provider tells.
-    if (clip.expires !== null && Date.parse(clip.expires) <= now) {
-      return `${lead} the web address of @${clip.id} has expired. Make the clip again, or choose another model.`
-    }
+    const fix = `Use a ${clip.kind} clip that a model made, while its web address works, or choose another model.`
+    if (clip.url === null && clip.fetchUrl === null) return `${lead} @${clip.id} has none: Dez has it only as a file. ${fix}`
+    return `${lead} the web address of @${clip.id} is not https, has ended, or ends within an hour. ${fix}`
   }
   if (counts.audio > 0 && rules?.audioNeedsVisual && imageCount + counts.video === 0) {
     const fix = reader === 'user' ? 'Add an image or a video clip to the message, or name one with @id.' : 'Name an image or a video clip with @id in `prompt`.'
@@ -285,6 +325,9 @@ export interface ReadInputClip {
   /** Why the file that goes is Dez's WAV copy of the clip, not the clip's
    *  own file (`wavCopyReason`). Missing: the clip's own file. */
   wavCopy?: WavCopyReason
+  /** The clip goes by its link (`clipLink`), not as data, so no size rule
+   *  holds for it. */
+  byLink?: true
 }
 
 /** Why the clips `read` do not go to the model `modelName` with the clip
@@ -297,7 +340,7 @@ export interface ReadInputClip {
  *  WAV copy follows from its length, so a clip that is too long is the
  *  cause of a copy that is too large. */
 export function clipFileProblem(modelName: string, rules: InputClipRules | undefined, read: readonly ReadInputClip[], reader: RequestReader = 'user'): string | null {
-  for (const { clip, seconds, byteLength, wavCopy } of read) {
+  for (const { clip, seconds, byteLength, wavCopy, byLink } of read) {
     const kindRules = rules?.[clip.kind]
     if (!kindRules) continue
     if (seconds !== null && kindRules.maxSeconds !== undefined && seconds > kindRules.maxSeconds + LENGTH_TOLERANCE_SECONDS) {
@@ -306,13 +349,18 @@ export function clipFileProblem(modelName: string, rules: InputClipRules | undef
     if (seconds !== null && kindRules.minSeconds !== undefined && seconds < kindRules.minSeconds - LENGTH_TOLERANCE_SECONDS) {
       return `The ${clip.kind} clip @${clip.id} is ${secondsText(seconds + LENGTH_TOLERANCE_SECONDS, Math.floor)} long, and ${modelName} takes ${clip.kind} clips of at least ${secondsText(kindRules.minSeconds)}. ${fixText(clip.kind, null, reader)}`
     }
-    if (kindRules.maxBytes !== undefined && byteLength > kindRules.maxBytes) {
+    if (!byLink && kindRules.maxBytes !== undefined && byteLength > kindRules.maxBytes) {
       const size = wavCopy
         ? `${wavCopyText(modelName, clip, wavCopy)} The copy is ${byteSizeText(byteLength)}`
         : `The ${clip.kind} clip @${clip.id} is ${byteSizeText(byteLength)}`
+      // A clip with a link that ended (or ends soon) went as data; with a
+      // working link, it would have gone by it.
+      const ended = kindRules.takesLinks && !wavCopy && (clip.url !== null || clip.fetchUrl !== null)
+        ? ` ${modelName} takes a larger clip by its web address, but that of @${clip.id} has ended, or ends within an hour.`
+        : ''
       // The audio tool makes an audio clip smaller with a cut; the video
       // tool has more ways for a video.
-      return `${size}, and ${modelName} takes ${clip.kind} clips of at most ${byteSizeText(kindRules.maxBytes)}. ${fixText(clip.kind, clip.kind === 'audio' ? 'cut' : 'shrink', reader)}`
+      return `${size}, and ${modelName} takes ${clip.kind} clips of at most ${byteSizeText(kindRules.maxBytes)}.${ended} ${fixText(clip.kind, clip.kind === 'audio' ? 'cut' : 'shrink', reader)}`
     }
   }
   for (const kind of ['audio', 'video'] as const) {

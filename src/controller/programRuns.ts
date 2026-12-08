@@ -292,7 +292,7 @@ export interface GeneratedFile {
 export function newGeneratedFile(appDir: string, { kind, type, extension }: Pick<KeptFile, 'kind' | 'type' | 'extension'>): GeneratedFile {
   const target = `${kind === 'image' ? IMAGE_FOLDERS.generated : MEDIA_FOLDERS.generated[kind]}/${crypto.randomUUID()}.${extension}`
   const path = newStoredFilePath(appDir, target, kind)
-  return { target, path, asset: kind === 'image' ? { kind, path } : { kind: 'clip', clip: { kind, type, src: path, url: null, expires: null } } }
+  return { target, path, asset: kind === 'image' ? { kind, path } : { kind: 'clip', clip: { kind, type, src: path, url: null, expires: null, fetchUrl: null, fetchExpires: null } } }
 }
 
 /** Moves the new files `files` of a work folder into the generated folders

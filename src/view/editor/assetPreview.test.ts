@@ -33,7 +33,7 @@ describe('mentionPreviewAsset', () => {
   })
 
   it('gives a clip of a reply at its own place, with the label of the model that made it', () => {
-    const marked = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/webm', src: null, url: 'https://cdn.example/c.webm', expires: null, other: clipModelMark(PAINT) })
+    const marked = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/webm', src: null, url: 'https://cdn.example/c.webm', expires: null, fetchUrl: null, fetchExpires: null, other: clipModelMark(PAINT) })
     const texts = ['ask', `Here.\n${marked}`, 'Play @c']
     const [preview] = previews(withPaintName(createState(texts, ['user', 'agent', 'user'])))
 
@@ -41,7 +41,7 @@ describe('mentionPreviewAsset', () => {
     // A linked file does not count in a reply.
     expect(preview?.asset).toMatchObject({
       kind: 'clip',
-      tag: { kind: 'audio', id: 'c', type: 'audio/webm', src: null, url: 'https://cdn.example/c.webm', expires: null },
+      tag: { kind: 'audio', id: 'c', type: 'audio/webm', src: null, url: 'https://cdn.example/c.webm', expires: null, fetchUrl: null, fetchExpires: null },
       linkedSrc: false,
       model: { key: 'studio/paint', name: 'Paint Pro' },
     })

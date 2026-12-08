@@ -587,6 +587,10 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['copycat/talking', 'video', ['video'], 0],
     ['pruna-ai/p-video-2-pro/text-to-video', 'video', ['video'], 0],
     ['latentsync', 'videoToVideo', ['video'], 0],
+    ['kling-4.0', 'video', ['video'], 0],
+    ['copycat/clone', 'videoToVideo', ['video'], 0],
+    ['longcat-avatar-1.6', 'imageToVideo', ['video'], 0],
+    ['minimax/h3-lite', 'video', ['video'], 0],
   ]
   // Lyrics, a song that only a web address gives, and a voice clone are
   // no models of Dez.
@@ -1563,7 +1567,7 @@ describe('the audio of a chat reply', () => {
     const path = savedFiles[0]?.path
     expect(path).toMatch(/^media\/[0-9a-f-]{36}\.wav$/)
     expect(savedFiles).toStrictEqual([{ path, bytes: wavFile(SAMPLES, { rate: 24000, channels: 1, sampleBits: 16 }), root: 'cache' }])
-    expect(calls).toStrictEqual(['Hello', ' there.', { kind: 'audio', mediaType: 'audio/wav', src: `${CACHE_DIR}/${path}`, url: null, expires: expect.any(String), jobId: null }])
+    expect(calls).toStrictEqual(['Hello', ' there.', { kind: 'audio', mediaType: 'audio/wav', src: `${CACHE_DIR}/${path}`, url: null, expires: expect.any(String), fetchUrl: null, fetchExpires: null, jobId: null }])
     const expires = Date.parse((calls[2] as GeneratedClip).expires)
     expect(expires).toBeGreaterThanOrEqual(before + MEDIA_TEMP_LIFETIME_MS)
     expect(expires).toBeLessThanOrEqual(Date.now() + MEDIA_TEMP_LIFETIME_MS)
@@ -1998,7 +2002,7 @@ describe('media requests', () => {
     const BACKGROUND_AUDIO: InputClipRules = { audio: { use: 'background', maxClips: 1, types: ['audio/wav', 'audio/mpeg'] } }
 
     const clip = (kind: 'audio' | 'video', id: string, type: string): ClipAttachment =>
-      ({ kind, id, type, src: `${APP_DIR}/assets/generated/${kind}/${id}.bin`, url: `https://files.example.com/${id}.bin`, expires: null })
+      ({ kind, id, type, src: `${APP_DIR}/assets/generated/${kind}/${id}.bin`, url: `https://files.example.com/${id}.bin`, expires: null, fetchUrl: null, fetchExpires: null })
 
     // Puts the video model `modelId` in the model cache with the clip
     // rules `clips`, as a model of the request kind `request`. The video
@@ -2165,6 +2169,92 @@ describe('media requests', () => {
 
       await expect(generate({ kind: 'video', clips: [{ ...clip('video', 'v1', 'video/mp4'), url: null }] })).rejects.toThrow('M takes video clips only by a web address that its provider downloads, and @v1 has none')
       expect([clipReads, downloadRequests]).toStrictEqual([[], []])
+    })
+
+    describe('of a model that takes a larger clip by its link', () => {
+      const HOUR_MS = 60 * 60 * 1000
+      const video = mp4Video(3)
+      const useLinkModel = (maxBytes: number) => useClipModel(REFERENCE_MODEL, { video: { use: 'reference', maxBytes, takesLinks: true } }, 'imageToVideo')
+      const sentVideos = () => downloadRequests.map((request) => jsonBody(request).reference_video_urls)
+      const fileOnly = (fetchExpires: string | null = null): ClipAttachment => ({
+        ...clip('video', 'v1', 'video/mp4'),
+        url: null,
+        fetchUrl: fetchExpires === null ? null : 'https://files.example.com/fetch/v1.mp4',
+        fetchExpires,
+      })
+
+      beforeEach(() => {
+        clipFiles = { v1: video }
+      })
+
+      it('sends a clip within the size limit as its bytes, and a larger one by its link', async () => {
+        useLinkModel(video.length)
+        await generate({ modelId: REFERENCE_MODEL, kind: 'imageToVideo', clips: [clip('video', 'v1', 'video/mp4')] })
+        useLinkModel(video.length - 1)
+        await generate({ modelId: REFERENCE_MODEL, kind: 'imageToVideo', clips: [clip('video', 'v1', 'video/mp4')] })
+        await generate({ modelId: REFERENCE_MODEL, kind: 'imageToVideo', clips: [fileOnly(new Date(Date.now() + 2 * HOUR_MS).toISOString())] })
+
+        expect(sentVideos()).toStrictEqual([[dataUrl('video/mp4', video)], ['https://files.example.com/v1.bin'], ['https://files.example.com/fetch/v1.mp4']])
+      })
+
+      it.each([
+        ['whose link ends within an hour', new Date(Date.now() + HOUR_MS / 2).toISOString(), 'M takes a larger clip by its web address, but that of @v1 has ended, or ends within an hour.'],
+        ['with no link', null, '`video ffmpeg`'],
+      ])('refuses a larger clip %s, with the size limit', async (_name, fetchExpires, text) => {
+        useLinkModel(video.length - 1)
+
+        const failure = generate({ modelId: REFERENCE_MODEL, kind: 'imageToVideo', clips: [fileOnly(fetchExpires)] })
+
+        await expect(failure).rejects.toThrow(`M takes video clips of at most ${video.length - 1} B.`)
+        await expect(failure).rejects.toThrow(text)
+        expect(downloadRequests).toStrictEqual([])
+      })
+
+      it('sends a clip to a model that takes its kind only by a web address by its fetch link, unread', async () => {
+        useClipModel(REFERENCE_MODEL, { video: { use: 'reference', urlOnly: true } }, 'imageToVideo')
+
+        await generate({ modelId: REFERENCE_MODEL, kind: 'imageToVideo', clips: [fileOnly(new Date(Date.now() + 2 * HOUR_MS).toISOString())] })
+
+        expect([clipReads, sentVideos()]).toStrictEqual([[], [['https://files.example.com/fetch/v1.mp4']]])
+      })
+
+      // The fields come from the rows of the model's entry (nanogptFormat.ts).
+      it('sends the image and the clips in the fields that the model cache keeps', async () => {
+        sbp('dez.model/customProviders/save', { id: 'nano', name: 'Nano', baseUrl: 'http://localhost:6162/api/v1', apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' } })
+        sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+          ok: true,
+          models: [{
+            id: 'avatar',
+            name: 'Avatar',
+            provider: 'nano',
+            outputs: ['video'],
+            request: 'imageToVideo',
+            images: { maxImages: 1, maxBytes: 100, fields: [{ name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' }] },
+            clips: {
+              audio: { use: 'background', maxClips: 1, maxBytes: 2, takesLinks: true, fields: [{ name: 'audio', dataName: 'audioDataUrl' }] },
+              video: { use: 'source', maxClips: 1, maxBytes: 100, takesLinks: true, fields: [{ name: 'videoUrl', dataName: 'videoDataUrl' }] },
+            },
+          }],
+        })
+        clipFiles = { a1: MP3_AUDIO, v1: video }
+
+        await sbp('dez.provider/generateMedia', {
+          providerId: 'nano',
+          modelId: 'avatar',
+          prompt: 'A red fox',
+          kind: 'imageToVideo',
+          images: [`${APP_DIR}/assets/images/red.png`],
+          clips: [clip('audio', 'a1', 'audio/mpeg'), clip('video', 'v1', 'video/mp4')],
+        })
+
+        expect(downloadRequests.map(jsonBody)).toStrictEqual([{
+          model: 'avatar',
+          prompt: 'A red fox',
+          imageDataUrl: dataUrl('image/png', STORED_IMAGE),
+          audio: 'https://files.example.com/a1.bin',
+          videoDataUrl: dataUrl('video/mp4', video),
+        }])
+      })
     })
 
     // Puts the transcription model `whisper` in the model cache, with the
@@ -2381,9 +2471,9 @@ describe('input files that the provider takes only at a web address', () => {
   const UPLOADED = ['https://cdn.example.com/u/1.png', 'https://cdn.example.com/u/2.png']
   const path = `${APP_DIR}/assets/images/red.png`
   // An OGG clip: the model takes WAV and MP3, so it goes as a WAV copy.
-  const AUDIO: ClipAttachment = { kind: 'audio', id: 'a1', type: 'audio/ogg', src: `${APP_DIR}/assets/audio/a1.ogg`, url: null, expires: null }
+  const AUDIO: ClipAttachment = { kind: 'audio', id: 'a1', type: 'audio/ogg', src: `${APP_DIR}/assets/audio/a1.ogg`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
   // An MP3 clip, of a type that the model takes.
-  const MP3: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null }
+  const MP3: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
   const MP3_BYTES = new TextEncoder().encode('ID3\x04')
   const generate = (input: Record<string, unknown>) =>
     sbp('dez.provider/generateMedia', { providerId: 'mart', modelId: 'm', kind: 'video', prompt: 'A red fox', images: [path, path], requestId: 'reply-1', ...input }) as Promise<ProviderGenerateMediaResult>

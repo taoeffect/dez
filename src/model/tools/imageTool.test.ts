@@ -52,8 +52,8 @@ describe('imageOf', () => {
   it('tells the model that an id names an audio or a video clip', () => {
     const sections = [
       section('user', `![id=a](${stored('fox.png')})`),
-      section('agent', mediaTagText({ kind: 'audio', id: 'b', type: 'audio/mpeg', src: null, url: 'https://cdn.example/b.mp3', expires: null, other: [] })),
-      section('agent', mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: null, url: null, expires: null, other: [] })),
+      section('agent', mediaTagText({ kind: 'audio', id: 'b', type: 'audio/mpeg', src: null, url: 'https://cdn.example/b.mp3', expires: null, fetchUrl: null, fetchExpires: null, other: [] })),
+      section('agent', mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: null, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })),
     ]
     expect(refusal(() => imageOf(sections, 'b'))).toBe('@b is an audio clip. The image tool works on images only.')
     expect(refusal(() => imageOf(sections, 'c'))).toBe('@c is a video clip. The image tool works on images only.')

@@ -1,11 +1,15 @@
 import type { ModelOutput } from '../modelOutputs'
+import { bytesToBase64 } from '../../utils/base64'
+import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
 import { usageNumber } from './chatUsage'
+import type { InputImageRules } from './clipImages'
+import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import type { ClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { isClipUrl, jobStateText } from './mediaFormatParts'
-import type { ClipFormat, FileUrls, MediaFormat, MediaListModel } from './mediaFormats'
+import type { ClipFormat, ClipInput, ClipLocation, MediaFormat, MediaListModel } from './mediaFormats'
 import {
   isOptionValue,
   OPEN_BOUND,
@@ -26,10 +30,12 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // `text`), and its video, audio, and image models are only in the three
 // lists of its media API, so they come from those (`listModels`). The
 // parameters and the prompt rules of a video model come from the rows of
-// its entry (`videoParameters`, `videoTextRules`). A video request starts a
-// job, and Dez asks for its state until it ends (`clips`). The format has
-// no request of the speech and music models yet, so a request to one fails
-// with a text that tells the user to choose another model.
+// its entry (`videoParameters`, `videoTextRules`), and so do the fields of
+// its input images and clips (`imageRules`, `clipRules`). A video request
+// sends its input files in those fields, as data URLs or as links, and
+// starts a job; Dez asks for its state until it ends (`clips`). The format
+// has no request of the speech and music models yet, so a request to one
+// fails with a text that tells the user to choose another model.
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
@@ -326,6 +332,208 @@ function isVideoKind(kind: ClipKind): boolean {
   return CLIP_KINDS[kind] === 'video'
 }
 
+// The input files of a video request. The docs: each media field takes a
+// public HTTPS link or a data URL, and "Uploads sent via the API must be
+// 4 MB or smaller. For larger assets, host them externally". They do not
+// tell whether the 4 MB counts the file or its base64 text, nor whether it
+// is 4,000,000 bytes or 4 MiB, so Dez takes the strictest reading: the
+// base64 text (4 characters for each 3 bytes) of at most 4,000,000
+// characters, with room for the `data:<type>;base64,` head. A larger clip
+// goes by its link (`takesLinks`), and a larger image does not go.
+export const NANOGPT_MAX_INPUT_BYTES = 2_999_000
+
+// The host of the API takes a body of at most 32 MiB (a live check), and
+// the fields that are no file (the prompt, at most 32,000 characters, and
+// the parameters) get this room in it.
+const MAX_BODY_BYTES = 32 * 1024 * 1024
+const BODY_ROOM_BYTES = 256 * 1024
+
+// The list rows of input files, each one by its own name: a list row can
+// have the alias of a single field (`audios` has `audioUrl`). `keyframes`
+// takes images with times, which Dez does not send.
+const IMAGE_LISTS: ReadonlySet<string> = new Set(['reference_images', 'images'])
+const AUDIO_LISTS: ReadonlySet<string> = new Set(['reference_audios', 'audios', 'reference_audio'])
+const VIDEO_LISTS: ReadonlySet<string> = new Set(['reference_videos', 'videos'])
+const LIST_FIELDS: ReadonlySet<string> = new Set([...IMAGE_LISTS, ...AUDIO_LISTS, ...VIDEO_LISTS, 'keyframes'])
+
+// The single image rows: the first frame (the generic image field, by name
+// or by alias, or `start_image`), the last frame, and the images of the
+// people of a model that makes a show (copycat).
+const FIRST_FRAME_FIELDS: ReadonlySet<string> = new Set([...IMAGE_FIELDS, 'start_image'])
+const LAST_FRAME_FIELDS: ReadonlySet<string> = new Set(['lastImageUrl', 'last_image', 'end_image'])
+const PERSON_IMAGE_FIELDS: readonly string[] = ['presenter_image', 'guest_image']
+
+// The single clip rows of each kind: the generic field (by name or by
+// alias), with the API's own field for a data URL, then the named fields.
+const CLIP_FIELDS = {
+  audio: { generic: new Set(['audio', 'audioUrl', 'audio_url', 'audioDataUrl']), dataName: 'audioDataUrl', named: ['left_audio', 'right_audio', 'presenter_audio', 'guest_audio', 'background_music'], lists: AUDIO_LISTS },
+  video: { generic: VIDEO_FIELDS, dataName: 'videoDataUrl', named: [], lists: VIDEO_LISTS },
+} as const
+
+// The clip fields that refuse a data URL and an `http:` link: "<field> must
+// be an HTTPS audio URL" (a live check of copycat/clone).
+const LINK_ONLY_FIELDS: ReadonlySet<string> = new Set(['presenter_audio', 'guest_audio', 'background_music'])
+
+// The fields of a request whose model's rules name none (a model cache
+// from before the rules had fields): the generic fields of the docs.
+const GENERIC_FIELDS: Readonly<Record<'images' | 'audio' | 'video', readonly InputField[]>> = {
+  images: [{ name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' }],
+  audio: [{ name: 'audioUrl', dataName: 'audioDataUrl' }],
+  video: [{ name: 'videoUrl', dataName: 'videoDataUrl' }],
+}
+
+// The count of a list of reference images whose row tells no
+// `max_items`: the MiniMax H3 rows of the same field tell 9.
+const UNTOLD_REFERENCE_IMAGES = 9
+
+// The value of a mode row (`mode`, `generation_mode`) that makes a video
+// from reference images, not from frames.
+const REFERENCE_MODE = 'reference-to-video'
+
+// The names by which a row takes its value: its own name, then its aliases.
+function rowNames(name: string, row: Entry): string[] {
+  return [name, ...(Array.isArray(row.aliases) ? row.aliases.filter((alias): alias is string => typeof alias === 'string') : [])]
+}
+
+// The field of the first row of `rows` that takes one of `names`, by its
+// name or by an alias, with `dataName` when the row lists it (the API's own
+// field for a data URL).
+function singleField(rows: readonly [string, Entry][], names: ReadonlySet<string>, dataName?: string): InputField | undefined {
+  const found = rows.find(([name, row]) => rowNames(name, row).some((each) => names.has(each)))
+  if (!found) return undefined
+  const [name, row] = found
+  return { name, ...(dataName !== undefined && name !== dataName && rowNames(name, row).includes(dataName) && { dataName }) }
+}
+
+// The list row of `names`, the one that tells its most items first, with
+// that count (undefined when it tells none).
+function listField(rows: readonly [string, Entry][], names: ReadonlySet<string>): { field: InputField, maxItems: number | undefined } | undefined {
+  const lists = rows.filter(([name]) => names.has(name)).map(([name, row]) => {
+    const most = numberValue(row.max_items)
+    return { field: { name, list: true as const }, maxItems: most !== undefined && Number.isInteger(most) && most > 0 ? most : undefined }
+  })
+  return lists.find((list) => list.maxItems !== undefined) ?? lists[0]
+}
+
+// The rows of an entry that take one file each (no list row).
+function singleRows(mediaEntry: unknown): [string, Entry][] {
+  return videoRows(mediaEntry).filter(([name]) => !LIST_FIELDS.has(name))
+}
+
+// The input images of a video model, from the rows of its entry: the first
+// frame (the generic field when the model takes images and no row names
+// one), the last frame, the images of the people, then the list of
+// reference images. With no frame, the images are references. A model
+// whose mode row has `reference-to-video` takes the list only in that
+// mode, and the single fields in the others. Each image goes as a data
+// URL, at most `NANOGPT_MAX_INPUT_BYTES`.
+function imageRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputImageRules | undefined {
+  if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
+  const singles = singleRows(mediaEntry)
+  const first = singleField(singles, FIRST_FRAME_FIELDS, 'imageDataUrl') ?? (isRecord(mediaEntry) && inputKinds(mediaEntry).has('image') ? { name: 'imageDataUrl' } : undefined)
+  const last = singleField(singles, LAST_FRAME_FIELDS, 'lastImageDataUrl')
+  const fields: InputField[] = [
+    ...(first ? [{ ...first, frame: 'first' as const }] : []),
+    ...(last ? [{ ...last, frame: 'last' as const }] : []),
+    ...PERSON_IMAGE_FIELDS.flatMap((name) => singleField(singles, new Set([name])) ?? []),
+  ]
+  const list = listField(videoRows(mediaEntry), IMAGE_LISTS)
+  const listCount = list?.maxItems ?? UNTOLD_REFERENCE_IMAGES
+  const asReferences = first === undefined && last === undefined
+  const own = (ruleFields: InputField[], count: number, references: boolean): Omit<InputImageRules, 'whenParameter'> => ({
+    maxImages: count,
+    maxBytes: NANOGPT_MAX_INPUT_BYTES,
+    ...(references && { references: {} }),
+    fields: ruleFields,
+  })
+  if (!list) return fields.length > 0 ? own(fields, fields.length, asReferences) : undefined
+  const mode = videoRows(mediaEntry).find(([name, row]) => (name === 'mode' || name === 'generation_mode') && rowOptions(row, false).options.includes(REFERENCE_MODE))
+  if (!mode || fields.length === 0) return own([...fields, list.field], fields.length + listCount, asReferences)
+  return { ...own(fields, fields.length, asReferences), whenParameter: { name: mode[0], value: REFERENCE_MODE, rules: own([list.field], listCount, true) } }
+}
+
+// The rules of the input clips of `clipKind` of a video model of `kind`,
+// from the rows of its entry: the generic field (also when the model takes
+// the kind and no row names a field of it), the named fields, then the
+// list. A clip goes as a data URL, and one larger than
+// `NANOGPT_MAX_INPUT_BYTES` by its link; a kind with a field that takes
+// only links takes every clip by its link (`urlOnly`).
+function clipKindRules(kind: ClipKind, clipKind: 'audio' | 'video', mediaEntry: unknown): ClipKindRules | undefined {
+  const names = CLIP_FIELDS[clipKind]
+  const singles = singleRows(mediaEntry)
+  const named = names.named.flatMap((name) => singleField(singles, new Set([name])) ?? [])
+  const list = listField(videoRows(mediaEntry), names.lists)
+  const generic = singleField(singles, names.generic, names.dataName)
+    ?? (named.length === 0 && !list && isRecord(mediaEntry) && inputKinds(mediaEntry).has(clipKind) ? { name: names.dataName } : undefined)
+  const single = [...(generic ? [generic] : []), ...named]
+  const fields = [...single, ...(list ? [list.field] : [])]
+  if (fields.length === 0) return undefined
+  const firstIsSingle = single.length > 0
+  const use = clipKind === 'video'
+    ? (kind === 'videoToVideo' || firstIsSingle ? 'source' : 'reference')
+    : (firstIsSingle ? 'background' : 'reference')
+  const maxClips = list ? (list.maxItems === undefined ? undefined : single.length + list.maxItems) : single.length
+  return {
+    use,
+    ...(maxClips !== undefined && { maxClips }),
+    fields,
+    ...(fields.some((field) => LINK_ONLY_FIELDS.has(field.name))
+      ? { urlOnly: true as const }
+      : { maxBytes: NANOGPT_MAX_INPUT_BYTES, takesLinks: true as const }),
+  }
+}
+
+function clipRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputClipRules | undefined {
+  if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
+  const audio = clipKindRules(kind, 'audio', mediaEntry)
+  const video = clipKindRules(kind, 'video', mediaEntry)
+  return audio || video ? { ...(audio && { audio }), ...(video && { video }) } : undefined
+}
+
+// One input file of a request, as its field takes it: a data URL, or a
+// link that the provider downloads.
+type FileValue = { data: string } | { link: string }
+
+// Puts `files` into `body`, the n-th file in the n-th of `fields`
+// (`InputField`), and the files that are left in the last field when it is
+// a list. The checks of the request gave it no more files than the fields
+// take.
+function placeFiles(body: Record<string, unknown>, files: readonly FileValue[], fields: readonly InputField[]): void {
+  let next = 0
+  for (const field of fields) {
+    if (next >= files.length) return
+    if (field.list) {
+      body[field.name] = files.slice(next).map((file) => ('data' in file ? file.data : file.link))
+      return
+    }
+    const file = files[next++]
+    if ('data' in file) body[field.dataName ?? field.name] = file.data
+    else body[field.name] = file.link
+  }
+  if (next < files.length) throw new Error(`The request has ${files.length} input files of a kind, and the model has fields for ${next}.`)
+}
+
+// The input fields of a request: its images and clips, each kind in its
+// fields (`ClipInput.inputFields`, else the generic fields). Throws when
+// the data URLs do not fit in the body that the API takes.
+function inputFileFields(input: ClipInput): Record<string, unknown> {
+  const body: Record<string, unknown> = {}
+  const images = input.images.map((image): FileValue => ({ data: `data:${image.mediaType};base64,${image.data}` }))
+  const clipFiles = (kind: 'audio' | 'video') => (input.clips ?? []).filter((clip) => clip.kind === kind).map((clip): FileValue => (
+    'url' in clip ? { link: clip.url } : { data: `data:${clip.mediaType};base64,${bytesToBase64(clip.bytes)}` }
+  ))
+  const audio = clipFiles('audio')
+  const video = clipFiles('video')
+  const dataLength = [...images, ...audio, ...video].reduce((sum, file) => sum + ('data' in file ? file.data.length : 0), 0)
+  if (dataLength > MAX_BODY_BYTES - BODY_ROOM_BYTES) {
+    throw new ExplainedError(`The images and clips of this request are ${byteSizeText(dataLength)} as data, and the provider takes at most ${byteSizeText(MAX_BODY_BYTES - BODY_ROOM_BYTES)} of them in one request. Send fewer or smaller images and clips.`)
+  }
+  placeFiles(body, images, input.inputFields?.images ?? GENERIC_FIELDS.images)
+  placeFiles(body, audio, input.inputFields?.audio ?? GENERIC_FIELDS.audio)
+  placeFiles(body, video, input.inputFields?.video ?? GENERIC_FIELDS.video)
+  return body
+}
+
 // Dez has no request of a NanoGPT speech or music model yet.
 function noClipRequest(): never {
   throw new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.')
@@ -382,15 +590,20 @@ const VIDEO_URL_PATHS = ['output.video.url', 'videoUrl', 'video_url', 'output.ur
 
 // The URLs of the videos of a done job: each one of `output.videoUrls`
 // (one URL for each video that the job made), else the first URL of
-// `VIDEO_URL_PATHS`. A URL that is not usable is left out.
-function videoFiles(answer: unknown, baseUrl: string): FileUrls {
+// `VIDEO_URL_PATHS`. A URL that is not usable is left out. NanoGPT's own
+// content URL tells its end (`expires`, in Unix seconds, about a day after
+// the answer): the end of the fetch links is the earliest one, and there
+// is none when a URL does not tell its end.
+function videoFiles(answer: unknown, baseUrl: string): Extract<ClipLocation, { fileUrls: unknown }> {
   const listed = statusField(answer, 'output.videoUrls')
   const urls = Array.isArray(listed) && listed.length > 0
     ? listed.map((value) => outputUrl(value, baseUrl))
     : [VIDEO_URL_PATHS.map((path) => outputUrl(statusField(answer, path), baseUrl)).find((url) => url !== undefined)]
   const [first, ...rest] = [...new Set(urls.filter((url): url is string => url !== undefined))]
   if (first === undefined) throw new UnusableAnswerError('The job is done, and its answer holds no video URL.')
-  return [first, ...rest]
+  const ends = [first, ...rest].map((url) => Number(new URL(url).searchParams.get('expires') ?? Number.NaN) * 1000)
+  const known = ends.every((end) => Number.isFinite(end) && end > 0)
+  return { fileUrls: [first, ...rest], ...(known && { fetchExpires: Math.min(...ends) }) }
 }
 
 // The clip models: only an entry of the video list has rows of its
@@ -399,17 +612,13 @@ const clips: ClipFormat = {
   parameters: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoParameters(mediaEntry) : []),
   textRules: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoTextRules(mediaEntry) : undefined),
   // The values of the rows of the model (a select value goes as its text,
-  // as the rows list it), with the model and the prompt. No `callback_url`:
-  // Dez asks for the state. Until Dez sends input images and clips, a
-  // request with one does not go: the video would leave it out.
+  // as the rows list it), with the model, the prompt, and the input files
+  // (`inputFileFields`). No `callback_url`: Dez asks for the state.
   request: (kind, baseUrl, modelId, input) => {
     if (!isVideoKind(kind)) noClipRequest()
-    if (input.images.length > 0 || (input.clips?.length ?? 0) > 0) {
-      throw new ExplainedError('Dez cannot send input images or clips to the video models of this provider yet. Send the request with no image or clip, or choose another model.')
-    }
     return {
       url: `${videoApiRoot(baseUrl)}/generate-video`,
-      body: { ...input.values, model: modelId, ...(input.prompt.trim() !== '' && { prompt: input.prompt }) },
+      body: { ...input.values, model: modelId, ...(input.prompt.trim() !== '' && { prompt: input.prompt }), ...inputFileFields(input) },
     }
   },
   // The submit answer tells `cost`, the estimated or charged price, in the
@@ -436,7 +645,7 @@ const clips: ClipFormat = {
         if (FAILED_STATES.has(state)) throw new JobNotMadeError(jobStateText(status, failureReason(answer)), { cost: 0 })
         if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
         const finalCost = paidInUsd ? usageNumber(statusField(answer, 'cost')) ?? submitCost : undefined
-        return { fileUrls: videoFiles(answer, baseUrl), ...(finalCost !== undefined && { cost: finalCost }) }
+        return { ...videoFiles(answer, baseUrl), ...(finalCost !== undefined && { cost: finalCost }) }
       },
     }
   },
@@ -464,5 +673,7 @@ function listModels(list: number, data: unknown): MediaListModel[] {
 export const nanogptFormat: MediaFormat = {
   modelLists: (baseUrl) => MEDIA_LISTS.map(({ path }) => ({ url: `${trimTrailingSlashes(baseUrl)}/${path}` })),
   listModels,
+  imageRules,
+  clipRules,
   clips,
 }

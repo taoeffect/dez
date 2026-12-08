@@ -95,8 +95,8 @@ export function mentionedAssets(sections: readonly MentionSection[], mentions: r
     for (const { id, path, linked, metadata } of partsImageReferences(parts)) {
       if (id !== null) images.set(id, { kind: 'image', reference: { path, linked, metadata } })
     }
-    for (const { tag: { kind, id, type, src, url, expires, other }, rule } of partsMediaTags(parts)) {
-      clips.set(id, { kind: 'clip', tag: { kind, id, type, src: sectionClipSource(src, rule), url, expires, other } })
+    for (const { tag: { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other }, rule } of partsMediaTags(parts)) {
+      clips.set(id, { kind: 'clip', tag: { kind, id, type, src: sectionClipSource(src, rule), url, expires, fetchUrl, fetchExpires, other } })
     }
     for (const mention of mentions) {
       if (mention.section !== index) continue

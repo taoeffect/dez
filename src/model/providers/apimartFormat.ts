@@ -366,30 +366,49 @@ function taskCost(task: Record<string, unknown>): AnswerCost {
   return cost !== undefined && cost > 0 ? { cost } : {}
 }
 
+// The end of a file URL of a done task: its entry's `expires_at`, in Unix
+// seconds (the docs; about 24 hours). Undefined when the entry has none
+// that a Date can hold.
+function fileUrlEnd(entry: unknown): number | undefined {
+  const seconds = valueAtPath(entry, 'expires_at')
+  if (typeof seconds !== 'number') return undefined
+  const end = seconds * 1000
+  return Number.isNaN(new Date(end).getTime()) ? undefined : end
+}
+
 // The URL of the video of a done task: `result.videos[0].url`, a list of
 // one URL in a live answer of MiniMax-H3 (2026-11-24) and in the docs of
-// Seedance 2.5 Flash, a text in the docs of MiniMax-H3.
+// Seedance 2.5 Flash, a text in the docs of MiniMax-H3. Its `expires_at`
+// is the end of the URL.
 // https://docs.apimart.ai/en/api-reference/videos/seedance-2-5-flash/generation
-function videoFiles(task: Record<string, unknown>): [string] {
+function videoFiles(task: Record<string, unknown>): { fileUrls: [string], fetchExpires?: number } {
   const videos = valueAtPath(task, 'result.videos')
   const video: unknown = Array.isArray(videos) ? videos[0] : undefined
   const url = isRecord(video) && Array.isArray(video.url) ? video.url[0] : valueAtPath(video, 'url')
   if (!isClipUrl(url)) throw new UnusableAnswerError('The task is done, and its answer holds no video URL.')
-  return [url]
+  const end = fileUrlEnd(video)
+  return { fileUrls: [url], ...(end !== undefined && { fetchExpires: end }) }
 }
 
 // The URLs of the songs of a done music task: `audio_url` of each entry of
 // `result.music` (two for a live Suno task, one for Flow Music, MP3 and
 // M4A; 2026-11-24). Flow Music also gives a `wav_url`, which Dez does not
-// copy. An entry with no usable URL is left out.
+// copy. An entry with no usable URL is left out. The URLs end at the
+// earliest `expires_at` of the entries that are kept; an entry with none
+// makes the end unknown.
 // https://docs.apimart.ai/en/api-reference/audios/suno/overview
 // https://docs.apimart.ai/en/api-reference/audios/flow-music/query
-function musicFiles(task: Record<string, unknown>): FileUrls {
+function musicFiles(task: Record<string, unknown>): { fileUrls: FileUrls, fetchExpires?: number } {
   const songs = valueAtPath(task, 'result.music')
-  const urls = (Array.isArray(songs) ? songs : []).map((song) => valueAtPath(song, 'audio_url')).filter(isClipUrl)
-  const [first, ...rest] = urls
+  const kept = (Array.isArray(songs) ? songs : []).flatMap((song): { url: string, end: number | undefined }[] => {
+    const url = valueAtPath(song, 'audio_url')
+    return isClipUrl(url) ? [{ url, end: fileUrlEnd(song) }] : []
+  })
+  const [first, ...rest] = kept.map((song) => song.url)
   if (first === undefined) throw new UnusableAnswerError('The task is done, and its answer holds no song URL.')
-  return [first, ...rest]
+  const ends = kept.map((song) => song.end)
+  const end = ends.every((value): value is number => value !== undefined) ? Math.min(...ends) : undefined
+  return { fileUrls: [first, ...rest], ...(end !== undefined && { fetchExpires: end }) }
 }
 
 // The URLs of the images of a done image task: each `url` list of
@@ -640,7 +659,7 @@ export const apimartFormat: MediaFormat = {
         state: (answer) => {
           const task = doneTask(answer, 'clip', kind === 'music')
           if (task === 'running') return task
-          return { fileUrls: kind === 'music' ? musicFiles(task) : videoFiles(task), ...taskCost(task) }
+          return { ...(kind === 'music' ? musicFiles(task) : videoFiles(task)), ...taskCost(task) }
         },
       }
     },

@@ -111,10 +111,17 @@ export interface GeneratedClip {
   src: string
   // The provider's URL of the clip. It is a signed URL, which is a secret:
   // it goes to a provider only as the input of a model that takes the
-  // clip's kind only by its web address (`ClipKindRules.urlOnly`).
+  // clip by its web address (`clipLink`, clipInputs.ts).
   url: string | null
   // The ISO time after which `src` stops working.
   expires: string
+  // The link from which another service can download the clip with no
+  // header, for a clip that Dez copied from a file URL of the provider
+  // (`fetchUrl` of mediaTags.ts), and the ISO time when it stops working;
+  // both null when the provider gave none, or told no end. A secret, as
+  // `url` is: it goes only in the media request that sends the clip.
+  fetchUrl: string | null
+  fetchExpires: string | null
   // The provider's id of the job that made the clip, when it had one. The
   // provider can give the clip again for it while it keeps the clip.
   jobId: string | null

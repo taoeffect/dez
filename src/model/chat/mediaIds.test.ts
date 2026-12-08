@@ -9,7 +9,7 @@ const PNG = '/home/ann/.config/dez/assets/images/5f1c2a9e-0b7d-4c3e-9a51-2d8f6e4
 /** The tag of a clip with this id. Clips with the same kind and `url` are
  *  the same clip. */
 function clip(id: string, kind: 'audio' | 'video' = 'video', url = 'https://cdn.example/clip'): string {
-  return mediaTagText({ kind, id, type: `${kind}/mp4`, src: null, url, expires: null, other: [] })
+  return mediaTagText({ kind, id, type: `${kind}/mp4`, src: null, url, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 }
 
 describe('pastedMediaIdChanges', () => {
@@ -81,7 +81,7 @@ describe('pastedMediaIdChanges', () => {
 
   it('gives a pasted clip the next id when an image or another clip has its id, and keeps its other attributes', () => {
     const before = `![id=a](${image('a')})\n\u001E\n${clip('b')}\n\u001E\n`
-    const tag = { kind: 'video', type: 'video/mp4', src: '/home/ann/.cache/dez/media/x.mp4', url: null, expires: '2026-11-11T09:30:00.000Z', other: [{ name: 'job', value: 'j "1"' }] } as const
+    const tag = { kind: 'video', type: 'video/mp4', src: '/home/ann/.cache/dez/media/x.mp4', url: null, expires: '2026-11-11T09:30:00.000Z', fetchUrl: null, fetchExpires: null, other: [{ name: 'job', value: 'j "1"' }] } as const
 
     expect(paste(`${clip('a', 'audio')}\n${mediaTagText({ ...tag, id: 'b' })}`, before))
       .toBe(`${before}${clip('c', 'audio')}\n${mediaTagText({ ...tag, id: 'd' })}`)

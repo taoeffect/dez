@@ -144,6 +144,9 @@ export interface StoredProviderJob {
    *  the cost of a `model_invoke` job holds too; null when unknown, absent
    *  for none. */
   uploadCost?: number | null
+  /** The time (ms) when Dez sent the request that started the job
+   *  (`MediaProgress.sentAt`); absent when it is unknown. */
+  sentAt?: number
 }
 
 /** An open job of a conversation (controller/jobs.ts): it runs, or it

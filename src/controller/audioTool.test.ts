@@ -21,7 +21,7 @@ import { audioClipSeconds, cutAudioClip } from './audioTool'
 import { APP_DIR, audioProgress, CACHE_DIR, deletedWorkFolder, ENDED, FILE_ID, native, refusalOf, resetNative, running, writes } from './testing'
 
 // The audio clip `b`, a saved MP3 file.
-const SONG: ClipAttachment = { kind: 'audio', id: 'b', type: 'audio/mpeg', src: `${APP_DIR}/assets/generated/audio/song.mp3`, url: null, expires: null }
+const SONG: ClipAttachment = { kind: 'audio', id: 'b', type: 'audio/mpeg', src: `${APP_DIR}/assets/generated/audio/song.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
 const PART = { start: 1, end: 3.5 }
 
 beforeEach(() => {
@@ -53,7 +53,7 @@ describe('cutAudioClip', () => {
       ['cache', `${folder}/${AUDIO_CUT_FILE.name}`, 'app', 'assets/generated/audio/<id>.wav'],
     ])
     expect(cut).toStrictEqual({
-      clip: { kind: 'audio', type: 'audio/wav', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null },
+      clip: { kind: 'audio', type: 'audio/wav', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null, fetchUrl: null, fetchExpires: null },
       seconds: 2.5,
     })
   })

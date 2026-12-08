@@ -10,7 +10,7 @@ import type { ModelOutput } from '../modelOutputs'
 import { apimartFormat } from './apimartFormat'
 import { nanogptFormat } from './nanogptFormat'
 import { trimTrailingSlashes, type MediaApiFormatId, type MediaEntryPaths } from './config'
-import type { ClipUse, InputClipRules } from './clipInputs'
+import type { ClipUse, InputClipRules, InputField } from './clipInputs'
 import type { InputImageRules } from './clipImages'
 import type { ClipTextRules } from './clipText'
 import { usageNumber } from './chatUsage'
@@ -65,14 +65,20 @@ export interface MediaInput {
   // (`MediaFormat.inputUpload`). Missing: the API takes them as data, or
   // the request has no input image.
   imageUrls?: readonly string[]
+  // The request fields of the images and of the clips of each kind, from
+  // the model's rules (`fields` of `InputImageRules` for the values of
+  // `values`, and of `ClipKindRules`), for a format that reads them.
+  // Missing for a kind: the model's rules name none.
+  inputFields?: { images?: readonly InputField[], audio?: readonly InputField[], video?: readonly InputField[] }
 }
 
 // One input clip of a request, with its use (`ClipKindRules.use`): the
 // bytes that Dez read, or a web address. A clip goes by its web address
-// when the model takes its kind only so (`ClipKindRules.urlOnly`: the
-// clip's own `https` URL), or when the API takes the input files of a
-// request only at a web address (`MediaFormat.inputUpload`: the address of
-// its upload).
+// when the model takes its kind only so (`ClipKindRules.urlOnly`), when it
+// is larger than the data limit of a model that takes links
+// (`ClipKindRules.takesLinks`; both: the clip's own link, `clipLink`), or
+// when the API takes the input files of a request only at a web address
+// (`MediaFormat.inputUpload`: the address of its upload).
 export type InputClipPart =
   | { kind: MediaTagKind, use: ClipUse, url: string }
   | { kind: MediaTagKind, use: ClipUse, mediaType: string, bytes: Uint8Array }
@@ -144,12 +150,15 @@ export interface MediaWireRequest {
 // - `fileUrls`: at URLs that give the clips with no header, and that no
 //   player can play from: one URL for each clip of the job (a job of some
 //   music models makes more than one song). Dez makes a temp copy of each.
+//   `fetchExpires` (a time in ms) is when the URLs stop working, when the
+//   answer tells it: each clip then keeps its URL as its fetch link
+//   (`fetchUrl` of mediaTags.ts), by which another model can download it.
 // `cost` is the provider's own price of the job in USD, when the answer
 // tells it (`AnswerCost`): one price for all clips of the job.
 export type ClipLocation = (
   | { url: string, mediaType: string, expires: number }
   | { download: MediaWireRequest }
-  | { fileUrls: FileUrls }
+  | { fileUrls: FileUrls, fetchExpires?: number }
 ) & AnswerCost
 
 // One URL for each file that a finished job made: at least one.
@@ -335,8 +344,11 @@ export interface ClipFormat {
   // this: never a refusal of the images (see `refusedImages`).
   refusalBody?(kind: ClipKind, status: number, body: unknown): Record<string, unknown> | undefined
   // The job that the JSON of a 2xx response to `request` names. Throws when
-  // it names none.
-  job(kind: ClipKind, baseUrl: string, modelId: string, data: unknown): ClipJob
+  // it names none. `sentAt` is the time (ms) when Dez sent that request,
+  // for an API whose links last a time from its answer: a time before the
+  // answer, so an end from it is never late. Undefined after a resume of
+  // a job whose record has no time.
+  job(kind: ClipKind, baseUrl: string, modelId: string, data: unknown, sentAt?: number): ClipJob
   quote?: ClipQuoteFormat
   // The price of one request of `kind` with `values`, from the model's
   // entries and the paths of the facts that they tell (as for
@@ -592,6 +604,10 @@ const VENICE_SPEECH_FORMATS: ReadonlySet<OptionValue> = new Set(['mp3', 'wav', '
 // https://docs.venice.ai/api-reference/endpoint/image/upscale
 // https://docs.venice.ai/guides/media/image-upscaling
 const VENICE_UPSCALE_LIMITS = { pixelsBelow: 16_777_216, maxBytes: 25 * 1024 ** 2 } as const satisfies InputImageLimits
+
+// How long the `download_url` of a Venice video job works after the queue
+// answer that gave it ("good for 24 hours").
+const VENICE_DOWNLOAD_URL_LIFETIME_MS = 24 * 60 * 60 * 1000
 
 // The price key of each Venice image kind in the model entry
 // (`model_spec.pricing`), and the keys of the table that are prices of
@@ -1100,11 +1116,14 @@ const veniceFormat: MediaFormat = {
     // with a network error. The voice changer has its own retrieve
     // endpoint, which answers the same way (its clip is `audio/mpeg`).
     // `delete_media_on_completion` is never sent: a download that breaks
-    // would lose a paid clip.
+    // would lose a paid clip. The URL ends 24 hours after the queue answer,
+    // so 24 hours after the send of the request (`sentAt`) is a safe end;
+    // after a resume with no saved time, the end is not known, and the
+    // clip keeps no fetch link.
     // https://docs.venice.ai/api-reference/endpoint/audio/retrieve
     // https://docs.venice.ai/api-reference/endpoint/video/retrieve
     // https://docs.venice.ai/guides/media/voice-changer
-    job: (kind, baseUrl, modelId, data) => {
+    job: (kind, baseUrl, modelId, data, sentAt) => {
       const queueId = isRecord(data) ? data.queue_id : undefined
       if (kind === 'tts' || typeof queueId !== 'string' || queueId === '') throw new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.')
       const downloadUrl = isRecord(data) && isClipUrl(data.download_url) ? data.download_url : null
@@ -1122,7 +1141,7 @@ const veniceFormat: MediaFormat = {
           // A state that is new, or that ends the job with no clip.
           if (status !== 'COMPLETED') throw new JobNotMadeError(jobStateText(status))
           if (downloadUrl === null) throw new UnusableAnswerError('The job is done, and its answer holds no clip and no download URL.')
-          return { fileUrls: [downloadUrl] }
+          return { fileUrls: [downloadUrl], ...(sentAt !== undefined && { fetchExpires: sentAt + VENICE_DOWNLOAD_URL_LIFETIME_MS }) }
         },
       }
     },

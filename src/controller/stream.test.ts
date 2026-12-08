@@ -1735,8 +1735,8 @@ describe('dez.stream/start media round', () => {
   const FILM_URL = 'https://cdn.example.com/v/clip.mp4?sig=1'
   // A clip that plays from a temp copy, and one that plays from the URL of
   // a job of the provider.
-  const speech: GeneratedClip = { kind: 'audio', mediaType: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: EXPIRES, jobId: null }
-  const film: GeneratedClip = { kind: 'video', mediaType: 'video/mp4', src: FILM_URL, url: FILM_URL, expires: EXPIRES, jobId: 'q-1' }
+  const speech: GeneratedClip = { kind: 'audio', mediaType: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: EXPIRES, fetchUrl: null, fetchExpires: null, jobId: null }
+  const film: GeneratedClip = { kind: 'video', mediaType: 'video/mp4', src: FILM_URL, url: FILM_URL, expires: EXPIRES, fetchUrl: null, fetchExpires: null, jobId: 'q-1' }
   // The tag of `speech`; `made` for one that Dez wrote for the reply, with
   // its model mark.
   const speechTag = (id: string, made = false) => `<dez:audio id="${id}" type="audio/mpeg" src="${speech.src}" expires="${EXPIRES}"${made ? ` model="${MODEL_MARK}"` : ''}/>`
@@ -2359,8 +2359,8 @@ describe('dez.stream/start media round', () => {
   })
 
   describe('the clips that a message names', () => {
-    const speechClip = (id: string): ClipAttachment => ({ kind: 'audio', id, type: 'audio/mpeg', src: speech.src, url: null, expires: EXPIRES })
-    const filmClip: ClipAttachment = { kind: 'video', id: 'e', type: 'video/mp4', src: FILM_URL, url: FILM_URL, expires: EXPIRES }
+    const speechClip = (id: string): ClipAttachment => ({ kind: 'audio', id, type: 'audio/mpeg', src: speech.src, url: null, expires: EXPIRES, fetchUrl: null, fetchExpires: null })
+    const filmClip: ClipAttachment = { kind: 'video', id: 'e', type: 'video/mp4', src: FILM_URL, url: FILM_URL, expires: EXPIRES, fetchUrl: null, fetchExpires: null }
     const referenceClips: InputClipRules = { audio: { use: 'reference' }, video: { use: 'reference' } }
     // Two audio clips (c, d) and a video clip (e) of an earlier reply, and
     // no image.
@@ -2921,7 +2921,7 @@ describe('dez.stream/start images of a chat reply', () => {
 describe('dez.stream/start audio of a chat reply', () => {
   // A temp copy of the audio of the answer, as dez.provider/streamChat
   // gives it.
-  const song = { kind: 'audio', mediaType: 'audio/mpeg', src: `${CACHE_DIR}/media/song.mp3`, url: null, expires: '2026-12-01T00:00:00.000Z', jobId: null } as const
+  const song = { kind: 'audio', mediaType: 'audio/mpeg', src: `${CACHE_DIR}/media/song.mp3`, url: null, expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, jobId: null } as const
   const songTag = (id: string) => `<dez:audio id="${id}" type="audio/mpeg" src="${song.src}" expires="${song.expires}" model="${MODEL_MARK}"/>`
 
   it('writes the tag of the clip, with a new id and the model of the reply, as a whole line after the answer text', async () => {
@@ -3472,7 +3472,7 @@ describe('dez.stream/start jobs', () => {
   // invoked model made.
   const foxReference = (callId: string) => `![id=a|tool=model_invoke|model=${PAINTER}|made-by=${jobId(callId)}](${fox})`
   // A clip that the provider made as its job `q-17`, in a temp copy.
-  const run: GeneratedClip = { kind: 'video', mediaType: 'video/mp4', src: '/home/u/.cache/dez/media/run.mp4', url: null, expires: '2026-12-01T00:00:00.000Z', jobId: 'q-17' }
+  const run: GeneratedClip = { kind: 'video', mediaType: 'video/mp4', src: '/home/u/.cache/dez/media/run.mp4', url: null, expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, jobId: 'q-17' }
   // The requests of the jobs, in the order of the starts: the signal of
   // the request, and the provider's answer or refusal, which only the test
   // gives.

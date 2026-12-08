@@ -15,7 +15,7 @@ const URL_CLIP = 'https://clips.test/made.mp4'
 const image: MadeAsset = { kind: 'image', path: IMAGE }
 const clip = (src: string | null, url: string | null = null, jobId?: string): MadeAsset => ({
   kind: 'clip',
-  clip: src?.endsWith('.wav') ? { kind: 'audio', type: 'audio/wav', src, url, expires: null } : { kind: 'video', type: 'video/mp4', src, url, expires: null },
+  clip: src?.endsWith('.wav') ? { kind: 'audio', type: 'audio/wav', src, url, expires: null, fetchUrl: null, fetchExpires: null } : { kind: 'video', type: 'video/mp4', src, url, expires: null, fetchUrl: null, fetchExpires: null },
   ...(jobId !== undefined && { jobId }),
 })
 

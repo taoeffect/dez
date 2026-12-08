@@ -520,7 +520,7 @@ describe('conversationCostText', () => {
 
 describe('the message parts of the user', () => {
   const IMAGE = idImage('/home/u/.config/dez/assets/images/a.png', 'a')
-  const CLIP = mediaTagText({ kind: 'audio', id: 'b', type: 'audio/wav', src: '/home/u/.config/dez/assets/audio/b.wav', url: null, expires: null, other: [] })
+  const CLIP = mediaTagText({ kind: 'audio', id: 'b', type: 'audio/wav', src: '/home/u/.config/dez/assets/audio/b.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
   // A message that holds every line that could end its part, end the
   // block, form a tool block, or start a part of Dez.
   const TRICKY = [
@@ -744,7 +744,7 @@ describe('the notes for people', () => {
 
   it('gives each message part as the text of its message in a code fence, with a label for each asset, each app, and each linked image that the rule lists', () => {
     const linked = '/home/u/Pictures/fox.png'
-    const film = mediaTagText({ kind: 'video', id: 'e', type: 'video/mp4', src: '/home/u/.config/dez/assets/video/e.mp4', url: null, expires: null, other: [] })
+    const film = mediaTagText({ kind: 'video', id: 'e', type: 'video/mp4', src: '/home/u/.config/dez/assets/video/e.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const message = `Draw this: ${idImage(linked, 'a')}\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`
     const withMessages = compactionNotesText(notesData({
       firstMessage: message,

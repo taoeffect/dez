@@ -16,7 +16,7 @@ import { ScriptRunBridge } from './toolBridge'
 // The bridge on stub tools (`toolRuns`): the real runners have their own
 // tests (tools.test.ts).
 
-const CLIP: Omit<MediaTagData, 'id' | 'other'> = { kind: 'audio', type: 'audio/wav', src: '/x/voice.wav', url: null, expires: null }
+const CLIP: Omit<MediaTagData, 'id' | 'other'> = { kind: 'audio', type: 'audio/wav', src: '/x/voice.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null }
 const PICTURE: ShownPicture = { file: 'p1.jpg', label: 'The image @a', width: 512, height: 512, bytes: 3000 }
 
 // The tab of the call that started the run holds the image @a.

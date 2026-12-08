@@ -92,8 +92,8 @@ export type PanelAsset =
 export function panelAsset(asset: HiddenDocAsset, linkedSrc: boolean, names: ModelDisplayNames): PanelAsset {
   const model = assetModelLabel(asset.model, names)
   if (asset.kind === 'image') return { kind: 'image', path: asset.image.path, id: asset.image.id, linked: asset.image.linked, model }
-  const { kind, id, type, src, url, expires, other } = asset.tag
-  return { kind: 'clip', tag: { kind, id, type, src, url, expires, other }, linkedSrc, model }
+  const { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other } = asset.tag
+  return { kind: 'clip', tag: { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other }, linkedSrc, model }
 }
 
 /** Whether a panel draws `a` and `b` as the same asset in the same way:

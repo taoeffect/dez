@@ -61,7 +61,7 @@ import { checkWorkPaths, runFfmpegJob, runFfprobe, runJoinJob } from './videoToo
 
 // A conversation whose only asset is the video clip `a`, in a user section.
 function withClip(clip: Partial<MediaTagData>): Section[] {
-  return [user('u1', mediaTagText({ kind: 'video', id: 'a', type: 'video/mp4', src: null, url: null, expires: null, other: [], ...clip }))]
+  return [user('u1', mediaTagText({ kind: 'video', id: 'a', type: 'video/mp4', src: null, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [], ...clip }))]
 }
 
 const IMAGE_SIZE: ImageSize = { width: 40, height: 30 }
@@ -143,7 +143,7 @@ describe('runFfmpegJob', () => {
     ])
     expect(outcome.assets).toStrictEqual([
       { kind: 'image', path: `${APP_DIR}/${native.moves[0].to.path}` },
-      { kind: 'clip', clip: { kind: 'video', type: 'video/mp4', src: `${APP_DIR}/${native.moves[1].to.path}`, url: null, expires: null } },
+      { kind: 'clip', clip: { kind: 'video', type: 'video/mp4', src: `${APP_DIR}/${native.moves[1].to.path}`, url: null, expires: null, fetchUrl: null, fetchExpires: null } },
     ])
     expect(outcome.isError).toBe(false)
     expect(outcome.text).toContain('frame_1.jpg (image), out.mp4 (video clip)')
@@ -614,7 +614,7 @@ describe('runJoinJob', () => {
   // Two video clips with files on this computer: `a` and `b`.
   const CLIPS = [
     user('u1', mediaTagText({ ...FILM, id: 'a' })),
-    reply('a1', mediaTagText({ kind: 'video', id: 'b', type: 'video/webm', src: `${APP_DIR}/assets/generated/video/v2.webm`, url: null, expires: null, other: [] })),
+    reply('a1', mediaTagText({ kind: 'video', id: 'b', type: 'video/webm', src: `${APP_DIR}/assets/generated/video/v2.webm`, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })),
   ]
 
   // A backend whose ffprobe gives `probes[name of the clip file]`, and
@@ -649,7 +649,7 @@ describe('runJoinJob', () => {
     expect(outcome).toStrictEqual({
       text: 'Joined the 3 clips into one clip with no new encode: their streams match.',
       isError: false,
-      assets: [{ kind: 'clip', clip: { kind: 'video', type: 'video/webm', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null } }],
+      assets: [{ kind: 'clip', clip: { kind: 'video', type: 'video/webm', src: `${APP_DIR}/${native.moves[0].to.path}`, url: null, expires: null, fetchUrl: null, fetchExpires: null } }],
     })
     expect(states).toStrictEqual([PROGRAM_READS_INPUTS, JOIN_READS_CLIPS, ffmpegStateText('')])
   })

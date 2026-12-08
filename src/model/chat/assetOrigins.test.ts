@@ -37,6 +37,8 @@ function jobClip(id: string, jobId: string): string {
     src: '/home/u/.config/dez/assets/generated/video/one.mp4',
     url: null,
     expires: null,
+    fetchUrl: null,
+    fetchExpires: null,
     other: [{ name: MEDIA_TOOL_ATTRIBUTE, value: 'video' }, { name: MEDIA_MADE_BY_ATTRIBUTE, value: jobId }],
   })
 }

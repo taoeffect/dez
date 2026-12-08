@@ -29,7 +29,7 @@ const CLIP_URL = 'https://cdn.example/duck.mp4'
 /** The tag of a video with this id and these fields: by default, one that
  *  plays from `CLIP_URL`. */
 function clip(id: string, fields: Partial<MediaTagData> = {}): string {
-  return mediaTagText({ kind: 'video', id, type: 'video/mp4', src: null, url: CLIP_URL, expires: null, other: [], ...fields })
+  return mediaTagText({ kind: 'video', id, type: 'video/mp4', src: null, url: CLIP_URL, expires: null, fetchUrl: null, fetchExpires: null, other: [], ...fields })
 }
 
 const SEPARATOR = '\n\u001E\n'
@@ -113,6 +113,12 @@ describe('mentionedAssets', () => {
 
     expect(named.get('a')).toMatchObject({ kind: 'clip', tag: { id: 'a', src: null, url: CLIP_URL } })
     expect(named.get('b')).toMatchObject({ kind: 'clip', tag: { id: 'b', src: LINKED_VIDEO, url: CLIP_URL } })
+  })
+
+  it('keeps the fetch link of a clip and its end', () => {
+    const fetch = { fetchUrl: 'https://files.example/duck.mp4', fetchExpires: '2026-11-11T09:00:00.000Z' }
+
+    expect(mentionedAssets([{ role: 'agent', text: `${clip('a', fetch)}\nUse @a` }], [{ section: 0, id: 'a' }]).get('a')).toMatchObject({ kind: 'clip', tag: { id: 'a', ...fetch } })
   })
 
   it('leaves out a mention that names nothing, and keeps the asset of the last mention of an id', () => {

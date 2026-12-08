@@ -32,6 +32,8 @@ const VIDEO: MediaTagData = {
   src: SAVED_VIDEO,
   url: CLIP_URL,
   expires: '2026-11-11T09:30:00.000Z',
+  fetchUrl: null,
+  fetchExpires: null,
   other: [],
 }
 
@@ -42,8 +44,13 @@ const AUDIO: MediaTagData = {
   src: null,
   url: null,
   expires: null,
+  fetchUrl: null,
+  fetchExpires: null,
   other: [],
 }
+
+// The fetch link of a temp copy of a clip, and its end.
+const FETCHED: MediaTagData = { ...AUDIO, kind: 'video', id: 'b', type: 'video/mp4', fetchUrl: 'https://files.example/c.mp4?sig=2&x=1', fetchExpires: '2026-11-11T09:00:00.000Z' }
 
 // The data of a tag in a text, with no offsets.
 function read(text: string): MediaTagData[] {
@@ -139,6 +146,19 @@ describe('mediaTagText', () => {
     expect(SENTINEL_CHAR.test(text)).toBe(false)
     expect(read(text)).toStrictEqual([{ ...VIDEO, url: 'https://x.example/a', other: [{ name: 'job', value: 'j-1' }] }])
   })
+
+  it('writes the fetch link of a clip and its end after the source, and reads them back', () => {
+    const fetched = { ...FETCHED, src: CACHED_VIDEO, expires: '2026-11-11T09:30:00.000Z' }
+    const text = mediaTagText(fetched)
+
+    expect(text).toBe(`<dez:video id="b" type="video/mp4" src="${CACHED_VIDEO}" expires="2026-11-11T09:30:00.000Z" fetch-url="https://files.example/c.mp4?sig=2&amp;x=1" fetch-expires="2026-11-11T09:00:00.000Z"/>`)
+    expect(read(text)).toStrictEqual([fetched])
+  })
+
+  // A link with no end could stop working while a job waits.
+  it('writes no fetch link with no end', () => {
+    expect(mediaTagText({ ...FETCHED, fetchExpires: null })).toBe('<dez:video id="b" type="video/mp4"/>')
+  })
 })
 
 describe('mediaTagRequestText', () => {
@@ -147,6 +167,7 @@ describe('mediaTagRequestText', () => {
 
     expect(mediaTagRequestText(VIDEO)).toBe('<dez:video id="b" type="video/mp4"/>')
     expect(mediaTagRequestText(withJob)).toBe('<dez:audio id="c" type="audio/mpeg"/>')
+    expect(mediaTagRequestText(FETCHED)).toBe('<dez:video id="b" type="video/mp4"/>')
   })
 
   it('stays the same when the source of the clip changes', () => {
@@ -163,9 +184,27 @@ describe('mediaTagsForRequest', () => {
 
     expect(mediaTagsForRequest(text)).toBe(`See \`x\`:\n\`\`\`\n${mediaTagRequestText(VIDEO)}\n\`\`\`\n${mediaTagRequestText(AUDIO)}`)
   })
+
+  it('sends no fetch link', () => {
+    expect(mediaTagsForRequest(`See:\n${mediaTagText(FETCHED)}`)).toBe('See:\n<dez:video id="b" type="video/mp4"/>')
+  })
 })
 
 describe('findMediaTags', () => {
+  // A tag from before Dez kept fetch links has none.
+  it('reads a fetch link that Dez cannot send as none', () => {
+    const tag = (attributes: string) => `<dez:video id="b" type="video/mp4"${attributes}/>`
+    const none = { ...FETCHED, fetchUrl: null, fetchExpires: null }
+
+    expect([
+      tag(''),
+      tag(' fetch-url="http://files.example/c.mp4" fetch-expires="2026-11-11T09:00:00.000Z"'),
+      tag(' fetch-url="https://files.example/c d.mp4" fetch-expires="2026-11-11T09:00:00.000Z"'),
+      tag(' fetch-url="https://files.example/c.mp4" fetch-expires="soon"'),
+      tag(' fetch-url="https://files.example/c.mp4"'),
+    ].flatMap(read)).toStrictEqual([none, none, none, none, none])
+  })
+
   it('reads back what mediaTagText writes', () => {
     for (const tag of [VIDEO, AUDIO, { ...VIDEO, src: CACHED_VIDEO, other: [{ name: 'job', value: 'j-1' }] }]) {
       expect(read(mediaTagText(tag))).toStrictEqual([tag])
@@ -293,6 +332,13 @@ describe('savedMediaTag and unsavedMediaTag', () => {
     const [tag] = findMediaTags(mediaTagText({ ...VIDEO, src: CLIP_URL }), 'agent')
     expect(savedMediaTag(tag, SAVED_VIDEO)).toStrictEqual({ ...tag, src: SAVED_VIDEO })
   })
+
+  it('keeps the fetch link and its end through a save and a delete', () => {
+    const fromCopy: MediaTagData = { ...FETCHED, src: CACHED_VIDEO, expires: '2026-11-11T09:30:00.000Z', other }
+    const saved = savedMediaTag(fromCopy, SAVED_VIDEO)
+
+    expect([saved, unsavedMediaTag(saved)]).toStrictEqual([{ ...fromCopy, src: SAVED_VIDEO, expires: null }, { ...fromCopy, src: null, expires: null }])
+  })
 })
 
 describe('mediaTagTextWithKeptMark and isKeptClip', () => {
@@ -369,6 +415,7 @@ describe('mediaTagsAsLinks', () => {
   it('gives only the label of a clip with no saved file and no URL', () => {
     expect(mediaTagsAsLinks(mediaTagText(AUDIO), 'agent')).toBe('[audio]')
     expect(mediaTagsAsLinks(mediaTagText({ ...VIDEO, src: CACHED_VIDEO, url: null }), 'agent')).toBe('[video]')
+    expect(mediaTagsAsLinks(mediaTagText({ ...FETCHED, src: CACHED_VIDEO }), 'agent')).toBe('[video]')
   })
 
   it('links to a linked file, and takes no relative path as a file', () => {

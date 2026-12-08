@@ -354,7 +354,7 @@ function dropPath(path: string, plan: AddPlan, tabId: string, mayLink: boolean):
 function assetText(file: Exclude<AddedFile, { kind: 'data' }>, id: string): string {
   if (file.kind === 'image') return imageMarkdown(file.path, [{ key: 'id', value: id }])
   const { clip, path } = file
-  return mediaTagText({ kind: clip.kind, id, type: clip.type, src: path, url: null, expires: null, other: [] })
+  return mediaTagText({ kind: clip.kind, id, type: clip.type, src: path, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 }
 
 /** The text that puts `text` (image references, media tags, and the paths

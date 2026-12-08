@@ -8,8 +8,8 @@ import { APP_DIR, ENDED, native, refusalOf, resetNative, running, writes } from 
 
 // The audio clip `b`, a saved MP3 file, and the video clip `c`, a WebM
 // file that the provider below does not take.
-const SONG: ClipAttachment = { kind: 'audio', id: 'b', type: 'audio/mpeg', src: `${APP_DIR}/assets/generated/audio/song.mp3`, url: null, expires: null }
-const FILM: ClipAttachment = { kind: 'video', id: 'c', type: 'video/webm', src: `${APP_DIR}/assets/video/film.webm`, url: null, expires: null }
+const SONG: ClipAttachment = { kind: 'audio', id: 'b', type: 'audio/mpeg', src: `${APP_DIR}/assets/generated/audio/song.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
+const FILM: ClipAttachment = { kind: 'video', id: 'c', type: 'video/webm', src: `${APP_DIR}/assets/video/film.webm`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
 const RULES: ChatClipRules = { audioFormats: ['mp3', 'wav'], videoTypes: ['video/mp4'], maxBytes: 1000 }
 
 // The file names that the runs of a clip write, in their order.

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { MODEL_OUTPUT_IDS } from '../modelOutputs'
-import { CLIP_USES, type ClipKindRules, type InputClipRules } from '../providers/clipInputs'
+import { CLIP_USES, type ClipKindRules, type InputClipRules, type InputField } from '../providers/clipInputs'
 import type { InputImageRules } from '../providers/clipImages'
 import { isValidProviderId } from '../providers/config'
 import { imageSizeRules, positiveLimit } from '../providers/imageSize'
@@ -63,23 +63,39 @@ function promptNameWithNumber(value: unknown): string | undefined {
   return typeof value === 'string' && value.includes('{n}') ? value : undefined
 }
 
+// The request fields of the images or the clips of a kind (`InputField`,
+// src/model/providers/clipInputs.ts). Strict: wrong fields would send each
+// file in a field that the model does not read, so a bad list (also one
+// with a list field before its end) drops the rules that hold it (with
+// them the model, or the clip kind), and the next model check gives them
+// again.
+const inputFieldsSchema = z.array(z.strictObject({
+  name: z.string().min(1),
+  dataName: z.string().min(1).optional(),
+  list: z.literal(true).optional(),
+  frame: z.enum(['first', 'last']).optional(),
+})).min(1).refine((fields) => fields.every((field, index) => !field.list || index === fields.length - 1))
+
 // InputImageRules (src/model/providers/clipImages.ts). A bad size rule is
 // dropped alone (`imageSizeRules`), and the model stays: its images then
-// go as they are, and the provider checks them. A fewest count above the
-// most count is no rule, so it is dropped too. So is a prompt name with no
-// `{n}` (the images then keep their ids in the prompt), and a bad
-// `whenParameter` (the model's own rules then apply).
-const ownImageRulesShape = { maxImages: z.number().int().positive(), minImages: z.unknown(), size: z.unknown(), references: z.unknown() }
+// go as they are, and the provider checks them. So is a bad byte limit. A
+// fewest count above the most count is no rule, so it is dropped too. So
+// is a prompt name with no `{n}` (the images then keep their ids in the
+// prompt), and a bad `whenParameter` (the model's own rules then apply).
+const ownImageRulesShape = { maxImages: z.number().int().positive(), minImages: z.unknown(), size: z.unknown(), maxBytes: z.unknown(), references: z.unknown(), fields: inputFieldsSchema.optional() }
 
-function ownImageRules({ maxImages, minImages, size, references }: { maxImages: number, minImages?: unknown, size?: unknown, references?: unknown }): Omit<InputImageRules, 'whenParameter'> {
+function ownImageRules({ maxImages, minImages, size, maxBytes, references, fields }: { maxImages: number, minImages?: unknown, size?: unknown, maxBytes?: unknown, references?: unknown, fields?: InputField[] }): Omit<InputImageRules, 'whenParameter'> {
   const sizeRules = isRecord(size) ? imageSizeRules(size) : undefined
   const fewest = positiveLimit(minImages, true)
+  const most = positiveLimit(maxBytes, true)
   const promptName = isRecord(references) ? promptNameWithNumber(references.promptName) : undefined
   return {
     maxImages,
     ...(fewest !== undefined && fewest <= maxImages && { minImages: fewest }),
     ...(sizeRules && { size: sizeRules }),
+    ...(most !== undefined && { maxBytes: most }),
     ...(isRecord(references) && { references: promptName === undefined ? {} : { promptName } }),
+    ...(fields && { fields }),
   }
 }
 
@@ -95,7 +111,8 @@ const inputImageRulesSchema = z.object({ ...ownImageRulesShape, whenParameter: z
 // alone, and the kind stays with its use: the provider then checks what
 // Dez does not. A least length above the most length is no rule, so it is
 // dropped too, and so is a prompt name with no `{n}` (the clips then keep
-// their ids in the prompt). A kind with no known use is dropped.
+// their ids in the prompt). A kind with no known use, or with bad fields
+// (`inputFieldsSchema`), is dropped.
 const clipKindRulesSchema = z.object({
   use: z.enum(CLIP_USES),
   maxClips: z.unknown(),
@@ -106,6 +123,8 @@ const clipKindRulesSchema = z.object({
   types: z.unknown(),
   promptName: z.unknown(),
   urlOnly: z.unknown(),
+  takesLinks: z.unknown(),
+  fields: inputFieldsSchema.optional(),
 }).transform((rules): ClipKindRules => {
   const maxClips = positiveLimit(rules.maxClips, true)
   const maxSeconds = positiveLimit(rules.maxSeconds, false)
@@ -124,6 +143,8 @@ const clipKindRulesSchema = z.object({
     ...(types && { types }),
     ...(promptName !== undefined && { promptName }),
     ...(rules.urlOnly === true && { urlOnly: true }),
+    ...(rules.takesLinks === true && { takesLinks: true }),
+    ...(rules.fields && { fields: rules.fields }),
   }
 })
 

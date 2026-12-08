@@ -463,7 +463,7 @@ describe('keptMiddleMessages', () => {
 
 describe('middleMessageStarts', () => {
   it('gives the start of each middle message on one line, with a label and the id in place of each image and clip, and a label in place of each app', () => {
-    const screen = mediaTagText({ kind: 'video', id: 'd', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, other: [] })
+    const screen = mediaTagText({ kind: 'video', id: 'd', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const sections = [
       user('u0', 'Make a film.'),
       reply('r0', 'ok'),
@@ -506,7 +506,7 @@ describe('middleMessageStarts', () => {
   })
 
   it('drops the id label of a clip that the cut splits', () => {
-    const clip = mediaTagText({ kind: 'video', id: 'ab', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, other: [] })
+    const clip = mediaTagText({ kind: 'video', id: 'ab', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const sections = [user('u0', 'Make a fox.'), reply('r0', 'ok'), user('u1', `${'x'.repeat(149)}\n${clip}\nmore words.`), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')]
 
     expect(middleMessageStarts(compactionScope(sections, 'r'))).toStrictEqual([`${'x'.repeat(149)}…`])

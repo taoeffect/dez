@@ -19,8 +19,8 @@ import {
 } from './audioTool'
 import { refusal } from './testing'
 
-const SONG: MediaTagData = { kind: 'audio', id: 'b', type: 'audio/mpeg', src: 'https://cdn.example/b.mp3', url: 'https://cdn.example/b.mp3', expires: null, other: [] }
-const VIDEO: MediaTagData = { kind: 'video', id: 'c', type: 'video/mp4', src: null, url: null, expires: null, other: [] }
+const SONG: MediaTagData = { kind: 'audio', id: 'b', type: 'audio/mpeg', src: 'https://cdn.example/b.mp3', url: 'https://cdn.example/b.mp3', expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+const VIDEO: MediaTagData = { kind: 'video', id: 'c', type: 'video/mp4', src: null, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 const IMAGE = '![id=a](/home/u/.config/dez/assets/images/red.png)'
 
 function section(role: Section['role'], text: string): Section {

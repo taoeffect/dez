@@ -1164,9 +1164,16 @@ describe('venice clip jobs', () => {
   })
 
   // The server of the URL answers no range request, so no player can seek
-  // in a clip that plays from it.
-  it('gives the download URL of the queue answer as a file to copy when the job is done', () => {
-    expect(videoJob({ queue_id: 'q-1', download_url: DOWNLOAD_URL }).state({ status: 'COMPLETED' })).toStrictEqual({ fileUrls: [DOWNLOAD_URL] })
+  // in a clip that plays from it. The URL is the fetch link of the clip
+  // until 24 hours after the request; a job whose send time Dez does not
+  // know (a resume from before Dez kept it) gives no end.
+  it('gives the download URL of the queue answer as a file to copy when the job is done, with the end of its link', () => {
+    const sentAt = Date.parse('2026-11-12T10:00:00.000Z')
+
+    expect([
+      veniceClips.job('video', VENICE_URL, 'wan', { queue_id: 'q-1', download_url: DOWNLOAD_URL }, sentAt).state({ status: 'COMPLETED' }),
+      videoJob({ queue_id: 'q-1', download_url: DOWNLOAD_URL }).state({ status: 'COMPLETED' }),
+    ]).toStrictEqual([{ fileUrls: [DOWNLOAD_URL], fetchExpires: sentAt + 24 * 60 * 60 * 1000 }, { fileUrls: [DOWNLOAD_URL] }])
   })
 
   it.each([

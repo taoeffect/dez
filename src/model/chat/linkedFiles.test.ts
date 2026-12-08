@@ -32,7 +32,7 @@ describe('isInFolder and dropCopiesFile', () => {
 
 describe('holdsLinkedFile', () => {
   const image = (path: string) => imageMarkdown(path, [{ key: 'id', value: 'a' }])
-  const clip = (src: string | null, url: string | null = null) => mediaTagText({ kind: 'audio', id: 'b', type: 'audio/wav', src, url, expires: null, other: [] })
+  const clip = (src: string | null, url: string | null = null) => mediaTagText({ kind: 'audio', id: 'b', type: 'audio/wav', src, url, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
   it('finds a linked image reference and a clip tag with a linked src', () => {
     expect(holdsLinkedFile(`See ${image('/home/u/Pictures/My photo (1).JPG')} here`)).toBe(true)

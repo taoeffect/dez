@@ -145,7 +145,7 @@ describe('modelUsage', () => {
     })
 
     it('tells that clips can go exactly when a call that names a clip sends it', () => {
-      const song: MediaTagData = { kind: 'audio', id: 'a', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s.mp3', url: null, expires: null, other: [] }
+      const song: MediaTagData = { kind: 'audio', id: 'a', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
       const film: MediaTagData = { ...song, kind: 'video', id: 'b', type: 'video/mp4', src: '/home/u/.cache/dez/media/v.mp4' }
       const sections = [reply('r', `${mediaTagText(song)}\n${mediaTagText(film)}`)]
       const sendsClip = (model: ModelInfo, chatClips: ChatClipRules | undefined, id: string) => {
@@ -289,8 +289,8 @@ describe('modelUsage', () => {
     })
 
     describe('the clips of the message', () => {
-      const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s.mp3', url: null, expires: null, other: [] }
-      const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: '/home/u/.cache/dez/media/d.mp4', url: null, expires: null, other: [] }
+      const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+      const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: '/home/u/.cache/dez/media/d.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
       const RAIN: MediaTagData = { ...SONG, id: 'e', src: '/home/u/.cache/dez/media/r.mp3' }
       const clipsReply = reply('a1', `![id=a](${FIRST})\n${mediaTagText(SONG)}\n${mediaTagText(DANCE)}\n${mediaTagText(RAIN)}`)
       // A message with clips that it names and a clip file that the user

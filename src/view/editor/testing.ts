@@ -33,7 +33,7 @@ import { markdownToolCalls } from './toolCalls'
 export const CHIP = toolBlockText({ id: 'a', name: 'model_list', status: 'success', arguments: { filter: 'gemini' }, result: 'ok' })
 
 /** A video tag: a player in a section of either role. */
-export const PLAYER = mediaTagText({ kind: 'video', id: 'a', type: 'video/webm', src: 'https://cdn.example/v.webm', url: 'https://cdn.example/v.webm', expires: null, other: [] })
+export const PLAYER = mediaTagText({ kind: 'video', id: 'a', type: 'video/webm', src: 'https://cdn.example/v.webm', url: 'https://cdn.example/v.webm', expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
 /** An app tag: a card in a section of either role. */
 export const APP_CARD = appTagText('notes')
@@ -42,7 +42,7 @@ export const APP_CARD = appTagText('notes')
 export const RED = idImage('/home/u/.config/dez/assets/images/red.png', 'a')
 
 /** An audio clip from a URL that a mention names as `@b`. */
-export const SONG = mediaTagText({ kind: 'audio', id: 'b', type: 'audio/mpeg', src: null, url: 'https://cdn.example/s.mp3', expires: null, other: [] })
+export const SONG = mediaTagText({ kind: 'audio', id: 'b', type: 'audio/mpeg', src: null, url: 'https://cdn.example/s.mp3', expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 
 /** The reference of an image that a compaction keeps out of view, with the
  *  model mark of `model` when given. */
@@ -53,7 +53,7 @@ export function keptImage(id = 'b', model?: ModelRef): string {
 /** The tag of a clip (a saved one, unless `src` is given) that a
  *  compaction keeps out of view. */
 export function keptClip(id = 'c', src = HIDDEN_CLIP_PATH): string {
-  return mediaTagTextWithKeptMark({ kind: 'audio', id, type: 'audio/wav', src, url: null, expires: null, other: [] }, true)
+  return mediaTagTextWithKeptMark({ kind: 'audio', id, type: 'audio/wav', src, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }, true)
 }
 
 /** The doc of `texts`, one section each. */
@@ -116,7 +116,7 @@ export function longConversation({ turns = 6, jobs = 1, resultChars = 40, compac
     const picture = lastPicture = newId()
     const pictureText = idImage(`/home/u/.config/dez/assets/generated/images/shown-${index + 1}.png`, picture)
     const clip = newId()
-    const clipText = mediaTagText({ kind: 'video', id: clip, type: 'video/webm', src: null, url: `https://cdn.example/shown-${index + 1}.webm`, expires: null, other: [] })
+    const clipText = mediaTagText({ kind: 'video', id: clip, type: 'video/webm', src: null, url: `https://cdn.example/shown-${index + 1}.webm`, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const inTable = idImage(`/home/u/.config/dez/assets/generated/images/cell-${index + 1}.png`, newId())
     return [
       '',

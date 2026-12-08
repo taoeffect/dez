@@ -1819,9 +1819,998 @@
         "latent-diffusion"
       ],
       "category": "Avatars"
+    },
+    {
+      "id": "kling-4.0",
+      "object": "model",
+      "created": 1792540800,
+      "owned_by": "kling",
+      "name": "Kling 4.0",
+      "description": "Kling 4.0 by Kuaishou creates 3–30 second videos at 720p or 1080p with synchronized stereo audio. Generate from text or images, guide motion with ordered keyframes and image, video or audio references, edit existing footage, or append a new segment with an optional ending frame.",
+      "architecture": {
+        "modality": "text+image+video+audio->video",
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "available": true,
+        "per_second_by_resolution": {
+          "720p": 0.1727,
+          "1080p": 0.2585
+        },
+        "video_input_per_counted_second_by_resolution": {
+          "720p": 0.1034,
+          "1080p": 0.1551
+        },
+        "minimum": 0.5181,
+        "note": "Video reference/edit: output seconds plus max(output seconds, combined input-video seconds capped at 30 and rounded up to the next whole second). Reference audio is not charged. Extension charges only new seconds. Input-video duration is verified before billing."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": true,
+        "audio_generation": true,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 2500,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Generation mode",
+            "default": "image-to-video",
+            "options": [
+              {
+                "value": "text-to-video",
+                "label": "Text to video"
+              },
+              {
+                "value": "image-to-video",
+                "label": "Image to video"
+              },
+              {
+                "value": "reference-to-video",
+                "label": "Reference to video"
+              },
+              {
+                "value": "video-edit",
+                "label": "Edit video"
+              },
+              {
+                "value": "video-extend",
+                "label": "Extend video"
+              }
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "label": "Output duration / new extension seconds",
+            "default": "5",
+            "options": [
+              {
+                "value": "auto",
+                "label": "Follow source (edit only)"
+              },
+              {
+                "value": "3",
+                "label": "3 seconds"
+              },
+              {
+                "value": "4",
+                "label": "4 seconds"
+              },
+              {
+                "value": "5",
+                "label": "5 seconds"
+              },
+              {
+                "value": "6",
+                "label": "6 seconds"
+              },
+              {
+                "value": "7",
+                "label": "7 seconds"
+              },
+              {
+                "value": "8",
+                "label": "8 seconds"
+              },
+              {
+                "value": "9",
+                "label": "9 seconds"
+              },
+              {
+                "value": "10",
+                "label": "10 seconds"
+              },
+              {
+                "value": "11",
+                "label": "11 seconds"
+              },
+              {
+                "value": "12",
+                "label": "12 seconds"
+              },
+              {
+                "value": "13",
+                "label": "13 seconds"
+              },
+              {
+                "value": "14",
+                "label": "14 seconds"
+              },
+              {
+                "value": "15",
+                "label": "15 seconds"
+              },
+              {
+                "value": "16",
+                "label": "16 seconds"
+              },
+              {
+                "value": "17",
+                "label": "17 seconds"
+              },
+              {
+                "value": "18",
+                "label": "18 seconds"
+              },
+              {
+                "value": "19",
+                "label": "19 seconds"
+              },
+              {
+                "value": "20",
+                "label": "20 seconds"
+              },
+              {
+                "value": "21",
+                "label": "21 seconds"
+              },
+              {
+                "value": "22",
+                "label": "22 seconds"
+              },
+              {
+                "value": "23",
+                "label": "23 seconds"
+              },
+              {
+                "value": "24",
+                "label": "24 seconds"
+              },
+              {
+                "value": "25",
+                "label": "25 seconds"
+              },
+              {
+                "value": "26",
+                "label": "26 seconds"
+              },
+              {
+                "value": "27",
+                "label": "27 seconds"
+              },
+              {
+                "value": "28",
+                "label": "28 seconds"
+              },
+              {
+                "value": "29",
+                "label": "29 seconds"
+              },
+              {
+                "value": "30",
+                "label": "30 seconds"
+              }
+            ],
+            "min": 3,
+            "max": 30
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "1080p",
+            "options": [
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          "keyframes": {
+            "type": "array",
+            "max_items": 9,
+            "description": "Ordered middle JPEG/PNG frame URLs in image mode; start, end and middle frames share a 10-image limit."
+          },
+          "reference_images": {
+            "type": "text",
+            "label": "Reference image URLs",
+            "description": "Reference/edit mode. Up to 10 images including the optional start frame. Prompt tags @Image1, @Image2.",
+            "default": "",
+            "max_items": 10,
+            "aliases": [
+              "image_urls",
+              "referenceImages"
+            ]
+          },
+          "reference_videos": {
+            "type": "text",
+            "label": "Reference video URLs",
+            "description": "Reference mode: up to 5 readable videos; at most 30 seconds combined are used. Billing requires verified whole-second input duration.",
+            "default": "",
+            "max_items": 5,
+            "aliases": [
+              "video_urls",
+              "referenceVideos"
+            ]
+          },
+          "reference_audios": {
+            "type": "array",
+            "max_items": 3,
+            "description": "Reference mode: 5–30-second audio clips. All references share a 15-file limit."
+          },
+          "keep_original_sound": {
+            "type": "select",
+            "label": "Original video sound",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "Default for mode"
+              },
+              {
+                "value": "true",
+                "label": "Keep original sound"
+              },
+              {
+                "value": "false",
+                "label": "Generate new sound"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Required except in image mode. Maximum 2500 characters."
+          },
+          "imageUrl": {
+            "type": "string",
+            "aliases": [
+              "imageDataUrl",
+              "start_image_url",
+              "image_url",
+              "image"
+            ],
+            "description": "Required starting JPEG/PNG for image-to-video; optional first numbered image in reference mode. At most 30 MB."
+          },
+          "videoUrl": {
+            "type": "string",
+            "description": "Required source video in edit/extend mode. Extension returns the original plus new segment; only new seconds are charged."
+          },
+          "lastImageUrl": {
+            "type": "string",
+            "aliases": [
+              "lastImageDataUrl",
+              "end_image_url"
+            ],
+            "description": "Optional ending JPEG/PNG in image or extend mode. At most 30 MB."
+          }
+        },
+        "defaults": {
+          "mode": "image-to-video",
+          "duration": "5",
+          "resolution": "1080p",
+          "aspect_ratio": "auto",
+          "keyframes": ""
+        }
+      },
+      "icon_url": "/icons/Kling.svg",
+      "tags": [
+        "kling",
+        "video",
+        "text-to-video",
+        "image-to-video",
+        "reference-to-video",
+        "audio",
+        "audio-reference",
+        "video-edit",
+        "video-extend"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "copycat/clone",
+      "object": "model",
+      "created": 1795392000,
+      "owned_by": "nanogpt",
+      "name": "Copycat Clone",
+      "description": "Upload one reference video (a ranking, two-host podcast, street interview or talking-to-camera clip). The prompt is optional. Reference images are optional. Price: $0.70 per video plus $0.05/s at 480p, $0.10/s at 720p or $0.20/s at 1080p for the requested 8–60 seconds (15 seconds at 720p costs $2.20).",
+      "architecture": {
+        "modality": "text+video->video",
+        "input_modalities": [
+          "text",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "unit": "USD/requested_second",
+        "fixed_per_request": 0.7,
+        "per_second_by_resolution": {
+          "480p": 0.05,
+          "720p": 0.1,
+          "1080p": 0.2
+        },
+        "minimum_billable_duration": 8,
+        "maximum_billable_duration": 60,
+        "default_resolution": "720p",
+        "default_duration": 15,
+        "billing": "$0.70 per request plus the requested duration (whole seconds, 8–60) at $0.05/s (480p), $0.10/s (720p) or $0.20/s (1080p). The finished video length can differ from the requested duration; billing uses the requested duration. Other options have no extra charge."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "subscription": {
+        "included": false
+      },
+      "zero_data_retention": false,
+      "supported_parameters": {
+        "max_prompt_characters": 4000,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "duration": {
+            "type": "integer",
+            "min": 8,
+            "max": 60,
+            "default": 15,
+            "description": "Requested length in whole seconds. Billing uses this value; the finished video can be slightly shorter or longer."
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "720p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p ($0.05/s)"
+              },
+              {
+                "value": "720p",
+                "label": "720p ($0.10/s)"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p ($0.20/s)"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "9:16",
+            "options": [
+              {
+                "value": "9:16",
+                "label": "9:16 vertical"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9 landscape"
+              }
+            ]
+          },
+          "captions": {
+            "type": "switch",
+            "label": "Captions",
+            "description": "Burn word-timed captions into the video.",
+            "default": true
+          },
+          "caption_style": {
+            "type": "select",
+            "label": "Caption style",
+            "default": "bold",
+            "options": [
+              {
+                "value": "bold",
+                "label": "Bold (current word boxed)"
+              },
+              {
+                "value": "highlight",
+                "label": "Highlight (current word yellow)"
+              },
+              {
+                "value": "clean",
+                "label": "Clean (plain white)"
+              },
+              {
+                "value": "boxed",
+                "label": "Boxed (white on dark)"
+              }
+            ],
+            "showWhen": {
+              "captions": true
+            }
+          },
+          "language": {
+            "type": "text",
+            "label": "Language (optional)",
+            "description": "Speech and caption language as a code or English name. Leave empty to follow the prompt.",
+            "placeholder": "en, Spanish, pt-BR…",
+            "default": ""
+          },
+          "script": {
+            "type": "text",
+            "label": "Script (optional)",
+            "description": "Lines spoken word for word, split across the takes in order. Up to 5,000 characters; keep it short enough for the duration.",
+            "default": ""
+          },
+          "presenter_image": {
+            "type": "string",
+            "label": "Presenter photo URL (optional)",
+            "description": "Optional HTTPS image URL or image data URL of a person or character.",
+            "default": ""
+          },
+          "presenter_audio": {
+            "type": "string",
+            "label": "Presenter voice URL (optional)",
+            "description": "Optional HTTPS URL linking directly to an audio file.",
+            "default": ""
+          },
+          "guest_image": {
+            "type": "string",
+            "label": "Second person photo URL (optional)",
+            "default": "",
+            "description": "Optional HTTPS image URL or image data URL of a person or character."
+          },
+          "guest_audio": {
+            "type": "string",
+            "label": "Second person voice URL (optional)",
+            "default": "",
+            "description": "Optional HTTPS URL linking directly to an audio file."
+          },
+          "background_music": {
+            "type": "string",
+            "label": "Background music URL (optional)",
+            "description": "Optional HTTPS URL linking directly to an audio file.",
+            "default": ""
+          },
+          "prompt": {
+            "type": "string",
+            "required": false,
+            "description": "Optional topic for the new video, up to 4,000 characters. Without one, a topic in the spirit of the reference is chosen."
+          },
+          "reference_images": {
+            "type": "array",
+            "max_items": 6,
+            "aliases": [
+              "referenceImages"
+            ],
+            "description": "Optional HTTPS image URLs or image data URLs of products, objects or places to show."
+          },
+          "videoUrl": {
+            "type": "string",
+            "required": true,
+            "aliases": [
+              "video",
+              "video_url",
+              "videoDataUrl"
+            ],
+            "description": "Required reference video: a ranking, two-host podcast, street interview or talking-to-camera clip whose format is copied. Its length does not affect the price."
+          }
+        },
+        "defaults": {
+          "duration": 15,
+          "resolution": "720p",
+          "aspect_ratio": "9:16",
+          "captions": true,
+          "caption_style": "bold",
+          "language": "",
+          "script": "",
+          "presenter_image": "",
+          "presenter_audio": "",
+          "guest_image": "",
+          "guest_audio": "",
+          "background_music": ""
+        }
+      },
+      "icon_url": "/icons/icon-192x192.png",
+      "tags": [
+        "video-reference",
+        "short-form",
+        "format-clone"
+      ],
+      "category": "More"
+    },
+    {
+      "id": "longcat-avatar-1.6",
+      "object": "model",
+      "created": 1794873600,
+      "owned_by": "longcat",
+      "name": "LongCat Avatar 1.6",
+      "description": "Animate one person or two people from an image and speech or singing audio. Supports lip-synced talking and singing, optional expression prompts, simultaneous or sequential two-person dialogue, and 480p or 720p output. Clips are limited to 64 seconds; longer audio is trimmed.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "unit": "USD/input_audio_second",
+        "per_second_by_resolution": {
+          "480p": 0.04,
+          "720p": 0.08
+        },
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 64,
+        "default_resolution": "480p",
+        "billing": "Each measured audio track is rounded up to whole seconds. Single: audio length. Two people: longer rounded track for meanwhile; sum of rounded tracks for sequential order. Minimum 3 and maximum 64 billable seconds. Longer audio is trimmed. One output; prompt and seed have no extra charge."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": true,
+        "nsfw": false
+      },
+      "subscription": {
+        "included": false
+      },
+      "zero_data_retention": false,
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "generation_mode": {
+            "type": "select",
+            "label": "People",
+            "default": "single",
+            "options": [
+              {
+                "value": "single",
+                "label": "One person"
+              },
+              {
+                "value": "multi",
+                "label": "Two people"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ]
+          },
+          "left_audio": {
+            "type": "string",
+            "label": "Left audio URL",
+            "description": "Required in multi mode: audio for the person on the left.",
+            "default": "",
+            "showWhen": {
+              "generation_mode": "multi"
+            }
+          },
+          "right_audio": {
+            "type": "string",
+            "label": "Right audio URL",
+            "description": "Required in multi mode: audio for the person on the right.",
+            "default": "",
+            "showWhen": {
+              "generation_mode": "multi"
+            }
+          },
+          "order": {
+            "type": "select",
+            "label": "Speaking order",
+            "default": "meanwhile",
+            "options": [
+              {
+                "value": "meanwhile",
+                "label": "Together"
+              },
+              {
+                "value": "left_right",
+                "label": "Left then right"
+              },
+              {
+                "value": "right_left",
+                "label": "Right then left"
+              }
+            ],
+            "showWhen": {
+              "generation_mode": "multi"
+            }
+          },
+          "seed": {
+            "type": "integer",
+            "label": "Seed",
+            "description": "-1 chooses a random seed.",
+            "default": -1,
+            "step": 1
+          },
+          "imageUrl": {
+            "type": "string",
+            "required": true,
+            "aliases": [
+              "image",
+              "image_url",
+              "imageDataUrl"
+            ],
+            "description": "One image showing the person or both people."
+          },
+          "audio": {
+            "type": "string",
+            "aliases": [
+              "audioUrl",
+              "audio_url",
+              "audioDataUrl"
+            ],
+            "description": "Required in single mode. Audio is measured from pinned input bytes before billing."
+          },
+          "prompt": {
+            "type": "string",
+            "required": false,
+            "description": "Optional expression and motion directions."
+          }
+        },
+        "defaults": {
+          "generation_mode": "single",
+          "resolution": "480p",
+          "left_audio": "",
+          "right_audio": "",
+          "order": "meanwhile",
+          "seed": -1
+        }
+      },
+      "icon_url": "/icons/LongCat.svg",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "longcat",
+        "multi-speaker"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "minimax/h3-lite",
+      "object": "model",
+      "created": 1792800000,
+      "owned_by": "minimax",
+      "name": "MiniMax H3 Lite",
+      "description": "MiniMax H3 Lite creates 4–15 second videos at 480p or 768p with native audio. Generate from text, animate a starting image with an optional end frame, or combine up to nine image, three video, and three audio references. Reference clips must be 2–15 seconds each, totaling at most 15 seconds per media type. Audio references require an image or video. Frame guidance and reference inputs cannot be combined.",
+      "architecture": {
+        "modality": "text+image+video+audio->video",
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.17,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": true,
+        "audio_generation": true,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 7000,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Mode",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "text-to-video",
+                "label": "text-to-video"
+              },
+              {
+                "value": "image-to-video",
+                "label": "image-to-video"
+              },
+              {
+                "value": "reference-to-video",
+                "label": "reference-to-video"
+              }
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "label": "Duration",
+            "default": "5",
+            "options": [
+              {
+                "value": "4",
+                "label": "4 seconds"
+              },
+              {
+                "value": "5",
+                "label": "5 seconds"
+              },
+              {
+                "value": "6",
+                "label": "6 seconds"
+              },
+              {
+                "value": "7",
+                "label": "7 seconds"
+              },
+              {
+                "value": "8",
+                "label": "8 seconds"
+              },
+              {
+                "value": "9",
+                "label": "9 seconds"
+              },
+              {
+                "value": "10",
+                "label": "10 seconds"
+              },
+              {
+                "value": "11",
+                "label": "11 seconds"
+              },
+              {
+                "value": "12",
+                "label": "12 seconds"
+              },
+              {
+                "value": "13",
+                "label": "13 seconds"
+              },
+              {
+                "value": "14",
+                "label": "14 seconds"
+              },
+              {
+                "value": "15",
+                "label": "15 seconds"
+              }
+            ],
+            "min": 4,
+            "max": 15,
+            "step": 1
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "768p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "768p",
+                "label": "768p"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect Ratio",
+            "description": "Image-to-video follows the starting image. Text and reference generation require a concrete ratio.",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "21:9",
+                "label": "21:9"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              }
+            ]
+          },
+          "reference_images": {
+            "type": "text",
+            "label": "Reference image URLs",
+            "description": "Up to nine image URLs, as an array, JSON array or one per line. Starting images count as a reference in reference mode. Images must be 256–5760 pixels per side, aspect ratio 0.4–2.5.",
+            "default": "",
+            "max_items": 9,
+            "aliases": [
+              "referenceImages",
+              "referenceImageUrls",
+              "images"
+            ]
+          },
+          "reference_videos": {
+            "type": "text",
+            "label": "Reference video URLs",
+            "description": "Up to three MP4/MOV reference videos, at most 50 MB per file, 256–5760 pixels per side, aspect ratio 0.4–2.5 and 23.976–60 FPS. Each clip must be 2–15 seconds, at most 15 seconds combined. Duration is verified before billing.",
+            "default": "",
+            "max_items": 3,
+            "aliases": [
+              "referenceVideos",
+              "referenceVideoUrls",
+              "videos",
+              "videoUrl"
+            ]
+          },
+          "reference_audios": {
+            "type": "text",
+            "label": "Reference audio URLs",
+            "description": "Up to three WAV/MP3 reference audio clips, at most 15 MB per file, 2–15 seconds each, at most 15 seconds combined. Requires an image or video reference. No input-audio charge.",
+            "default": "",
+            "max_items": 3,
+            "aliases": [
+              "referenceAudios",
+              "referenceAudioUrls",
+              "audios",
+              "audioUrl"
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "label": "Start Image",
+            "required": false,
+            "description": "Optional start frame for image-to-video. Public HTTP(S) image URL or base64 image data URI (data:image/...;base64,...). Raw base64 without the data URI prefix is not supported. Omit start and end images for text-to-video. Images must be 256–5760 pixels per side, aspect ratio 0.4–2.5.",
+            "aliases": [
+              "imageDataUrl",
+              "image_url",
+              "image"
+            ]
+          },
+          "lastImageUrl": {
+            "type": "string",
+            "format": "uri",
+            "label": "End Image",
+            "required": false,
+            "description": "Optional end frame for image-to-video. Requires a start image. Public HTTP(S) image URL or base64 image data URI (data:image/...;base64,...). Raw base64 without the data URI prefix is not supported. End frames cannot be combined with reference media or reference-to-video mode.",
+            "aliases": [
+              "lastImageDataUrl",
+              "endImageDataUrl",
+              "last_image",
+              "last_image_url",
+              "endImageUrl",
+              "end_image_url",
+              "end_image"
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "required": true,
+            "max": 7000,
+            "description": "Required in every mode, 1–7000 characters."
+          }
+        },
+        "defaults": {
+          "mode": "auto",
+          "duration": "5",
+          "resolution": "768p",
+          "aspect_ratio": "16:9",
+          "reference_images": "",
+          "reference_videos": "",
+          "reference_audios": ""
+        }
+      },
+      "icon_url": "/icons/Minimax.svg",
+      "tags": [
+        "audio",
+        "audio-reference"
+      ],
+      "category": "video"
     }
   ],
   "meta": {
-    "count": 10
+    "count": 14
   }
 }

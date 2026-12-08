@@ -21,10 +21,10 @@ import { nativeResponseJson, nativeResponseText, readNativeChunkBytes, type Nati
 import { saveChatAudio } from './chatAudio'
 import { chatImageCopies, chatImageKey } from './chatImageCopies'
 import { chatRequestCost } from './chatUsage'
-import { clipFileProblem, clipTagProblem, hasLengthRules, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
-import { inputImageRulesFor, missingImageProblem } from './clipImages'
+import { clipFileProblem, clipLink, clipTagProblem, hasLengthRules, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
+import { imageBytesProblem, inputImageRulesFor, missingImageProblem } from './clipImages'
 import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendImageJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
-import { assertProviderResponseOk, explainedProviderError, InputImageError, providerConnectionError, UnusableAnswerError } from './errors'
+import { assertProviderResponseOk, explainedProviderError, InputImageError, JobNotMadeError, providerConnectionError, UnusableAnswerError, withoutLinks } from './errors'
 import { generatedImage, generatedImageFromUrl } from './generatedImages'
 import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
 import { knownLimitsOf, type KnownLimit } from './knownLimits'
@@ -86,8 +86,12 @@ type ClipSource =
 // it goes in an upload of the provider (`uploaded`), which is public
 // (`wavCopyReason`).
 // A clip of a kind that the model takes only by its web address
-// (`urlOnly`) goes by its `url`, unread: `clipTagProblem` let only one
-// with a live `https` address through.
+// (`urlOnly`) goes by its link (`clipLink`), unread: `clipTagProblem` let
+// only one with a working link through. A clip of a kind that the model
+// takes as data and by a link (`takesLinks`) is read all the same, so
+// that Dez checks its file: one larger than `maxBytes` goes by its link
+// while the link works, with no size rule (`ReadInputClip.byLink`), but
+// with the length rules. A WAV copy has no link.
 // Rejects with the text for `reader` when a clip cannot be read or
 // converted, and when its length or size breaks a rule (`clipFileProblem`):
 // all before a paid request. The length of an audio clip comes from its
@@ -105,13 +109,15 @@ async function inputClipParts(
   signal: AbortSignal | undefined,
   reader: RequestReader,
 ): Promise<InputClipPart[]> {
+  const now = Date.now()
   const sources = await Promise.all(clips.map(async (clip): Promise<ClipSource> => {
     const kindRules = rules?.[clip.kind]
     // `clipTagProblem` refused a clip of a kind with no rules before this.
     if (!kindRules) throw new Error(`The model takes no ${clip.kind} clip.`)
     if (kindRules.urlOnly) {
-      if (clip.url === null) throw new Error(`The ${clip.kind} clip @${clip.id} has no web address.`)
-      return { clip, use: kindRules.use, url: clip.url }
+      const link = clipLink(clip, now)
+      if (link === null) throw new Error(`The ${clip.kind} clip @${clip.id} has no working web address.`)
+      return { clip, use: kindRules.use, url: link }
     }
     let file: Blob
     try {
@@ -148,11 +154,24 @@ async function inputClipParts(
     const bytes = copy ?? new Uint8Array(await file.arrayBuffer())
     return { clip, use: kindRules.use, mediaType: copy ? 'audio/wav' : mediaType, bytes, seconds: decoded?.seconds ?? null, wavCopy: copy && wav }
   }))
-  const problem = clipFileProblem(modelName, rules, sources.flatMap((source) => ('bytes' in source ? [{ clip: source.clip, seconds: source.seconds, byteLength: source.bytes.length, ...(source.wavCopy && { wavCopy: source.wavCopy }) }] : [])), reader)
+  // The link of each clip that goes by it, in the order of `sources`.
+  const links = sources.map((source) => {
+    const kindRules = rules?.[source.clip.kind]
+    const tooLarge = 'bytes' in source && source.wavCopy === null && kindRules?.maxBytes !== undefined && source.bytes.length > kindRules.maxBytes
+    return tooLarge && kindRules.takesLinks ? clipLink(source.clip, now) : null
+  })
+  const read = sources.flatMap((source, index) => ('bytes' in source
+    ? [{ clip: source.clip, seconds: source.seconds, byteLength: source.bytes.length, ...(source.wavCopy && { wavCopy: source.wavCopy }), ...(links[index] !== null && { byLink: true as const }) }]
+    : []))
+  const problem = clipFileProblem(modelName, rules, read, reader)
   if (problem !== null) throw new ExplainedError(problem)
-  return sources.map((source) => ('bytes' in source
-    ? { kind: source.clip.kind, use: source.use, mediaType: source.mediaType, bytes: source.bytes }
-    : { kind: source.clip.kind, use: source.use, url: source.url }))
+  return sources.map((source, index): InputClipPart => {
+    if (!('bytes' in source)) return { kind: source.clip.kind, use: source.use, url: source.url }
+    const link = links[index]
+    return link === null
+      ? { kind: source.clip.kind, use: source.use, mediaType: source.mediaType, bytes: source.bytes }
+      : { kind: source.clip.kind, use: source.use, url: link }
+  })
 }
 
 // The stored key, or null when there is none. Throws for GitHub Copilot when
@@ -601,6 +620,27 @@ async function imageJobResult(run: JobRun, job: ImageJob, apiRequest: ApiRequest
   }
 }
 
+// The state of the clip job `job` that the answer `data` tells. A job that
+// ended with nothing made loses the links that its request sent
+// (`ClipRun.hiddenLinks`) from its reason: a provider can quote an input
+// that it could not download.
+function clipJobState(run: ClipRun, job: ClipJob, data: unknown): ReturnType<ClipJob['state']> {
+  try {
+    return job.state(data)
+  } catch (error) {
+    if (!(error instanceof JobNotMadeError) || run.hiddenLinks.length === 0) throw error
+    throw new JobNotMadeError(withoutLinks(error.message, run.hiddenLinks), { ...(error.cost !== undefined && { cost: error.cost }), made: error.made })
+  }
+}
+
+// The fetch link of a clip that Dez copied from the file URL `url`, which
+// stops working at `fetchExpires` (ms): only an `https:` link with an end
+// that is still to come (`fetchUrl` of mediaTags.ts).
+function fetchLink(url: string, fetchExpires: number | undefined): Pick<GeneratedClip, 'fetchUrl' | 'fetchExpires'> {
+  if (fetchExpires === undefined || fetchExpires <= Date.now() || !/^https:\/\//i.test(url)) return { fetchUrl: null, fetchExpires: null }
+  return { fetchUrl: url, fetchExpires: new Date(fetchExpires).toISOString() }
+}
+
 // Asks for the state of the clip job `job` until it ends, then gets its
 // clips; `pollNow` as for `imageJobResult`. `cost`: the price that the
 // answer tells.
@@ -610,26 +650,27 @@ async function clipJobResult(run: ClipRun, job: ClipJob, apiRequest: ApiRequest,
     const poll = await sendClipRequest(run, apiRequest(job.poll), job.id, cacheDir)
     if ('clip' in poll) return { clips: [poll.clip] }
 
-    const state = job.state(poll.data)
+    const state = clipJobState(run, job, poll.data)
     if (state === 'running') continue
     const cost = state.cost === undefined ? {} : { cost: state.cost }
     if ('url' in state) {
-      return { clips: [{ kind: CLIP_KINDS[run.kind], mediaType: state.mediaType, src: state.url, url: state.url, expires: new Date(state.expires).toISOString(), jobId: job.id }], ...cost }
+      return { clips: [{ kind: CLIP_KINDS[run.kind], mediaType: state.mediaType, src: state.url, url: state.url, expires: new Date(state.expires).toISOString(), fetchUrl: null, fetchExpires: null, jobId: job.id }], ...cost }
     }
     // A file URL comes from a response and can name any host, so its
     // request has no header: the API key goes only to the URLs that Dez
     // builds. The files come one after the other. A download that fails
     // ends the call with no clip: the temp copies of the files before it
-    // stay until the cleanup of the temp copies.
+    // stay until the cleanup of the temp copies. The clip of a file URL
+    // keeps it as its fetch link, while it works (`ClipLocation`).
     onDownload()
-    const downloads: { request: NativeHttpRequest, keyed: boolean }[] = 'download' in state
-      ? [{ request: apiRequest(state.download), keyed: true }]
-      : state.fileUrls.map((url) => ({ request: { method: 'GET', url }, keyed: false }))
+    const downloads: { request: NativeHttpRequest, keyed: boolean, fetch: Pick<GeneratedClip, 'fetchUrl' | 'fetchExpires'> | null }[] = 'download' in state
+      ? [{ request: apiRequest(state.download), keyed: true, fetch: null }]
+      : state.fileUrls.map((url) => ({ request: { method: 'GET', url }, keyed: false, fetch: fetchLink(url, state.fetchExpires) }))
     const madeClips: GeneratedClip[] = []
-    for (const { request, keyed } of downloads) {
+    for (const { request, keyed, fetch } of downloads) {
       const download = await sendClipRequest(run, request, job.id, cacheDir, keyed)
       if (!('clip' in download)) throw new UnusableAnswerError('The answer to the clip download holds no clip.')
-      madeClips.push(download.clip)
+      madeClips.push(fetch ? { ...download.clip, ...fetch } : download.clip)
     }
     return { clips: madeClips, ...cost }
   }
@@ -925,7 +966,7 @@ export default sbp('sbp/selectors/register', {
     }
     signal?.addEventListener('abort', cancelRequest)
     let jobId: string | null = null
-    const progress = (phase: MediaProgress['phase'], extra: Pick<MediaProgress, 'quote' | 'limit' | 'cost' | 'resume'> = {}) => input.onProgress?.({ phase, jobId, ...extra })
+    const progress = (phase: MediaProgress['phase'], extra: Pick<MediaProgress, 'quote' | 'limit' | 'cost' | 'resume' | 'sentAt'> = {}) => input.onProgress?.({ phase, jobId, ...extra })
     // The last check of the caller, then the `sent` step, in one tick.
     const send = (quote?: number) => {
       input.beforeSend?.(quote)
@@ -955,9 +996,11 @@ export default sbp('sbp/selectors/register', {
       const { media, cost } = await imageJobResult(run, job, apiRequest, () => progress('downloading'), pollNow)
       return { media, clips: [], ...priced(cost ?? quote) }
     }
-    const followClipJob = async (run: ClipRun, job: ClipJob, apiRequest: ApiRequest, cacheDir: string, quote: number | undefined, pollNow: boolean): Promise<ProviderGenerateMediaResult> => {
+    // `sentAt`: as for `ClipFormat.job`; the `queued` step gives it, so
+    // that a resume gives it to the job again.
+    const followClipJob = async (run: ClipRun, job: ClipJob, apiRequest: ApiRequest, cacheDir: string, quote: number | undefined, pollNow: boolean, sentAt: number | undefined): Promise<ProviderGenerateMediaResult> => {
       jobId = job.id
-      progress('queued', { resume: job.resume })
+      progress('queued', { resume: job.resume, ...(sentAt !== undefined && { sentAt }) })
       const { clips, cost } = await clipJobResult(run, job, apiRequest, cacheDir, () => progress('downloading'), pollNow)
       return { media: [], clips, ...priced(cost ?? quote) }
     }
@@ -968,9 +1011,9 @@ export default sbp('sbp/selectors/register', {
         // turn still counts, so that new requests wait as they must.
         endTurn = takeMediaTurnNow(provider.id, provider.mediaRequestsAtOnce)
         const { run, apiRequest } = await startJobRun()
-        const { data, quote } = input.resume
+        const { data, quote, sentAt } = input.resume
         if (!isClipKind(kind)) return await followImageJob(run, provider.imageJob(kind, modelId, data), apiRequest, quote, true)
-        return await followClipJob({ ...run, kind }, provider.clipJob(kind, modelId, data), apiRequest, await sbp('dez.native/getAppDir', 'cache') as string, quote, true)
+        return await followClipJob({ ...run, kind, hiddenLinks: [] }, provider.clipJob(kind, modelId, data, sentAt), apiRequest, await sbp('dez.native/getAppDir', 'cache') as string, quote, true, sentAt)
       }
 
       const paths = input.images ?? []
@@ -1001,10 +1044,10 @@ export default sbp('sbp/selectors/register', {
       endTurn = await takeMediaTurn(provider.id, limit, signal, () => progress('waiting', { limit }))
       const appDir = paths.length > 0 ? await sbp('dez.native/getAppDir') as string : ''
       const sizeRules = provider.inputImageSize(kind, { ...(imageRules && { images: imageRules }) })
-      const readImages = await Promise.all(paths.map(async (path): Promise<StoredImage> => {
+      const readImages = await Promise.all(paths.map(async (path, index): Promise<StoredImage> => {
         const { bytes, mediaType, size } = await requestImage(path, appDir, sizeRules)
-        const problem = provider.inputImageProblem(kind, size, bytes.length)
-        if (problem !== undefined) throw new ExplainedError(problem)
+        const problem = provider.inputImageProblem(kind, size, bytes.length) ?? imageBytesProblem(modelName, index + 1, bytes.length, imageRules?.maxBytes ?? Infinity, reader)
+        if (problem !== null) throw new ExplainedError(problem)
         return { bytes, mediaType }
       }))
       const images = readImages.map(({ bytes, mediaType }): ChatImagePart => ({ type: 'image', mediaType, data: bytesToBase64(bytes) }))
@@ -1071,8 +1114,15 @@ export default sbp('sbp/selectors/register', {
         return await followImageJob(run, answer.job, apiRequest, quote, false)
       }
 
-      const clipRun: ClipRun = { ...run, kind }
+      // The links of the clips that go by a link (`clipLink`), which no
+      // error text may hold. The addresses of the uploads are Dez's own.
+      const clipRun: ClipRun = { ...run, kind, hiddenLinks: clipParts.flatMap((part) => ('url' in part ? [part.url] : [])) }
       const cacheDir = await sbp('dez.native/getAppDir', 'cache') as string
+      const inputFields = {
+        ...(imageRules?.fields && { images: imageRules.fields }),
+        ...(cachedModel?.clips?.audio?.fields && { audio: cachedModel.clips.audio.fields }),
+        ...(cachedModel?.clips?.video?.fields && { video: cachedModel.clips.video.fields }),
+      }
       const clipInput = {
         prompt: input.prompt,
         images,
@@ -1082,6 +1132,7 @@ export default sbp('sbp/selectors/register', {
         ...(input.lyrics !== undefined && { lyrics: input.lyrics }),
         ...(imageRules?.references && { imagesAsReferences: true as const }),
         ...(imageUrls && { imageUrls }),
+        ...(Object.keys(inputFields).length > 0 && { inputFields }),
       }
       // A refusal that tells that the model takes fewer images: the user
       // gets Dez's text, with the count, and the console the provider's;
@@ -1095,6 +1146,7 @@ export default sbp('sbp/selectors/register', {
       const quote = await mediaRequestQuote(provider, input, values, cachedModel)
       signal?.throwIfAborted()
       send(quote)
+      const sentAt = Date.now()
       const first = await sendClipRequest(clipRun, apiRequest(firstRequest), null, cacheDir).catch(async (error: unknown) => {
         const refusal = provider.imageCountRefusal(kind, error, images.length)
         if (refusal) {
@@ -1109,7 +1161,7 @@ export default sbp('sbp/selectors/register', {
       })
       if ('clip' in first) return { media: [], clips: [first.clip], ...priced(quote) }
 
-      return await followClipJob(clipRun, provider.clipJob(kind, modelId, first.data), apiRequest, cacheDir, quote, false)
+      return await followClipJob(clipRun, provider.clipJob(kind, modelId, first.data, sentAt), apiRequest, cacheDir, quote, false, sentAt)
     } catch (error) {
       const explained = explainedProviderError(provider, error, reader)
       if (jobId === null) throw explained

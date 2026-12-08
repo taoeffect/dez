@@ -143,7 +143,7 @@ function clipPath(kind: MediaTagKind, firstByte: number): string {
 /** The tag that an insert of the clip saved as `clip<firstByte>` puts in
  *  the doc, with its id. */
 function clipTag(kind: MediaTagKind, type: string, firstByte: number, id: string): string {
-  return mediaTagText({ kind, id, type, src: clipPath(kind, firstByte), url: null, expires: null, other: [] })
+  return mediaTagText({ kind, id, type, src: clipPath(kind, firstByte), url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 }
 
 function saveCallOf(firstByte: number): SaveCall {
@@ -568,7 +568,7 @@ describe('dropFiles', () => {
     drop(editor.view, 0, { files: [pdf()] })
 
     const linkedImage = imageMarkdown('/Users/u/a.png', [{ key: 'id', value: 'a' }])
-    const linkedClip = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src: '/Users/u/dance.mp4', url: null, expires: null, other: [] })
+    const linkedClip = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src: '/Users/u/dance.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     await vi.waitFor(() => expect(editor.doc()).toBe(`one \n${linkedImage}\n${linkedClip}\n${reference(2, 'c')}\ntwo`))
     expect(draggedFileReads).toStrictEqual([['a.png', 'dance.mp4', 'b.png', 'report.pdf']])
     expect(saveCalls.map((call) => call.bytes[0])).toStrictEqual([2])
@@ -753,7 +753,7 @@ describe('dropFilePaths', () => {
     dropFilePaths(editor.view, [photo, dance], { x: 4, y: 0 })
 
     const linkedImage = imageMarkdown(photo, [{ key: 'id', value: 'a' }])
-    const linkedClip = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src: dance, url: null, expires: null, other: [] })
+    const linkedClip = mediaTagText({ kind: 'video', id: 'b', type: 'video/mp4', src: dance, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     await vi.waitFor(() => expect(editor.doc()).toBe(`one \n${linkedImage}\n${linkedClip}\ntwo`))
     expect(reads).toStrictEqual([])
     expect(saveCalls).toStrictEqual([])
@@ -892,7 +892,7 @@ describe('image and clip ids', () => {
   })
 
   it('gives a pasted clip a new id where it clashes, and its pasted mentions too, in one undo step', () => {
-    const clip = (id: string) => mediaTagText({ kind: 'video', id, type: 'video/mp4', src: null, url: 'https://cdn.example/clip', expires: null, other: [] })
+    const clip = (id: string) => mediaTagText({ kind: 'video', id, type: 'video/mp4', src: null, url: 'https://cdn.example/clip', expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const doc = `${stored('a', 'a')}\n`
     const state = historyState(doc)
 
@@ -939,7 +939,7 @@ describe('insertSavedFile', () => {
     const id = insertSavedFile(editor.view, { path: src, kind: 'audio', type: 'audio/wav' })
 
     expect(id).toBe('a')
-    expect(editor.doc()).toBe(doc + mediaTagText({ kind: 'audio', id: 'a', type: 'audio/wav', src, url: null, expires: null, other: [] }))
+    expect(editor.doc()).toBe(doc + mediaTagText({ kind: 'audio', id: 'a', type: 'audio/wav', src, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }))
     expect(editor.view.state.selection.main).toMatchObject({ anchor: 4, head: 4 })
   })
 })

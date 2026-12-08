@@ -398,8 +398,8 @@ export function shownClipAt(state: EditorState, from: number): ClipToDraw | null
   let shown: ClipToDraw | null = null
   state.field(mediaDecorationsField, false)?.decorations.between(from, from, (start, _end, { spec }) => {
     if (start !== from || !(spec.widget instanceof MediaWidget)) return
-    const { tag: { kind, id, type, src, url, expires, other }, linkedSrc, model } = spec.widget
-    shown = { tag: { kind, id, type, src, url, expires, other }, linkedSrc, model }
+    const { tag: { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other }, linkedSrc, model } = spec.widget
+    shown = { tag: { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other }, linkedSrc, model }
     return false
   })
   return shown

@@ -306,6 +306,22 @@ describe('model cache persistence format', () => {
       { id: 'voices', name: 'Voices', provider: 'venice', request: 'video', clips: { audio: { use: 'voice', types: ['audio/wav'] } } },
       { id: 'by-address', name: 'By address', provider: 'venice', request: 'video', clips: { audio: { use: 'reference', urlOnly: true }, video: { use: 'reference', urlOnly: true } } },
       { id: 'soundtrack', name: 'Soundtrack', provider: 'venice', request: 'imageToVideo', clips: { audio: { use: 'background', maxClips: 1, maxSeconds: 30 } } },
+      {
+        id: 'fields',
+        name: 'Fields',
+        provider: 'venice',
+        request: 'imageToVideo',
+        images: {
+          maxImages: 3,
+          maxBytes: 2_999_000,
+          fields: [{ name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' }, { name: 'end_image', frame: 'last' }],
+          whenParameter: { name: 'mode', value: 'reference-to-video', rules: { maxImages: 9, references: {}, fields: [{ name: 'images', list: true }] } },
+        },
+        clips: {
+          audio: { use: 'background', maxClips: 2, maxBytes: 2_999_000, takesLinks: true, fields: [{ name: 'audio', dataName: 'audioDataUrl' }, { name: 'audios', list: true }] },
+          video: { use: 'source', maxClips: 1, urlOnly: true, fields: [{ name: 'videoUrl' }] },
+        },
+      },
       // A cache written before parameters existed.
       { id: 'old', name: 'Old', provider: 'venice', request: 'video' },
     ]
@@ -459,6 +475,33 @@ describe('model cache persistence format', () => {
       ['least-above-most', kept],
       ['no-number', kept],
       ['url-only-not-true', kept],
+    ])
+  })
+
+  // Each file would go in a field that the model does not read.
+  it('drops the model or the clip kind whose fields are not valid, and a link rule that is not true alone', () => {
+    const model = (id: string, rules: Record<string, unknown>) => ({ id, name: id, provider: 'venice', request: 'video', ...rules })
+    const parsed = parseModelCacheJson(JSON.stringify({
+      version: MODEL_CACHE_VERSION,
+      providers: {
+        venice: {
+          models: [
+            model('list-first', { images: { maxImages: 2, fields: [{ name: 'images', list: true }, { name: 'imageUrl' }] } }),
+            model('bad-frame', { images: { maxImages: 1, fields: [{ name: 'imageUrl', frame: 'middle' }] } }),
+            model('no-fields', { images: { maxImages: 1, fields: [] } }),
+            model('more-keys', { clips: { audio: { use: 'background', fields: [{ name: 'audio', path: 'body.audio' }] }, video: { use: 'source' } } }),
+            model('links-not-true', { clips: { video: { use: 'source', maxBytes: 5, takesLinks: 'yes', fields: [{ name: 'videoUrl' }] } } }),
+          ],
+          working: true,
+          updatedAt: 1,
+          lastCheckedAt: 2,
+        },
+      },
+    }))
+
+    expect(parsed.providers.venice?.models.map(({ id, clips }) => [id, clips])).toStrictEqual([
+      ['more-keys', { video: { use: 'source' } }],
+      ['links-not-true', { video: { use: 'source', maxBytes: 5, fields: [{ name: 'videoUrl' }] } }],
     ])
   })
 

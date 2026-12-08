@@ -19,7 +19,7 @@ import { model, reply, user } from './testing'
 const APP = '/home/u/.config/dez'
 const pasted = (name: string) => `${APP}/assets/images/${name}.png`
 const made = (name: string) => `${APP}/assets/generated/images/${name}.png`
-const clip = (name: string, id: string) => mediaTagText({ kind: 'video', id, type: 'video/webm', src: `${APP}/assets/video/${name}.webm`, url: null, expires: null, other: [] })
+const clip = (name: string, id: string) => mediaTagText({ kind: 'video', id, type: 'video/webm', src: `${APP}/assets/video/${name}.webm`, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 // `text`, one image reference or one media tag, with the kept mark.
 const kept = (text: string) => (text.startsWith('<')
   ? mediaTagTextWithKeptMark(findMediaTags(text, 'user')[0], true)
@@ -300,7 +300,7 @@ describe('compactedSections', () => {
   // a linked path counts only when the tag lists it.
   it('lists the linked paths of the kept messages and of the assets of a dropped message in the tag, and no path that a model wrote', () => {
     const linked = (name: string) => `/home/u/Pictures/${name}.png`
-    const linkedClip = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/wav', src: '/home/u/Music/song.wav', url: null, expires: null, other: [] })
+    const linkedClip = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/wav', src: '/home/u/Music/song.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const sections = [
       user('u0', `Like ${idImage(linked('first'), 'a')}`),
       reply('r1', `Copied: ${imageMarkdown(linked('model'))}`),

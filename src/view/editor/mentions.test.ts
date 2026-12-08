@@ -9,7 +9,7 @@ import { mentionAt, mentionChips, shownMentions } from './mentions'
 import { applyEdits, conversationEdits, createState, joinSections, longConversation, RED, sameAsNewState, SONG } from './testing'
 
 const LINKED = idImage('/home/u/Pictures/cat.png', 'a')
-const DANCE = mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: null, other: [] })
+const DANCE = mediaTagText({ kind: 'video', id: 'c', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 const PILL = { promptId: null, name: 'Style' }
 
 /** The chips of `state`: the doc text that each one covers, and its kind. */

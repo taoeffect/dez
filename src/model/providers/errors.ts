@@ -93,14 +93,28 @@ function parsedJson(text: string): unknown {
   }
 }
 
-// `value` with each of its strings sanitized. A pass over the body text
-// misses a key behind a JSON escape (`\u0042earer`), and can break the
-// JSON when it cuts a key that ends in an escape.
-function sanitizedJson(value: unknown): unknown {
-  if (typeof value === 'string') return sanitizeErrorText(value, Infinity)
-  if (Array.isArray(value)) return value.map(sanitizedJson)
-  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, sanitizedJson(item)]))
+// `value` with each of its strings sanitized, and with no link of
+// `hidden` (`withoutLinks`). A pass over the body text misses a key or a
+// link behind a JSON escape (`\u0042earer`), and can break the JSON when it
+// cuts a key that ends in an escape.
+function sanitizedJson(value: unknown, hidden: readonly string[]): unknown {
+  if (typeof value === 'string') return sanitizeErrorText(withoutLinks(value, hidden), Infinity)
+  if (Array.isArray(value)) return value.map((item) => sanitizedJson(item, hidden))
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, sanitizedJson(item, hidden)]))
   return value
+}
+
+/** `text` with `[link]` in place of each link of `hidden`, as it is and
+ *  URL-encoded (a provider can quote a link in a query). The links of the
+ *  files that a request sent by a link (`clipLink`) are secrets: a
+ *  provider's text that quotes one must not reach the user, a model, or a
+ *  log. */
+export function withoutLinks(text: string, hidden: readonly string[]): string {
+  let shown = text
+  for (const link of hidden) {
+    for (const form of [link, encodeURIComponent(link)]) shown = shown.replaceAll(form, '[link]')
+  }
+  return shown
 }
 
 // The texts of a zod error format (`{ _errors: [...], <field>: { _errors:
@@ -212,12 +226,13 @@ function statusExplanation(provider: ProviderIdentity, status: number | undefine
 
 // The error of a provider's response with a status that is not 2xx, with
 // `bodyText`, its body (or the start of it). The body is sanitized before
-// anything keeps it. `keyed`: see `statusExplanation`.
-export function providerStatusError(provider: ProviderIdentity, response: NativeHttpResponseHead, bodyText = '', keyed = true): ProviderHttpError {
-  const bodyJson = sanitizedJson(parsedJson(bodyText))
+// anything keeps it, and loses the links of `hidden` (`withoutLinks`).
+// `keyed`: see `statusExplanation`.
+export function providerStatusError(provider: ProviderIdentity, response: NativeHttpResponseHead, bodyText = '', keyed = true, hidden: readonly string[] = []): ProviderHttpError {
+  const bodyJson = sanitizedJson(parsedJson(bodyText), hidden)
   // JSON with no known text field shows as JSON, from the sanitized copy:
   // the raw text can hide a key behind an escape (see `sanitizedJson`).
-  const fallback = bodyJson === undefined ? bodyText : JSON.stringify(bodyJson)
+  const fallback = bodyJson === undefined ? withoutLinks(bodyText, hidden) : JSON.stringify(bodyJson)
   // Sanitized again after the join: a field name and its text can make a
   // key pair (`token: …`).
   const text = sanitizeErrorText((providerText(bodyJson) ?? fallback).trim(), PROVIDER_TEXT_LENGTH)

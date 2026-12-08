@@ -99,8 +99,12 @@ export interface MediaProgress {
   // whose answer told no price.
   cost?: number
   // Only in the `queued` step: what Dez needs to ask for the job again
-  // after a restart (`MediaJob.resume`; `ProviderGenerateMediaInput.resume`).
+  // after a restart (`MediaJob.resume`; `ProviderGenerateMediaInput.resume`),
+  // and the time (ms) when Dez sent the request that started the job,
+  // when it is known: the links of the files of some jobs last a time from
+  // then (`ClipFormat.job`).
   resume?: JsonObject
+  sentAt?: number
 }
 
 // The input of dez.provider/generateMedia. `kind` is the model's request
@@ -165,16 +169,17 @@ export interface ProviderGenerateMediaInput {
   // user with none.
   reader?: RequestReader
   // A job that the provider runs already, from an earlier start of Dez:
-  // `data` is the `resume` of its `queued` step, and `quote` the quote of
-  // its `sent` step. The call sends no request that costs money: it
-  // checks no input, reads no image or clip, gets no quote, calls no
-  // `beforeSend`, and sends no first request. It takes a turn of the
-  // provider with no wait (the provider runs the job already), gets a new
-  // time limit (`timeoutMs`), and asks for the state of the job at once.
-  // Its steps are `queued`, then `downloading`. The result's `cost` is the
-  // price that the answer tells, else `quote`. Only for an image or a clip
-  // kind. `prompt` and the inputs are not read.
-  resume?: { data: JsonObject, quote?: number }
+  // `data` is the `resume` of its `queued` step, `quote` the quote of its
+  // `sent` step, and `sentAt` the `sentAt` of its `queued` step. The call
+  // sends no request that costs money: it checks no input, reads no image
+  // or clip, gets no quote, calls no `beforeSend`, and sends no first
+  // request. It takes a turn of the provider with no wait (the provider
+  // runs the job already), gets a new time limit (`timeoutMs`), and asks
+  // for the state of the job at once. Its steps are `queued`, then
+  // `downloading`. The result's `cost` is the price that the answer tells,
+  // else `quote`. Only for an image or a clip kind. `prompt` and the
+  // inputs are not read.
+  resume?: { data: JsonObject, quote?: number, sentAt?: number }
 }
 
 // An image kind gives `media`, a clip kind (CLIP_KINDS) gives `clips`, and

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaTagKind } from '../chat/mediaTags'
-import { clipFileProblem, clipTagProblem, cloneInputClipRules, maxInputClips, missingClipProblem, needsWavCopy, wavCopyReason, type ClipAttachment, type ClipKindRules, type InputClipRules, type ReadInputClip, type WavCopyReason } from './clipInputs'
+import { clipFileProblem, clipLink, clipTagProblem, cloneInputClipRules, LINK_SAFETY_MS, maxInputClips, missingClipProblem, needsWavCopy, wavCopyReason, type ClipAttachment, type ClipKindRules, type InputClipRules, type ReadInputClip, type WavCopyReason } from './clipInputs'
 
 const MP3_OR_WAV: ClipKindRules = { use: 'reference', maxClips: 2, types: ['audio/mpeg', 'audio/wav'] }
 
@@ -11,7 +11,7 @@ const REFERENCES: InputClipRules = {
 }
 
 const clip = (kind: MediaTagKind, id: string, type = kind === 'audio' ? 'audio/mpeg' : 'video/mp4'): ClipAttachment =>
-  ({ kind, id, type, src: `assets/generated/${kind}/${id}`, url: null, expires: null })
+  ({ kind, id, type, src: `assets/generated/${kind}/${id}`, url: null, expires: null, fetchUrl: null, fetchExpires: null })
 
 describe('needsWavCopy', () => {
   it('copies an audio clip to WAV when the model does not take its type and takes WAV', () => {
@@ -173,19 +173,41 @@ describe('clipTagProblem', () => {
     const rules: InputClipRules = { audio: { use: 'reference', urlOnly: true }, video: { use: 'reference', urlOnly: true } }
     const EXPIRES = '2026-11-12T10:00:00.000Z'
     const madeClip = (kind: MediaTagKind, url: string, expires: string | null = EXPIRES): ClipAttachment => ({ ...clip(kind, 'm1'), url, expires })
+    const ENDING = Date.parse(EXPIRES) - LINK_SAFETY_MS
 
-    it('lets a clip go while its https address works, also with no expiry time', () => {
-      expect(clipTagProblem('Wan', rules, [madeClip('video', 'https://cdn.example.com/v.mp4')], 0, Date.parse(EXPIRES) - 1)).toBeNull()
+    it('lets a clip go while its https address works for an hour more, also with no expiry time, and by its fetch link', () => {
+      expect(clipTagProblem('Wan', rules, [madeClip('video', 'https://cdn.example.com/v.mp4')], 0, ENDING - 1)).toBeNull()
       expect(clipTagProblem('Wan', rules, [madeClip('audio', 'https://cdn.example.com/a.mp3', null)], 1)).toBeNull()
+      expect(clipTagProblem('Wan', rules, [{ ...clip('video', 'm1'), fetchUrl: 'https://cdn.example.com/f.mp4', fetchExpires: EXPIRES }], 0, ENDING - 1)).toBeNull()
     })
 
+    const notWorking = 'the web address of @m1 is not https, has ended, or ends within an hour'
     it.each<[string, ClipAttachment, string]>([
       ['a clip that is only a file', clip('video', 'm1'), '@m1 has none: Dez has it only as a file'],
-      ['a clip whose address is not https', madeClip('video', 'http://cdn.example.com/v.mp4'), 'the web address of @m1 is not https'],
-      ['a clip whose address expired', madeClip('audio', 'https://cdn.example.com/a.mp3'), 'the web address of @m1 has expired'],
+      ['a clip whose address is not https', madeClip('video', 'http://cdn.example.com/v.mp4'), notWorking],
+      ['a clip whose address ends within an hour', madeClip('audio', 'https://cdn.example.com/a.mp3'), notWorking],
+      ['a clip whose fetch link ends within an hour', { ...clip('video', 'm1'), fetchUrl: 'https://cdn.example.com/f.mp4', fetchExpires: EXPIRES }, notWorking],
     ])('refuses %s, and tells why', (_name, refused, reason) => {
-      expect(clipTagProblem('Wan', rules, [refused], 1, Date.parse(EXPIRES))).toContain(reason)
+      expect(clipTagProblem('Wan', rules, [refused], 1, ENDING)).toContain(reason)
     })
+  })
+})
+
+describe('clipLink', () => {
+  const END = '2026-11-12T10:00:00.000Z'
+  const URL_END = '2026-11-12T08:00:00.000Z'
+  const LINKED: ClipAttachment = { ...clip('video', 'v1'), url: 'https://cdn.example.com/v.mp4', expires: URL_END, fetchUrl: 'https://files.example.com/v.mp4', fetchExpires: END }
+
+  // The provider of an OpenRouter `url` tells when it ends; a fetch link
+  // with no end could end while the job waits.
+  it('gives the address of the tag while it works for an hour more, then the fetch link, and never a fetch link with no end', () => {
+    expect([
+      clipLink(LINKED, Date.parse(URL_END) - LINK_SAFETY_MS - 1),
+      clipLink(LINKED, Date.parse(URL_END) - LINK_SAFETY_MS),
+      clipLink(LINKED, Date.parse(END) - LINK_SAFETY_MS),
+      clipLink({ ...LINKED, url: null, expires: null, fetchExpires: null }, 0),
+      clipLink({ ...LINKED, url: 'http://cdn.example.com/v.mp4', expires: null, fetchUrl: null, fetchExpires: null }, 0),
+    ]).toStrictEqual(['https://cdn.example.com/v.mp4', 'https://files.example.com/v.mp4', null, null, null])
   })
 })
 
@@ -313,5 +335,23 @@ describe('clipFileProblem', () => {
 
   it('still checks the size of a clip whose length Dez could not tell', () => {
     expect(clipFileProblem('Film', LIMITS, [read('video', 'v1', null, 11 * MB)])).toContain('11.0 MB')
+  })
+
+  describe('of a model that takes a larger clip by its web address', () => {
+    const LINKS: InputClipRules = { video: { use: 'reference', maxSeconds: 10, maxBytes: MB, takesLinks: true } }
+
+    it('checks no size of a clip that goes by its link, but still its length', () => {
+      expect(clipFileProblem('Film', LINKS, [{ ...read('video', 'v1', 5, 5 * MB), byLink: true }])).toBeNull()
+      expect(clipFileProblem('Film', LINKS, [{ ...read('video', 'v1', 12, 5 * MB), byLink: true }])).toContain('@v1 is 12 seconds long')
+    })
+
+    it('tells that the link of a clip that is too large ended, and how to make the clip smaller', () => {
+      const linked = { ...clip('video', 'v1'), fetchUrl: 'https://files.example.com/v.mp4', fetchExpires: '2026-11-12T10:00:00.000Z' }
+      const ended = clipFileProblem('Film', LINKS, [{ clip: linked, seconds: 5, byteLength: 5 * MB }])
+      const fileOnly = clipFileProblem('Film', LINKS, [read('video', 'v1', 5, 5 * MB)])
+
+      expect(ended).toContain('Film takes video clips of at most 1.0 MB. Film takes a larger clip by its web address, but that of @v1 has ended, or ends within an hour.')
+      expect([ended?.includes('`video ffmpeg`'), fileOnly?.includes('`video ffmpeg`'), fileOnly?.includes('web address')]).toStrictEqual([true, true, false])
+    })
   })
 })
