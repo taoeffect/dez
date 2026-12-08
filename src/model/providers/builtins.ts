@@ -708,6 +708,11 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // the chunk with `finish_reason`.
     // https://docs.nano-gpt.com/migrate-from-openrouter.md
     requestBody: { stream_options: { include_usage: true } },
+    // NanoGPT's model list holds only its text models; the video, audio,
+    // and image models are in the lists of its own media API, which Dez
+    // reads at each model check (nanogptFormat.ts).
+    // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
+    mediaApi: { format: 'nanogpt' },
     // A `model_invoke` call sends clips as base64. Each route that takes
     // audio read `mp3` and `wav`, but Perceptron mk1.5 answers 503 to `ogg`
     // and `m4a`. Each route that takes video read an H.264 MP4, but Seed 2.0

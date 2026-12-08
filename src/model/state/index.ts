@@ -1976,9 +1976,10 @@ export default sbp('sbp/selectors/register', {
   // the last-known models and raw entries but mark the provider not-working,
   // bump only the attempt timestamp, and record the error.
   //
-  // A success of which a media list did not load (`mediaListFailed`) is
+  // A success of which a media list did not load (`failedMediaLists`) is
   // between the two: the new models keep the last-known data of the media
-  // lists (`withKeptClipData`), so model_cache.json is the cache of it.
+  // lists, and the last-known models that only such a list gave
+  // (`withKeptClipData`), so model_cache.json is the cache of them.
   // The raw media entries are only those of the lists that loaded: they
   // hold prices, and `model_info` must not show old ones as the provider's
   // answer. On every success, a model keeps its learned image limit only
@@ -1993,7 +1994,7 @@ export default sbp('sbp/selectors/register', {
     if (result.ok) {
       const provider = getProvider(providerId)
       const documented = existing && provider ? provider.withKeptDocs(result.models, existing.models, result.entries, result.mediaEntries) : result.models
-      const withClipData = result.mediaListFailed && existing ? withKeptClipData(documented, existing.models) : documented
+      const withClipData = result.failedMediaLists && existing ? withKeptClipData(documented, existing.models, result.failedMediaLists) : documented
       const listed = existing && provider?.config.modelPriceRequest ? withKeptLoadedPrices(withClipData, existing.models) : withClipData
       const models = withKeptImageLimits(listed, existing?.models ?? [], result.entries, result.mediaEntries)
       store.cache.providers[providerId] = {

@@ -6,7 +6,9 @@ import type { ImageSize } from '../chat/imageDrawing'
 import { imageMediaType, type ImageMediaType } from '../chat/images'
 import type { MediaTagKind } from '../chat/mediaTags'
 import { clipMediaTypeOfExtension } from '../chat/mediaFiles'
+import type { ModelOutput } from '../modelOutputs'
 import { apimartFormat } from './apimartFormat'
+import { nanogptFormat } from './nanogptFormat'
 import { trimTrailingSlashes, type MediaApiFormatId, type MediaEntryPaths } from './config'
 import type { ClipUse, InputClipRules } from './clipInputs'
 import type { InputImageRules } from './clipImages'
@@ -360,6 +362,16 @@ export interface TextFormat {
   parseResponse(kind: TextKind, body: Uint8Array): { text: string, times?: TranscriptTimes } & AnswerCost
 }
 
+// A model that a list of the media API holds (`MediaFormat.listModels`).
+export interface MediaListModel {
+  id: string
+  name: string
+  request: MediaKind
+  outputs: ModelOutput[]
+  // As `ModelInfo.released`.
+  released?: string
+}
+
 // Everything that differs between the media APIs that a provider can speak
 // (`mediaApi.format` in config.ts). A format with no `images` makes no
 // images, one with no `clips` makes no clips, and one with no `texts`
@@ -382,6 +394,13 @@ export interface MediaFormat {
   // list at most (Provider.mediaModelEntries keeps the first entry of an
   // id). Missing: the API has none.
   modelLists?(baseUrl: string): MediaWireRequest[]
+  // The models of the answer `data` of the list of index `list` of
+  // `modelLists`, for an API whose model list does not hold its media
+  // models (NanoGPT's holds only text models). An entry of a kind that Dez
+  // has no request of gives no model. `Provider.mediaListModels` adds them
+  // after the models of the provider's own list, which win for an id that
+  // both hold. Missing: the provider's own list holds every model.
+  listModels?(list: number, data: unknown): MediaListModel[]
   // What a model of `kind` takes as input images, from its entry in the
   // provider's model list (`entry`) and in a list of `modelLists`
   // (`mediaEntry`; each one undefined when its list does not have the
@@ -2189,10 +2208,12 @@ const openRouterFormat: MediaFormat = {
   listPrice: openRouterListPrice,
 }
 
-// The APIMart format is a module of its own (apimartFormat.ts), which
-// imports only types of this one.
+// The APIMart and NanoGPT formats are modules of their own
+// (apimartFormat.ts, nanogptFormat.ts), which import only types of this
+// one.
 export const MEDIA_FORMATS: Record<MediaApiFormatId, MediaFormat> = {
   venice: veniceFormat,
   openrouter: openRouterFormat,
   apimart: apimartFormat,
+  nanogpt: nanogptFormat,
 }

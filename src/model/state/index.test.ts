@@ -2016,11 +2016,11 @@ describe('dez.model/modelCache clip data', () => {
     const apply = (result: Record<string, unknown>) => sbp('dez.model/modelCache/applyProviderResult', 'local', { ok: true, ...result })
 
     // The cache does not have the provider yet: there is nothing to keep.
-    apply({ models: [film], mediaListFailed: true })
+    apply({ models: [film], failedMediaLists: [0] })
     expect(cachedModels()).toStrictEqual([film])
 
     apply({ models: [{ ...film, parameters: lengths }], mediaEntries: new Map([['film', { id: 'film', price: '2' }]]) })
-    apply({ models: [film], mediaListFailed: true })
+    apply({ models: [film], failedMediaLists: [0] })
     expect(cachedModels()).toStrictEqual([{ ...film, parameters: lengths }])
     // The raw entry has prices, which `model_info` must not show as new.
     expect(sbp('dez.model/modelCache/rawModel', 'local', 'film', 'media')).toBeUndefined()

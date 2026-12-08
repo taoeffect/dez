@@ -268,9 +268,15 @@ export interface ModelInfo {
   // Dez reads them again when it is not fresh (DOCS_LIFETIME_MS). Missing:
   // no read.
   docsLoadedAt?: number
+  // The index of the list of the media API (`MediaFormat.modelLists`) that
+  // gave the model, for a model that the provider's own list does not hold
+  // (`MediaFormat.listModels`). A model check whose such list fails keeps
+  // the model of the cache (`withKeptClipData`). Missing: the provider's
+  // own list or the config holds the model.
+  mediaList?: number
 }
 
-export type ModelCapabilities = Pick<ModelInfo, 'readableName' | 'released' | 'imageInput' | 'audioInput' | 'videoInput' | 'toolCalling' | 'thinking' | 'cacheMarks' | 'unsupportedSettings' | 'outputs' | 'request' | 'parameters' | 'text' | 'images' | 'clips' | 'unstoredOutput' | 'learnedImageLimit' | 'price' | 'priceLoadedAt' | 'contextWindow' | 'imageLimit' | 'messageImageLimit' | 'docs' | 'docsLoadedAt'>
+export type ModelCapabilities = Pick<ModelInfo, 'readableName' | 'released' | 'imageInput' | 'audioInput' | 'videoInput' | 'toolCalling' | 'thinking' | 'cacheMarks' | 'unsupportedSettings' | 'outputs' | 'request' | 'parameters' | 'text' | 'images' | 'clips' | 'unstoredOutput' | 'learnedImageLimit' | 'price' | 'priceLoadedAt' | 'contextWindow' | 'imageLimit' | 'messageImageLimit' | 'docs' | 'docsLoadedAt' | 'mediaList'>
 
 // What a clip model takes as the input of a request, besides the values of
 // its parameters.
@@ -342,11 +348,12 @@ export interface ProviderModelsResult {
   // entry of each model of those lists, by model id. In memory only, like
   // `entries`.
   mediaEntries?: ReadonlyMap<string, unknown>
-  // On success: one or more of those lists did not load, so `models` can
-  // lack what only they tell (the lengths of the OpenRouter video models).
-  // The model cache then keeps what it knew of each model
-  // (keptClipData.ts).
-  mediaListFailed?: true
+  // On success: the indexes (in `MediaFormat.modelLists` order) of those
+  // lists that did not load, so `models` can lack what only they tell (the
+  // lengths of the OpenRouter video models, the NanoGPT media models). The
+  // model cache then keeps what it knew of each model (keptClipData.ts).
+  // Never empty. Missing: every list loaded.
+  failedMediaLists?: number[]
   error?: string
 }
 
@@ -493,6 +500,7 @@ export function providerModel(provider: ProviderId, id: string, name: string, ca
   if (capabilities.messageImageLimit !== undefined) model.messageImageLimit = capabilities.messageImageLimit
   if (capabilities.docs !== undefined) model.docs = cloneModelDocs(capabilities.docs)
   if (capabilities.docsLoadedAt !== undefined) model.docsLoadedAt = capabilities.docsLoadedAt
+  if (capabilities.mediaList !== undefined) model.mediaList = capabilities.mediaList
   return model
 }
 

@@ -1,0 +1,1107 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "lightricks/ltx-2.5/upscale",
+      "object": "model",
+      "created": 1794355200,
+      "owned_by": "lightricks",
+      "name": "LTX-2.5 Video Processing",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "unit": "input_video_second",
+        "per_second_by_output_resolution": {
+          "1080p": 0.08,
+          "4k": 0.3,
+          "8k": 1.2
+        },
+        "frame_limits": {
+          "1080p": 2401,
+          "4k": 601,
+          "8k": 241
+        },
+        "billing": "Fractional input-video seconds, verified before charging. Final price follows the processing meter; unused funds are refunded before delivery.",
+        "max_input_bytes": 200000000,
+        "source_metadata_required": true,
+        "modes": {
+          "upscale": {
+            "currency": "USD",
+            "unit": "input_video_second",
+            "per_second_by_output_resolution": {
+              "1080p": 0.08,
+              "4k": 0.3,
+              "8k": 1.2
+            },
+            "frame_limits": {
+              "1080p": 2401,
+              "4k": 601,
+              "8k": 241
+            },
+            "billing": "Fractional input-video seconds, verified before charging. Final price follows the processing meter; unused funds are refunded before delivery.",
+            "max_input_bytes": 200000000,
+            "source_metadata_required": true
+          },
+          "compositing": {
+            "currency": "USD",
+            "unit": "input_video_second",
+            "per_second_by_input_short_side": {
+              "up_to_720": 0.2,
+              "up_to_1080": 0.4,
+              "up_to_1440": 0.8,
+              "up_to_2176": 1.6
+            },
+            "maximum_seconds": 20,
+            "frame_limits": {
+              "up_to_720": 1689,
+              "up_to_1080": 761,
+              "up_to_1440": 417,
+              "up_to_2176": 185
+            },
+            "frame_limits_by_pixel_area": {
+              "up_to_921600": 1689,
+              "up_to_2073600": 761,
+              "up_to_3686400": 417,
+              "above_3686400": 185
+            },
+            "frame_limit_rule": "The lower of the short-side and pixel-area frame limits applies. The price tier follows the short side only.",
+            "billing": "Started input-video seconds, rounded up to whole seconds with a 1-second minimum, verified before charging. The quoted price is final.",
+            "minimum_billable_seconds": 1,
+            "max_input_bytes": 100000000,
+            "source_metadata_required": true
+          },
+          "reframe": {
+            "currency": "USD",
+            "unit": "input_video_second",
+            "per_second_by_output_resolution": {
+              "720p": 0.1,
+              "1080p": 0.2
+            },
+            "maximum_seconds": 60,
+            "maximum_frames": 1800,
+            "billing": "Fractional input-video seconds, verified before charging. Final price follows the processing meter; unused funds are refunded before delivery.",
+            "max_input_bytes": 200000000,
+            "source_metadata_required": true
+          },
+          "hdr": {
+            "currency": "USD",
+            "unit": "input_video_second",
+            "per_second_by_input_pixel_count": {
+              "up_to_2073600": 0.2,
+              "up_to_3686400": 0.4,
+              "up_to_8294400": 0.8
+            },
+            "frame_limits": {
+              "up_to_2073600": 273,
+              "up_to_3686400": 193,
+              "up_to_8294400": 65
+            },
+            "billing": "Fractional input-video seconds, verified before charging. Final price follows the processing meter; unused funds are refunded before delivery.",
+            "max_input_bytes": 200000000,
+            "source_metadata_required": true
+          },
+          "alpha-gen": {
+            "currency": "USD",
+            "unit": "input_video_second",
+            "per_second_by_input_short_side": {
+              "up_to_1080": 0.1,
+              "up_to_1440": 0.25,
+              "up_to_2160": 1
+            },
+            "billing": "Fractional input-video seconds, verified before charging. Final price follows the processing meter; unused funds are refunded before delivery.",
+            "max_input_bytes": 200000000,
+            "source_metadata_required": true
+          }
+        }
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "subscription": {
+        "included": false
+      },
+      "zero_data_retention": false,
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Processing Mode",
+            "default": "upscale",
+            "options": [
+              {
+                "value": "upscale",
+                "label": "Upscale"
+              },
+              {
+                "value": "compositing",
+                "label": "Compositing"
+              },
+              {
+                "value": "reframe",
+                "label": "Reframe"
+              },
+              {
+                "value": "hdr",
+                "label": "HDR"
+              },
+              {
+                "value": "alpha-gen",
+                "label": "AlphaGen"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Target resolution",
+            "default": "1080p",
+            "options": [
+              {
+                "value": "720p",
+                "label": "720p",
+                "showWhen": {
+                  "mode": "reframe"
+                }
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              },
+              {
+                "value": "4k",
+                "label": "4k",
+                "showWhen": {
+                  "mode": "upscale"
+                }
+              },
+              {
+                "value": "8k",
+                "label": "8k",
+                "showWhen": {
+                  "mode": "upscale"
+                }
+              }
+            ],
+            "showWhen": {
+              "mode": [
+                "upscale",
+                "reframe"
+              ]
+            }
+          },
+          "output_colorspace": {
+            "type": "select",
+            "label": "EXR color space",
+            "default": "acescg",
+            "options": [
+              {
+                "value": "acescg",
+                "label": "acescg"
+              },
+              {
+                "value": "acescct",
+                "label": "acescct"
+              },
+              {
+                "value": "srgb_linear",
+                "label": "srgb_linear"
+              },
+              {
+                "value": "aces2065-1",
+                "label": "aces2065-1"
+              }
+            ],
+            "showWhen": {
+              "mode": [
+                "hdr"
+              ]
+            }
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              }
+            ],
+            "showWhen": {
+              "mode": [
+                "reframe"
+              ]
+            }
+          },
+          "anchor": {
+            "type": "select",
+            "label": "Source alignment",
+            "default": "center",
+            "options": [
+              {
+                "value": "center",
+                "label": "center"
+              },
+              {
+                "value": "top",
+                "label": "top"
+              },
+              {
+                "value": "bottom",
+                "label": "bottom"
+              },
+              {
+                "value": "left",
+                "label": "left"
+              },
+              {
+                "value": "right",
+                "label": "right"
+              },
+              {
+                "value": "top_left",
+                "label": "top_left"
+              },
+              {
+                "value": "top_right",
+                "label": "top_right"
+              },
+              {
+                "value": "bottom_left",
+                "label": "bottom_left"
+              },
+              {
+                "value": "bottom_right",
+                "label": "bottom_right"
+              }
+            ],
+            "showWhen": {
+              "mode": [
+                "reframe"
+              ]
+            }
+          },
+          "placement": {
+            "type": "object",
+            "description": "Anchor object or normalized x/y rectangle with optional width/height. Must fit the target, preserve source proportions and enlarge at most 2×. A JSON string is also accepted."
+          },
+          "videoUrl": {
+            "type": "string",
+            "required": true,
+            "aliases": [
+              "video",
+              "video_url",
+              "videoDataUrl"
+            ],
+            "description": "Required MP4 or MOV up to 200 MB (100 MB and 20 seconds at 20–60 FPS in compositing mode). Dimensions, codec, frame count and video-track duration are verified from pinned source bytes before billing."
+          }
+        },
+        "defaults": {
+          "mode": "upscale",
+          "resolution": "1080p",
+          "output_colorspace": "acescg",
+          "aspect_ratio": "16:9",
+          "anchor": "center",
+          "placement": ""
+        }
+      },
+      "tags": [
+        "lightricks",
+        "video-to-video",
+        "upscale",
+        "enhancement",
+        "compositing",
+        "editing",
+        "reframe",
+        "hdr",
+        "background-removal"
+      ],
+      "category": "New"
+    },
+    {
+      "id": "heygen/avatar-v",
+      "object": "model",
+      "created": 1792108800,
+      "owned_by": "heygen",
+      "name": "HeyGen Avatar V",
+      "architecture": {
+        "modality": "audio->video",
+        "input_modalities": [
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.1,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Avatar source",
+            "default": "preset",
+            "options": [
+              {
+                "value": "preset",
+                "label": "preset"
+              }
+            ]
+          },
+          "avatar": {
+            "type": "select",
+            "label": "Preset avatar",
+            "description": "Preset mode only. Clear this selection when using a portrait image.",
+            "default": "Annie Office Sitting Front",
+            "options": [
+              {
+                "value": "Abigail Office Front",
+                "label": "Abigail Office Front"
+              },
+              {
+                "value": "Abigail Office Side",
+                "label": "Abigail Office Side"
+              },
+              {
+                "value": "Abigail Sofa Front",
+                "label": "Abigail Sofa Front"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "720p",
+            "options": [
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              },
+              {
+                "value": "4k",
+                "label": "4k"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "auto",
+                "label": "auto"
+              }
+            ]
+          },
+          "fit": {
+            "type": "select",
+            "label": "Frame fit",
+            "default": "cover",
+            "options": [
+              {
+                "value": "cover",
+                "label": "cover"
+              },
+              {
+                "value": "contain",
+                "label": "contain"
+              }
+            ]
+          },
+          "audio": {
+            "type": "string",
+            "label": "Audio URL",
+            "description": "WAV or MP3 audio, positive duration up to 600 seconds and 25 MiB. Server verifies duration before billing. Text-to-speech is unavailable.",
+            "default": "",
+            "required": true,
+            "aliases": [
+              "audioUrl",
+              "audio_url",
+              "audioDataUrl"
+            ]
+          },
+          "background": {
+            "type": "text",
+            "label": "Background image URL",
+            "description": "Optional; unavailable for Avatar IV preset mode.",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "mode": "preset",
+          "avatar": "Annie Office Sitting Front",
+          "resolution": "720p",
+          "aspect_ratio": "16:9",
+          "fit": "cover",
+          "audio": "",
+          "background": ""
+        }
+      },
+      "icon_url_dark": "/icons/HeyGen-dark.png",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "audio-driven"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "tbc/mischief-1",
+      "object": "model",
+      "created": 1793318400,
+      "owned_by": "tbc",
+      "name": "TBC Mischief 1",
+      "architecture": {
+        "modality": "image->video",
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_requested_second": {
+          "480p": 0.005,
+          "720p": 0.01
+        },
+        "minimum": 0.015,
+        "durations_seconds": [
+          3,
+          5
+        ],
+        "default_duration_seconds": 5,
+        "default_resolution": "720p",
+        "note": "Billing uses requested seconds, not the slightly longer rendered clip."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 2000,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "duration": {
+            "type": "select",
+            "label": "Duration",
+            "default": "5",
+            "options": [
+              {
+                "value": "3",
+                "label": "3 seconds"
+              },
+              {
+                "value": "5",
+                "label": "5 seconds"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "720p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p (832 × 480)"
+              },
+              {
+                "value": "720p",
+                "label": "720p (1280 × 720)"
+              }
+            ]
+          },
+          "image_transform": {
+            "type": "select",
+            "label": "Image fit",
+            "default": "center_crop",
+            "options": [
+              {
+                "value": "center_crop",
+                "label": "Center crop"
+              },
+              {
+                "value": "resize",
+                "label": "Stretch to fit"
+              }
+            ]
+          },
+          "prompt_processing": {
+            "type": "select",
+            "label": "Prompt processing",
+            "description": "Choose original with a fixed seed for reproducible renders. Enhanced rewriting is not controlled by the seed.",
+            "default": "enhanced",
+            "options": [
+              {
+                "value": "enhanced",
+                "label": "Enhance prompt"
+              },
+              {
+                "value": "original",
+                "label": "Use original prompt"
+              }
+            ]
+          },
+          "seed": {
+            "type": "number",
+            "label": "Seed",
+            "description": "Use -1 for random.",
+            "default": -1,
+            "min": -1,
+            "max": 2147483647,
+            "step": 1
+          },
+          "prompt": {
+            "type": "string",
+            "required": true,
+            "max": 2000,
+            "description": "Describe motion in 1–2000 characters."
+          },
+          "imageUrl": {
+            "type": "string",
+            "required": true,
+            "aliases": [
+              "image",
+              "image_url",
+              "imageDataUrl"
+            ],
+            "description": "One starting image, at most 25 MiB and 100 megapixels."
+          }
+        },
+        "defaults": {
+          "duration": "5",
+          "resolution": "720p",
+          "image_transform": "center_crop",
+          "prompt_processing": "enhanced",
+          "seed": -1
+        }
+      },
+      "tags": [
+        "video",
+        "image-to-video"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "longstories/story-fast",
+      "object": "model",
+      "created": 1793750400,
+      "owned_by": "longstories-ai",
+      "name": "LongStories Story (Fast)",
+      "architecture": {
+        "modality": "text->video",
+        "input_modalities": [
+          "text"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "unit": "per_second",
+        "per_second": {
+          "480p": 0.132,
+          "720p": 0.144
+        },
+        "note": "List prices. The exact price comes from a live quote before the video starts; POST /api/estimate-video-cost returns it."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": false,
+        "video_to_video": false,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 5000,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "duration": {
+            "type": "select",
+            "label": "Duration",
+            "default": "30",
+            "options": [
+              {
+                "value": "30",
+                "label": "30 seconds"
+              },
+              {
+                "value": "60",
+                "label": "60 seconds"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Animation quality",
+            "description": "Quality of the animated clips. The finished film is always a full HD MP4.",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "16:9",
+                "label": "16:9 horizontal"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16 vertical"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "required": true,
+            "max": 5000,
+            "description": "The idea for the story, 1–5000 characters. LongStories refuses adult and sexual content."
+          },
+          "max_price_usd": {
+            "type": "number",
+            "required": false,
+            "description": "Most you agree to pay in USD. Above it the request is refused with code price_changed and nothing is charged."
+          }
+        },
+        "defaults": {
+          "duration": "30",
+          "resolution": "480p",
+          "aspect_ratio": "16:9"
+        }
+      },
+      "tags": [
+        "video",
+        "text-to-video"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "kling-v30-std-motion-control",
+      "object": "model",
+      "created": 1773619200,
+      "owned_by": "kling",
+      "name": "Kling 3.0 Standard Motion Control",
+      "architecture": {
+        "modality": "image+video->video",
+        "input_modalities": [
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second": 0.126,
+        "supported_durations": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ]
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 2500,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "character_orientation": {
+            "type": "select",
+            "label": "Character Orientation Source",
+            "default": "image",
+            "options": [
+              {
+                "value": "image",
+                "label": "Match Image"
+              },
+              {
+                "value": "video",
+                "label": "Match Video"
+              }
+            ],
+            "description": "Match orientation to the image or video (Match Image supports up to 10s motion videos)."
+          },
+          "keep_original_sound": {
+            "type": "switch",
+            "label": "Keep Original Sound",
+            "description": "Retain audio from the motion video",
+            "default": true
+          }
+        },
+        "defaults": {
+          "character_orientation": "image",
+          "keep_original_sound": true
+        }
+      },
+      "label": "NEW",
+      "tags": [
+        "kling",
+        "motion-control",
+        "video-to-video"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "grok-imagine-video-extend",
+      "object": "model",
+      "created": 1774396800,
+      "owned_by": "xai",
+      "name": "Grok Imagine Extend Video",
+      "architecture": {
+        "modality": "text+video->video",
+        "input_modalities": [
+          "text",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "output_per_second_by_resolution": {
+          "480p": 0.05,
+          "720p": 0.07
+        },
+        "input_video_per_second": 0.01,
+        "default_duration": 6,
+        "default_resolution": "480p",
+        "max_duration": 10
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "duration": {
+            "type": "select",
+            "label": "Extension Length",
+            "default": "6",
+            "options": [
+              {
+                "value": "2",
+                "label": "2 seconds"
+              },
+              {
+                "value": "3",
+                "label": "3 seconds"
+              },
+              {
+                "value": "4",
+                "label": "4 seconds"
+              },
+              {
+                "value": "5",
+                "label": "5 seconds"
+              },
+              {
+                "value": "6",
+                "label": "6 seconds"
+              },
+              {
+                "value": "7",
+                "label": "7 seconds"
+              },
+              {
+                "value": "8",
+                "label": "8 seconds"
+              },
+              {
+                "value": "9",
+                "label": "9 seconds"
+              },
+              {
+                "value": "10",
+                "label": "10 seconds"
+              }
+            ],
+            "description": "Length of the generated continuation in seconds"
+          }
+        },
+        "defaults": {
+          "duration": "6"
+        }
+      },
+      "icon_invert_dark": true,
+      "label": "NEW",
+      "tags": [
+        "xai",
+        "grok",
+        "extend",
+        "video-to-video"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "mirelo-ai/sfx2.0",
+      "object": "model",
+      "created": 1791936000,
+      "owned_by": "mirelo",
+      "name": "Mirelo SFX 2.0",
+      "architecture": {
+        "modality": "text+video->video",
+        "input_modalities": [
+          "text",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "min_duration": 1,
+        "max_duration": 600,
+        "duration_step": 0.1,
+        "default_duration": 10,
+        "per_second": 0.011,
+        "standard_per_second": 0.0165,
+        "multiplier_parameter": "num_samples",
+        "multiplier_min": 1,
+        "multiplier_max": 4,
+        "multiplier_default": 2,
+        "promotion": {
+          "starts_at": "2026-10-14T00:00:00.000Z",
+          "ends_at": "2026-12-14T00:00:00.000Z",
+          "per_second": 0.011,
+          "calendar_timezone": "UTC"
+        },
+        "billing": "Output sound seconds per sample. Video sound duration clamps to source length verified from media bytes. Fractional seconds are preserved."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": true,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 2000,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "parameters": {
+          "duration": {
+            "type": "number",
+            "label": "Sound duration (seconds)",
+            "description": "Text defaults to 30s; video defaults to 10s and clamps to source length. Video requires at least 1s.",
+            "default": 10,
+            "min": 1,
+            "max": 600,
+            "step": 0.1
+          },
+          "num_samples": {
+            "type": "number",
+            "label": "Samples",
+            "description": "Each sample is billed separately.",
+            "default": 2,
+            "min": 1,
+            "max": 4,
+            "step": 1
+          },
+          "preserve_speech": {
+            "type": "boolean",
+            "label": "Preserve speech",
+            "default": true,
+            "description": "Keep speech from the source video while generating the surrounding soundtrack."
+          },
+          "negative_prompt": {
+            "type": "string",
+            "label": "Negative prompt",
+            "description": "Sounds to exclude (up to 1000 characters).",
+            "default": "",
+            "maxLength": 1000
+          },
+          "seed": {
+            "type": "number",
+            "label": "Seed",
+            "default": -1,
+            "min": -1,
+            "max": 9007199254740988,
+            "step": 1
+          }
+        },
+        "defaults": {
+          "duration": 10,
+          "num_samples": 2,
+          "preserve_speech": true,
+          "negative_prompt": "",
+          "seed": -1
+        }
+      },
+      "icon_invert_dark": true,
+      "label": "NEW",
+      "tags": [
+        "video-to-video",
+        "audio-for-video",
+        "audio",
+        "sound-effects"
+      ],
+      "category": "video"
+    }
+  ],
+  "meta": {
+    "count": 7
+  }
+}

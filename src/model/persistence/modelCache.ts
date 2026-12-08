@@ -148,10 +148,11 @@ const modelCountSchema = z.number().int().positive().optional().catch(undefined)
 
 // The transform drops the `clips` key of a model whose clip rules have no
 // kind left, and a `released`, `learnedImageLimit`, `price`,
-// `priceLoadedAt`, `contextWindow`, `imageLimit`, `messageImageLimit`, or
-// `docsLoadedAt` key whose value was bad, which Zod would keep with an
-// undefined value. Bad `docs` drop `docsLoadedAt` too, so that Dez reads
-// the docs again: a time with no docs tells that no page names the model.
+// `priceLoadedAt`, `contextWindow`, `imageLimit`, `messageImageLimit`,
+// `docsLoadedAt`, or `mediaList` key whose value was bad, which Zod would
+// keep with an undefined value. Bad `docs` drop `docsLoadedAt` too, so that
+// Dez reads the docs again: a time with no docs tells that no page names
+// the model.
 const modelInfoSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -189,7 +190,10 @@ const modelInfoSchema = z.object({
   // Checked in the transform, as a bad value also drops `docsLoadedAt`.
   docs: z.unknown(),
   docsLoadedAt: z.number().nonnegative().optional().catch(undefined),
-}).transform(({ released, clips, learnedImageLimit, price, priceLoadedAt, contextWindow, imageLimit, messageImageLimit, docs, docsLoadedAt, ...model }) => {
+  // A bad value drops only the mark: the next model check that loads the
+  // list of the model gives it again.
+  mediaList: z.number().int().nonnegative().optional().catch(undefined),
+}).transform(({ released, clips, learnedImageLimit, price, priceLoadedAt, contextWindow, imageLimit, messageImageLimit, docs, docsLoadedAt, mediaList, ...model }) => {
   const readDocs = docs === undefined ? undefined : modelDocsSchema.safeParse(docs)
   return {
     ...model,
@@ -203,6 +207,7 @@ const modelInfoSchema = z.object({
     ...(messageImageLimit && { messageImageLimit }),
     ...(readDocs?.success && { docs: readDocs.data }),
     ...(docsLoadedAt !== undefined && readDocs?.success !== false && { docsLoadedAt }),
+    ...(mediaList !== undefined && { mediaList }),
   }
 })
 

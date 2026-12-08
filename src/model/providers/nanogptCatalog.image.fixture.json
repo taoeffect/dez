@@ -1,0 +1,247 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "bria/rmbg-3",
+      "object": "model",
+      "created": 1794873600,
+      "owned_by": "bria",
+      "name": "BRIA RMBG-3.0",
+      "architecture": {
+        "modality": "image->image",
+        "input_modalities": [
+          "image"
+        ],
+        "output_modalities": [
+          "image"
+        ]
+      },
+      "pricing": {
+        "per_image": {
+          "auto": 0.018
+        },
+        "currency": "USD"
+      },
+      "capabilities": {
+        "image_generation": true,
+        "image_to_image": true,
+        "inpainting": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "resolutions": [
+          "auto"
+        ],
+        "max_images": 1,
+        "max_output_images": 1,
+        "max_input_images": 1,
+        "input_image_constraints": {
+          "max_items": 1,
+          "route": {
+            "min_width": 8,
+            "min_height": 8,
+            "max_width": 16384,
+            "max_height": 16384,
+            "max_bytes": 31457280,
+            "formats": [
+              "png",
+              "jpeg",
+              "webp"
+            ],
+            "source": "route-preflight",
+            "note": "NanoGPT route-level validation before provider submission."
+          }
+        },
+        "fixed_image_count": 1
+      },
+      "tags": [
+        "background-removal",
+        "image-to-image",
+        "utility"
+      ],
+      "category": "image",
+      "supports_streaming": false,
+      "endpoints": "/api/v1/images/models/bria/rmbg-3/endpoints"
+    },
+    {
+      "id": "Upscaler",
+      "object": "model",
+      "created": 1704067200,
+      "owned_by": "nanogpt",
+      "name": "Upscaler",
+      "architecture": {
+        "modality": "image->image",
+        "input_modalities": [
+          "image"
+        ],
+        "output_modalities": [
+          "image"
+        ]
+      },
+      "pricing": {
+        "per_image": {
+          "1024x1024": 0.005,
+          "2048x2048": 0.005,
+          "4096x4096": 0.005
+        },
+        "currency": "USD"
+      },
+      "capabilities": {
+        "image_generation": true,
+        "image_to_image": true,
+        "inpainting": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "resolutions": [
+          "1024x1024"
+        ],
+        "max_images": 1,
+        "max_output_images": 1
+      },
+      "category": "Tools",
+      "supports_streaming": false,
+      "endpoints": "/api/v1/images/models/Upscaler/endpoints"
+    },
+    {
+      "id": "SDXL-ArliMix-v1",
+      "object": "model",
+      "created": 1704067200,
+      "owned_by": "arliai",
+      "name": "SDXL ArliMix V1",
+      "architecture": {
+        "modality": "text+image->image",
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "image"
+        ]
+      },
+      "pricing": {
+        "per_image": {
+          "512x512": 0.0085,
+          "768x768": 0.0085,
+          "1024x1024": 0.0085,
+          "1408x1408": 0.0085,
+          "576x1024": 0.0085,
+          "1024x576": 0.0085,
+          "768x1024": 0.0085,
+          "1024x768": 0.0085
+        },
+        "currency": "USD"
+      },
+      "capabilities": {
+        "image_generation": true,
+        "image_to_image": true,
+        "inpainting": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "resolutions": [
+          "512x512",
+          "768x768",
+          "1024x1024",
+          "1408x1408",
+          "576x1024",
+          "1024x576",
+          "768x1024",
+          "1024x768"
+        ],
+        "max_images": 2,
+        "max_output_images": 2
+      },
+      "icon_invert_dark": true,
+      "category": "More",
+      "supports_streaming": false,
+      "endpoints": "/api/v1/images/models/SDXL-ArliMix-v1/endpoints"
+    },
+    {
+      "id": "boltning",
+      "object": "model",
+      "created": 1704067200,
+      "owned_by": "georgebanjog",
+      "name": "Boltning",
+      "architecture": {
+        "modality": "text->image",
+        "input_modalities": [
+          "text"
+        ],
+        "output_modalities": [
+          "image"
+        ]
+      },
+      "pricing": {
+        "per_image": {
+          "1024x1024": 0.0051,
+          "1920x1088": 0.0051,
+          "1088x1920": 0.0051,
+          "768x1024": 0.0051,
+          "1024x768": 0.0051,
+          "1408x1024": 0.0051,
+          "1024x1408": 0.0051,
+          "512x512": 0.0034,
+          "2048x2048": 0.0068,
+          "768x768": 0.00425,
+          "896x896": 0.0051,
+          "1152x1152": 0.0051,
+          "1280x1280": 0.0051,
+          "1536x1536": 0.00595
+        },
+        "currency": "USD"
+      },
+      "capabilities": {
+        "image_generation": true,
+        "image_to_image": false,
+        "inpainting": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": 3000,
+        "prompt_length": {
+          "status": "known",
+          "unit": "utf16_code_units",
+          "trim_whitespace": true
+        },
+        "resolutions": [
+          "1024x1024",
+          "1920x1088",
+          "1088x1920",
+          "768x1024",
+          "1024x768",
+          "1408x1024",
+          "1024x1408",
+          "512x512",
+          "2048x2048"
+        ],
+        "max_images": 20,
+        "max_output_images": 20
+      },
+      "category": "More",
+      "supports_streaming": false,
+      "endpoints": "/api/v1/images/models/boltning/endpoints"
+    }
+  ],
+  "meta": {
+    "count": 4
+  }
+}

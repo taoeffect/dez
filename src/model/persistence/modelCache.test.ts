@@ -92,6 +92,19 @@ describe('model cache persistence format', () => {
     expect(parseModelCacheJson(serializeModelCacheJson(parsed))).toStrictEqual(parsed)
   })
 
+  // A model that only a media list gave stays in the cache when that list
+  // fails (`withKeptClipData`); with no mark, it would leave the picker.
+  it('round-trips the media list of a model, and drops only a mark that is no list index', () => {
+    const model = { id: 'm', name: 'M', provider: 'nanogpt', request: 'video' }
+    const parsed = parseModelCacheJson(JSON.stringify({
+      version: MODEL_CACHE_VERSION,
+      providers: { nanogpt: { models: [0, 2, -1, 1.5, '1'].map((mediaList) => ({ ...model, mediaList })), working: true, updatedAt: 1, lastCheckedAt: 2 } },
+    }))
+
+    expect(parsed.providers.nanogpt?.models).toStrictEqual([{ ...model, mediaList: 0 }, { ...model, mediaList: 2 }, model, model, model])
+    expect(parseModelCacheJson(serializeModelCacheJson(parsed))).toStrictEqual(parsed)
+  })
+
   it('round-trips the price of a model, and drops only a price that is not valid', () => {
     const model = { id: 'm', name: 'M', provider: 'openrouter' }
     const prices = [

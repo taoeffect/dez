@@ -9,12 +9,15 @@ import { effectiveRequest, type ModelInfo } from './types'
 // only the media API has (`MediaFormat.modelLists`), and such a list can
 // fail while the provider's own model list loads.
 
-/** `models`, the list of a model check of which one or more media lists
- *  did not load, each model with the clip data that it lacks and that
- *  `cached` (the models that the model cache has of the provider, from the
- *  checks before) has for it. Without this, a video model would lose its
- *  lengths, and a request to it would be refused until the next good
- *  check.
+/** `models`, the list of a model check of which the media lists of the
+ *  indexes `failedLists` (`MediaFormat.modelLists` order) did not load,
+ *  each model with the clip data that it lacks and that `cached` (the
+ *  models that the model cache has of the provider, from the checks
+ *  before) has for it, and after them each model of `cached` that only
+ *  such a list gave (`ModelInfo.mediaList`) and that `models` lacks.
+ *  Without this, a video model would lose its lengths, and a request to it
+ *  would be refused until the next good check; and a model that only a
+ *  media list holds (NanoGPT's media models) would leave the picker.
  *
  *  Data that the new list has wins, field by field: it is newer (the
  *  voices of a speech model come from the provider's own list). So a
@@ -26,11 +29,11 @@ import { effectiveRequest, type ModelInfo } from './types'
  *  list, which loaded, or from a price request (`withKeptLoadedPrices`,
  *  modelPrices.ts).
  *
- *  The result shares the kept data with `cached`: the caller copies the
- *  models before it stores them. */
-export function withKeptClipData(models: readonly ModelInfo[], cached: readonly ModelInfo[]): ModelInfo[] {
+ *  The result shares the kept data and models with `cached`: the caller
+ *  copies the models before it stores them. */
+export function withKeptClipData(models: readonly ModelInfo[], cached: readonly ModelInfo[], failedLists: readonly number[]): ModelInfo[] {
   const cachedById = new Map(cached.map((model) => [model.id, model]))
-  return models.map((model) => {
+  const withData = models.map((model) => {
     const known = cachedById.get(model.id)
     if (!known || effectiveRequest(known) !== effectiveRequest(model)) return model
     return {
@@ -43,4 +46,7 @@ export function withKeptClipData(models: readonly ModelInfo[], cached: readonly 
       ...(model.price === undefined && known.price && effectiveRequest(model) !== 'chat' && { price: known.price }),
     }
   })
+  const listed = new Set(models.map((model) => model.id))
+  const kept = cached.filter((model) => model.mediaList !== undefined && failedLists.includes(model.mediaList) && !listed.has(model.id))
+  return [...withData, ...kept]
 }

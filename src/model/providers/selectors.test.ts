@@ -16,18 +16,22 @@ import type { NativeHttpDownload, NativeHttpRequest, NativeHttpResponse, NativeH
 import { NativeHttpError } from '../../utils/protocol/errors'
 import { chatImageCopies } from './chatImageCopies'
 import { failedChatRequestCost } from './chatUsage'
+import type { ProviderModelConfig } from './config'
 import type { ClipAttachment, InputClipRules } from './clipInputs'
 import { InputImageError } from './errors'
 import type { KnownLimit } from './knownLimits'
 import { takeMediaTurn } from './mediaTurns'
 import type { ModelDocs } from './modelDocs'
 import type { MediaProgress, ProviderGenerateMediaResult, ProviderMediaQuote } from './streamTypes'
-import type { GeneratedClip, GeneratedMedia, ModelDisplayNames, ProviderModelsResult, ProviderSettingsDescriptor } from './types'
+import type { GeneratedClip, GeneratedMedia, ModelDisplayNames, ModelInfo, ProviderModelsResult, ProviderSettingsDescriptor } from './types'
 import { wavFile } from './pcmAudio'
 import docsIndex from './apimartDocs.index.fixture.txt?raw'
 import magi2Page from './apimartDocs.magi-2.fixture.md?raw'
 import minimaxH3MaxPage from './apimartDocs.minimax-h3-max.fixture.md?raw'
 import minimaxH3Page from './apimartDocs.minimax-h3.fixture.md?raw'
+import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
+import nanogptImageList from './nanogptCatalog.image.fixture.json'
+import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../state/index'
@@ -503,7 +507,7 @@ describe('model checks of a provider with media model lists', () => {
       models: [speech, video, { ...image, parameters: imageParameters }],
       entries: new Map([['speech', speechEntry], ['video', videoEntry], ['image', imageEntry]]),
       mediaEntries: new Map<string, unknown>([['image', imageMediaEntry]]),
-      mediaListFailed: true,
+      failedMediaLists: [1],
     })
     // The log also has the key store failure of this file's stand-in.
     expect(consoleError.mock.calls.map(([text]) => text)).toContain('Failed to list the media models of provider router:')
@@ -515,7 +519,7 @@ describe('model checks of a provider with media model lists', () => {
 
     const result = await sbp('dez.provider/listModelsResult', 'router') as ProviderModelsResult
 
-    expect([result.models, result.mediaEntries, result.mediaListFailed]).toStrictEqual([[speech, video, image], undefined, true])
+    expect([result.models, result.mediaEntries, result.failedMediaLists]).toStrictEqual([[speech, video, image], undefined, [0, 1]])
   })
 
   // A video model with no lengths gets no request, so a media list that
@@ -557,6 +561,110 @@ describe('model checks of a provider with media model lists', () => {
       { ...image, parameters: imageParameters },
     ])
     expect(listUrls()).toStrictEqual([`GET ${ROUTER_URL}/images/models`, `GET ${ROUTER_URL}/videos/models`])
+  })
+})
+
+// NanoGPT's own model list holds only text models: the media models come
+// from the three lists of its media API.
+describe('model checks of a provider with the NanoGPT media lists', () => {
+  const NANO_URL = 'http://localhost:6162/api/v1'
+  const VIDEO_LIST = `${NANO_URL}/video-models?detailed=true`
+  const AUDIO_LIST = `${NANO_URL}/audio-models`
+  const IMAGE_LIST = `${NANO_URL}/images/models`
+  const chatEntry = { id: 'chat' }
+  // Each model as [id, request kind, outputs, media list].
+  const kinds = (models: readonly ModelInfo[]) => models.map(({ id, request, outputs, mediaList }) => [id, request, outputs, mediaList])
+  const VIDEO_KINDS = [
+    ['lightricks/ltx-2.5/upscale', 'videoToVideo', ['video'], 0],
+    // It takes only an audio clip, which no kind of Dez tells.
+    ['heygen/avatar-v', 'video', ['video'], 0],
+    ['tbc/mischief-1', 'imageToVideo', ['video'], 0],
+    ['longstories/story-fast', 'video', ['video'], 0],
+    ['kling-v30-std-motion-control', 'videoToVideo', ['video'], 0],
+    ['grok-imagine-video-extend', 'videoToVideo', ['video'], 0],
+    // The audio list has it too: the video list is first.
+    ['mirelo-ai/sfx2.0', 'videoToVideo', ['video'], 0],
+  ]
+  // Lyrics, a song that only a web address gives, and a voice clone are
+  // no models of Dez.
+  const AUDIO_KINDS = [
+    ['ACE-Step', 'music', ['audio'], 1],
+    ['Elevenlabs-V3', 'tts', ['audio'], 1],
+    ['mureka-ai/mureka-v7.6/recognize-song', 'transcription', ['text'], 1],
+    ['mureka/api/generate/speech', 'tts', ['audio'], 1],
+    ['whisper-1', 'transcription', ['text'], 1],
+  ]
+  const IMAGE_KINDS = [
+    ['bria/rmbg-3', 'upscale', ['image'], 2],
+    ['Upscaler', 'upscale', ['image'], 2],
+    ['SDXL-ArliMix-v1', 'image', ['image'], 2],
+    ['boltning', 'image', ['image'], 2],
+  ]
+  const check = async () => sbp('dez.provider/listModelsResult', 'nano') as Promise<ProviderModelsResult>
+
+  function saveNano(models: ProviderModelConfig[] = []) {
+    sbp('dez.model/customProviders/save', {
+      id: 'nano',
+      name: 'Nano',
+      baseUrl: NANO_URL,
+      apiFormat: 'openai',
+      models,
+      fetchModels: true,
+      auth: 'apiKey',
+      mediaApi: { format: 'nanogpt' },
+    })
+  }
+
+  beforeEach(() => {
+    saveNano()
+    httpAnswers.set(`${NANO_URL}/models`, { status: 200, json: { data: [chatEntry] } })
+    httpAnswers.set(VIDEO_LIST, { status: 200, json: nanogptVideoList })
+    httpAnswers.set(AUDIO_LIST, { status: 200, json: nanogptAudioList })
+    httpAnswers.set(IMAGE_LIST, { status: 200, json: nanogptImageList })
+  })
+
+  it('gives each model of a media list its request kind and outputs, its name, and its release date', async () => {
+    const result = await check()
+
+    expect(kinds(result.models)).toStrictEqual([['chat', undefined, undefined, undefined], ...VIDEO_KINDS, ...AUDIO_KINDS, ...IMAGE_KINDS])
+    expect(result.models.find(({ id }) => id === 'tbc/mischief-1')).toStrictEqual({
+      id: 'tbc/mischief-1',
+      name: 'TBC Mischief 1',
+      provider: 'nano',
+      released: '2026-10-30',
+      outputs: ['video'],
+      request: 'imageToVideo',
+      mediaList: 0,
+    })
+    expect(result.failedMediaLists).toBeUndefined()
+  })
+
+  it('lets the provider\'s own list win for an id that a media list has too, and a model of the config win over both', async () => {
+    saveNano([{ id: 'whisper-1', name: 'My Whisper' }])
+    httpAnswers.set(`${NANO_URL}/models`, { status: 200, json: { data: [chatEntry, { id: 'boltning', name: 'Boltning Chat' }] } })
+
+    const { models } = await check()
+
+    expect(models.find(({ id }) => id === 'boltning')).toStrictEqual({ id: 'boltning', name: 'Boltning Chat', provider: 'nano' })
+    expect(models[0]).toMatchObject({ id: 'whisper-1', name: 'My Whisper', request: 'transcription', outputs: ['text'], mediaList: 1 })
+    expect(models.filter(({ id }) => id === 'boltning' || id === 'whisper-1')).toHaveLength(2)
+  })
+
+  // Else each media model would leave the picker when its list fails once.
+  it('keeps in the model cache the models of a media list that then fails, until a check whose list loads drops them', async () => {
+    const cachedIds = () => (sbp('dez.model/modelCache/snapshot') as ModelCache).providers.nano?.models.map(({ id }) => id)
+    const apply = async () => sbp('dez.model/modelCache/applyProviderResult', 'nano', await check())
+    const ids = (rows: readonly unknown[][]) => rows.map(([id]) => id)
+
+    await apply()
+    httpAnswers.set(AUDIO_LIST, { status: 503, json: { error: 'Busy' } })
+    expect((await check()).failedMediaLists).toStrictEqual([1])
+    await apply()
+    expect(cachedIds()).toStrictEqual(['chat', ...ids(VIDEO_KINDS), ...ids(IMAGE_KINDS), ...ids(AUDIO_KINDS)])
+
+    httpAnswers.set(AUDIO_LIST, { status: 200, json: { ...nanogptAudioList, data: nanogptAudioList.data.filter(({ id }) => id !== 'whisper-1') } })
+    await apply()
+    expect(cachedIds()).toStrictEqual(['chat', ...ids(VIDEO_KINDS), ...ids(AUDIO_KINDS).filter((id) => id !== 'whisper-1'), ...ids(IMAGE_KINDS)])
   })
 })
 

@@ -728,8 +728,9 @@ export default sbp('sbp/selectors/register', {
   // The model list and the lists of the media API (`mediaModelListRequests`)
   // load at the same time. A failed list of the media API does not fail the
   // check, as the provider's other models work without it: the result says
-  // so (`mediaListFailed`), and the model cache then keeps what it knew of
-  // each model from the media lists (`withKeptClipData`). A model that the
+  // so (`failedMediaLists`), and the model cache then keeps what it knew of
+  // each model from the media lists (`withKeptClipData`), and the models
+  // that only such a list holds (`ModelInfo.mediaList`). A model that the
   // cache did not know has no parameters then, and one that needs them gets
   // no request until a later check (`ClipFormat.request`).
   async 'dez.provider/listModelsResult' (providerId: ProviderId): Promise<ProviderModelsResult> {
@@ -748,14 +749,16 @@ export default sbp('sbp/selectors/register', {
       ])
       // `undefined` is no JSON value: it tells that the request failed.
       const loadedMediaData = mediaData.filter((list) => list !== undefined)
-      const mediaListFailed = loadedMediaData.length < mediaListRequests.length
-      // With no model list, these are the config models.
-      const merged = provider.mergeModels(provider.parseModels(data))
+      const failedMediaLists = mediaData.flatMap((list, index) => list === undefined ? [index] : [])
+      // With no model list, these are the config models, and those of the
+      // media lists. The provider's own list wins for an id that a media
+      // list holds too.
+      const merged = provider.mergeModels([...provider.parseModels(data), ...provider.mediaListModels(mediaData)])
       const entries = provider.modelEntries(merged, data)
       const mediaEntries = loadedMediaData.length > 0 ? provider.mediaModelEntries(loadedMediaData) : undefined
       const mediaEntriesOrNone = mediaEntries ?? new Map<string, unknown>()
       const models = provider.withPrices(provider.withClipData(merged, entries, mediaEntriesOrNone), entries, mediaEntriesOrNone)
-      return { ok: true, models, entries, ...(mediaEntries && { mediaEntries }), ...(mediaListFailed && { mediaListFailed }) }
+      return { ok: true, models, entries, ...(mediaEntries && { mediaEntries }), ...(failedMediaLists.length > 0 && { failedMediaLists }) }
     } catch (error) {
       console.error(`Failed to list models for provider ${providerId}:`, error)
       return { ok: false, models: [], error: explainedError(error).message }

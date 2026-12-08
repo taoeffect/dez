@@ -226,6 +226,7 @@ export class Provider {
       contextWindow: model.contextWindow ?? fetchedModel?.contextWindow,
       imageLimit: fetchedModel?.imageLimit,
       messageImageLimit: fetchedModel?.messageImageLimit,
+      mediaList: fetchedModel?.mediaList,
     })
   }
 
@@ -271,6 +272,20 @@ export class Provider {
       if (id !== null && !entries.has(id)) entries.set(id, entry)
     }
     return entries
+  }
+
+  // The models that only the lists of the media API hold
+  // (`MediaFormat.listModels`), from the answers `lists` to
+  // `mediaModelListRequests`, in request order, with `undefined` for a
+  // list that did not load; each one with the index of its list
+  // (`ModelInfo.mediaList`). These go into `mergeModels` after the models
+  // of the provider's own list.
+  mediaListModels(lists: readonly unknown[]): ModelInfo[] {
+    const listModels = this.mediaFormatOrNone()?.listModels
+    if (!listModels) return []
+    return lists.flatMap((data, list) => data === undefined
+      ? []
+      : listModels(list, data).map(({ id, name, ...facts }) => providerModel(this.id, id, name, { ...facts, mediaList: list })))
   }
 
   // `models` (a `mergeModels` list), each model of a media request kind
