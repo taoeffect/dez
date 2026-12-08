@@ -309,7 +309,7 @@ function onOverlayClick(event: MouseEvent) {
               of a chat request is known only after it: Dez sends one while the cost is under the
               limit, so the cost can end a little over it. Some video models cost an amount for each
               second of an input clip: Dez reads the length of the clip before the request. When Dez
-              cannot read it (a video that is not MP4, a clip that goes only by its web address),
+              cannot read it (a video that is not MP4 or MOV, a clip that goes only by its web address),
               the price is unknown. Dez also sends no request whose price it does not know, unless
               you check "Allow unknown prices": such a request is then in the count only when its
               provider tells its cost. No model can change the limit. A saved conversation keeps
@@ -552,8 +552,9 @@ function onOverlayClick(event: MouseEvent) {
             <p>
               Some providers also give a download link of a clip that their model made. The link
               works for about a day, and Dez keeps it with the clip. Dez never plays the clip from
-              the link: it uses the link only to send a large clip to a model whose provider
-              downloads it (see the
+              the link. It uses the link only to send the clip to a model whose provider downloads
+              it: a clip too large to go inside the request, or any clip to a model that takes
+              clips only by a link (see the
               <button type="button" class="help-link" @click="page = 'providers'">Providers</button>
               page). Like the web address of a clip, the link is a secret: anyone who has it can
               download the clip until the link ends.
@@ -1193,26 +1194,30 @@ function onOverlayClick(event: MouseEvent) {
             </p>
             <p>
               NanoGPT has no file upload. So Dez sends each input image and clip of a media request
-              (for example of a video, a lip sync, or a song to extend) inside the request, and
-              NanoGPT takes at most {{ NANOGPT_LIMITS.inputSize }} for each file. The clip of a
+              (for example of a video, a lip sync, or a song to extend) inside the request.
+              NanoGPT takes at most {{ NANOGPT_LIMITS.inputSize }} for each clip, and for each
+              image of a video request. An input image of an image model can be as large as the
+              entry of the model in NanoGPT's model list tells (else
+              {{ NANOGPT_LIMITS.inputSize }}), when one request can hold it. The clip of a
               transcription can be at most {{ NANOGPT_LIMITS.transcriptionSize }}, or less when
               the model tells a lower limit.
             </p>
             <p>
-              A larger clip goes only by its web address or its download link, which only a clip
-              that a provider made can have (see the
+              A larger clip of a video or a lip sync goes only by its web address or its download
+              link, which only a clip that a provider made can have (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
               page). Dez sends the link while it works for at least {{ NANOGPT_LIMITS.linkTime }}
               more, and NanoGPT downloads the clip. With the link, NanoGPT and the service that runs
               the model can download the clip. When NanoGPT cannot download a link, it refuses the
               request, and you pay nothing. A clip of yours has no link, and the link of an older
-              clip can have ended: Dez then sends no clip larger than {{ NANOGPT_LIMITS.inputSize }},
-              and tells you why. Ask the chat model to make the clip
-              smaller (with the video tool, <code>video ffmpeg</code>, or for an audio clip a cut
-              with the audio tool, <code>audio clip</code>), then try again. Some models take a clip
-              only by a link, for example the audio of the copycat models and the video of the
-              dubbing models: only a clip that a provider made, with a link that works, can go to
-              them.
+              clip can have ended: Dez then sends no clip larger than {{ NANOGPT_LIMITS.inputSize }}.
+              A song to extend and the clip of a transcription never go by a link, so Dez sends
+              none that is over its limit. In each case Dez tells you why. Ask the chat model to
+              make the clip smaller (with the video tool, <code>video ffmpeg</code>, or for an
+              audio clip a cut with the audio tool, <code>audio clip</code>), then try again.
+              Some models take a clip only by a link, for example the audio of the copycat models
+              and the video of the dubbing models: only a clip that a provider made, with a link
+              that works, can go to them.
             </p>
             <p>
               NanoGPT says that its zero data retention does not cover the video and image models.
