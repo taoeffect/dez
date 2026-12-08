@@ -298,6 +298,9 @@ export class UnusableAnswerError extends Error {
   }
 }
 
+/** What a job that ended with nothing made was to make. */
+export type NotMadeKind = 'clip' | 'image' | 'text'
+
 // A job that the provider ended with nothing made (a failed, cancelled, or
 // expired job): `made` tells what the job was to make. The message holds
 // the provider's state and reason. `cost` is the provider's own price of
@@ -305,9 +308,9 @@ export class UnusableAnswerError extends Error {
 // failed task back: 0).
 export class JobNotMadeError extends Error {
   readonly cost: number | undefined
-  readonly made: 'clip' | 'image' | 'text'
+  readonly made: NotMadeKind
 
-  constructor(message: string, { cost, made = 'clip' }: { cost?: number, made?: 'clip' | 'image' | 'text' } = {}) {
+  constructor(message: string, { cost, made = 'clip' }: { cost?: number, made?: NotMadeKind } = {}) {
     super(message)
     this.name = 'JobNotMadeError'
     this.cost = cost
