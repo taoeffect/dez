@@ -1393,8 +1393,8 @@ function textJob(kind: TextKind, baseUrl: string, modelId: string, data: unknown
       : { url: `${nativeApiRoot(baseUrl)}/transcribe/status`, body: { ...ticket, isApiRequest: true } },
     state: (answer) => {
       if (speechJobState(answer) === 'running') return 'running'
-      const { cost: answerCost, ...text } = result(answer)
-      const cost = paidInUsd ? answerCost ?? speechCost(answer, paidInUsd, submitCost) : undefined
+      const { cost: toldCost, ...text } = result(answer)
+      const cost = paidInUsd ? toldCost ?? speechCost(answer, paidInUsd, submitCost) : undefined
       return { ...text, ...(cost !== undefined && { cost }) }
     },
   }

@@ -186,7 +186,9 @@ export interface ModelInfo {
   // true: the chat requests to the model carry the cache marks of its
   // provider; false: they carry none. Set by the provider's rule of the
   // models that take them (`modelCacheMarks` in config.ts). Missing: the
-  // provider has no such rule.
+  // provider has no such rule, and every model gets the marks; or it has
+  // one, but the model cache does not have the model, and the model gets
+  // none (`takesCacheMarks`, apiFormats.ts).
   cacheMarks?: boolean
   // The keys of the provider's config toggles (`settings` in config.ts) that
   // the model is known not to take: it gets neither their rows nor their

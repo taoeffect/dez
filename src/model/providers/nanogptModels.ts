@@ -158,7 +158,9 @@ export interface NanogptMusicFacts {
 }
 
 const MUREKA_SONG: NanogptMusicFacts = { promptField: 'prompt', lyrics: { required: true } }
-const MUREKA_INSTRUMENTAL: NanogptMusicFacts = { promptField: 'prompt' }
+// The prompt only, with no lyrics and no clip: an instrumental, or a song
+// whose lyrics the model writes itself.
+const MUREKA_PROMPT_ONLY: NanogptMusicFacts = { promptField: 'prompt' }
 // "Extend Song requires audio", then "requires lyrics". The song goes as a
 // data URL in `audio`: a 10 s MP3 made a song of 49 s.
 const MUREKA_EXTEND: NanogptMusicFacts = {
@@ -179,16 +181,16 @@ export const NANOGPT_MUSIC_FACTS: Readonly<Record<string, NanogptMusicFacts>> = 
   'mureka-ai/mureka-v9.5/generate-song': MUREKA_SONG,
   'mureka-ai/mureka-v7.6/extend-song': MUREKA_EXTEND,
   'mureka-ai/mureka-v8/extend-song': MUREKA_EXTEND,
-  'mureka-ai/mureka-v7.5/generate-bgm': MUREKA_INSTRUMENTAL,
-  'mureka-ai/mureka-v7.6/generate-bgm': MUREKA_INSTRUMENTAL,
-  'mureka-ai/mureka-v8/generate-bgm': MUREKA_INSTRUMENTAL,
-  'mureka-ai/mureka-v9/generate-bgm': MUREKA_INSTRUMENTAL,
-  'mureka-ai/mureka-v9.5/generate-bgm': MUREKA_INSTRUMENTAL,
+  'mureka-ai/mureka-v7.5/generate-bgm': MUREKA_PROMPT_ONLY,
+  'mureka-ai/mureka-v7.6/generate-bgm': MUREKA_PROMPT_ONLY,
+  'mureka-ai/mureka-v8/generate-bgm': MUREKA_PROMPT_ONLY,
+  'mureka-ai/mureka-v9/generate-bgm': MUREKA_PROMPT_ONLY,
+  'mureka-ai/mureka-v9.5/generate-bgm': MUREKA_PROMPT_ONLY,
   // It writes the lyrics itself. It does not refuse an empty `input`: the
   // job fails, and NanoGPT gives the money back.
-  'mureka-ai/mureka-v9.5/prompt-to-song': MUREKA_INSTRUMENTAL,
+  'mureka-ai/mureka-v9.5/prompt-to-song': MUREKA_PROMPT_ONLY,
   // "Provide exactly one of prompt or instrumental_id."
-  'mureka/api/generate/instrumental': MUREKA_INSTRUMENTAL,
+  'mureka/api/generate/instrumental': MUREKA_PROMPT_ONLY,
   // "Mureka Song requires lyrics or a prompt."
   'mureka/api/generate/song': { promptField: 'prompt', lyrics: { required: false } },
   // The description: "style tags and optional custom lyrics".
@@ -205,9 +207,11 @@ export const NANOGPT_MUSIC_FACTS: Readonly<Record<string, NanogptMusicFacts>> = 
 }
 
 // The facts of the input clips of one kind that a row of
-// `NANOGPT_VIDEO_INPUTS` tells. No size or link rule: the format adds
-// those to each field, from the 4 MB of the API (`clipKindRules`,
-// nanogptFormat.ts).
+// `NANOGPT_VIDEO_INPUTS` or `NANOGPT_MUSIC_FACTS` tells. No size rule: the
+// format adds the 4 MB of the API (nanogptFormat.ts: `clipKindRules` for
+// a video model, `clipRules` for a music model). `urlOnly`: the model
+// takes a clip of the kind only by its link. Else a video model takes a
+// larger clip by its link (`takesLinks`), and a music model does not.
 export type NanogptClipFacts = Partial<Pick<ClipKindRules, 'use' | 'minClips' | 'maxClips' | 'minSeconds' | 'maxSeconds' | 'types' | 'fields' | 'urlOnly'>>
 
 // The inputs of a NanoGPT video model that its entry in the video list
@@ -319,12 +323,15 @@ export const NANOGPT_VIDEO_INPUTS: Readonly<Record<string, NanogptVideoInputs>> 
   // The entry lists only a video input, but the model syncs the video to
   // a speech clip, and bills by its length.
   'latentsync': NEEDS_SPEECH,
+  // A portrait image and a speech clip make a talking video (the
+  // descriptions). The Kling entries list no audio input; the other
+  // entries list one, but do not tell that it is required.
   'kling-v2-avatar-standard': NEEDS_SPEECH,
   'kling-v2-avatar-pro': NEEDS_SPEECH,
   'veed-fabric-1.0': NEEDS_SPEECH,
+  'bytedance-avatar-omni-human-1.5': NEEDS_SPEECH,
   // WAV or MP3 of 4 to 300 seconds.
   'bytedance/omnihuman/v2': { audio: { minClips: 1, minSeconds: 4, maxSeconds: 300, types: SPEECH_TYPES } },
-  'bytedance-avatar-omni-human-1.5': NEEDS_SPEECH,
   // An image and a prompt, and no audio. A submit with no prompt gets the
   // 400 "requires a prompt", and NanoGPT kept the price of the video
   // ($0.35, checked live 2026-12-07): so Dez refuses it first.
