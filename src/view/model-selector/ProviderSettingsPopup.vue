@@ -180,9 +180,11 @@ function rangeTitle(parameter: RangeParameter): string | undefined {
   return limits === '' ? undefined : `A value ${limits}`
 }
 
+// The search list of a list with `custom` gives the typed text as it is,
+// so it is checked as the text field's (`chooseText`).
 function chooseSearchedOption(parameter: OptionsParameter, value: OptionValue | null) {
   awaitingText.delete(parameter.name)
-  setParameter(parameter.name, value)
+  if (value === null || parameterTakes(parameter, value)) setParameter(parameter.name, value)
 }
 
 // null removes the user's value.
