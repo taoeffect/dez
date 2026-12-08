@@ -122,26 +122,35 @@ const tokenRateSchema = z.number().nonnegative()
 // request that fits it fits them all.
 const modelCountPathsSchema = z.object({ paths: z.array(modelEntryPathSchema).min(1, 'Paths must not be empty') })
 
+// One path, or a list of paths; each field that takes it tells how it
+// reads a list.
+const modelEntryPathsSchema = z.union([modelEntryPathSchema, z.array(modelEntryPathSchema).min(1, 'Paths must not be empty')])
+
 // Where a JSON object holds the token prices of a chat model
 // (modelPrices.ts): the input, output, cached input, and cache write
 // price, each a number or a text of a number, in USD per `perTokens`
 // tokens (1 for a price per token, 1000000 for a price per 1M tokens).
+// `cachePerTokens`: the tokens of the two cache prices, when the object
+// tells them in another scale (NanoGPT: input and output per 1M tokens,
+// the cache per 1K); `perTokens` with none.
 // `cacheWrite` is the price of the input tokens that a request puts into
 // the prompt cache for 5 minutes, the lifetime of Dez's cache marks
 // (apiFormats.ts). It can be a list of paths, and the first path that
 // holds a price counts: a provider can name that price differently for
 // each model (APIMart's `cache_write_5m` and `cache_write`). `otherRates`:
 // where the object tells other rates of some requests (a long prompt, a
-// time of day), so that the price is only the base rate. `imageOutput` and
-// `audioOutput`: where it holds the price of the image and the audio
-// tokens that a chat model makes.
+// time of day, a request with a video), so that the price is only the
+// base rate; with a list of paths, a value at any of them tells it.
+// `imageOutput` and `audioOutput`: where it holds the price of the image
+// and the audio tokens that a chat model makes.
 const tokenPricePathsSchema = z.object({
   input: modelEntryPathSchema,
   output: modelEntryPathSchema,
   cachedInput: modelEntryPathSchema.optional(),
-  cacheWrite: z.union([modelEntryPathSchema, z.array(modelEntryPathSchema).min(1, 'Paths must not be empty')]).optional(),
+  cacheWrite: modelEntryPathsSchema.optional(),
   perTokens: z.number().positive(),
-  otherRates: modelEntryPathSchema.optional(),
+  cachePerTokens: z.number().positive().optional(),
+  otherRates: modelEntryPathsSchema.optional(),
   // Where an entry tells a second, higher rate of the same tokens (the
   // dearest model that a router can pick). Such a price is not one
   // number, so with a price at this path Dez knows none, as with

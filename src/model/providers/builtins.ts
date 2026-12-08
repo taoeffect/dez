@@ -619,7 +619,43 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     modelReleased: { path: 'created', format: 'unixSeconds' },
     // Null for 4 entries (`fastgpt`).
     modelContextWindow: { paths: ['context_length'] },
+    // `prompt` and `completion` are USD per 1M tokens (`unit` is
+    // "per_million_tokens" in every entry), and the cache prices are USD per
+    // 1K tokens; `cacheWriteInputPer1kTokens` is the 5-minute write. Dez's
+    // sums of a live reply that wrote the cache and of one that read it
+    // matched their `usage.cost` (checked 2026-12-07, Claude Haiku 5.5).
+    // Other rates: a prompt longer than `firstContextThresholdTokens` or
+    // `highContextThresholdTokens` bills all of its tokens at higher rates
+    // (61 entries); a request with a video (`video_request`), the audio
+    // tokens of some Gemini models (`audio_input`), and Kagi's
+    // `universal-summarizer` (`max_billable_prompt_tokens`,
+    // `muriel_request`) have rates of their own. `fastgpt` (a price per
+    // request) and the two Qwen Omni models tell no token price: unknown.
+    // `image_output` is the price of the image tokens of one Gemini model.
+    // https://docs.nano-gpt.com/api-reference/endpoint/models.md
+    modelTokenPrices: {
+      input: 'pricing.prompt',
+      output: 'pricing.completion',
+      cachedInput: 'pricing.cacheReadInputPer1kTokens',
+      cacheWrite: 'pricing.cacheWriteInputPer1kTokens',
+      perTokens: 1_000_000,
+      cachePerTokens: 1000,
+      otherRates: [
+        'pricing.firstContextThresholdTokens',
+        'pricing.highContextThresholdTokens',
+        'pricing.video_request',
+        'pricing.audio_input',
+        'pricing.max_billable_prompt_tokens',
+        'pricing.muriel_request',
+      ],
+      imageOutput: 'pricing.image_output',
+    },
     auth: 'apiKey',
+    // A stream tells its token counts and its `usage.cost` only when the
+    // request asks for them (or when the prompt cache is on); they come in
+    // the chunk with `finish_reason`.
+    // https://docs.nano-gpt.com/migrate-from-openrouter.md
+    requestBody: { stream_options: { include_usage: true } },
   },
   {
     id: 'charm_hyper',

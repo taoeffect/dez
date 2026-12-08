@@ -487,6 +487,53 @@ describe('OpenAiStreamParser usage', () => {
     expect(end.usage).toStrictEqual({ inputTokens: 11031, outputTokens: 60, cachedInputTokens: 10938, cacheWriteTokens: 31 })
   })
 
+  // The usage chunks of two live NanoGPT replies of Claude Haiku 5.5
+  // (2026-12-07; cut): the first put a long system prompt into the cache,
+  // the second read it. The cache counts are at the top level, with
+  // Anthropic's names, and `prompt_tokens` counts them too.
+  it.each([
+    ['wrote', 0, { cache_creation_input_tokens: 14415, cache_read_input_tokens: 0 }, 0.001813975, { cachedInputTokens: 0, cacheWriteTokens: 14415 }],
+    ['read', 14415, { cache_read_input_tokens: 14415, cache_creation_input_tokens: 0 }, 0.00015625, { cachedInputTokens: 14415, cacheWriteTokens: 0 }],
+  ])('reads the top-level cache counts of a NanoGPT reply that %s the cache', (_name, cachedTokens, cacheCounts, cost, counts) => {
+    const { end } = run([
+      chunk({ content: 'Done.' }),
+      JSON.stringify({
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        x_nanogpt_pricing: { amount: cost, currency: 'USD' },
+        usage: { prompt_tokens: 14436, completion_tokens: 20, total_tokens: 14456, prompt_tokens_details: { cached_tokens: cachedTokens, audio_tokens: 0 }, ...cacheCounts, cost, currency: 'USD', input_tokens: 21 },
+      }),
+      '[DONE]',
+    ])
+
+    expect(end.usage).toStrictEqual({ inputTokens: 14436, outputTokens: 20, ...counts, providerCost: cost })
+  })
+
+  it('reads the top-level count of the cached input tokens when the details tell none', () => {
+    const { end } = run([
+      chunk({ content: 'Done.' }, 'stop'),
+      JSON.stringify({ choices: [], usage: { prompt_tokens: 500, completion_tokens: 5, cache_read_input_tokens: 400 } }),
+      '[DONE]',
+    ])
+
+    expect(end.usage).toStrictEqual({ inputTokens: 500, outputTokens: 5, cachedInputTokens: 400 })
+  })
+
+  // NanoGPT's docs (2026-12-07): a request paid from a Nano balance tells
+  // its cost in XNO.
+  it.each([
+    ['in another currency', { currency: 'XNO' }, {}],
+    ['in USD', { currency: 'usd' }, { providerCost: 0.0021 }],
+    ['with no currency', {}, { providerCost: 0.0021 }],
+  ])('takes the cost of a usage chunk only in USD: a cost %s', (_name, currency, cost) => {
+    const { end } = run([
+      chunk({ content: 'Done.' }, 'stop'),
+      JSON.stringify({ choices: [], usage: { prompt_tokens: 11, completion_tokens: 5, cost: 0.0021, ...currency } }),
+      '[DONE]',
+    ])
+
+    expect(end.usage).toStrictEqual({ inputTokens: 11, outputTokens: 5, ...cost })
+  })
+
   it('takes the last counts of a server that sends them on every chunk', () => {
     const counted = (content: string, outputTokens: number, finishReason: string | null = null) => JSON.stringify({
       choices: [{ index: 0, delta: { content }, finish_reason: finishReason }],

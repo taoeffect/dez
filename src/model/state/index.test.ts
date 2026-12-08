@@ -1464,7 +1464,7 @@ describe('dez.model/customProviders/save', () => {
       modelPriceRequest: {
         url: 'http://localhost:8080/api/price',
         query: 'model',
-        prices: { input: 'data.in', output: 'data.out', cacheWrite: ['data.write_5m', 'data.write'], perTokens: 1_000_000 },
+        prices: { input: 'data.in', output: 'data.out', cacheWrite: ['data.write_5m', 'data.write'], perTokens: 1_000_000, cachePerTokens: 1000, otherRates: ['data.long', 'data.video'] },
         note: 'list price',
       },
       auth: 'apiKey',
@@ -1493,8 +1493,9 @@ describe('dez.model/customProviders/save', () => {
     config.modelImageLimit?.paths.push('changed')
     config.modelMessageImageLimit?.paths.push('changed')
     Object.assign(config.modelPriceRequest?.prices ?? {}, { input: 'changed' })
-    const cacheWrite = config.modelPriceRequest?.prices.cacheWrite
-    if (Array.isArray(cacheWrite)) cacheWrite.push('changed')
+    for (const paths of [config.modelPriceRequest?.prices.cacheWrite, config.modelPriceRequest?.prices.otherRates]) {
+      if (Array.isArray(paths)) paths.push('changed')
+    }
 
     // toStrictEqual: a setting with no `modelSupport` gets no such key.
     expect(sbp('dez.model/customProviders/list')).toStrictEqual([saved])

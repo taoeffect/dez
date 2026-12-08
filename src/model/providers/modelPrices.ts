@@ -162,15 +162,17 @@ export function modelTokenPrice(entry: Record<string, unknown>, config: TokenPri
     const kind = valueAtPath(entry, config.variableRateBy.path)
     if (typeof kind === 'string' && config.variableRateBy.values.includes(kind)) return undefined
   }
-  const perMillion = (usd: number): number => roundedPrice(usd * 1_000_000 / config.perTokens)
+  const perMillion = (usd: number, perTokens = config.perTokens): number => roundedPrice(usd * 1_000_000 / perTokens)
   const pathPrice = (path: string | undefined) => path === undefined ? undefined : priceNumber(valueAtPath(entry, path))
   const cachedInput = pathPrice(config.cachedInput)
   const cacheWrite = [config.cacheWrite ?? []].flat().map(pathPrice).find((price) => price !== undefined)
+  const cachePerTokens = config.cachePerTokens ?? config.perTokens
   const mediaPrices = { image: pathPrice(config.imageOutput), audio: pathPrice(config.audioOutput) }
   const unpricedMedia = (['image', 'audio'] as const).some((media) => outputs.includes(media) && mediaPrices[media] === undefined)
   if (input === 0 && output === 0 && unpricedMedia) return undefined
+  const otherRates = [config.otherRates ?? []].flat().some((path) => tellsRates(valueAtPath(entry, path)))
   const notes = [
-    ...(config.otherRates !== undefined && hasData(valueAtPath(entry, config.otherRates)) ? ['base rate, some requests have other rates'] : []),
+    ...(otherRates ? ['base rate, some requests have other rates'] : []),
     ...(mediaPrices.image ? [`images: ${usdText(perMillion(mediaPrices.image))} per 1M output tokens`] : []),
     ...(mediaPrices.audio ? [`audio: ${usdText(perMillion(mediaPrices.audio))} per 1M output tokens`] : []),
   ]
@@ -178,8 +180,8 @@ export function modelTokenPrice(entry: Record<string, unknown>, config: TokenPri
     unit: 'token',
     input: perMillion(input),
     output: perMillion(output),
-    ...(cachedInput !== undefined && { cachedInput: perMillion(cachedInput) }),
-    ...(cacheWrite !== undefined && { cacheWrite: perMillion(cacheWrite) }),
+    ...(cachedInput !== undefined && { cachedInput: perMillion(cachedInput, cachePerTokens) }),
+    ...(cacheWrite !== undefined && { cacheWrite: perMillion(cacheWrite, cachePerTokens) }),
     ...(notes.length > 0 && { note: notes.join('; ') }),
   }
 }
@@ -227,9 +229,12 @@ export function withKeptLoadedPrices(models: readonly ModelInfo[], cached: reado
   })
 }
 
-// A list or an object with at least one item: a list gives `null` or `[]`
-// for "no other rates".
-function hasData(value: unknown): boolean {
+// Whether a value at an `otherRates` path tells other rates: a list or an
+// object with at least one item (a list gives `null` or `[]` for "no other
+// rates"), or a number (NanoGPT: the token count of a prompt from which
+// other rates apply, or the rate of the audio tokens of a request).
+function tellsRates(value: unknown): boolean {
+  if (typeof value === 'number') return true
   if (Array.isArray(value)) return value.length > 0
   return isRecord(value) && Object.keys(value).length > 0
 }

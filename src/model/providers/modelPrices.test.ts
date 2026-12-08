@@ -97,6 +97,27 @@ describe('chat token prices', () => {
     })
   })
 
+  // Entry shapes of NanoGPT's detailed list (2026-12-07): `prompt` and
+  // `completion` per 1M tokens, the cache prices per 1K.
+  describe('NanoGPT', () => {
+    const nanogpt = tokenPrices('nanogpt')
+    const pricing = { prompt: 5, completion: 30, cacheReadInputPer1kTokens: 0.0005, currency: 'USD', unit: 'per_million_tokens' }
+
+    it.each([
+      ['a long prompt', { highContextThresholdTokens: 272000, inputPer1kTokensAbove200k: 0.01, outputPer1kTokensAbove200k: 0.045 }],
+      ['the audio of a request', { audio_input: 1 }],
+    ])('tells that %s has another rate', (_name, more) => {
+      expect(modelTokenPrice({ id: 'm', pricing: { ...pricing, ...more } }, nanogpt, TEXT))
+        .toStrictEqual({ unit: 'token', input: 5, output: 30, cachedInput: 0.5, note: 'base rate, some requests have other rates' })
+    })
+
+    it('gives no price for a model with a price per request', () => {
+      const perRequest = { currency: 'USD', unit: 'per_million_tokens', note: 'per_request', request: 0.015, cached_request: 0 }
+
+      expect(modelTokenPrice({ id: 'fastgpt', pricing: perRequest }, nanogpt, TEXT)).toBeUndefined()
+    })
+  })
+
   it('gives no price for a provider whose config has no token price paths', () => {
     expect(modelTokenPrice({ id: 'm', pricing: { prompt: '0.000001', completion: '0.000002' } }, undefined, TEXT)).toBeUndefined()
   })

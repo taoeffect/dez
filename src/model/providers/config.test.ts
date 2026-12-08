@@ -250,6 +250,10 @@ describe('provider config schema', () => {
     // A price per 0 tokens would divide by 0.
     expect(tokenPrices({ perTokens: 0 })).toBe(false)
     expect(tokenPrices({ cachedInput: 'p..cache' })).toBe(false)
+    expect(tokenPrices({ cachePerTokens: 1000, otherRates: ['p.long', 'p.video'] })).toBe(true)
+    expect(tokenPrices({ cachePerTokens: 0 })).toBe(false)
+    expect(tokenPrices({ otherRates: [] })).toBe(false)
+    expect(tokenPrices({ otherRates: ['p..long'] })).toBe(false)
     expect(tokenPrices({ variableRate: 'p.max', variableRateBy: { path: 'meta.kind', values: ['panel'] } })).toBe(true)
     expect(tokenPrices({ variableRate: 'p..max' })).toBe(false)
     expect(tokenPrices({ variableRateBy: { path: 'meta.kind', values: [] } })).toBe(false)

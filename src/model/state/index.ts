@@ -215,10 +215,12 @@ function cloneRecords<Value>(records: Record<string, Record<string, Value>>): Re
 }
 
 function cloneTokenPricePaths(paths: TokenPricePaths): TokenPricePaths {
-  const { cacheWrite, variableRateBy, ...rest } = paths
+  const { cacheWrite, otherRates, variableRateBy, ...rest } = paths
+  const copied = (value: string | string[]) => (typeof value === 'string' ? value : [...value])
   return {
     ...rest,
-    ...(cacheWrite !== undefined && { cacheWrite: typeof cacheWrite === 'string' ? cacheWrite : [...cacheWrite] }),
+    ...(cacheWrite !== undefined && { cacheWrite: copied(cacheWrite) }),
+    ...(otherRates !== undefined && { otherRates: copied(otherRates) }),
     ...(variableRateBy && { variableRateBy: { path: variableRateBy.path, values: [...variableRateBy.values] } }),
   }
 }

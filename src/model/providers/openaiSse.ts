@@ -220,9 +220,14 @@ function reasoningDetailsText(details: Record<string, unknown>[]): string {
 // `cost`, with a USD part and a DIEM part (Venice's own credit, which it
 // spends first; one DIEM pays for one USD of requests), which add up. Live
 // shapes (2026-11-14): OpenRouter `"usage": { …, "cost": 2.4e-7 }`; Venice
-// `"cost": { "usd": 0, "diem": 0.00000232 }`.
+// `"cost": { "usd": 0, "diem": 0.00000232 }`. NanoGPT adds
+// `usage.currency`: `USD`, or `XNO` for a request paid from a Nano balance
+// (its docs, 2026-12-07); a cost in another currency is no price in USD,
+// so Dez counts the tokens at the list price instead.
+// https://docs.nano-gpt.com/migrate-from-openrouter.md
 function chunkCost(usage: Record<string, unknown> | undefined, cost: unknown): number | undefined {
-  const usageCost = usageNumber(usage?.cost)
+  const currency = usage?.currency
+  const usageCost = typeof currency === 'string' && currency.toUpperCase() !== 'USD' ? undefined : usageNumber(usage?.cost)
   if (usageCost !== undefined) return usageCost
   // TrustedRouter: `usage.total_cost_microdollars` and
   // `usage.cost_microdollars`, integers (1,000,000 is $1), only when the
@@ -245,7 +250,11 @@ function chunkCost(usage: Record<string, unknown> | undefined, cost: unknown): n
 // of that last count: OpenRouter's docs name `cache_write_tokens`, and
 // Venice sends `cache_creation_input_tokens` (checked live on 2026-11-14
 // with Claude Haiku 5.5 and Claude Opus 5.5, with `cached_tokens` for the
-// reads).
+// reads). NanoGPT sends the two counts at the top level of `usage`, with
+// Anthropic's names (`cache_read_input_tokens`,
+// `cache_creation_input_tokens`), and `prompt_tokens` counts them too
+// (checked live on 2026-12-07 with Claude Haiku 5.5: `usage.cost` matched
+// the list prices with the two counts taken out of `prompt_tokens`).
 // https://openrouter.ai/docs/guides/best-practices/prompt-caching
 // https://docs.venice.ai/guides/features/prompt-caching
 function chunkUsage(chunk: OpenAiChunk): ChatUsage | undefined {
@@ -255,8 +264,9 @@ function chunkUsage(chunk: OpenAiChunk): ChatUsage | undefined {
   return {
     inputTokens: usageNumber(usage?.prompt_tokens),
     outputTokens: usageNumber(usage?.completion_tokens),
-    cachedInputTokens: usageNumber(details?.cached_tokens),
-    cacheWriteTokens: usageNumber(details?.cache_write_tokens) ?? usageNumber(details?.cache_creation_input_tokens),
+    cachedInputTokens: usageNumber(details?.cached_tokens) ?? usageNumber(usage?.cache_read_input_tokens),
+    cacheWriteTokens: usageNumber(details?.cache_write_tokens) ?? usageNumber(details?.cache_creation_input_tokens)
+      ?? usageNumber(usage?.cache_creation_input_tokens),
     providerCost: chunkCost(usage, chunk.cost),
   }
 }

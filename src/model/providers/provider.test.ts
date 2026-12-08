@@ -5,6 +5,7 @@ import { base64ToBytes } from '../../utils/base64'
 import type { NativeHttpRequest } from '../../utils/protocol/nativeHttp'
 import { secret } from '../../utils/secret'
 import { BUILT_IN_PROVIDER_CONFIGS } from './builtins'
+import { chatRequestCost } from './chatUsage'
 import { TooManyImagesError } from './clipImages'
 import { customProviderConfigSchema } from './config'
 import { providerStatusError } from './errors'
@@ -1468,6 +1469,24 @@ describe('provider models', () => {
 
       expect(listed(withThinking).map((model) => model.id))
         .toStrictEqual(listed(nanogpt).map((model) => model.id).filter((id) => id !== 'qwen/qwen3.8-27b:thinking'))
+    })
+
+    // The counts of two live replies of Claude Haiku 5.5 (2026-12-07), the
+    // first with a cache write and the second with a cache read of the same
+    // system prompt, and the `usage.cost` of each.
+    it('prices each model from its entry, with the cache prices per 1K tokens, so that Dez counts what NanoGPT charged', () => {
+      const models = listed(nanogpt)
+      const priced = nanogpt.withPrices(models, nanogpt.modelEntries(models, nanogptCatalog), new Map())
+      const price = (id: string) => priced.find((model) => model.id === id)?.price
+      const otherRates = 'base rate, some requests have other rates'
+
+      // A prompt over 100,000 tokens has other rates.
+      expect(price('anthropic/claude-haiku-5.5')).toStrictEqual({ unit: 'token', input: 0.1, output: 0.5, cachedInput: 0.01, cacheWrite: 0.125, note: otherRates })
+      expect(price('anthropic/claude-haiku-4.5')).toStrictEqual({ unit: 'token', input: 1, output: 5, cachedInput: 0.1, cacheWrite: 1.25 })
+      // A request with a video has other rates.
+      expect(price('qwen/qwen3.8-27b')).toStrictEqual({ unit: 'token', input: 0.15, output: 0.7, cachedInput: 0.04, note: otherRates })
+      expect(chatRequestCost({ inputTokens: 14436, outputTokens: 20, cacheWriteTokens: 14415 }, price('anthropic/claude-haiku-5.5'))).toBe(0.001813975)
+      expect(chatRequestCost({ inputTokens: 14436, outputTokens: 20, cachedInputTokens: 14415 }, price('anthropic/claude-haiku-5.5'))).toBe(0.00015625)
     })
   })
 
