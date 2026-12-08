@@ -12,7 +12,7 @@ import { cloneInputClipRules } from './clipInputs'
 import { cloneClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
-import { clipFormFile, clipUrl, isClipUrl, jobStateText, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes } from './mediaFormatParts'
+import { clipFormFile, clipUrl, isClipUrl, jobStateText, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, transcriptText, transcriptTimes, unixSecondsEnd } from './mediaFormatParts'
 import type { AnswerCost, ClipInput, FileUrls, ImageJobFormat, InputClipPart, InputUploadFile, InputUploadFormat, MediaFormat } from './mediaFormats'
 import type { ModelDocs, DocField } from './modelDocs'
 import { cloneModelParameter, parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
@@ -367,13 +367,9 @@ function taskCost(task: Record<string, unknown>): AnswerCost {
 }
 
 // The end of a file URL of a done task: its entry's `expires_at`, in Unix
-// seconds (the docs; about 24 hours). Undefined when the entry has none
-// that a Date can hold.
+// seconds (the docs; about 24 hours).
 function fileUrlEnd(entry: unknown): number | undefined {
-  const seconds = valueAtPath(entry, 'expires_at')
-  if (typeof seconds !== 'number') return undefined
-  const end = seconds * 1000
-  return Number.isNaN(new Date(end).getTime()) ? undefined : end
+  return unixSecondsEnd(valueAtPath(entry, 'expires_at'))
 }
 
 // The URL of the video of a done task: `result.videos[0].url`, a list of

@@ -18,7 +18,7 @@ import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { generatedBase64Image, generatedImage } from './generatedImages'
 import { imageSizeRules, positiveLimit, type ImageSizeRules, type InputImageLimits } from './imageSize'
 import type { MultipartField } from './multipart'
-import { clipFormFile, clipUrl, isClipUrl, isStoredImageFormat, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes, videoPriceError } from './mediaFormatParts'
+import { clipFormFile, clipUrl, imageDataUrl, isClipUrl, isStoredImageFormat, jobStateText, jsonBody, lengthSeconds, listedValues, lowestFirstParameter, optionsParameter, resolutionLines, sourceClip, switchParameter, transcriptText, transcriptTimes, unixSecondsEnd, videoPriceError } from './mediaFormatParts'
 import type { ModelDocs } from './modelDocs'
 import { parameterTakes, type ModelParameter, type OptionValue, type ParameterValues, type RangeParameter } from './modelParameters'
 import { priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
@@ -494,12 +494,6 @@ function speedParameter(min: unknown, max: unknown, defaultValue?: unknown): Mod
   const range: RangeParameter = { name: 'speed', label: 'Speed', min, max, step: SPEED_STEP, anyNumber: true }
   if (parameterTakes(range, defaultValue)) range.default = defaultValue
   return [range]
-}
-
-// An input image as a data URL: Dez has no URL that a provider could
-// fetch.
-function imageDataUrl(image: ChatImagePart): string {
-  return `data:${image.mediaType};base64,${image.data}`
 }
 
 // The refusal of a video request with no length. A model has no length
@@ -2148,10 +2142,10 @@ const openRouterFormat: MediaFormat = {
             throw new JobNotMadeError(jobStateText(status, isRecord(poll) ? poll.error : undefined))
           }
           const url = Array.isArray(poll.urls) ? poll.urls[0] : undefined
-          // A time that a Date cannot hold has no ISO text for the clip's
-          // tag; the content endpoint then gives the clip.
-          const expires = typeof poll.expires_at === 'number' ? poll.expires_at * 1000 : Number.NaN
-          if (isClipUrl(url) && !Number.isNaN(new Date(expires).getTime())) {
+          // A time that a Date cannot hold: the content endpoint then gives
+          // the clip.
+          const expires = unixSecondsEnd(poll.expires_at)
+          if (isClipUrl(url) && expires !== undefined) {
             // The docs name no type for the stored copy; every example is
             // an mp4 file.
             return { url, mediaType: 'video/mp4', expires, ...openRouterAnswerCost(poll) }

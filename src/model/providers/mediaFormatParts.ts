@@ -7,7 +7,7 @@ import type { InputClipPart } from './mediaFormats'
 import { isOptionValue, type ModelParameter, type OptionsParameter, type OptionValue } from './modelParameters'
 import { isRecord, valueAtPath } from './modelParsing'
 import type { MultipartField } from './multipart'
-import type { TimedSegment, TimedWord, TranscriptTimes } from './types'
+import type { ChatImagePart, TimedSegment, TimedWord, TranscriptTimes } from './types'
 
 // The small parts that more than one media format (`MediaFormat`) uses.
 // mediaFormats.ts imports each format module, so a format module that
@@ -97,6 +97,21 @@ export function sourceClip(clips: readonly InputClipPart[]): Extract<InputClipPa
 // file is never base64.
 export function clipUrl(clip: InputClipPart): string {
   return 'url' in clip ? clip.url : `data:${clip.mediaType};base64,${bytesToBase64(clip.bytes)}`
+}
+
+// An input image as a data URL: Dez has no URL that a provider could
+// fetch.
+export function imageDataUrl(image: ChatImagePart): string {
+  return `data:${image.mediaType};base64,${image.data}`
+}
+
+// A time in Unix seconds, such as the end of a provider's file URL, as ms.
+// Undefined when it is no number, or when a Date cannot hold it: such a
+// time has no ISO text for the tag of a clip.
+export function unixSecondsEnd(value: unknown): number | undefined {
+  if (typeof value !== 'number') return undefined
+  const ms = value * 1000
+  return Number.isNaN(new Date(ms).getTime()) ? undefined : ms
 }
 
 // The form file `name` of a clip. The file name tells the type by its

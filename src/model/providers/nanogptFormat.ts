@@ -1,6 +1,5 @@
 import type { ModelOutput } from '../modelOutputs'
 import { clipMediaTypeOfExtension } from '../chat/mediaFiles'
-import { bytesToBase64 } from '../../utils/base64'
 import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
@@ -12,7 +11,7 @@ import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import { generatedBase64Image } from './generatedImages'
 import { imageSizeRules, positiveLimit } from './imageSize'
-import { clipFormFile, clipUrl, isClipUrl, isStoredImageFormat, jobStateText, jsonBody, listedValues, optionsParameter, sourceClip, switchParameter, transcriptTimes } from './mediaFormatParts'
+import { clipFormFile, clipUrl, imageDataUrl, isClipUrl, isStoredImageFormat, jobStateText, jsonBody, listedValues, optionsParameter, sourceClip, switchParameter, transcriptTimes } from './mediaFormatParts'
 import type { AnswerCost, ClipFormat, ClipInput, ClipJob, ClipLocation, ImageAnswerFormat, MediaFormat, MediaListModel, MediaWireRequest, TextFormat, TextJob, TextResult } from './mediaFormats'
 import {
   isOptionValue,
@@ -994,9 +993,9 @@ function checkDataRoom(dataLength: number, files: string): void {
 // the data URLs do not fit in the body that the API takes.
 function inputFileFields(input: ClipInput): Record<string, unknown> {
   const body: Record<string, unknown> = {}
-  const images = input.images.map((image): FileValue => ({ data: `data:${image.mediaType};base64,${image.data}` }))
+  const images = input.images.map((image): FileValue => ({ data: imageDataUrl(image) }))
   const clipFiles = (kind: 'audio' | 'video') => (input.clips ?? []).filter((clip) => clip.kind === kind).map((clip): FileValue => (
-    'url' in clip ? { link: clip.url } : { data: `data:${clip.mediaType};base64,${bytesToBase64(clip.bytes)}` }
+    'url' in clip ? { link: clip.url } : { data: clipUrl(clip) }
   ))
   const audio = clipFiles('audio')
   const video = clipFiles('video')
@@ -1523,7 +1522,7 @@ const images: ImageAnswerFormat = {
     return new Intl.ListFormat('en', { type: 'disjunction' }).format(formats.map((format) => String(format).toUpperCase()))
   },
   request: (kind, baseUrl, modelId, { prompt, images: inputImages, values }) => {
-    const dataUrls = inputImages.map((image) => `data:${image.mediaType};base64,${image.data}`)
+    const dataUrls = inputImages.map(imageDataUrl)
     checkDataRoom(dataUrls.reduce((sum, url) => sum + url.length, 0), 'images')
     return {
       url: `${nativeApiRoot(baseUrl).replace(/\/api$/, '')}/v1/images/generations`,
