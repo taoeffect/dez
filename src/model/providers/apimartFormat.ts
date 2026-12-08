@@ -476,10 +476,11 @@ const UPLOAD_PATHS: Readonly<Record<InputUploadFile['kind'], string>> = {
 
 // The neutral name of the file of an upload: `<kind>-<n>.<ext>`. APIMart
 // tells the type of a file from its bytes, not from its name, so a clip
-// of a type whose extension Dez does not know goes with no extension.
+// of a type whose extension Dez does not know goes as `.bin`, as a form
+// file of a clip does (`clipFormFile`, mediaFormatParts.ts).
 function uploadFileName(file: InputUploadFile, number: number): string {
-  const extension = file.kind === 'image' ? imageExtension(file.mediaType) : mediaFileExtension(file.mediaType, null)
-  return extension === null ? `${file.kind}-${number}` : `${file.kind}-${number}.${extension}`
+  const extension = file.kind === 'image' ? imageExtension(file.mediaType) : mediaFileExtension(file.mediaType, null) ?? 'bin'
+  return `${file.kind}-${number}.${extension}`
 }
 
 // Statuses of a refused upload whose body can tell its cause.

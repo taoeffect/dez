@@ -389,12 +389,12 @@ describe('apimart input uploads', () => {
   })
 
   // APIMart tells the type of a file from its bytes, so a type with no
-  // known extension still goes, with no extension.
+  // known extension still goes, as `.bin`.
   it.each([
     ['a WAV clip', 'audio', 'audio/wav', 1, 'uploads/audios', 'audio-1.wav'],
     ['an MP3 clip', 'audio', 'audio/mpeg', 3, 'uploads/audios', 'audio-3.mp3'],
     ['an MP4 clip', 'video', 'video/mp4', 1, 'uploads/videos', 'video-1.mp4'],
-    ['an audio clip of a type that has no known extension', 'audio', 'audio/x-unknown', 2, 'uploads/audios', 'audio-2'],
+    ['an audio clip of a type that has no known extension', 'audio', 'audio/x-unknown', 2, 'uploads/audios', 'audio-2.bin'],
   ] as const)('posts %s to the endpoint of its kind, for 3 days, with a neutral name', (_name, kind, mediaType, number, path, fileName) => {
     const bytes = new Uint8Array([1, 2, 3])
     expect([upload.request(`${BASE_URL}/`, { kind, bytes, mediaType }, number)]).toStrictEqual([{
