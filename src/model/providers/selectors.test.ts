@@ -150,6 +150,23 @@ async function requestForm({ headers, body }: NativeHttpRequest): Promise<FormDa
   return await new Response(typeof body === 'object' ? base64ToBytes(body.base64) : body, { headers }).formData()
 }
 
+// A provider with NanoGPT's media API: the base URL of its model lists.
+const NANO_URL = 'http://localhost:6162/api/v1'
+
+// Saves the custom provider `nano` with NanoGPT's media API at `baseUrl`.
+function saveNano(baseUrl: string, models: ProviderModelConfig[] = []) {
+  sbp('dez.model/customProviders/save', {
+    id: 'nano',
+    name: 'Nano',
+    baseUrl,
+    apiFormat: 'openai',
+    models,
+    fetchModels: true,
+    auth: 'apiKey',
+    mediaApi: { format: 'nanogpt' },
+  })
+}
+
 // The reply of this chat server is text, then one image for each of
 // `painterImageUrls` (each in a chunk of its own, as OpenRouter sends
 // them), then more text.
@@ -568,7 +585,6 @@ describe('model checks of a provider with media model lists', () => {
 // NanoGPT's own model list holds only text models: the media models come
 // from the three lists of its media API.
 describe('model checks of a provider with the NanoGPT media lists', () => {
-  const NANO_URL = 'http://localhost:6162/api/v1'
   const VIDEO_LIST = `${NANO_URL}/video-models?detailed=true`
   const AUDIO_LIST = `${NANO_URL}/audio-models`
   const IMAGE_LIST = `${NANO_URL}/images/models`
@@ -659,21 +675,8 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
   ]
   const check = async () => sbp('dez.provider/listModelsResult', 'nano') as Promise<ProviderModelsResult>
 
-  function saveNano(models: ProviderModelConfig[] = []) {
-    sbp('dez.model/customProviders/save', {
-      id: 'nano',
-      name: 'Nano',
-      baseUrl: NANO_URL,
-      apiFormat: 'openai',
-      models,
-      fetchModels: true,
-      auth: 'apiKey',
-      mediaApi: { format: 'nanogpt' },
-    })
-  }
-
   beforeEach(() => {
-    saveNano()
+    saveNano(NANO_URL)
     httpAnswers.set(`${NANO_URL}/models`, { status: 200, json: { data: [chatEntry] } })
     httpAnswers.set(VIDEO_LIST, { status: 200, json: nanogptVideoList })
     httpAnswers.set(AUDIO_LIST, { status: 200, json: nanogptAudioList })
@@ -700,7 +703,7 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
   })
 
   it('lets the provider\'s own list win for an id that a media list has too, and a model of the config win over both', async () => {
-    saveNano([{ id: 'whisper-1', name: 'My Whisper' }])
+    saveNano(NANO_URL, [{ id: 'whisper-1', name: 'My Whisper' }])
     httpAnswers.set(`${NANO_URL}/models`, { status: 200, json: { data: [chatEntry, { id: 'boltning', name: 'Boltning Chat' }] } })
 
     const { models } = await check()
@@ -2247,16 +2250,17 @@ describe('media requests', () => {
         expect(sentVideos()).toStrictEqual([[dataUrl('video/mp4', video)], ['https://files.example.com/v1.bin'], ['https://files.example.com/fetch/v1.mp4']])
       })
 
+      // Only the refusal of a clip that has a link tells why the link
+      // cannot go.
       it.each([
-        ['whose link ends within an hour', new Date(Date.now() + HOUR_MS / 2).toISOString(), 'M takes a larger clip by its web address, but that of @v1 has ended, or ends within an hour.'],
-        ['with no link', null, '`video ffmpeg`'],
-      ])('refuses a larger clip %s, with the size limit', async (_name, fetchExpires, text) => {
+        ['whose link ends within an hour', new Date(Date.now() + HOUR_MS / 2).toISOString(), ' M takes a larger clip by its web address, but that of @v1 has ended, or ends within an hour.'],
+        ['with no link', null, ''],
+      ])('refuses a larger clip %s, with the size limit and the fix', async (_name, fetchExpires, linkSentence) => {
         useLinkModel(video.length - 1)
 
         const failure = generate({ modelId: REFERENCE_MODEL, kind: 'imageToVideo', clips: [fileOnly(fetchExpires)] })
 
-        await expect(failure).rejects.toThrow(`M takes video clips of at most ${video.length - 1} B.`)
-        await expect(failure).rejects.toThrow(text)
+        await expect(failure).rejects.toHaveProperty('message', `The video clip @v1 is ${video.length} B, and M takes video clips of at most ${video.length - 1} B.${linkSentence} Ask the chat model to make its file smaller (a cut, a smaller picture, or a lower bit rate) with the video tool (\`video ffmpeg\`), then name the new clip.`)
         expect(downloadRequests).toStrictEqual([])
       })
 
@@ -2270,7 +2274,7 @@ describe('media requests', () => {
 
       // The fields come from the rows of the model's entry (nanogptFormat.ts).
       it('sends the image and the clips in the fields that the model cache keeps', async () => {
-        sbp('dez.model/customProviders/save', { id: 'nano', name: 'Nano', baseUrl: 'http://localhost:6162/api/v1', apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' } })
+        saveNano(NANO_URL)
         sbp('dez.model/modelCache/applyProviderResult', 'nano', {
           ok: true,
           models: [{
@@ -2514,9 +2518,7 @@ describe('the price of a clip', () => {
   // seconds (nanogptPrices.ts): Dez decodes the clip for its length, though
   // the model takes its type.
   it('gives the check the price by the length of the input clip, from its decode', async () => {
-    sbp('dez.model/customProviders/save', {
-      id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
-    })
+    saveNano(MEDIA_BASE_URL)
     sbp('dez.model/modelCache/applyProviderResult', 'nano', {
       ok: true,
       models: [{ id: 'latentsync', name: 'LatentSync', provider: 'nano', request: 'video', clips: { audio: { use: 'background', maxClips: 1, types: ['audio/mpeg'] } } }],
@@ -2556,111 +2558,96 @@ describe('a text that the provider writes as a job', () => {
   const TICKET = { runId: 'run-1', cost: 0.0085, paymentSource: 'USD' }
   const LYRICS = 'mureka-ai/generate-lyrics'
 
-  it('asks for the state of the job, and gives its text at the cost that the done answer tells', async () => {
+  beforeEach(() => {
     vi.useFakeTimers()
-    try {
-      sbp('dez.model/customProviders/save', {
-        id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
-      })
-      sbp('dez.model/modelCache/applyProviderResult', 'nano', {
-        ok: true,
-        models: [{ id: 'Elevenlabs-STT', name: 'Elevenlabs STT', provider: 'nano', outputs: ['text'], request: 'transcription', clips: { audio: { use: 'source', maxClips: 1, types: ['audio/mpeg'] } } }],
-        mediaEntries: new Map([['Elevenlabs-STT', nanogptAudioEntry('Elevenlabs-STT')]]),
-      })
-      clipFiles = { m1: new TextEncoder().encode('ID3\x04') }
-      audioSeconds = 9.8
-      streamAnswers.set(`${NANO_ROOT}/transcribe`, () => ({ status: 202, json: { ...TICKET, status: 'pending', isApiRequest: true } }))
-      streamAnswers.set(`${NANO_ROOT}/transcribe/status`, () => ({ status: 200, json: { status: 'completed', transcription: 'Twinkle', metadata: { cost: 0.0083, currency: 'USD' } } }))
-      const speech: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
-      const checks: Array<number | undefined> = []
-      const steps: MediaProgress[] = []
+    saveNano(MEDIA_BASE_URL)
+  })
 
-      const result = sbp('dez.provider/generateMedia', {
-        providerId: 'nano',
-        modelId: 'Elevenlabs-STT',
-        kind: 'transcription',
-        prompt: '',
-        clips: [speech],
-        beforeSend: (usd: number | undefined) => checks.push(usd),
-        onProgress: (progress: MediaProgress) => steps.push(progress),
-      }) as Promise<ProviderGenerateMediaResult>
-      await vi.advanceTimersByTimeAsync(5000)
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
-      // $0.051 a minute, for 10 whole seconds.
-      expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Twinkle', cost: 0.0083 }, [0.0085]])
-      expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/transcribe`, `${NANO_ROOT}/transcribe/status`])
-      const form = await requestForm(streamRequests[0])
-      expect([form.get('model'), (form.get('audio') as File).name, jsonBody(streamRequests[1])]).toStrictEqual(['Elevenlabs-STT', 'clip.mp3', { ...TICKET, isApiRequest: true }])
-      expect(steps.filter(({ phase }) => phase === 'queued')).toStrictEqual([{ phase: 'queued', jobId: 'run-1', resume: TICKET }])
-    } finally {
-      vi.useRealTimers()
-    }
+  it('asks for the state of the job, and gives its text at the cost that the done answer tells', async () => {
+    sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+      ok: true,
+      models: [{ id: 'Elevenlabs-STT', name: 'Elevenlabs STT', provider: 'nano', outputs: ['text'], request: 'transcription', clips: { audio: { use: 'source', maxClips: 1, types: ['audio/mpeg'] } } }],
+      mediaEntries: new Map([['Elevenlabs-STT', nanogptAudioEntry('Elevenlabs-STT')]]),
+    })
+    clipFiles = { m1: new TextEncoder().encode('ID3\x04') }
+    audioSeconds = 9.8
+    streamAnswers.set(`${NANO_ROOT}/transcribe`, () => ({ status: 202, json: { ...TICKET, status: 'pending', isApiRequest: true } }))
+    streamAnswers.set(`${NANO_ROOT}/transcribe/status`, () => ({ status: 200, json: { status: 'completed', transcription: 'Twinkle', metadata: { cost: 0.0083, currency: 'USD' } } }))
+    const speech: ClipAttachment = { kind: 'audio', id: 'm1', type: 'audio/mpeg', src: `${APP_DIR}/assets/audio/m1.mp3`, url: null, expires: null, fetchUrl: null, fetchExpires: null }
+    const checks: Array<number | undefined> = []
+    const steps: MediaProgress[] = []
+
+    const result = sbp('dez.provider/generateMedia', {
+      providerId: 'nano',
+      modelId: 'Elevenlabs-STT',
+      kind: 'transcription',
+      prompt: '',
+      clips: [speech],
+      beforeSend: (usd: number | undefined) => checks.push(usd),
+      onProgress: (progress: MediaProgress) => steps.push(progress),
+    }) as Promise<ProviderGenerateMediaResult>
+    await vi.advanceTimersByTimeAsync(5000)
+
+    // $0.051 a minute, for 10 whole seconds.
+    expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Twinkle', cost: 0.0083 }, [0.0085]])
+    expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/transcribe`, `${NANO_ROOT}/transcribe/status`])
+    const form = await requestForm(streamRequests[0])
+    expect([form.get('model'), (form.get('audio') as File).name, jsonBody(streamRequests[1])]).toStrictEqual(['Elevenlabs-STT', 'clip.mp3', { ...TICKET, isApiRequest: true }])
+    expect(steps.filter(({ phase }) => phase === 'queued')).toStrictEqual([{ phase: 'queued', jobId: 'run-1', resume: TICKET }])
   })
 
   // The done answer holds the lyrics as JSON text, and tells no cost. The
   // submit cost is not the list price ($0.015), so that the test tells the
   // two apart.
   it('sends the text of the message to a model that writes lyrics, and gives the title and the lyrics at the price of the submit', async () => {
-    vi.useFakeTimers()
-    try {
-      sbp('dez.model/customProviders/save', {
-        id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
-      })
-      sbp('dez.model/modelCache/applyProviderResult', 'nano', {
-        ok: true,
-        models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
-        mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
-      })
-      const ticket = { runId: 'run-2', cost: 0.012, paymentSource: 'USD' }
-      const poll = `${NANO_ROOT}/tts/status?runId=run-2&model=mureka-ai%2Fgenerate-lyrics&cost=0.012&paymentSource=USD&isApiRequest=true`
-      const output = JSON.stringify({ title: 'Sunny Purr', lyrics: '[Verse]\nLa la' })
-      streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
-      streamAnswers.set(poll, () => ({ status: 200, json: { status: 'completed', output, outputs: [output], contentType: 'application/json', model: LYRICS, cost: null } }))
-      const checks: Array<number | undefined> = []
+    sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+      ok: true,
+      models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
+      mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
+    })
+    const ticket = { runId: 'run-2', cost: 0.012, paymentSource: 'USD' }
+    const poll = `${NANO_ROOT}/tts/status?runId=run-2&model=mureka-ai%2Fgenerate-lyrics&cost=0.012&paymentSource=USD&isApiRequest=true`
+    const output = JSON.stringify({ title: 'Sunny Purr', lyrics: '[Verse]\nLa la' })
+    streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
+    streamAnswers.set(poll, () => ({ status: 200, json: { status: 'completed', output, outputs: [output], contentType: 'application/json', model: LYRICS, cost: null } }))
+    const checks: Array<number | undefined> = []
 
-      const result = sbp('dez.provider/generateMedia', {
-        providerId: 'nano',
-        modelId: LYRICS,
-        kind: 'lyrics',
-        prompt: 'A cat in the sun',
-        beforeSend: (usd: number | undefined) => checks.push(usd),
-      }) as Promise<ProviderGenerateMediaResult>
-      await vi.advanceTimersByTimeAsync(5000)
+    const result = sbp('dez.provider/generateMedia', {
+      providerId: 'nano',
+      modelId: LYRICS,
+      kind: 'lyrics',
+      prompt: 'A cat in the sun',
+      beforeSend: (usd: number | undefined) => checks.push(usd),
+    }) as Promise<ProviderGenerateMediaResult>
+    await vi.advanceTimersByTimeAsync(5000)
 
-      expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Sunny Purr\n\n[Verse]\nLa la', cost: 0.012 }, [0.015]])
-      expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/tts`, poll])
-      expect(jsonBody(streamRequests[0])).toStrictEqual({ model: LYRICS, prompt: 'A cat in the sun' })
-    } finally {
-      vi.useRealTimers()
-    }
+    expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Sunny Purr\n\n[Verse]\nLa la', cost: 0.012 }, [0.015]])
+    expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/tts`, poll])
+    expect(jsonBody(streamRequests[0])).toStrictEqual({ model: LYRICS, prompt: 'A cat in the sun' })
   })
 
   // NanoGPT's state rule of a text job is that of its speech jobs, whose
   // error names a clip.
   it('tells that the provider did not make the text of a job that failed', async () => {
-    vi.useFakeTimers()
-    try {
-      sbp('dez.model/customProviders/save', {
-        id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
-      })
-      sbp('dez.model/modelCache/applyProviderResult', 'nano', {
-        ok: true,
-        models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
-        mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
-      })
-      const ticket = { runId: 'run-3', cost: 0.015, paymentSource: 'USD' }
-      streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
-      streamAnswers.set(`${NANO_ROOT}/tts/status?runId=run-3&model=mureka-ai%2Fgenerate-lyrics&cost=0.015&paymentSource=USD&isApiRequest=true`, () => ({ status: 200, json: { status: 'error' } }))
+    sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+      ok: true,
+      models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
+      mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
+    })
+    const ticket = { runId: 'run-3', cost: 0.015, paymentSource: 'USD' }
+    streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
+    streamAnswers.set(`${NANO_ROOT}/tts/status?runId=run-3&model=mureka-ai%2Fgenerate-lyrics&cost=0.015&paymentSource=USD&isApiRequest=true`, () => ({ status: 200, json: { status: 'error' } }))
 
-      const failure = sbp('dez.provider/generateMedia', { providerId: 'nano', modelId: LYRICS, kind: 'lyrics', prompt: 'A cat in the sun' }) as Promise<ProviderGenerateMediaResult>
-      const told = expect(failure).rejects.toThrow('Nano did not make the text. ')
-      await vi.advanceTimersByTimeAsync(5000)
+    const failure = sbp('dez.provider/generateMedia', { providerId: 'nano', modelId: LYRICS, kind: 'lyrics', prompt: 'A cat in the sun' }) as Promise<ProviderGenerateMediaResult>
+    const told = expect(failure).rejects.toThrow('Nano did not make the text. ')
+    await vi.advanceTimersByTimeAsync(5000)
 
-      await told
-      await expect(failure).rejects.toThrow('To ask Nano about this text, give its job id: run-3.')
-    } finally {
-      vi.useRealTimers()
-    }
+    await told
+    await expect(failure).rejects.toThrow('To ask Nano about this text, give its job id: run-3.')
   })
 })
 

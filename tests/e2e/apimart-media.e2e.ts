@@ -10,7 +10,7 @@ import { startMockProviderApp, takeRequest, type MockProviderApp } from './harne
 import { answerHeld, mockModelKey, requestForm } from './harness/mockServer'
 import { changeParameterField, closePopup, openPopup, popupOpen, popupView } from './harness/parameterPopup'
 import type { E2EBrowser } from './harness/session'
-import { activeTabId, closeToasts, editorDoc, focusEditor, newTab, openSeededConversation, openToasts, pasteText, pickModel, sbpCall, setCaret, submit, threadSections, waitForThread } from './harness/thread'
+import { activeTabCost, closeToasts, editorDoc, focusEditor, newTab, openSeededConversation, openToasts, pasteText, pickModel, setCaret, submit, threadSections, waitForThread } from './harness/thread'
 
 // Video, music, transcription, and image models of APIMart, driven
 // through the real app against a mock of its API
@@ -111,7 +111,6 @@ describe('APIMart media models', () => {
   let setup: MockProviderApp
   let browser: E2EBrowser
   let clips: ClipServer
-  const tabCost = async () => sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))
 
   beforeAll(async () => {
     clips = await startClipServer({
@@ -245,7 +244,7 @@ describe('APIMart media models', () => {
       { kind: 'video', id: 'a', available: true, source: 'blob', seconds: 2, picture: { width: 48, height: 36 }, clock: 'Not saved', save: 'save' },
     ])
     // The cost of the task, not the quote ($0.336).
-    expect(await tabCost()).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -263,7 +262,7 @@ describe('APIMart media models', () => {
       return toast !== undefined && toast.message.includes('Mart Mock did not make the clip.') && toast.message.includes('task-failed') && toast.message.includes('State: failed: The prompt breaks the content rules')
     }, true)
     // APIMart gave the money back: the quote ($0.22848) does not count.
-    expect(await tabCost()).toEqual({ cost: { usd: 0, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0, requests: 1, unpriced: 0 } })
     await closeToasts(browser)
   })
 
@@ -293,7 +292,7 @@ describe('APIMart media models', () => {
     answerHeld(request.reply, 'application/json', submitted('task-done'))
     await waitForValue(browser, 'player of the video', async () => (await shownPlayers(browser)).length, 1)
     // The cost of the task; the free upload counts nothing.
-    expect(await tabCost()).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -368,7 +367,7 @@ describe('APIMart media models', () => {
     ])
     await waitForValue(browser, 'player of the video', async () => (await shownPlayers(browser)).filter((player) => player.kind === 'video').length, 1)
     // The cost of the task; the two free uploads count nothing.
-    expect(await tabCost()).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.3, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -443,7 +442,7 @@ describe('APIMart media models', () => {
       { kind: 'audio', id: 'b', available: true, source: 'blob', seconds: 3, picture: null, clock: 'Not saved', save: 'save' },
     ])
     // The cost of the task counts one time, and the quote ($0.068) does not.
-    expect(await tabCost()).toEqual({ cost: { usd: 0.05, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.05, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -490,7 +489,7 @@ describe('APIMart media models', () => {
       { kind: 'audio', id: 'a', available: true, source: 'blob', seconds: 2, picture: null, clock: 'Not saved', save: 'save' },
     ])
     expect((await threadSections(browser))[1].text).toMatch(new RegExp(String.raw`^<dez:audio id="a" type="audio/wav" src="[^"]+\.wav" expires="[^"]+" model="${mockModelKey(MART, FLOW_MUSIC.id)}" job="task-flow"/>$`))
-    expect(await tabCost()).toEqual({ cost: { usd: 0.06, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.06, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -523,7 +522,7 @@ describe('APIMart media models', () => {
       { role: 'agent', text: 'Hello from Ben. This is a short test.' },
       { role: 'user', text: '' },
     ])
-    expect(await tabCost()).toEqual({ cost: { usd: 0, requests: 1, unpriced: 1 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0, requests: 1, unpriced: 1 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -562,7 +561,7 @@ describe('APIMart media models', () => {
       { role: 'user', text: '' },
     ])
     // The cost of the task, not the quote ($0.0085).
-    expect(await tabCost()).toEqual({ cost: { usd: 0.009, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.009, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -585,7 +584,7 @@ describe('APIMart media models', () => {
     const file = path.join(generatedImagesDir(setup.app.home), name)
     await waitForValue(browser, 'reply with the image of the task', async () => (await threadSections(browser))[1]?.text, `![id=b|model=${mockModelKey(MART, IMAGE_MODEL)}](${file})`)
     // The cost of the task; the free upload counts nothing.
-    expect(await tabCost()).toEqual({ cost: { usd: 0.009, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.009, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })

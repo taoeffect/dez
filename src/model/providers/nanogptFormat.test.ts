@@ -515,9 +515,9 @@ describe('the request of a NanoGPT video', () => {
       images: [{ name: 'presenter_image' }, { name: 'reference_images', list: true as const }],
       video: [{ name: 'videoUrl', dataName: 'videoDataUrl' }, { name: 'reference_videos', list: true as const }],
     }
-    const clips = [linked('video', 'https://files.example.com/v.mp4'), { kind: 'video' as const, use: 'source' as const, mediaType: 'video/mp4', bytes: Uint8Array.from([4]) }]
+    const inputClips = [linked('video', 'https://files.example.com/v.mp4'), { kind: 'video' as const, use: 'source' as const, mediaType: 'video/mp4', bytes: Uint8Array.from([4]) }]
 
-    expect(request({ images: [image('AAAA'), image('BBBB'), image('CCCC')], clips, inputFields }).body).toStrictEqual({
+    expect(request({ images: [image('AAAA'), image('BBBB'), image('CCCC')], clips: inputClips, inputFields }).body).toStrictEqual({
       model: MODEL,
       prompt: 'A red ball',
       presenter_image: 'data:image/png;base64,AAAA',
@@ -718,9 +718,12 @@ describe('the job of a NanoGPT video', () => {
     expect(videoJob({ id: 'vid a&b' }).poll.url).toBe('https://api.nano-gpt.com/api/video/status?requestId=vid%20a%26b')
   })
 
+  it('runs in the state of the live answer of a job that runs', () => {
+    expect(videoJob().state(RUNNING)).toBe('running')
+  })
+
   it.each(['IN_QUEUE', 'IN_PROGRESS', 'queued', 'processing', 'pending', 'generating', 'delivering', 'unknown', 'Processing'])('runs in the state %s, under `data` or at the top', (status) => {
     expect([videoJob().state({ data: { status } }), videoJob().state({ status })]).toStrictEqual(['running', 'running'])
-    expect(videoJob().state(RUNNING)).toBe('running')
   })
 
   // The content route comes as a path; the submit cost counts when the
@@ -762,10 +765,7 @@ describe('the job of a NanoGPT video', () => {
 
   // NanoGPT gives the money of a failed job back.
   it('fails a job that ended with nothing made, with its reason for people and no cost', () => {
-    const failure = thrownError(() => videoJob().state(FAILED))
-
-    expect(failure).toStrictEqual(new JobNotMadeError('State: FAILED: Content flagged as inappropriate. Please modify your prompt and try again.', { cost: 0 }))
-    expect((failure as JobNotMadeError).cost).toBe(0)
+    expect(thrownError(() => videoJob().state(FAILED))).toStrictEqual(new JobNotMadeError('State: FAILED: Content flagged as inappropriate. Please modify your prompt and try again.', { cost: 0 }))
     expect(thrownError(() => videoJob().state({ status: 'cancelled', error: { message: 'Stopped by the user' } }))).toStrictEqual(new JobNotMadeError('State: cancelled: Stopped by the user', { cost: 0 }))
     expect(thrownError(() => videoJob().state({ data: { status: 'timed_out', error: null } }))).toStrictEqual(new JobNotMadeError('State: timed_out', { cost: 0 }))
   })
@@ -892,13 +892,10 @@ describe('the job of NanoGPT speech', () => {
 
   // A failed job costs nothing only when its answer tells the refund.
   it('fails a job that ended in an error, with its reason, and no cost only when NanoGPT gave the money back', () => {
-    const failed = thrownError(() => speechJob().state({ status: 'error', code: 'CONTENT_POLICY_VIOLATION', error: 'Content rejected by provider. Please modify your prompt and try again.' }))
-    const refunded = thrownError(() => speechJob().state({ status: 'error', error: 'Audio generation failed', refundAttempted: true, refundProcessed: true, rateLimited: false, terminal: true }))
-
-    expect(failed).toStrictEqual(new JobNotMadeError('State: error: Content rejected by provider. Please modify your prompt and try again.'))
-    expect((failed as JobNotMadeError).cost).toBeUndefined()
-    expect(refunded).toStrictEqual(new JobNotMadeError('State: error: Audio generation failed', { cost: 0 }))
-    expect((refunded as JobNotMadeError).cost).toBe(0)
+    expect(thrownError(() => speechJob().state({ status: 'error', code: 'CONTENT_POLICY_VIOLATION', error: 'Content rejected by provider. Please modify your prompt and try again.' })))
+      .toStrictEqual(new JobNotMadeError('State: error: Content rejected by provider. Please modify your prompt and try again.'))
+    expect(thrownError(() => speechJob().state({ status: 'error', error: 'Audio generation failed', refundAttempted: true, refundProcessed: true, rateLimited: false, terminal: true })))
+      .toStrictEqual(new JobNotMadeError('State: error: Audio generation failed', { cost: 0 }))
     expect(thrownError(() => speechJob().state({ status: 'failed' }))).toStrictEqual(new JobNotMadeError('State: failed'))
   })
 
@@ -1154,8 +1151,7 @@ describe('the job of a NanoGPT transcription', () => {
 
   it('fails a job that ended in an error, with no cost only when NanoGPT gave the money back', () => {
     expect(thrownError(() => sttJob().state({ status: 'error', error: 'Transcription failed' }))).toStrictEqual(new JobNotMadeError('State: error: Transcription failed'))
-    const refunded = thrownError(() => sttJob().state({ status: 'failed', refundProcessed: true }))
-    expect([refunded, (refunded as JobNotMadeError).cost]).toStrictEqual([new JobNotMadeError('State: failed', { cost: 0 }), 0])
+    expect(thrownError(() => sttJob().state({ status: 'failed', refundProcessed: true }))).toStrictEqual(new JobNotMadeError('State: failed', { cost: 0 }))
   })
 
   it('fails a job in a state that it does not know, and a done job with no text', () => {

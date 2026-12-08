@@ -14,7 +14,7 @@ import {
 } from './harness/nanogptMock'
 import { changeParameterField, closePopup, openPopup, popupOpen, popupView, type ParameterRow } from './harness/parameterPopup'
 import type { E2EBrowser } from './harness/session'
-import { activeTabId, closeToasts, newTab, openSeededConversation, openToasts, pickModel, pillThinking, pressRolePill, sbpCall, submit, threadSections, waitForThread } from './harness/thread'
+import { activeTabCost, closeToasts, newTab, openSeededConversation, openToasts, pickModel, pillThinking, pressRolePill, submit, threadSections, waitForThread } from './harness/thread'
 
 // NanoGPT, driven through the real app against a mock of its API
 // (`mediaApi: { format: 'nanogpt' }`, `harness/nanogptMock.ts`):
@@ -74,7 +74,6 @@ describe('NanoGPT', () => {
   let setup: MockProviderApp
   let browser: E2EBrowser
   let largeClip: Buffer
-  const tabCost = async () => sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser))
 
   beforeAll(async () => {
     setup = await startMockProviderApp(NANO, nanoConfig, {
@@ -180,7 +179,7 @@ describe('NanoGPT', () => {
     ])
     await pressRolePill(browser, 1, '.dez-role-separator__disclosure')
     await waitForValue(browser, 'open thinking panel', async () => (await pillThinking(browser, 1))?.panelText ?? null, thinking)
-    expect(await tabCost()).toEqual({ cost: { usd: 0.000397, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.000397, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -204,15 +203,7 @@ describe('NanoGPT', () => {
     await waitForValue(browser, 'rows with the captions on again', async () => (await popupView(browser)).rows, captionsOn)
     await closePopup(browser)
 
-    const tag = await tempClipTag(setup.app.home, 'video', 'a', 'no-style.mp4', MP4_VIDEO)
-    const thread: Array<{ role: 'user' | 'agent', text: string }> = [
-      { role: 'user', text: 'Make a clip' },
-      { role: 'agent', text: tag },
-      { role: 'user', text: 'Restyle @a' },
-    ]
-    await openSeededConversation(browser, setup.app.home, 'nano-no-style', thread)
-    await pickModel(browser, NANO.name, RESTYLE.name)
-    await submit(browser, '')
+    const thread = await sendRestyle('nano-no-style', MP4_VIDEO, {})
     await expectSendRefused(setup, `${RESTYLE.name} needs a value of "Style". Set it under "Model Parameters" in the settings popup (the gear button next to the model picker), then send again.`, thread)
   })
 
@@ -235,7 +226,7 @@ describe('NanoGPT', () => {
       { kind: 'video', id: 'b', available: true, source: 'blob', seconds: 2, picture: { width: 48, height: 36 }, clock: 'Not saved', save: 'save' },
     ])
     // The cost of the done job, not the hold of the submit ($0.2).
-    expect(await tabCost()).toEqual({ cost: { usd: 0.18, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.18, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -250,7 +241,7 @@ describe('NanoGPT', () => {
     const reply = (await threadSections(browser))[3].text
     expect(reply).toMatch(new RegExp(String.raw`^<dez:video id="b" type="video/mp4" src="[^"]+\.mp4" expires="[^"]+" model="${mockModelKey(NANO, RESTYLE.id)}" job="${LARGE_RUN}"/>$`))
     await waitForThread(browser, [...thread, { role: 'agent', text: reply }, { role: 'user', text: '' }])
-    expect(await tabCost()).toEqual({ cost: { usd: 0.2, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.2, requests: 1, unpriced: 0 } })
 
     // The chat request holds the request form of each tag: no link.
     await pickModel(browser, NANO.name, NANO.modelName)
@@ -273,7 +264,6 @@ describe('NanoGPT', () => {
       ['nano-large-ended', { fetchUrl: FETCH_URL, fetchExpires: fetchExpires(-HOUR_MS) }, true],
       ['nano-large-ends-soon', { fetchUrl: FETCH_URL, fetchExpires: fetchExpires(HOUR_MS / 2) }, true],
     ] as const) {
-      await resetConsoleErrors(browser)
       const thread = await sendRestyle(id, largeClip, fetch)
       // The toast tells the rule and the fix, and holds no link.
       await waitForValue(browser, `error toast of ${id}`, () => openToasts(browser, 'error'), [{ title: 'Request failed', message: tooLargeText(size, linkEnded) }])
@@ -299,7 +289,7 @@ describe('NanoGPT', () => {
       { role: 'agent', text: 'Rain\n\nDrops on the window\nSing me to sleep' },
       { role: 'user', text: '' },
     ])
-    expect(await tabCost()).toEqual({ cost: { usd: LYRICS_COST, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: LYRICS_COST, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -331,7 +321,7 @@ describe('NanoGPT', () => {
       { role: 'agent', text: 'Hello from Ben.' },
       { role: 'user', text: '' },
     ])
-    expect(await tabCost()).toEqual({ cost: { usd: 0.0001, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.0001, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -347,7 +337,7 @@ describe('NanoGPT', () => {
     expect(reply).toMatch(new RegExp(String.raw`^<dez:audio id="a" type="audio/wav" src="[^"]+\.wav" expires="[^"]+" model="${mockModelKey(NANO, SPEECH.id)}"/>$`))
     await waitForValue(browser, 'player of the clip', async () => (await shownPlayers(browser)).map((player) => [player.kind, player.id, player.available]), [['audio', 'a', true]])
     // $0.17 for 1000 characters.
-    expect(await tabCost()).toEqual({ cost: { usd: 0.00204, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.00204, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -371,7 +361,7 @@ describe('NanoGPT', () => {
       { role: 'agent', text: `![id=a|model=${mockModelKey(NANO, IMAGE_MODEL.id)}](${file})` },
       { role: 'user', text: '' },
     ])
-    expect(await tabCost()).toEqual({ cost: { usd: 0.0085, requests: 1, unpriced: 0 } })
+    expect(await activeTabCost(browser)).toEqual({ cost: { usd: 0.0085, requests: 1, unpriced: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })

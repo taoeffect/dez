@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import type { EditorView } from '@codemirror/view'
 import { expect } from 'vitest'
 import { Key } from 'webdriverio'
+import type { TabCostNumbers } from '../../../src/model/chat/conversationCost'
 import type { ModelRef } from '../../../src/model/chat/types'
 import type { ToastVariant } from '../../../src/view/toast/selectors'
 import { click, typeKeys, waitFor, waitForValue, type Point } from './dom'
@@ -28,6 +29,11 @@ export async function sbpCall (browser: E2EBrowser, selector: string, ...args: u
 /** The id of the active tab. */
 export async function activeTabId (browser: E2EBrowser): Promise<string> {
   return await sbpCall(browser, 'dez.model/tabs/activeId') as string
+}
+
+/** The cost numbers of the active tab (`dez.model/tabs/costNumbers`). */
+export async function activeTabCost (browser: E2EBrowser): Promise<TabCostNumbers> {
+  return await sbpCall(browser, 'dez.model/tabs/costNumbers', await activeTabId(browser)) as TabCostNumbers
 }
 
 /** The conversation id of the active tab. */
