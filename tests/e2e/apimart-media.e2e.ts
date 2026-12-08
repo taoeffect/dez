@@ -298,7 +298,9 @@ describe('APIMart media models', () => {
   it('uploads the input image and the audio clip that a message names to magi-2, and sends their web addresses, with the image as a reference', async () => {
     const imageUrl = 'https://cdn.example.com/uploads/face.png'
     const audioUrl = 'https://cdn.example.com/uploads/voice.wav'
-    const voice = silentWav(3)
+    // 2 s is the least length of magi-2, and the decode of the webview
+    // reads the clip as a few samples shorter: it still goes.
+    const voice = silentWav(2)
     const tag = await tempClipTag(setup.app.home, 'audio', 'a', 'voice.wav', voice)
     await openSeededConversation(browser, setup.app.home, 'apimart-magi-voice', [
       { role: 'user', text: 'Make a clip' },
@@ -354,10 +356,9 @@ describe('APIMart media models', () => {
   })
 
   it('refuses an audio clip shorter than magi-2 takes before any upload, with a text that tells the rule', async () => {
-    // The decode of the webview drops a few samples (a 1 s WAV decodes as
-    // 0.9999 s, which reads as 0.9 s), so the clip is 1.05 s: it reads as
-    // 1 second.
-    const tag = await tempClipTag(setup.app.home, 'audio', 'a', 'short-voice.wav', silentWav(1.05))
+    // The decode of the webview reads the clip as 0.9999 s, and the text
+    // tells its length as 1 second.
+    const tag = await tempClipTag(setup.app.home, 'audio', 'a', 'short-voice.wav', silentWav(1))
     const thread: Array<{ role: 'user' | 'agent', text: string }> = [
       { role: 'user', text: 'Make a clip' },
       { role: 'agent', text: tag },

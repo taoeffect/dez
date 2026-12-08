@@ -191,6 +191,15 @@ describe('clipFileProblem', () => {
     ]).toStrictEqual([null, null])
   })
 
+  // The decode of the webview can lose or add a few samples of a clip that
+  // is cut to a limit.
+  it('takes clips whose decode is a few samples off a limit', () => {
+    expect([
+      clipFileProblem('Film', LIMITS, [read('audio', 'a1', 1.9999), read('audio', 'a2', 30.0001)]),
+      clipFileProblem('Film', TOTALS, [read('audio', 'a1', 20), read('audio', 'a2', 10.0001)]),
+    ]).toStrictEqual([null, null])
+  })
+
   it('names the size and the limit of a clip that is too large', () => {
     const problem = clipFileProblem('Film', LIMITS, [read('audio', 'a1', 5, 1.5 * MB)])
 
@@ -222,6 +231,8 @@ describe('clipFileProblem', () => {
     ['too short', read('audio', 'a1', 1), '1 second', 'at least 2 seconds'],
     ['too long by less than 0.05 s', read('video', 'v1', 10.04), '10.1 seconds', 'at most 10 seconds'],
     ['too short by less than 0.05 s', read('audio', 'a1', 1.96), '1.9 seconds', 'at least 2 seconds'],
+    ['too short, and decoded a few samples short of a whole length', read('audio', 'a1', 0.9999), '1 second', 'at least 2 seconds'],
+    ['too long, and decoded a few samples over a whole length', read('video', 'v1', 12.0001), '12 seconds', 'at most 10 seconds'],
   ])('names the length and the limit of a clip that is %s', (_name, input, length, limit) => {
     const problem = clipFileProblem('Film', LIMITS, [input])
 

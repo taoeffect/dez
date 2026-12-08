@@ -143,6 +143,13 @@ export function cloneInputClipRules(rules: InputClipRules): InputClipRules {
   }
 }
 
+// The length of an audio clip comes from the decode of the webview, which
+// resamples it and can lose or add a few samples: a 2 s WAV decodes as
+// 1.9999 s. So a clip within this much of a limit passes, and the length
+// of a clip that breaks a limit moves this much toward the limit before
+// its text rounds it: a 1 s clip reads as "1 second", not "0.9 seconds".
+const LENGTH_TOLERANCE_SECONDS = 0.01
+
 // A length to 0.1 s. A length that breaks a limit is rounded away from the
 // limit (`Math.ceil` above a most, `Math.floor` below a least), so that a
 // clip of 10.04 s never reads as "10 seconds long" next to a most of 10.
@@ -266,11 +273,11 @@ export function clipFileProblem(modelName: string, rules: InputClipRules | undef
   for (const { clip, seconds, byteLength, wavCopy } of read) {
     const kindRules = rules?.[clip.kind]
     if (!kindRules) continue
-    if (seconds !== null && kindRules.maxSeconds !== undefined && seconds > kindRules.maxSeconds) {
-      return `The ${clip.kind} clip @${clip.id} is ${secondsText(seconds, Math.ceil)} long, and ${modelName} takes ${clip.kind} clips of at most ${secondsText(kindRules.maxSeconds)}. ${fixText(clip.kind, 'cut', reader)}`
+    if (seconds !== null && kindRules.maxSeconds !== undefined && seconds > kindRules.maxSeconds + LENGTH_TOLERANCE_SECONDS) {
+      return `The ${clip.kind} clip @${clip.id} is ${secondsText(seconds - LENGTH_TOLERANCE_SECONDS, Math.ceil)} long, and ${modelName} takes ${clip.kind} clips of at most ${secondsText(kindRules.maxSeconds)}. ${fixText(clip.kind, 'cut', reader)}`
     }
-    if (seconds !== null && kindRules.minSeconds !== undefined && seconds < kindRules.minSeconds) {
-      return `The ${clip.kind} clip @${clip.id} is ${secondsText(seconds, Math.floor)} long, and ${modelName} takes ${clip.kind} clips of at least ${secondsText(kindRules.minSeconds)}. ${fixText(clip.kind, null, reader)}`
+    if (seconds !== null && kindRules.minSeconds !== undefined && seconds < kindRules.minSeconds - LENGTH_TOLERANCE_SECONDS) {
+      return `The ${clip.kind} clip @${clip.id} is ${secondsText(seconds + LENGTH_TOLERANCE_SECONDS, Math.floor)} long, and ${modelName} takes ${clip.kind} clips of at least ${secondsText(kindRules.minSeconds)}. ${fixText(clip.kind, null, reader)}`
     }
     if (kindRules.maxBytes !== undefined && byteLength > kindRules.maxBytes) {
       const size = wavCopy
@@ -285,9 +292,9 @@ export function clipFileProblem(modelName: string, rules: InputClipRules | undef
     const most = rules?.[kind]?.maxTotalSeconds
     if (most === undefined) continue
     const total = read.reduce((sum, { clip, seconds }) => sum + (clip.kind === kind && seconds !== null ? seconds : 0), 0)
-    if (total <= most) continue
+    if (total <= most + LENGTH_TOLERANCE_SECONDS) continue
     const clips = reader === 'user' ? `The ${kind} clips of this message` : `The ${kind} clips that the prompt names`
-    return `${clips} are ${secondsText(total, Math.ceil)} long together, and ${modelName} takes at most ${secondsText(most)} of ${kind} clips in one request. Use fewer or shorter ${kind} clips.`
+    return `${clips} are ${secondsText(total - LENGTH_TOLERANCE_SECONDS, Math.ceil)} long together, and ${modelName} takes at most ${secondsText(most)} of ${kind} clips in one request. Use fewer or shorter ${kind} clips.`
   }
   return null
 }
