@@ -21,7 +21,7 @@ import { nativeResponseJson, nativeResponseText, readNativeChunkBytes, type Nati
 import { saveChatAudio } from './chatAudio'
 import { chatImageCopies, chatImageKey } from './chatImageCopies'
 import { chatRequestCost } from './chatUsage'
-import { clipFileProblem, clipLink, clipTagProblem, hasLengthRules, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
+import { clipFileProblem, clipLink, clipTagProblem, hasLengthRules, largeClipLink, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
 import { imageBytesProblem, inputImageRulesFor, missingImageProblem } from './clipImages'
 import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
 import { assertProviderResponseOk, explainedProviderError, InputImageError, JobNotMadeError, providerConnectionError, UnusableAnswerError, withoutLinks } from './errors'
@@ -161,8 +161,7 @@ async function inputClipParts(
   // The link of each clip that goes by it, in the order of `sources`.
   const links = sources.map((source) => {
     const kindRules = rules?.[source.clip.kind]
-    const tooLarge = 'bytes' in source && source.wavCopy === null && kindRules?.maxBytes !== undefined && source.bytes.length > kindRules.maxBytes
-    return tooLarge && kindRules.takesLinks ? clipLink(source.clip, now) : null
+    return 'bytes' in source && kindRules ? largeClipLink(kindRules, source.clip, source.bytes.length, source.wavCopy !== null, now) : null
   })
   const read = sources.flatMap((source, index) => ('bytes' in source
     ? [{ clip: source.clip, seconds: source.seconds, byteLength: source.bytes.length, ...(source.wavCopy && { wavCopy: source.wavCopy }), ...(links[index] !== null && { byLink: true as const }) }]

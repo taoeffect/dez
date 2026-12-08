@@ -3,18 +3,18 @@ import { mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import type { ModelRef, Section } from '../chat/types'
 import type { ModelCache } from '../persistence/types'
 import { inputImageRulesFor, maxInputImages, type InputImageRules } from '../providers/clipImages'
-import { clipTagProblem, maxInputClips, minInputClips, missingClipProblem, needsWavCopy, type ClipAttachment, type InputClipRules } from '../providers/clipInputs'
+import { clipFileProblem, clipTagProblem, largeClipLink, maxInputClips, minInputClips, missingClipProblem, needsWavCopy, type ClipAttachment, type InputClipRules } from '../providers/clipInputs'
 import { lyricsHowTo, type ClipTextRules } from '../providers/clipText'
 import type { ChatClipRules } from '../providers/config'
 import { MEDIA_FORMATS, type ClipFormat } from '../providers/mediaFormats'
 import type { ParameterValues } from '../providers/modelParameters'
 import { isToolsEnabled, modelToggles, toggleRows, toggleValue, toolsApply } from '../providers/modelToggles'
-import { providerInfo } from '../providers/testing'
+import { nanogptVideoEntry, providerInfo } from '../providers/testing'
 import { MEDIA_KINDS, MODEL_REQUESTS, type ChatImagePart, type MediaKind, type ModelInfo, type ModelRequest } from '../providers/types'
 import { mediaRequestInput, sectionsToStreamMessages } from '../streams/messages'
 import { parameterValuesArgument } from './modelArguments'
 import { modelInvocation } from './modelInvoke'
-import { clipNamesUsage, modelUsage, neededClipUsage, referenceNamesUsage, takenClipsUsage, urlOnlyClipsUsage, USAGE_TEXTS, type UsageFacts } from './modelUsage'
+import { clipNamesUsage, linkClipsUsage, modelUsage, neededClipUsage, referenceNamesUsage, takenClipsUsage, urlOnlyClipsUsage, USAGE_TEXTS, type UsageFacts } from './modelUsage'
 import { ToolError } from './types'
 
 // Each choice of a usage text is checked against the code that builds the
@@ -303,6 +303,8 @@ describe('modelUsage', () => {
         { audio: { use: 'voice', types: ['audio/mpeg'] }, video: { use: 'reference', maxClips: 5 } },
         { audio: { use: 'reference', urlOnly: true }, video: { use: 'reference', urlOnly: true } },
         { audio: { use: 'background', minClips: 2, maxClips: 2 }, video: { use: 'source', minClips: 1, maxClips: 1 } },
+        // A clip goes as data, and a larger one by its link (NanoGPT).
+        { audio: { use: 'reference', maxClips: 3, maxBytes: 1000, takesLinks: true }, video: { use: 'source', maxClips: 1, maxBytes: 1000, takesLinks: true } },
       ]
       // The clips as a model made them, with a web address that works.
       const withUrls = (clips: ClipAttachment[]) => clips.map((clip) => ({ ...clip, url: `https://files.example.com/${clip.id}` }))
@@ -357,20 +359,27 @@ describe('modelUsage', () => {
       // OpenRouter frames or references (the user's choice) with the clip
       // kinds of its input modalities, an OpenRouter model with only a first
       // frame, Venice frames with and without a background audio clip, a
-      // Venice reference family with its clips, and APIMart's magi-2 frames
-      // or references with its audio clips (a video model only). Each
-      // request has one image (two for the last frame, as many as the model
-      // takes), and one clip of each kind that the model takes; the frame
-      // and the reference fields are those of the three formats. The way to
-      // keep a story going follows: a last frame as the next first frame,
-      // or the same character images as references.
-      it('tells that the images are frames exactly when a video request sends them so, with and without a clip, names a last frame only when one goes, and tells the way to keep the characters of a story that the images allow', () => {
-        const FRAME_FIELDS = ['frame_images', 'image_url', 'end_image_url', 'image_with_roles']
-        const REFERENCE_FIELDS = ['reference_image_urls', 'image_references', 'elements', 'input_references', 'image_urls']
+      // Venice reference family with its clips, APIMart's magi-2 frames
+      // or references with its audio clips (a video model only), and
+      // NanoGPT's Kling 4.0 frames or references (its mode) and a motion
+      // control model (video to video), whose images and clips go in the
+      // fields of their rules, as generateMedia gives them. Each request
+      // has one image (two for the last frame, as many as the model takes),
+      // and one clip of each kind that the model takes; the frame and the
+      // reference fields are those of the four formats. The way to keep a
+      // story going follows: a last frame as the next first frame, or the
+      // same character images as references. A video-to-video model makes
+      // its video from a clip, so its image is no frame, in whichever field
+      // it goes.
+      it('tells that the images are frames exactly when a video request sends them so, with and without a clip, names a last frame only when one goes, tells the way to keep the characters of a story that the images allow, and tells that the image of a video-to-video model is a reference for its video', () => {
+        const FRAME_FIELDS = ['frame_images', 'image_url', 'end_image_url', 'image_with_roles', 'imageDataUrl', 'lastImageDataUrl']
+        const LAST_FRAME_FIELDS = ['end_image_url', 'lastImageDataUrl']
+        const REFERENCE_FIELDS = ['reference_image_urls', 'image_references', 'elements', 'input_references', 'image_urls', 'reference_images']
         const image: ChatImagePart = { type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' }
-        type VideoKind = 'video' | 'imageToVideo'
+        type VideoKind = 'video' | 'imageToVideo' | 'videoToVideo'
         interface FormatModel { format: keyof typeof MEDIA_FORMATS, id: string, entry: unknown, mediaEntry?: unknown, values: ParameterValues, kinds?: readonly VideoKind[] }
         const venice = (id: string, constraints: Record<string, unknown>): FormatModel => ({ format: 'venice', id, entry: { id, model_spec: { constraints } }, values: {} })
+        const nanogpt = (id: string, kind: VideoKind, values: ParameterValues = {}): FormatModel => ({ format: 'nanogpt', id, entry: { id }, mediaEntry: nanogptVideoEntry(id), values, kinds: [kind] })
         const formatModels: FormatModel[] = [
           ...['frames', 'references'].flatMap((imagesAs) => [['text', 'image'], ['text', 'image', 'audio'], ['text', 'image', 'video']].map((inputs): FormatModel => ({
             format: 'openrouter',
@@ -385,11 +394,14 @@ describe('modelUsage', () => {
           venice('wan-2-6-image-to-video', { audio_input: true }),
           venice('seedance-2-0-reference-to-video', { audio_input: true }),
           ...['frames', 'references'].map((imagesAs): FormatModel => ({ format: 'apimart', id: 'magi-2', entry: { id: 'magi-2' }, values: { images_as: imagesAs }, kinds: ['video'] })),
+          nanogpt('kling-4.0', 'video'),
+          nanogpt('kling-4.0', 'video', { mode: 'reference-to-video' }),
+          nanogpt('kling-v30-std-motion-control', 'videoToVideo'),
         ]
 
-        for (const kind of ['video', 'imageToVideo'] as const) {
-          for (const { format, id, entry, mediaEntry, values, kinds } of formatModels) {
-            if (kinds && !kinds.includes(kind)) continue
+        for (const kind of ['video', 'imageToVideo', 'videoToVideo'] as const) {
+          for (const { format, id, entry, mediaEntry, values, kinds = ['video', 'imageToVideo'] } of formatModels) {
+            if (!kinds.includes(kind)) continue
             const images = inputImageRulesFor(MEDIA_FORMATS[format].imageRules?.(kind, entry, mediaEntry), values)
             const clipRules = MEDIA_FORMATS[format].clipRules?.(kind, entry, mediaEntry, {})
             const usage = modelUsage({ id, name: 'M', provider: 'p', request: kind, ...(images && { images }), ...(clipRules && { clips: clipRules }) }, NO_FACTS)
@@ -397,22 +409,31 @@ describe('modelUsage', () => {
               const use = clipRules?.[clipKind]?.use
               return use ? [{ kind: clipKind, use, url: `https://files.example.com/${clipKind}.bin` }] : []
             })
+            const inputFields = {
+              ...(images?.fields && { images: images.fields }),
+              ...(clipRules?.audio?.fields && { audio: clipRules.audio.fields }),
+              ...(clipRules?.video?.fields && { video: clipRules.video.fields }),
+            }
             // As generateMedia gives them: the mode of the images by the
-            // image rules of the values, and, for an API that takes images
-            // only at a web address, the addresses of their uploads
-            // (`imageUrls`), which the others ignore.
+            // image rules of the values, the request fields of the rules,
+            // and, for an API that takes images only at a web address, the
+            // addresses of their uploads (`imageUrls`), which the others
+            // ignore.
             const frameRequest = (count: number, withClips: boolean) => (MEDIA_FORMATS[format].clips as ClipFormat).request(kind, 'https://api.example.com/v1', id, {
               prompt: 'It runs',
               images: Array<ChatImagePart>(count).fill(image).slice(0, maxInputImages(kind, images)),
               imageUrls: Array<string>(count).fill('https://files.example.com/image.png').slice(0, maxInputImages(kind, images)),
               ...(images?.references && { imagesAsReferences: true as const }),
               ...(withClips && { clips }),
+              ...(Object.keys(inputFields).length > 0 && { inputFields }),
               values: { ...values, duration: 1 },
             }).body ?? {}
-            const sendsFrames = (withClips: boolean) => FRAME_FIELDS.some((field) => Object.hasOwn(frameRequest(1, withClips), field))
-            const sendsReferences = REFERENCE_FIELDS.some((field) => Object.hasOwn(frameRequest(1, false), field))
+            const sendsIn = (fields: string[], body: Record<string, unknown>) => fields.some((field) => Object.hasOwn(body, field))
+            const asFrames = kind !== 'videoToVideo'
+            const sendsFrames = (withClips: boolean) => asFrames && sendsIn(FRAME_FIELDS, frameRequest(1, withClips))
+            const sendsReferences = sendsIn(REFERENCE_FIELDS, frameRequest(1, false))
             const twoImages = frameRequest(2, false)
-            const sendsLastFrame = Object.hasOwn(twoImages, 'end_image_url') || JSON.stringify(twoImages).includes('"last_frame"')
+            const sendsLastFrame = asFrames && (sendsIn(LAST_FRAME_FIELDS, twoImages) || JSON.stringify(twoImages).includes('"last_frame"'))
             const label = `${format} ${kind} ${JSON.stringify({ entry, values })}`
 
             expect(usage.includes(USAGE_TEXTS.frames) || usage.includes(USAGE_TEXTS.firstFrame), label).toBe(sendsFrames(false))
@@ -422,6 +443,7 @@ describe('modelUsage', () => {
             expect(usage.includes(USAGE_TEXTS.clipsMakeReferences), label).toBe(sendsFrames(false) && !sendsFrames(true))
             expect(usage.includes(USAGE_TEXTS.nextScene), label).toBe(sendsFrames(false))
             expect(usage.includes(USAGE_TEXTS.characterSheets), label).toBe(sendsReferences)
+            expect(usage.includes(USAGE_TEXTS.videoToVideoImage), label).toBe(!asFrames && sendsIn(FRAME_FIELDS, frameRequest(1, false)))
           }
         }
       })
@@ -446,6 +468,30 @@ describe('modelUsage', () => {
             const refusedWithUrl = clips.length > 0 && clipTagProblem('M', model.clips, withUrls(clips), 1) !== null
 
             expect(usage.includes(urlOnlyClipsUsage(clipKind)), `${clipKind} ${JSON.stringify(model)}`).toBe(refusedAsFile && !refusedWithUrl)
+          }
+        }
+      })
+
+      // A clip one byte over the most that its kind takes as a file, as
+      // `inputClipParts` reads it: a clip that a model made, with its link,
+      // and a clip that is only a file.
+      it('tells that a larger clip goes by its web address exactly when Dez sends one so, and refuses one that is only a file', () => {
+        for (const model of clipModels('video')) {
+          const usage = modelUsage(model, NO_FACTS)
+          for (const clipKind of ['audio', 'video'] as const) {
+            const kindRules = model.clips?.[clipKind]
+            const byteLength = (kindRules?.maxBytes ?? 0) + 1
+            const sent = (clip: ClipAttachment) => {
+              const link = kindRules ? largeClipLink(kindRules, clip, byteLength, false, Date.now()) : null
+              return { link, problem: clipFileProblem('M', model.clips, [{ clip, seconds: null, byteLength, ...(link !== null && { byLink: true as const }) }]) }
+            }
+            const { clips } = mediaInput('video', model, [clipsReply, user('u1', `![id=a](${FIRST}) with @${clipKind === 'audio' ? 'c' : 'd'}`)])
+            const [made] = withUrls(clips)
+            const goesByLink = made !== undefined && sent(made).link !== null && sent(made).problem === null
+            const refusedAsFile = clips.length > 0 && sent(clips[0]).problem !== null
+            const told = kindRules?.maxBytes !== undefined && usage.includes(linkClipsUsage(clipKind, kindRules.maxBytes))
+
+            expect(told, `${clipKind} ${JSON.stringify(model)}`).toBe(goesByLink && refusedAsFile)
           }
         }
       })

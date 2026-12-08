@@ -123,6 +123,16 @@ export function clipLink(clip: Pick<ClipAttachment, 'url' | 'expires' | 'fetchUr
   return null
 }
 
+/** The link by which a clip with the rules `kindRules` goes in place of
+ *  its file of `byteLength` bytes, at the time `now`: a file larger than
+ *  `maxBytes` of a kind that `takesLinks` goes by the clip's link while it
+ *  works (`clipLink`). Null when the file goes as data. Dez's WAV copy of
+ *  a clip (`isWavCopy`) has no link. */
+export function largeClipLink(kindRules: ClipKindRules, clip: ClipAttachment, byteLength: number, isWavCopy: boolean, now: number): string | null {
+  const tooLarge = !isWavCopy && kindRules.maxBytes !== undefined && byteLength > kindRules.maxBytes
+  return tooLarge && kindRules.takesLinks ? clipLink(clip, now) : null
+}
+
 const WAV_TYPE = 'audio/wav'
 
 /** Whether a clip of `type` goes as a WAV copy for its type: an audio clip

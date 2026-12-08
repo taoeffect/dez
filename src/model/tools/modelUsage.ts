@@ -87,6 +87,9 @@ export const USAGE_TEXTS = {
   // nothing else tells the calling model so.
   frameShape: 'The video usually gets the shape (the aspect ratio) of its first frame, so give an image that has the shape that the video must have; the image tool can crop one.',
   videoReferences: 'They are references for the video, not frames of it.',
+  // A video-to-video model makes its video from a clip, so its image is no
+  // frame, in whichever field it goes.
+  videoToVideoImage: 'It is a reference for the new video, such as the person that a motion control model moves.',
   // Continuity: how to keep the characters of a story of several clips the
   // same (the next four texts). A clip that goes on from another one
   // starts from the last frame of that clip, which the help of the ffmpeg
@@ -242,7 +245,7 @@ const MEDIA_USAGE: Readonly<MediaUsage> = {
   video: { prompt: 'The text of the message is the prompt.', images: USAGE_TEXTS.frames },
   imageToVideo: { prompt: 'The text of the message is the prompt.', images: USAGE_TEXTS.frames },
   // A video upscale model takes no prompt (mediaFormats.ts).
-  videoToVideo: { prompt: 'The text of the message tells what to change; a video upscale model gets no text.', images: 'It is a reference for the new video, such as the person that a motion control model moves.' },
+  videoToVideo: { prompt: 'The text of the message tells what to change; a video upscale model gets no text.', images: USAGE_TEXTS.videoToVideoImage },
   voiceChange: {},
   transcription: {},
   lyrics: { prompt: 'The text of the message is the prompt: what the song is about, or, for a model that goes on from lyrics, the lyrics to go on from.' },
@@ -303,12 +306,16 @@ function inputImagesUsage(kind: MediaKind, model: ModelInfo): string[] {
   // `mediaRequestInput` gives one.
   if (model.imageInput === false) return [takesNewest ? USAGE_TEXTS.newestImageOnly : USAGE_TEXTS.noImagesRead]
   const references = model.images?.references
-  // A model that names the fields of its images (`InputImageRules.fields`)
-  // tells its frames by their fields; the others by their kind.
+  // A model of a frames kind that names the fields of its images
+  // (`InputImageRules.fields`) tells its frames by their fields: images
+  // whose first field is no first frame are no frames, and only their
+  // field names tell what they are. A kind whose images are no frames
+  // keeps its own text, with fields or not.
   const fields = model.images?.fields
-  const frames = !references && MEDIA_USAGE[kind].images === USAGE_TEXTS.frames && (fields === undefined || fields[0]?.frame === 'first')
+  const framesKind = MEDIA_USAGE[kind].images === USAGE_TEXTS.frames
+  const frames = !references && framesKind && (fields === undefined || fields[0]?.frame === 'first')
   const lastFrame = fields === undefined ? max > 1 : fields[1]?.frame === 'last'
-  const role = references ? USAGE_TEXTS.videoReferences : frames ? (lastFrame ? USAGE_TEXTS.frames : USAGE_TEXTS.firstFrame) : fields ? undefined : MEDIA_USAGE[kind].images
+  const role = references ? USAGE_TEXTS.videoReferences : frames ? (lastFrame ? USAGE_TEXTS.frames : USAGE_TEXTS.firstFrame) : fields && framesKind ? undefined : MEDIA_USAGE[kind].images
   // A video request with a reference clip sends its images as references
   // too, whatever the image rules (OpenRouter: frames would drop the clips,
   // mediaFormats.ts; APIMart: a clip makes the request one of references,
