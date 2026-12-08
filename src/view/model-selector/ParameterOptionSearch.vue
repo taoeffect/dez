@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue'
-import { Virtualizer } from 'virtua/vue'
+import { Virtualizer, type VirtualizerHandle } from 'virtua/vue'
 import type { OptionValue } from '../../model/providers/modelParameters'
 import { searchTerms, textMatches } from '../../model/textSearch'
 import { useDropdownDismiss } from '../composables/useDropdownDismiss'
@@ -14,6 +14,8 @@ import { useDropdownDismiss } from '../composables/useDropdownDismiss'
 // two root elements, each one a cell of the grid of the row
 // (`.provider-settings-parameter`): the button, then the open list.
 const props = defineProps<{
+  // The name of the parameter, which screen readers tell.
+  label: string
   options: readonly OptionValue[]
   // The name of each option, in the order of `options`. Missing: the value.
   labels?: readonly string[]
@@ -42,7 +44,10 @@ const query = ref('')
 const button = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const search = ref<HTMLInputElement | null>(null)
-const panelId = useId()
+const virtualizer = ref<VirtualizerHandle>()
+const listId = useId()
+// The index in `rows` of the row that ArrowDown and ArrowUp reach; -1: none.
+const activeIndex = ref(-1)
 const { show, close, onFocusout } = useDropdownDismiss({ open, button, panel })
 
 const allRows = computed<Row[]>(() => [
@@ -55,6 +60,20 @@ const rows = computed(() => {
   const terms = searchTerms(query.value)
   return allRows.value.filter((row) => textMatches(row.value === null ? [row.label] : [row.label, String(row.value)], terms))
 })
+
+const activeRow = computed<Row | undefined>(() => rows.value[activeIndex.value])
+
+// virtua keeps the active row drawn when a scroll moves it far out of view:
+// `aria-activedescendant` of the search field names its element.
+const keptRows = computed(() => activeIndex.value < 0 ? undefined : [activeIndex.value])
+
+function rowId(row: Row): string {
+  return `${listId}-${row.key}`
+}
+
+function isChosen(row: Row): boolean {
+  return row.value === null ? props.value === undefined : row.value === props.value
+}
 
 const shownLabel = computed(() => {
   const { value } = props
@@ -69,6 +88,7 @@ function toggle() {
     return
   }
   query.value = ''
+  activeIndex.value = -1
   show()
   void nextTick(() => search.value?.focus())
 }
@@ -78,11 +98,29 @@ function choose(value: OptionValue | null) {
   close()
 }
 
-// Enter takes the row whose name or value is the typed text, else the
-// typed text itself for a list that also takes another text, else the
-// first row that matches.
+// ArrowDown and ArrowUp move the active row, and keep the focus in the
+// search field (the combobox pattern of ARIA). With no active row, the
+// first press goes to the first or the last row.
+function moveActive(e: KeyboardEvent, step: 1 | -1) {
+  if (e.isComposing) return
+  e.preventDefault()
+  const last = rows.value.length - 1
+  if (last < 0) return
+  const from = activeIndex.value
+  const next = from < 0 ? (step > 0 ? 0 : last) : Math.min(Math.max(from + step, 0), last)
+  activeIndex.value = next
+  virtualizer.value?.scrollToIndex(next, { align: 'nearest' })
+}
+
+// Enter takes the active row. With none, it takes the row whose name or
+// value is the typed text, else the typed text itself for a list that also
+// takes another text, else the first row that matches.
 function onEnter(e: KeyboardEvent) {
   if (e.isComposing) return
+  if (activeRow.value) {
+    choose(activeRow.value.value)
+    return
+  }
   const typed = query.value.trim()
   const exact = typed === '' ? undefined : rows.value.find((row) => row.label === typed || (row.value !== null && String(row.value) === typed))
   if (exact) choose(exact.value)
@@ -97,38 +135,58 @@ function onEnter(e: KeyboardEvent) {
     type="button"
     class="option-search-button"
     :title="shownLabel"
+    :aria-label="`${label}: ${shownLabel}`"
     aria-haspopup="listbox"
     :aria-expanded="open"
-    :aria-controls="open ? panelId : undefined"
+    :aria-controls="open ? listId : undefined"
     @click="toggle"
   >
     {{ shownLabel }}
   </button>
-  <div v-if="open" :id="panelId" ref="panel" class="option-search-panel" @focusout="onFocusout">
+  <div v-if="open" ref="panel" class="option-search-panel" @focusout="onFocusout">
     <input
       ref="search"
       v-model="query"
       class="option-search-field"
       type="text"
+      role="combobox"
+      aria-expanded="true"
+      aria-autocomplete="list"
+      :aria-controls="listId"
+      :aria-activedescendant="activeRow ? rowId(activeRow) : undefined"
+      :aria-label="`Search ${label}`"
       spellcheck="false"
       autocapitalize="off"
       autocomplete="off"
       :placeholder="custom ? 'Search, or type a value' : 'Search'"
+      @input="activeIndex = -1"
       @keydown.enter.prevent="onEnter"
+      @keydown.down="moveActive($event, 1)"
+      @keydown.up="moveActive($event, -1)"
     >
     <!-- The scroll box of the virtual list: `Virtualizer` draws only the
          rows near its visible part. The slot gives one element with a key,
          as virtua needs (ModelPicker.vue). A press keeps the focus in the
-         search field. -->
-    <div class="option-search-list" role="listbox" @mousedown.prevent>
-      <Virtualizer v-slot="{ item: row }" :data="rows">
+         search field. The root element of `Virtualizer` takes the
+         attributes of the listbox, so that "No match" is outside it. -->
+    <div class="option-search-list" @mousedown.prevent>
+      <Virtualizer
+        :id="listId"
+        ref="virtualizer"
+        v-slot="{ item: row, index }"
+        :data="rows"
+        :keep-mounted="keptRows"
+        role="listbox"
+        :aria-label="label"
+      >
         <button
+          :id="rowId(row)"
           :key="row.key"
           type="button"
           role="option"
           class="option-search-row"
-          :class="{ 'option-search-row--active': row.value === null ? value === undefined : row.value === value }"
-          :aria-selected="row.value === null ? value === undefined : row.value === value"
+          :class="{ 'option-search-row--chosen': isChosen(row), 'option-search-row--active': index === activeIndex }"
+          :aria-selected="isChosen(row)"
           :title="row.label"
           tabindex="-1"
           @click="choose(row.value)"
@@ -231,9 +289,15 @@ function onEnter(e: KeyboardEvent) {
   background: var(--color-border);
 }
 
-.option-search-row--active {
+.option-search-row--chosen {
   background: var(--color-border);
   font-weight: 500;
+}
+
+/* The row of ArrowDown and ArrowUp, which Enter takes: a ring, as the
+   chosen row already has the background of a row under the pointer. */
+.option-search-row--active {
+  box-shadow: inset 0 0 0 1px var(--color-text);
 }
 
 .option-search-empty {

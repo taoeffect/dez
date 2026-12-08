@@ -350,6 +350,7 @@ function resetToDefaults() {
                 >{{ parameter.label }}</span>
                 <ParameterOptionSearch
                   v-if="'options' in parameter && hasSearchList(parameter)"
+                  :label="parameter.label"
                   :options="parameter.options"
                   :labels="parameter.optionLabels"
                   :value="parameterValues[parameter.name] as OptionValue | undefined"
