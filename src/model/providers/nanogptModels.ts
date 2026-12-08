@@ -1,3 +1,7 @@
+import type { InputImageRules } from './clipImages'
+import type { ClipKindRules } from './clipInputs'
+import type { ClipTextRules } from './clipText'
+import type { OptionValue } from './modelParameters'
 import type { MediaKind } from './types'
 
 // The facts of a NanoGPT media model that its entry in a media list does
@@ -24,4 +28,124 @@ export const NANOGPT_AUDIO_KINDS: Readonly<Record<string, MediaKind | null>> = {
   // In the category `audio_analysis` too, but it takes its song only at a
   // public web address, which Dez cannot give (checked live 2026-12-07).
   'mureka-ai/describe-song': null,
+}
+
+// The facts of the input clips of one kind that a row of
+// `NANOGPT_VIDEO_INPUTS` tells. No size or link rule: the format adds
+// those to each field, from the 4 MB of the API (`clipKindRules`,
+// nanogptFormat.ts).
+export type NanogptClipFacts = Partial<Pick<ClipKindRules, 'use' | 'minClips' | 'maxClips' | 'minSeconds' | 'maxSeconds' | 'types' | 'fields' | 'urlOnly'>>
+
+// The inputs of a NanoGPT video model that its entry in the video list
+// does not tell, or tells wrong. Each part goes over what the entry tells
+// (nanogptFormat.ts):
+// - `kind`: the request kind, in place of the one that the inputs of the
+//   entry tell (`videoKind`);
+// - `images`: the fewest images, and the rules of a mode with other image
+//   rules (`InputImageRules.whenParameter`, with no size rule);
+// - `audio`, `video`: facts over the clip rules of the entry; with no rule
+//   of the kind in the entry, over the rule of the generic field of the
+//   kind (`audioUrl` or `videoUrl`, with the data URL fields of the docs);
+// - `text`: facts over the prompt rules of the entry.
+export interface NanogptVideoInputs {
+  kind?: MediaKind
+  images?: Pick<InputImageRules, 'minImages'> & { whenParameter?: { name: string, value: OptionValue, rules: Omit<InputImageRules, 'whenParameter' | 'maxBytes'> } }
+  audio?: NanogptClipFacts
+  video?: NanogptClipFacts
+  text?: ClipTextRules
+}
+
+// The audio types of the models whose descriptions tell "WAV or MP3":
+// another audio clip goes as a WAV copy (`needsWavCopy`).
+const SPEECH_TYPES = ['audio/wav', 'audio/mpeg']
+
+// HeyGen Avatar 6 makes a stock avatar, a portrait image, or the animated
+// character of a reference video talk. The entry lists a video input, so
+// its inputs would make it a model that changes a video; but the video is
+// only a reference, and a stock avatar needs no image or video. The speech
+// is at most 8 seconds, the reference video MP4 of at most 10 seconds.
+const HEYGEN_AVATAR_6: NanogptVideoInputs = {
+  kind: 'video',
+  audio: { maxSeconds: 8, types: SPEECH_TYPES },
+  video: { use: 'reference', maxSeconds: 10, types: ['video/mp4'] },
+}
+
+// The rule of the lip-sync and avatar models whose entries list no audio
+// field, or no audio input, while they make nothing without speech: the
+// description tells it, and a submit with no audio gets the 400 "requires
+// input audio. Provide audioAttachmentId, audioDataUrl, or audioUrl"
+// (checked live 2026-12-07, at no cost).
+const NEEDS_SPEECH: NanogptVideoInputs = { audio: { minClips: 1 } }
+
+// A model whose video field takes only a public HTTPS link: a data URL
+// gets the 400 "requires a public HTTP(S) video URL" (checked live
+// 2026-12-07, at no cost).
+function linkOnlyVideo(maxSeconds: number): NanogptVideoInputs {
+  return { video: { maxSeconds, urlOnly: true } }
+}
+
+// The descriptions of the entries are from the video list (checked
+// 2026-12-07); the fields that a model reads are from free live checks of
+// the same day. The other lip-sync and avatar models of the list need no
+// row: their entries tell their inputs (copycat, heygen-video-1,
+// p-video-2-pro).
+// https://api.nano-gpt.com/api/v1/video-models?detailed=true
+export const NANOGPT_VIDEO_INPUTS: Readonly<Record<string, NanogptVideoInputs>> = {
+  'heygen/avatar-6': HEYGEN_AVATAR_6,
+  'heygen/avatar-6/turbo': HEYGEN_AVATAR_6,
+  // A portrait image, or a stock avatar in the mode `preset`; speech of
+  // at most 600 seconds. The entry tells a portrait image field, so its
+  // inputs would make it a model that needs an image in every mode. The
+  // entry tells to "omit" the image in the mode `preset`, but no image
+  // rule of Dez takes no image: there an image of the message still goes.
+  'heygen/avatar-iv': {
+    kind: 'video',
+    images: { minImages: 1, whenParameter: { name: 'mode', value: 'preset', rules: { maxImages: 1, fields: [{ name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' }] } } },
+    audio: { maxSeconds: 600, types: SPEECH_TYPES },
+  },
+  'heygen/avatar-v': { audio: { maxSeconds: 600, types: SPEECH_TYPES } },
+  // Longer speech is cut to the most billed seconds, not refused, so no
+  // most length is here.
+  'longcat-avatar': NEEDS_SPEECH,
+  'longcat-avatar-1.5': NEEDS_SPEECH,
+  // "Requires an image plus left and right audio URLs"; a data URL in
+  // each field passes the submit.
+  'longcat-avatar-1.5/multi': { audio: { minClips: 2 } },
+  // One person: the speech goes in `audio`. Its two-person mode takes
+  // `left_audio` and `right_audio` in place of it, which no rule of Dez
+  // can choose by the mode, so Dez sends only the one speech clip
+  // (longcat-avatar-1.5/multi takes two people).
+  'longcat-avatar-1.6': { audio: { minClips: 1, maxClips: 1, fields: [{ name: 'audio', dataName: 'audioDataUrl' }] } },
+  // As longcat-avatar-1.6, with the mode `people`. The live check: a data
+  // URL goes in `audio`.
+  'infinitetalk': { audio: { minClips: 1, maxClips: 1, fields: [{ name: 'audio' }] } },
+  'minimax/h3-max/lip-sync/image-to-video': { audio: { minClips: 1, minSeconds: 5, maxSeconds: 15 } },
+  'bytedance/seedance-2.5/talking-avatar': { audio: { minClips: 1, maxSeconds: 120 } },
+  'pruna-ai/p-video/avatar': NEEDS_SPEECH,
+  'wan-s2v': NEEDS_SPEECH,
+  // A video of 2 to 10 seconds, and the prompt is the text that it says:
+  // a submit with no prompt gets the 400 "requires prompt text to generate
+  // narration".
+  'kling-lipsync-t2v': { video: { minSeconds: 2, maxSeconds: 10 }, text: { minPromptLength: 1 } },
+  'kling-lipsync-a2v': { audio: { minClips: 1 }, video: { minSeconds: 2, maxSeconds: 10 } },
+  // The entry lists only a video input, but the model syncs the video to
+  // a speech clip, and bills by its length.
+  'latentsync': NEEDS_SPEECH,
+  'kling-v2-avatar-standard': NEEDS_SPEECH,
+  'kling-v2-avatar-pro': NEEDS_SPEECH,
+  'veed-fabric-1.0': NEEDS_SPEECH,
+  // WAV or MP3 of 4 to 300 seconds.
+  'bytedance/omnihuman/v2': { audio: { minClips: 1, minSeconds: 4, maxSeconds: 300, types: SPEECH_TYPES } },
+  'bytedance-avatar-omni-human-1.5': NEEDS_SPEECH,
+  // An image and a prompt, and no audio. A submit with no prompt gets the
+  // 400 "requires a prompt", and NanoGPT kept the price of the video
+  // ($0.35, checked live 2026-12-07): so Dez refuses it first.
+  'bytedance-waver-1.0': { text: { minPromptLength: 1 } },
+  // "A prompt and input image are required"; the audio of `audio_url` is
+  // optional.
+  'davinci-magihuman': { text: { minPromptLength: 1 } },
+  // Source videos of at most 10 minutes (the translator: 2 hours).
+  'veed/dubbing': linkOnlyVideo(600),
+  'veed/dubbing/pro': linkOnlyVideo(600),
+  'ai-video-editor/video-translator': linkOnlyVideo(7200),
 }

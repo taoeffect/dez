@@ -1028,7 +1028,7 @@ export default sbp('sbp/selectors/register', {
       if (cachedModel?.unstoredOutput !== undefined) throw new ExplainedError(unstoredOutputMessage(cachedModel.name, cachedModel.unstoredOutput))
       const values = parameterValues(provider.id, modelId, input.parameters)
       const imageRules = inputImageRulesFor(cachedModel?.images, values)
-      const clipProblem = missingClipProblem(modelName, kind, clips, reader) ?? clipTagProblem(modelName, cachedModel?.clips, clips, paths.length, undefined, reader)
+      const clipProblem = missingClipProblem(modelName, kind, cachedModel?.clips, clips, reader) ?? clipTagProblem(modelName, cachedModel?.clips, clips, paths.length, undefined, reader)
       if (clipProblem !== null) throw new ExplainedError(clipProblem)
       const imageProblem = (clips.some((clip) => clip.kind === 'video') ? null : missingImageProblem(modelName, kind, paths.length, imageRules, reader))
         ?? learnedImagesProblem(modelName, cachedModel?.learnedImageLimit, paths.length, reader)

@@ -2808,9 +2808,4459 @@
         "audio-reference"
       ],
       "category": "video"
+    },
+    {
+      "id": "heygen/avatar-6",
+      "object": "model",
+      "created": 1794960000,
+      "owned_by": "heygen",
+      "name": "HeyGen Avatar 6",
+      "description": "Create a talking video from speech audio and one of 1,286 stock avatars, a portrait image, or an animated-character reference video. Choose 1080p or 2K output, with optional motion directions. Stock avatars support five aspect ratios; portrait and reference modes preserve source framing. Upload WAV or MP3 speech up to 8 seconds and 25 MiB, or JPEG, PNG or WebP portraits up to 20 MiB. Reference videos must show animated or illustrated characters in MP4, up to 10 seconds and 25 MiB; real-person reference videos are unsupported. Script-to-speech is unavailable. Final billing rounds generated-video duration up to whole seconds, with a one-second minimum. Reserved up front, unused refunded.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "video",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "unit": "generated_video_second",
+        "per_second_by_resolution": {
+          "1080p": 0.1,
+          "2k": 0.145
+        },
+        "minimum_billable_duration": 1,
+        "maximum_input_audio_seconds": 8,
+        "billing": "Reserved up front, unused refunded."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Avatar source",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "identity",
+                "label": "identity"
+              },
+              {
+                "value": "image",
+                "label": "image"
+              },
+              {
+                "value": "reference",
+                "label": "reference"
+              }
+            ]
+          },
+          "avatar": {
+            "type": "select",
+            "label": "Stock avatar",
+            "description": "Stock-avatar mode only. Defaults to Abigail Sofa Front when no media is supplied. Clear this selection for portrait or reference mode.",
+            "default": "",
+            "options": [
+              {
+                "value": "",
+                "label": "Not selected"
+              },
+              {
+                "value": "Abigail (Upper Body)",
+                "label": "Abigail (Upper Body)"
+              },
+              {
+                "value": "Abigail Office Front",
+                "label": "Abigail Office Front"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "1080p",
+            "options": [
+              {
+                "value": "1080p",
+                "label": "1080p"
+              },
+              {
+                "value": "2k",
+                "label": "2k"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Stock-avatar aspect ratio",
+            "description": "Portrait and reference modes preserve their source framing.",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              }
+            ]
+          },
+          "audio": {
+            "type": "string",
+            "label": "Speech audio URL",
+            "description": "Speech audio: WAV or MP3, longer than zero and at most 8 seconds, up to 25 MiB. Duration is inspected before charging.",
+            "default": "",
+            "required": true,
+            "aliases": [
+              "audioUrl",
+              "audio_url",
+              "audioDataUrl"
+            ]
+          },
+          "reference_kind": {
+            "type": "select",
+            "label": "Reference-video content",
+            "description": "Select animated to confirm that a reference video depicts an animated or illustrated character.",
+            "default": "",
+            "options": [
+              {
+                "value": "",
+                "label": "Not selected"
+              },
+              {
+                "value": "animated",
+                "label": "animated"
+              }
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "required": false,
+            "aliases": [
+              "image",
+              "image_url",
+              "imageDataUrl"
+            ],
+            "description": "Portrait for image mode; optional character image for animated-reference mode. JPEG, PNG or WebP, up to 20 MiB."
+          },
+          "videoUrl": {
+            "type": "string",
+            "required": false,
+            "aliases": [
+              "video",
+              "video_url",
+              "videoDataUrl"
+            ],
+            "description": "Animated or illustrated character reference MP4, up to 10 seconds and 25 MiB. Requires reference_kind=\"animated\". Real-person reference videos are unsupported."
+          },
+          "prompt": {
+            "type": "string",
+            "required": false,
+            "aliases": [
+              "motion_prompt"
+            ],
+            "max": 1200,
+            "description": "Optional motion directions, at most 1200 characters. Speech comes from the supplied audio."
+          }
+        },
+        "defaults": {
+          "mode": "auto",
+          "avatar": "",
+          "resolution": "1080p",
+          "aspect_ratio": "16:9",
+          "audio": "",
+          "reference_kind": ""
+        }
+      },
+      "icon_url": "/icons/HeyGen.png",
+      "icon_url_dark": "/icons/HeyGen-dark.png",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "audio-driven"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "heygen/avatar-6/turbo",
+      "object": "model",
+      "created": 1794960000,
+      "owned_by": "heygen",
+      "name": "HeyGen Avatar 6 Turbo",
+      "description": "Create a talking video from speech audio and one of 1,286 stock avatars, a portrait image, or an animated-character reference video. Choose 1080p or 2K output, with optional motion directions. Stock avatars support five aspect ratios; portrait and reference modes preserve source framing. Upload WAV or MP3 speech up to 8 seconds and 25 MiB, or JPEG, PNG or WebP portraits up to 20 MiB. Reference videos must show animated or illustrated characters in MP4, up to 10 seconds and 25 MiB; real-person reference videos are unsupported. Script-to-speech is unavailable. Final billing rounds generated-video duration up to whole seconds, with a one-second minimum. Reserved up front, unused refunded.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "video",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "unit": "generated_video_second",
+        "per_second_by_resolution": {
+          "1080p": 0.05,
+          "2k": 0.0875
+        },
+        "minimum_billable_duration": 1,
+        "maximum_input_audio_seconds": 8,
+        "billing": "Reserved up front, unused refunded."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": true,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Avatar source",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "identity",
+                "label": "identity"
+              },
+              {
+                "value": "image",
+                "label": "image"
+              },
+              {
+                "value": "reference",
+                "label": "reference"
+              }
+            ]
+          },
+          "avatar": {
+            "type": "select",
+            "label": "Stock avatar",
+            "description": "Stock-avatar mode only. Defaults to Abigail Sofa Front when no media is supplied. Clear this selection for portrait or reference mode.",
+            "default": "",
+            "options": [
+              {
+                "value": "",
+                "label": "Not selected"
+              },
+              {
+                "value": "Abigail (Upper Body)",
+                "label": "Abigail (Upper Body)"
+              },
+              {
+                "value": "Abigail Office Front",
+                "label": "Abigail Office Front"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "1080p",
+            "options": [
+              {
+                "value": "1080p",
+                "label": "1080p"
+              },
+              {
+                "value": "2k",
+                "label": "2k"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Stock-avatar aspect ratio",
+            "description": "Portrait and reference modes preserve their source framing.",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              }
+            ]
+          },
+          "audio": {
+            "type": "string",
+            "label": "Speech audio URL",
+            "description": "Speech audio: WAV or MP3, longer than zero and at most 8 seconds, up to 25 MiB. Duration is inspected before charging.",
+            "default": "",
+            "required": true,
+            "aliases": [
+              "audioUrl",
+              "audio_url",
+              "audioDataUrl"
+            ]
+          },
+          "reference_kind": {
+            "type": "select",
+            "label": "Reference-video content",
+            "description": "Select animated to confirm that a reference video depicts an animated or illustrated character.",
+            "default": "",
+            "options": [
+              {
+                "value": "",
+                "label": "Not selected"
+              },
+              {
+                "value": "animated",
+                "label": "animated"
+              }
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "required": false,
+            "aliases": [
+              "image",
+              "image_url",
+              "imageDataUrl"
+            ],
+            "description": "Portrait for image mode; optional character image for animated-reference mode. JPEG, PNG or WebP, up to 20 MiB."
+          },
+          "videoUrl": {
+            "type": "string",
+            "required": false,
+            "aliases": [
+              "video",
+              "video_url",
+              "videoDataUrl"
+            ],
+            "description": "Animated or illustrated character reference MP4, up to 10 seconds and 25 MiB. Requires reference_kind=\"animated\". Real-person reference videos are unsupported."
+          },
+          "prompt": {
+            "type": "string",
+            "required": false,
+            "aliases": [
+              "motion_prompt"
+            ],
+            "max": 1200,
+            "description": "Optional motion directions, at most 1200 characters. Speech comes from the supplied audio."
+          }
+        },
+        "defaults": {
+          "mode": "auto",
+          "avatar": "",
+          "resolution": "1080p",
+          "aspect_ratio": "16:9",
+          "audio": "",
+          "reference_kind": ""
+        }
+      },
+      "icon_url": "/icons/HeyGen.png",
+      "icon_url_dark": "/icons/HeyGen-dark.png",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "audio-driven"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "heygen/avatar-iv",
+      "object": "model",
+      "created": 1792108800,
+      "owned_by": "heygen",
+      "name": "HeyGen Avatar IV",
+      "description": "Upload WAV or MP3 audio, up to 600 seconds and 25 MB. Billing uses input audio duration. Speech generation from text is not available.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.1,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "mode": {
+            "type": "select",
+            "label": "Avatar source",
+            "default": "image",
+            "options": [
+              {
+                "value": "image",
+                "label": "image"
+              },
+              {
+                "value": "preset",
+                "label": "preset"
+              }
+            ]
+          },
+          "avatar": {
+            "type": "select",
+            "label": "Preset avatar",
+            "description": "Preset mode only. Clear this selection when using a portrait image.",
+            "default": "",
+            "options": [
+              {
+                "value": "",
+                "label": ""
+              },
+              {
+                "value": "Abigail (Upper Body)",
+                "label": "Abigail (Upper Body)"
+              },
+              {
+                "value": "Abigail Office Front",
+                "label": "Abigail Office Front"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "720p",
+            "options": [
+              {
+                "value": "360p",
+                "label": "360p"
+              },
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "540p",
+                "label": "540p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect ratio",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "auto",
+                "label": "auto"
+              }
+            ]
+          },
+          "expressiveness": {
+            "type": "select",
+            "label": "Portrait expression",
+            "default": "low",
+            "options": [
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              }
+            ]
+          },
+          "audio": {
+            "type": "string",
+            "label": "Audio URL",
+            "description": "WAV or MP3 audio, positive duration up to 600 seconds and 25 MiB. Server verifies duration before billing. Text-to-speech is unavailable.",
+            "default": "",
+            "required": true,
+            "aliases": [
+              "audioUrl",
+              "audio_url",
+              "audioDataUrl"
+            ]
+          },
+          "background": {
+            "type": "text",
+            "label": "Background image URL",
+            "description": "Optional; unavailable for Avatar IV preset mode.",
+            "default": ""
+          },
+          "imageUrl": {
+            "type": "string",
+            "aliases": [
+              "image",
+              "image_url",
+              "imageDataUrl"
+            ],
+            "description": "Portrait image required in image mode; omit in preset mode. JPEG, PNG or WebP, up to 20 MiB."
+          },
+          "prompt": {
+            "type": "string",
+            "required": false,
+            "max": 5000,
+            "description": "Optional portrait motion directions; omit in preset mode. Never speech text."
+          }
+        },
+        "defaults": {
+          "mode": "image",
+          "avatar": "",
+          "resolution": "720p",
+          "aspect_ratio": "16:9",
+          "expressiveness": "low",
+          "audio": "",
+          "background": ""
+        }
+      },
+      "icon_url": "/icons/HeyGen.png",
+      "icon_url_dark": "/icons/HeyGen-dark.png",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "audio-driven"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "longcat-avatar",
+      "object": "model",
+      "created": 1766534400,
+      "owned_by": "longcat",
+      "name": "LongCat Avatar",
+      "description": "Requires an image and an audio file. Audio duration determines cost.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "480p": 0.04,
+          "720p": 0.08
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 120,
+        "default_duration": 5,
+        "default_resolution": "480p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ],
+            "description": "Video resolution"
+          },
+          "prompt": {
+            "label": "Prompt",
+            "description": "Optional expression/style prompt",
+            "type": "string",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "resolution": "480p"
+        }
+      },
+      "icon_url": "/icons/LongCat.svg",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "longcat"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "longcat-avatar-1.5",
+      "object": "model",
+      "created": 1779494400,
+      "owned_by": "longcat",
+      "name": "LongCat Avatar 1.5",
+      "description": "Requires an image and an audio file. Supports up to 30 seconds; audio duration determines cost.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "480p": 0.04,
+          "720p": 0.08
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 30,
+        "default_duration": 5,
+        "default_resolution": "480p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ],
+            "description": "Video resolution"
+          },
+          "prompt": {
+            "label": "Prompt",
+            "description": "Optional expression/style prompt",
+            "type": "string",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "resolution": "480p"
+        }
+      },
+      "icon_url": "/icons/LongCat.svg",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "longcat"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "longcat-avatar-1.5/multi",
+      "object": "model",
+      "created": 1779494400,
+      "owned_by": "longcat",
+      "name": "LongCat Avatar 1.5 Multi",
+      "description": "Requires an image plus left and right audio URLs. Supports up to 30 billable seconds; audio duration and order determine cost.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "480p": 0.04,
+          "720p": 0.08
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 64,
+        "default_duration": 5,
+        "default_resolution": "480p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ],
+            "description": "Video resolution"
+          },
+          "left_audio": {
+            "type": "string",
+            "label": "Left Audio URL",
+            "description": "Public URL for the person on the left",
+            "placeholder": "https://example.com/left-audio.wav",
+            "default": ""
+          },
+          "right_audio": {
+            "type": "string",
+            "label": "Right Audio URL",
+            "description": "Public URL for the person on the right",
+            "placeholder": "https://example.com/right-audio.wav",
+            "default": ""
+          },
+          "order": {
+            "type": "select",
+            "label": "Audio Order",
+            "default": "meanwhile",
+            "options": [
+              {
+                "value": "meanwhile",
+                "label": "Together"
+              },
+              {
+                "value": "left_right",
+                "label": "Left then right"
+              },
+              {
+                "value": "right_left",
+                "label": "Right then left"
+              }
+            ],
+            "description": "Whether both speakers talk together or one after the other"
+          },
+          "prompt": {
+            "label": "Prompt",
+            "description": "Optional expression/style prompt",
+            "type": "string",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "resolution": "480p",
+          "left_audio": "",
+          "right_audio": "",
+          "order": "meanwhile"
+        }
+      },
+      "icon_url": "/icons/LongCat.svg",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "longcat",
+        "multi-speaker"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "infinitetalk",
+      "object": "model",
+      "created": 1788825600,
+      "owned_by": "infinitetalk",
+      "name": "InfiniteTalk",
+      "description": "Animate one or two people from an image and audio tracks.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.09,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "people": {
+            "type": "select",
+            "label": "People",
+            "default": "single",
+            "options": [
+              {
+                "value": "single",
+                "label": "One person"
+              },
+              {
+                "value": "two",
+                "label": "Two people"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ]
+          },
+          "audio": {
+            "type": "text",
+            "label": "Audio URL (one person)",
+            "default": ""
+          },
+          "left_audio": {
+            "type": "text",
+            "label": "Left person audio URL (two people)",
+            "default": ""
+          },
+          "right_audio": {
+            "type": "text",
+            "label": "Right person audio URL (two people)",
+            "default": ""
+          },
+          "order": {
+            "type": "select",
+            "label": "Speaking Order",
+            "default": "meanwhile",
+            "options": [
+              {
+                "value": "meanwhile",
+                "label": "Together"
+              },
+              {
+                "value": "left_right",
+                "label": "Left, then right"
+              },
+              {
+                "value": "right_left",
+                "label": "Right, then left"
+              }
+            ]
+          },
+          "mask_image": {
+            "type": "text",
+            "label": "Mask image URL (one person, optional)",
+            "default": ""
+          },
+          "seed": {
+            "type": "number",
+            "label": "Seed",
+            "default": -1,
+            "min": -1,
+            "max": 2147483647,
+            "step": 1
+          }
+        },
+        "defaults": {
+          "people": "single",
+          "resolution": "480p",
+          "audio": "",
+          "left_audio": "",
+          "right_audio": "",
+          "order": "meanwhile",
+          "mask_image": "",
+          "seed": -1
+        }
+      },
+      "icon_url": "/icons/InfiniteTalk.webp",
+      "tags": [
+        "video",
+        "avatar"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "minimax/h3-max/lip-sync/image-to-video",
+      "object": "model",
+      "created": 1789689600,
+      "owned_by": "minimax",
+      "name": "MiniMax H3 Max Lip Sync",
+      "description": "Animate a portrait or character image from 5–15 seconds of audio with transcription-guided lip sync, from 480p through 2K.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.25,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "768p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "768p",
+                "label": "768p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              },
+              {
+                "value": "2k",
+                "label": "2K"
+              }
+            ],
+            "description": "Output resolution"
+          },
+          "enable_transcription": {
+            "type": "switch",
+            "label": "Transcription-guided lip sync",
+            "description": "Use audio transcription to improve lip-sync accuracy",
+            "default": true
+          },
+          "seed": {
+            "type": "number",
+            "label": "Seed",
+            "description": "Use -1 for a random output",
+            "default": -1,
+            "min": -1,
+            "max": 2147483647,
+            "step": 1
+          }
+        },
+        "defaults": {
+          "resolution": "768p",
+          "enable_transcription": true,
+          "seed": -1
+        }
+      },
+      "icon_url": "/icons/Minimax.svg",
+      "tags": [
+        "video",
+        "avatar",
+        "lip-sync",
+        "audio",
+        "minimax",
+        "h3-max"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "bytedance/seedance-2.5/talking-avatar",
+      "object": "model",
+      "created": 1789603200,
+      "owned_by": "bytedance",
+      "name": "Seedance 2.5 Talking Avatar",
+      "description": "Turn a portrait and voice recording into an expressive talking-avatar video with natural lip sync, facial motion, and optional direction for gestures or presentation style. Supports up to 120 seconds at 480p or 720p.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.88,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "label": "Resolution",
+            "description": "Output resolution",
+            "type": "select",
+            "default": "480p",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ]
+          },
+          "audio": {
+            "label": "Audio URL",
+            "description": "Required voice recording, up to 120 seconds",
+            "type": "string",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "resolution": "480p",
+          "audio": ""
+        }
+      },
+      "icon_url": "/icons/ByteDance.png",
+      "tags": [
+        "video",
+        "avatar",
+        "talking-avatar",
+        "lip-sync"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "pruna-ai/p-video/avatar",
+      "object": "model",
+      "created": 1778544000,
+      "owned_by": "prunaai",
+      "name": "P-Video Avatar",
+      "description": "Image-and-audio avatar video generation for speech-driven talking-head clips, with 720p and 1080p output.",
+      "architecture": {
+        "modality": "image->video",
+        "input_modalities": [
+          "image"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "720p": 0.025,
+          "1080p": 0.045
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 5,
+        "maximum_billable_duration": 600,
+        "default_duration": 5,
+        "default_resolution": "720p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "label": "Resolution",
+            "description": "Output video resolution",
+            "type": "select",
+            "options": [
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              }
+            ],
+            "default": "720p"
+          },
+          "video_prompt": {
+            "label": "Video Prompt",
+            "description": "Controls body movement, framing, and atmosphere",
+            "type": "text",
+            "default": "The person is talking."
+          },
+          "seed": {
+            "label": "Seed",
+            "description": "Control reproducibility (-1 for random)",
+            "type": "number",
+            "default": -1
+          }
+        },
+        "defaults": {
+          "resolution": "720p",
+          "video_prompt": "The person is talking.",
+          "seed": -1
+        }
+      },
+      "icon_url": "/icons/PrunaAI.svg",
+      "label": "NEW",
+      "tags": [
+        "image-to-video",
+        "avatar",
+        "talking-head",
+        "prunaai"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "wan-s2v",
+      "object": "model",
+      "created": 1756857600,
+      "owned_by": "wan",
+      "name": "Wan 2.2 S2V",
+      "description": "Generate a video from a static image and an audio track with realistic lip/body sync.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "480p": 0.04,
+          "720p": 0.08
+        },
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 120,
+        "default_duration": 5,
+        "default_resolution": "480p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "prompt": {
+            "label": "Prompt",
+            "description": "Optional steering prompt",
+            "type": "string",
+            "default": ""
+          },
+          "resolution": {
+            "label": "Resolution",
+            "description": "Video resolution",
+            "type": "select",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ],
+            "default": "480p"
+          },
+          "seed": {
+            "label": "Seed",
+            "description": "Use -1 for a random seed. Each video keeps the seed it used, so you can reuse it.",
+            "type": "number",
+            "default": -1,
+            "min": -1,
+            "max": 2147483647,
+            "step": 1
+          }
+        },
+        "defaults": {
+          "resolution": "480p",
+          "seed": -1
+        }
+      },
+      "icon_url": "/icons/Wan.svg",
+      "category": "video"
+    },
+    {
+      "id": "kling-lipsync-t2v",
+      "object": "model",
+      "created": 1704067200,
+      "owned_by": "kling",
+      "name": "Kling Lipsync T2V",
+      "description": "Upload a 2–10 second video. The prompt will be voiced using the selected narration and lip-synced to the footage.",
+      "architecture": {
+        "modality": "text+video->video",
+        "input_modalities": [
+          "text",
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_video": 0.14
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": true,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": true,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "voice_id": {
+            "type": "select",
+            "label": "Voice",
+            "default": "genshin_klee2",
+            "options": [
+              {
+                "value": "genshin_klee2",
+                "label": "Genshin Klee 2"
+              },
+              {
+                "value": "genshin_vindi2",
+                "label": "Genshin Vindi 2"
+              },
+              {
+                "value": "zhinen_xuesheng",
+                "label": "Zhinen Xuesheng"
+              },
+              {
+                "value": "AOT",
+                "label": "AOT"
+              },
+              {
+                "value": "ai_shatang",
+                "label": "AI Shatang"
+              },
+              {
+                "value": "genshin_kirara",
+                "label": "Genshin Kirara"
+              },
+              {
+                "value": "ai_kaiya",
+                "label": "AI Kaiya"
+              },
+              {
+                "value": "oversea_male1",
+                "label": "Oversea Male 1"
+              },
+              {
+                "value": "ai_chenjiahao_712",
+                "label": "AI Chenjiahao 712"
+              },
+              {
+                "value": "girlfriend_4_speech02",
+                "label": "Girlfriend 4 Speech 02"
+              },
+              {
+                "value": "chat1_female_new-3",
+                "label": "Chat Female New 3"
+              },
+              {
+                "value": "chat_0407_5-1",
+                "label": "Chat 0407 5-1"
+              },
+              {
+                "value": "cartoon-boy-07",
+                "label": "Cartoon Boy 07"
+              },
+              {
+                "value": "uk_boy1",
+                "label": "UK Boy 1"
+              },
+              {
+                "value": "cartoon-girl-01",
+                "label": "Cartoon Girl 01"
+              },
+              {
+                "value": "PeppaPig_platform",
+                "label": "Peppa Pig Platform"
+              },
+              {
+                "value": "ai_huangzhong_712",
+                "label": "AI Huangzhong 712"
+              },
+              {
+                "value": "ai_huangyaoshi_712",
+                "label": "AI Huangyaoshi 712"
+              },
+              {
+                "value": "ai_laoguowang_712",
+                "label": "AI Laoguowang 712"
+              },
+              {
+                "value": "chengshu_jiejie",
+                "label": "Chengshu Jiejie"
+              },
+              {
+                "value": "you_pingjing",
+                "label": "You Pingjing"
+              },
+              {
+                "value": "calm_story1",
+                "label": "Calm Story 1"
+              },
+              {
+                "value": "uk_man2",
+                "label": "UK Man 2"
+              },
+              {
+                "value": "laopopo_speech02",
+                "label": "Laopopo Speech 02"
+              },
+              {
+                "value": "heainainai_speech02",
+                "label": "Heainainai Speech 02"
+              }
+            ],
+            "description": "Voice used for autogenerated narration"
+          },
+          "voice_language": {
+            "type": "select",
+            "label": "Voice Language",
+            "default": "en",
+            "options": [
+              {
+                "value": "en",
+                "label": "English (en)"
+              },
+              {
+                "value": "zh",
+                "label": "Chinese (zh)"
+              }
+            ],
+            "description": "Match the synthesized narration language to your script"
+          },
+          "voice_speed": {
+            "type": "select",
+            "label": "Voice Speed",
+            "default": "1",
+            "options": [
+              {
+                "value": "0.8",
+                "label": "0.8x"
+              },
+              {
+                "value": "1",
+                "label": "1.0x"
+              },
+              {
+                "value": "1.2",
+                "label": "1.2x"
+              },
+              {
+                "value": "1.5",
+                "label": "1.5x"
+              },
+              {
+                "value": "2",
+                "label": "2.0x"
+              }
+            ],
+            "description": "Playback rate for autogenerated narration (0.8 – 2.0)"
+          }
+        },
+        "defaults": {
+          "voice_id": "genshin_klee2",
+          "voice_language": "en",
+          "voice_speed": "1"
+        }
+      },
+      "icon_url": "/icons/Kling.svg",
+      "tags": [
+        "kling",
+        "lip-sync",
+        "avatar"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "kling-lipsync-a2v",
+      "object": "model",
+      "created": 1704067200,
+      "owned_by": "kling",
+      "name": "Kling Lipsync A2V",
+      "description": "Upload a 2–10 second focal video and a matching audio track. Kling will sync mouth shapes and facial motion to the recording.",
+      "architecture": {
+        "modality": "video+audio->video",
+        "input_modalities": [
+          "video",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second": 0.03,
+        "billing": "Duration rounded up to whole seconds, then clamped to the minimum and maximum billable duration",
+        "minimum_billable_duration": 3,
+        "maximum_billable_duration": 600
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {}
+      },
+      "icon_url": "/icons/Kling.svg",
+      "tags": [
+        "kling",
+        "lip-sync",
+        "avatar"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "kling-v2-avatar-standard",
+      "object": "model",
+      "created": 1765065600,
+      "owned_by": "kling",
+      "name": "Kling V2 Avatar (Standard)",
+      "description": "Turns a single portrait and one audio track into a realistic talking avatar with accurate lip sync, expressive facial motion, and consistent identity. Optional prompt can guide mood or energy.",
+      "architecture": {
+        "modality": "image->video",
+        "input_modalities": [
+          "image"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second": 0.056,
+        "supported_durations": [
+          5,
+          10,
+          15,
+          30,
+          60,
+          120,
+          180,
+          240,
+          300
+        ]
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {}
+      },
+      "icon_url": "/icons/Kling.svg",
+      "tags": [
+        "avatar",
+        "talking-head",
+        "kling"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "kling-v2-avatar-pro",
+      "object": "model",
+      "created": 1765065600,
+      "owned_by": "kling",
+      "name": "Kling V2 Avatar (Pro)",
+      "description": "Creates social-ready talking avatars from one portrait and your audio with sharper detail, stable motion, and strong identity consistency. Optional prompt to nudge camera feel, expression, or mood.",
+      "architecture": {
+        "modality": "image->video",
+        "input_modalities": [
+          "image"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second": 0.112,
+        "supported_durations": [
+          5,
+          10,
+          15,
+          30,
+          60,
+          120,
+          180,
+          240,
+          300
+        ]
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {}
+      },
+      "icon_url": "/icons/Kling.svg",
+      "tags": [
+        "avatar",
+        "talking-head",
+        "kling",
+        "pro"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "veed-fabric-1.0",
+      "object": "model",
+      "created": 1758499200,
+      "owned_by": "veed",
+      "name": "VEED Fabric 1.0",
+      "description": "Turn a static image + an audio track into a natural talking video. Supports 480p/720p output. Audio is required.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "480p": 0.1,
+          "720p": 0.2
+        },
+        "default_duration": 5,
+        "default_resolution": "480p"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "resolution": {
+            "label": "Resolution",
+            "description": "Video resolution",
+            "type": "select",
+            "options": [
+              {
+                "value": "480p",
+                "label": "480p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              }
+            ],
+            "default": "480p"
+          }
+        },
+        "defaults": {
+          "resolution": "480p"
+        }
+      },
+      "icon_url": "/icons/VEED.svg",
+      "icon_invert_dark": true,
+      "tags": [
+        "veed"
+      ],
+      "category": "More"
+    },
+    {
+      "id": "bytedance/omnihuman/v2",
+      "object": "model",
+      "created": 1792108800,
+      "owned_by": "bytedance",
+      "name": "ByteDance OmniHuman v2",
+      "description": "Requires an image and WAV/MP3 audio (4–300 seconds, up to 15 MB). Video length follows the audio; the prompt is optional.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "minimum": 0.714,
+        "note": "Output duration and resolution determine pricing. Reference media may add charges. See model settings and the generation quote."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {}
+      },
+      "icon_url": "/icons/ByteDance.png",
+      "tags": [
+        "avatar",
+        "lip-sync",
+        "audio-driven"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "bytedance-avatar-omni-human-1.5",
+      "object": "model",
+      "created": 1761436800,
+      "owned_by": "bytedance",
+      "name": "Avatar Omni Human 1.5",
+      "description": "Animate a portrait using ByteDance's cognitive avatar model. Upload a static image and an audio track for expressive lip-sync and emotion.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second": 0.25,
+        "supported_durations": [
+          5,
+          10,
+          15,
+          30,
+          60,
+          120
+        ]
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "not_applicable",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {}
+      },
+      "icon_url": "/icons/ByteDance.png",
+      "tags": [
+        "avatar",
+        "talking-head"
+      ],
+      "category": "Avatars"
+    },
+    {
+      "id": "bytedance-waver-1.0",
+      "object": "model",
+      "created": 1757203200,
+      "owned_by": "doubao",
+      "name": "Bytedance Waver 1.0",
+      "description": "Image-to-video. Requires an input image. Supports 5s duration only.",
+      "architecture": {
+        "modality": "image->video",
+        "input_modalities": [
+          "image"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_duration": {
+          "5": 0.35
+        },
+        "unit": "per_video"
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": true
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "duration": {
+            "type": "select",
+            "label": "Duration",
+            "default": "5",
+            "options": [
+              {
+                "value": "5",
+                "label": "5 seconds"
+              }
+            ],
+            "description": "5 seconds"
+          }
+        },
+        "defaults": {
+          "duration": "5"
+        }
+      },
+      "icon_url": "/icons/Doubao.svg",
+      "tags": [
+        "bytedance",
+        "nsfw"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "davinci-magihuman",
+      "object": "model",
+      "created": 1775174400,
+      "owned_by": "gair",
+      "name": "DaVinci MagiHuman",
+      "description": "Animate a reference image with optional audio for lip sync. Choose a clip length from 5 to 10 seconds.",
+      "architecture": {
+        "modality": "image+audio->video",
+        "input_modalities": [
+          "image",
+          "audio"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "per_second_by_resolution": {
+          "256p": 0.02,
+          "720p": 0.04,
+          "1080p": 0.06
+        },
+        "supported_durations": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "default_duration": 5,
+        "default_resolution": "720p",
+        "billing": "Selected output duration multiplied by the resolution rate."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": true,
+        "video_to_video": false,
+        "audio_input": true,
+        "audio_generation": true,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "duration": {
+            "type": "select",
+            "label": "Duration",
+            "default": "5",
+            "options": [
+              {
+                "value": "5",
+                "label": "5 seconds"
+              },
+              {
+                "value": "6",
+                "label": "6 seconds"
+              },
+              {
+                "value": "7",
+                "label": "7 seconds"
+              },
+              {
+                "value": "8",
+                "label": "8 seconds"
+              },
+              {
+                "value": "9",
+                "label": "9 seconds"
+              },
+              {
+                "value": "10",
+                "label": "10 seconds"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "select",
+            "label": "Resolution",
+            "default": "720p",
+            "options": [
+              {
+                "value": "256p",
+                "label": "256p"
+              },
+              {
+                "value": "720p",
+                "label": "720p"
+              },
+              {
+                "value": "1080p",
+                "label": "1080p"
+              }
+            ]
+          },
+          "aspect_ratio": {
+            "type": "select",
+            "label": "Aspect Ratio",
+            "default": "16:9",
+            "options": [
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              }
+            ]
+          },
+          "audio_url": {
+            "label": "Driving Audio URL",
+            "description": "Optional audio to synchronize with the video.",
+            "type": "string",
+            "default": ""
+          },
+          "seed": {
+            "label": "Seed",
+            "description": "Optional seed for reproducible output.",
+            "type": "number"
+          }
+        },
+        "defaults": {
+          "duration": "5",
+          "resolution": "720p",
+          "aspect_ratio": "16:9"
+        }
+      },
+      "icon_url": "/icons/GAIR.webp",
+      "tags": [
+        "avatar",
+        "lip-sync"
+      ],
+      "category": "More"
+    },
+    {
+      "id": "veed/dubbing",
+      "object": "model",
+      "created": 1793232000,
+      "owned_by": "veed",
+      "name": "VEED Dubbing",
+      "description": "Translate talking videos into 86 languages with cloned voices and synchronized lip movements. Detect the source language automatically or choose it, and supply names and key terms to preserve. Regional language tags use the base language without a regional accent. Source videos must contain speech and be at most 10 minutes long.",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "pricePerSecond": 0.11,
+        "minimum": 0.11,
+        "maxSeconds": 600,
+        "note": "Billed by input-video duration, rounded up to whole seconds. The server verifies duration before charging. Source videos must contain speech and be at most 600 seconds."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "target_language": {
+            "type": "select",
+            "label": "Target language",
+            "default": "es",
+            "options": [
+              {
+                "value": "af",
+                "label": "Afrikaans"
+              },
+              {
+                "value": "ar",
+                "label": "Arabic"
+              },
+              {
+                "value": "as",
+                "label": "Assamese"
+              },
+              {
+                "value": "ast",
+                "label": "Asturian"
+              },
+              {
+                "value": "az",
+                "label": "Azerbaijani"
+              },
+              {
+                "value": "be",
+                "label": "Belarusian"
+              },
+              {
+                "value": "bg",
+                "label": "Bulgarian"
+              },
+              {
+                "value": "bn",
+                "label": "Bangla"
+              },
+              {
+                "value": "bs",
+                "label": "Bosnian"
+              },
+              {
+                "value": "ca",
+                "label": "Catalan"
+              },
+              {
+                "value": "ceb",
+                "label": "Cebuano"
+              },
+              {
+                "value": "cs",
+                "label": "Czech"
+              },
+              {
+                "value": "cy",
+                "label": "Welsh"
+              },
+              {
+                "value": "da",
+                "label": "Danish"
+              },
+              {
+                "value": "de",
+                "label": "German"
+              },
+              {
+                "value": "el",
+                "label": "Greek"
+              },
+              {
+                "value": "en",
+                "label": "English"
+              },
+              {
+                "value": "es",
+                "label": "Spanish"
+              },
+              {
+                "value": "et",
+                "label": "Estonian"
+              },
+              {
+                "value": "fa",
+                "label": "Persian"
+              },
+              {
+                "value": "fi",
+                "label": "Finnish"
+              },
+              {
+                "value": "fil",
+                "label": "Filipino"
+              },
+              {
+                "value": "fr",
+                "label": "French"
+              },
+              {
+                "value": "ga",
+                "label": "Irish"
+              },
+              {
+                "value": "gl",
+                "label": "Galician"
+              },
+              {
+                "value": "gu",
+                "label": "Gujarati"
+              },
+              {
+                "value": "ha",
+                "label": "Hausa"
+              },
+              {
+                "value": "he",
+                "label": "Hebrew"
+              },
+              {
+                "value": "hi",
+                "label": "Hindi"
+              },
+              {
+                "value": "hr",
+                "label": "Croatian"
+              },
+              {
+                "value": "hu",
+                "label": "Hungarian"
+              },
+              {
+                "value": "hy",
+                "label": "Armenian"
+              },
+              {
+                "value": "id",
+                "label": "Indonesian"
+              },
+              {
+                "value": "is",
+                "label": "Icelandic"
+              },
+              {
+                "value": "it",
+                "label": "Italian"
+              },
+              {
+                "value": "ja",
+                "label": "Japanese"
+              },
+              {
+                "value": "jv",
+                "label": "Javanese"
+              },
+              {
+                "value": "ka",
+                "label": "Georgian"
+              },
+              {
+                "value": "kk",
+                "label": "Kazakh"
+              },
+              {
+                "value": "kn",
+                "label": "Kannada"
+              },
+              {
+                "value": "ko",
+                "label": "Korean"
+              },
+              {
+                "value": "ky",
+                "label": "Kyrgyz"
+              },
+              {
+                "value": "lb",
+                "label": "Luxembourgish"
+              },
+              {
+                "value": "ln",
+                "label": "Lingala"
+              },
+              {
+                "value": "lt",
+                "label": "Lithuanian"
+              },
+              {
+                "value": "lv",
+                "label": "Latvian"
+              },
+              {
+                "value": "mi",
+                "label": "Māori"
+              },
+              {
+                "value": "mk",
+                "label": "Macedonian"
+              },
+              {
+                "value": "ml",
+                "label": "Malayalam"
+              },
+              {
+                "value": "mn",
+                "label": "Mongolian"
+              },
+              {
+                "value": "mr",
+                "label": "Marathi"
+              },
+              {
+                "value": "ms",
+                "label": "Malay"
+              },
+              {
+                "value": "mt",
+                "label": "Maltese"
+              },
+              {
+                "value": "my",
+                "label": "Burmese"
+              },
+              {
+                "value": "ne",
+                "label": "Nepali"
+              },
+              {
+                "value": "nl",
+                "label": "Dutch"
+              },
+              {
+                "value": "no",
+                "label": "Norwegian"
+              },
+              {
+                "value": "ny",
+                "label": "Nyanja"
+              },
+              {
+                "value": "oc",
+                "label": "Occitan"
+              },
+              {
+                "value": "or",
+                "label": "Odia"
+              },
+              {
+                "value": "pa",
+                "label": "Punjabi"
+              },
+              {
+                "value": "pl",
+                "label": "Polish"
+              },
+              {
+                "value": "ps",
+                "label": "Pashto"
+              },
+              {
+                "value": "pt",
+                "label": "Portuguese"
+              },
+              {
+                "value": "ro",
+                "label": "Romanian"
+              },
+              {
+                "value": "ru",
+                "label": "Russian"
+              },
+              {
+                "value": "sd",
+                "label": "Sindhi"
+              },
+              {
+                "value": "sk",
+                "label": "Slovak"
+              },
+              {
+                "value": "sl",
+                "label": "Slovenian"
+              },
+              {
+                "value": "so",
+                "label": "Somali"
+              },
+              {
+                "value": "sr",
+                "label": "Serbian"
+              },
+              {
+                "value": "sv",
+                "label": "Swedish"
+              },
+              {
+                "value": "sw",
+                "label": "Swahili"
+              },
+              {
+                "value": "ta",
+                "label": "Tamil"
+              },
+              {
+                "value": "te",
+                "label": "Telugu"
+              },
+              {
+                "value": "tg",
+                "label": "Tajik"
+              },
+              {
+                "value": "th",
+                "label": "Thai"
+              },
+              {
+                "value": "tl",
+                "label": "Filipino"
+              },
+              {
+                "value": "tr",
+                "label": "Turkish"
+              },
+              {
+                "value": "uk",
+                "label": "Ukrainian"
+              },
+              {
+                "value": "ur",
+                "label": "Urdu"
+              },
+              {
+                "value": "uz",
+                "label": "Uzbek"
+              },
+              {
+                "value": "vi",
+                "label": "Vietnamese"
+              },
+              {
+                "value": "yo",
+                "label": "Yoruba"
+              },
+              {
+                "value": "yue",
+                "label": "Cantonese"
+              },
+              {
+                "value": "zh",
+                "label": "Chinese"
+              }
+            ]
+          },
+          "source_language": {
+            "type": "select",
+            "label": "Source language",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "Detect automatically"
+              },
+              {
+                "value": "af",
+                "label": "Afrikaans"
+              },
+              {
+                "value": "ar",
+                "label": "Arabic"
+              },
+              {
+                "value": "as",
+                "label": "Assamese"
+              },
+              {
+                "value": "ast",
+                "label": "Asturian"
+              },
+              {
+                "value": "az",
+                "label": "Azerbaijani"
+              },
+              {
+                "value": "be",
+                "label": "Belarusian"
+              },
+              {
+                "value": "bg",
+                "label": "Bulgarian"
+              },
+              {
+                "value": "bn",
+                "label": "Bangla"
+              },
+              {
+                "value": "bs",
+                "label": "Bosnian"
+              },
+              {
+                "value": "ca",
+                "label": "Catalan"
+              },
+              {
+                "value": "ceb",
+                "label": "Cebuano"
+              },
+              {
+                "value": "cs",
+                "label": "Czech"
+              },
+              {
+                "value": "cy",
+                "label": "Welsh"
+              },
+              {
+                "value": "da",
+                "label": "Danish"
+              },
+              {
+                "value": "de",
+                "label": "German"
+              },
+              {
+                "value": "el",
+                "label": "Greek"
+              },
+              {
+                "value": "en",
+                "label": "English"
+              },
+              {
+                "value": "es",
+                "label": "Spanish"
+              },
+              {
+                "value": "et",
+                "label": "Estonian"
+              },
+              {
+                "value": "fa",
+                "label": "Persian"
+              },
+              {
+                "value": "fi",
+                "label": "Finnish"
+              },
+              {
+                "value": "fil",
+                "label": "Filipino"
+              },
+              {
+                "value": "fr",
+                "label": "French"
+              },
+              {
+                "value": "ga",
+                "label": "Irish"
+              },
+              {
+                "value": "gl",
+                "label": "Galician"
+              },
+              {
+                "value": "gu",
+                "label": "Gujarati"
+              },
+              {
+                "value": "ha",
+                "label": "Hausa"
+              },
+              {
+                "value": "he",
+                "label": "Hebrew"
+              },
+              {
+                "value": "hi",
+                "label": "Hindi"
+              },
+              {
+                "value": "hr",
+                "label": "Croatian"
+              },
+              {
+                "value": "hu",
+                "label": "Hungarian"
+              },
+              {
+                "value": "hy",
+                "label": "Armenian"
+              },
+              {
+                "value": "id",
+                "label": "Indonesian"
+              },
+              {
+                "value": "is",
+                "label": "Icelandic"
+              },
+              {
+                "value": "it",
+                "label": "Italian"
+              },
+              {
+                "value": "ja",
+                "label": "Japanese"
+              },
+              {
+                "value": "jv",
+                "label": "Javanese"
+              },
+              {
+                "value": "ka",
+                "label": "Georgian"
+              },
+              {
+                "value": "kk",
+                "label": "Kazakh"
+              },
+              {
+                "value": "kn",
+                "label": "Kannada"
+              },
+              {
+                "value": "ko",
+                "label": "Korean"
+              },
+              {
+                "value": "ky",
+                "label": "Kyrgyz"
+              },
+              {
+                "value": "lb",
+                "label": "Luxembourgish"
+              },
+              {
+                "value": "ln",
+                "label": "Lingala"
+              },
+              {
+                "value": "lt",
+                "label": "Lithuanian"
+              },
+              {
+                "value": "lv",
+                "label": "Latvian"
+              },
+              {
+                "value": "mi",
+                "label": "Māori"
+              },
+              {
+                "value": "mk",
+                "label": "Macedonian"
+              },
+              {
+                "value": "ml",
+                "label": "Malayalam"
+              },
+              {
+                "value": "mn",
+                "label": "Mongolian"
+              },
+              {
+                "value": "mr",
+                "label": "Marathi"
+              },
+              {
+                "value": "ms",
+                "label": "Malay"
+              },
+              {
+                "value": "mt",
+                "label": "Maltese"
+              },
+              {
+                "value": "my",
+                "label": "Burmese"
+              },
+              {
+                "value": "ne",
+                "label": "Nepali"
+              },
+              {
+                "value": "nl",
+                "label": "Dutch"
+              },
+              {
+                "value": "no",
+                "label": "Norwegian"
+              },
+              {
+                "value": "ny",
+                "label": "Nyanja"
+              },
+              {
+                "value": "oc",
+                "label": "Occitan"
+              },
+              {
+                "value": "or",
+                "label": "Odia"
+              },
+              {
+                "value": "pa",
+                "label": "Punjabi"
+              },
+              {
+                "value": "pl",
+                "label": "Polish"
+              },
+              {
+                "value": "ps",
+                "label": "Pashto"
+              },
+              {
+                "value": "pt",
+                "label": "Portuguese"
+              },
+              {
+                "value": "ro",
+                "label": "Romanian"
+              },
+              {
+                "value": "ru",
+                "label": "Russian"
+              },
+              {
+                "value": "sd",
+                "label": "Sindhi"
+              },
+              {
+                "value": "sk",
+                "label": "Slovak"
+              },
+              {
+                "value": "sl",
+                "label": "Slovenian"
+              },
+              {
+                "value": "so",
+                "label": "Somali"
+              },
+              {
+                "value": "sr",
+                "label": "Serbian"
+              },
+              {
+                "value": "sv",
+                "label": "Swedish"
+              },
+              {
+                "value": "sw",
+                "label": "Swahili"
+              },
+              {
+                "value": "ta",
+                "label": "Tamil"
+              },
+              {
+                "value": "te",
+                "label": "Telugu"
+              },
+              {
+                "value": "tg",
+                "label": "Tajik"
+              },
+              {
+                "value": "th",
+                "label": "Thai"
+              },
+              {
+                "value": "tl",
+                "label": "Filipino"
+              },
+              {
+                "value": "tr",
+                "label": "Turkish"
+              },
+              {
+                "value": "uk",
+                "label": "Ukrainian"
+              },
+              {
+                "value": "ur",
+                "label": "Urdu"
+              },
+              {
+                "value": "uz",
+                "label": "Uzbek"
+              },
+              {
+                "value": "vi",
+                "label": "Vietnamese"
+              },
+              {
+                "value": "yo",
+                "label": "Yoruba"
+              },
+              {
+                "value": "yue",
+                "label": "Cantonese"
+              },
+              {
+                "value": "zh",
+                "label": "Chinese"
+              }
+            ]
+          },
+          "keyterms": {
+            "type": "text",
+            "label": "Names and key terms",
+            "description": "One term per line, up to 1000 terms. Each term may contain at most 50 characters and 5 words; angle brackets, braces, square brackets and backslashes are not supported.",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "target_language": "es",
+          "source_language": "auto",
+          "keyterms": ""
+        }
+      },
+      "icon_url": "/icons/VEED.svg",
+      "icon_invert_dark": true,
+      "tags": [
+        "dubbing",
+        "translation",
+        "lip-sync",
+        "video-to-video"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "veed/dubbing/pro",
+      "object": "model",
+      "created": 1793232000,
+      "owned_by": "veed",
+      "name": "VEED Dubbing Pro",
+      "description": "Translate talking videos into 94 languages with 14 regional accent options, cloned voices and synchronized lip movements. Supports multiple speakers and preserves background audio. Adjust voice cloning strength from 0 to 10 to balance the original voice and accent against naturalness in the target language. Detect the source language automatically or choose it, and supply names and key terms to preserve. Source videos must contain speech and be at most 10 minutes long.",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "pricePerSecond": 0.18,
+        "minimum": 0.18,
+        "maxSeconds": 600,
+        "note": "Billed by input-video duration, rounded up to whole seconds. The server verifies duration before charging. Source videos must contain speech and be at most 600 seconds."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "target_language": {
+            "type": "select",
+            "label": "Target language and accent",
+            "default": "es-ES",
+            "options": [
+              {
+                "value": "af",
+                "label": "Afrikaans"
+              },
+              {
+                "value": "ak",
+                "label": "Akan"
+              },
+              {
+                "value": "am",
+                "label": "Amharic"
+              },
+              {
+                "value": "ar",
+                "label": "Arabic"
+              },
+              {
+                "value": "ar-EG",
+                "label": "Arabic (Egypt)"
+              },
+              {
+                "value": "as",
+                "label": "Assamese"
+              },
+              {
+                "value": "az",
+                "label": "Azerbaijani"
+              },
+              {
+                "value": "be",
+                "label": "Belarusian"
+              },
+              {
+                "value": "bg",
+                "label": "Bulgarian"
+              },
+              {
+                "value": "bo",
+                "label": "Tibetan"
+              },
+              {
+                "value": "bs",
+                "label": "Bosnian"
+              },
+              {
+                "value": "ca",
+                "label": "Catalan"
+              },
+              {
+                "value": "ceb",
+                "label": "Cebuano"
+              },
+              {
+                "value": "cmn",
+                "label": "Chinese"
+              },
+              {
+                "value": "cs",
+                "label": "Czech"
+              },
+              {
+                "value": "cy",
+                "label": "Welsh"
+              },
+              {
+                "value": "da",
+                "label": "Danish"
+              },
+              {
+                "value": "de",
+                "label": "German"
+              },
+              {
+                "value": "dgo",
+                "label": "Dogri"
+              },
+              {
+                "value": "el",
+                "label": "Greek"
+              },
+              {
+                "value": "en",
+                "label": "English"
+              },
+              {
+                "value": "en-AU",
+                "label": "Australian English"
+              },
+              {
+                "value": "en-CA",
+                "label": "Canadian English"
+              },
+              {
+                "value": "en-GB",
+                "label": "British English"
+              },
+              {
+                "value": "en-US",
+                "label": "American English"
+              },
+              {
+                "value": "es",
+                "label": "Spanish"
+              },
+              {
+                "value": "es-AR",
+                "label": "Spanish (Argentina)"
+              },
+              {
+                "value": "es-CL",
+                "label": "Spanish (Chile)"
+              },
+              {
+                "value": "es-ES",
+                "label": "European Spanish"
+              },
+              {
+                "value": "es-MX",
+                "label": "Mexican Spanish"
+              },
+              {
+                "value": "et",
+                "label": "Estonian"
+              },
+              {
+                "value": "eu",
+                "label": "Basque"
+              },
+              {
+                "value": "fa",
+                "label": "Persian"
+              },
+              {
+                "value": "fi",
+                "label": "Finnish"
+              },
+              {
+                "value": "fil",
+                "label": "Filipino"
+              },
+              {
+                "value": "fr",
+                "label": "French"
+              },
+              {
+                "value": "fr-CA",
+                "label": "Canadian French"
+              },
+              {
+                "value": "fr-FR",
+                "label": "French (France)"
+              },
+              {
+                "value": "gl",
+                "label": "Galician"
+              },
+              {
+                "value": "gu",
+                "label": "Gujarati"
+              },
+              {
+                "value": "ha",
+                "label": "Hausa"
+              },
+              {
+                "value": "he",
+                "label": "Hebrew"
+              },
+              {
+                "value": "hi",
+                "label": "Hindi"
+              },
+              {
+                "value": "hr",
+                "label": "Croatian"
+              },
+              {
+                "value": "hu",
+                "label": "Hungarian"
+              },
+              {
+                "value": "hy",
+                "label": "Armenian"
+              },
+              {
+                "value": "id",
+                "label": "Indonesian"
+              },
+              {
+                "value": "is",
+                "label": "Icelandic"
+              },
+              {
+                "value": "it",
+                "label": "Italian"
+              },
+              {
+                "value": "ja",
+                "label": "Japanese"
+              },
+              {
+                "value": "jv",
+                "label": "Javanese"
+              },
+              {
+                "value": "ka",
+                "label": "Georgian"
+              },
+              {
+                "value": "ki",
+                "label": "Kikuyu"
+              },
+              {
+                "value": "kk",
+                "label": "Kazakh"
+              },
+              {
+                "value": "kn",
+                "label": "Kannada"
+              },
+              {
+                "value": "ko",
+                "label": "Korean"
+              },
+              {
+                "value": "ky",
+                "label": "Kyrgyz"
+              },
+              {
+                "value": "lg",
+                "label": "Ganda"
+              },
+              {
+                "value": "lt",
+                "label": "Lithuanian"
+              },
+              {
+                "value": "lv",
+                "label": "Latvian"
+              },
+              {
+                "value": "mk",
+                "label": "Macedonian"
+              },
+              {
+                "value": "ml",
+                "label": "Malayalam"
+              },
+              {
+                "value": "mn",
+                "label": "Mongolian"
+              },
+              {
+                "value": "mr",
+                "label": "Marathi"
+              },
+              {
+                "value": "ms",
+                "label": "Malay"
+              },
+              {
+                "value": "my",
+                "label": "Burmese"
+              },
+              {
+                "value": "ne",
+                "label": "Nepali"
+              },
+              {
+                "value": "nl",
+                "label": "Dutch"
+              },
+              {
+                "value": "no",
+                "label": "Norwegian"
+              },
+              {
+                "value": "nso",
+                "label": "Northern Sotho"
+              },
+              {
+                "value": "pa",
+                "label": "Punjabi"
+              },
+              {
+                "value": "pl",
+                "label": "Polish"
+              },
+              {
+                "value": "pt",
+                "label": "Portuguese"
+              },
+              {
+                "value": "pt-BR",
+                "label": "Brazilian Portuguese"
+              },
+              {
+                "value": "pt-PT",
+                "label": "European Portuguese"
+              },
+              {
+                "value": "rn",
+                "label": "Rundi"
+              },
+              {
+                "value": "ro",
+                "label": "Romanian"
+              },
+              {
+                "value": "ru",
+                "label": "Russian"
+              },
+              {
+                "value": "rw",
+                "label": "Kinyarwanda"
+              },
+              {
+                "value": "sd",
+                "label": "Sindhi"
+              },
+              {
+                "value": "sk",
+                "label": "Slovak"
+              },
+              {
+                "value": "sl",
+                "label": "Slovenian"
+              },
+              {
+                "value": "sq",
+                "label": "Albanian"
+              },
+              {
+                "value": "ss",
+                "label": "Swati"
+              },
+              {
+                "value": "st",
+                "label": "Southern Sotho"
+              },
+              {
+                "value": "su",
+                "label": "Sundanese"
+              },
+              {
+                "value": "sv",
+                "label": "Swedish"
+              },
+              {
+                "value": "sw",
+                "label": "Swahili"
+              },
+              {
+                "value": "ta",
+                "label": "Tamil"
+              },
+              {
+                "value": "te",
+                "label": "Telugu"
+              },
+              {
+                "value": "tg",
+                "label": "Tajik"
+              },
+              {
+                "value": "th",
+                "label": "Thai"
+              },
+              {
+                "value": "tn",
+                "label": "Tswana"
+              },
+              {
+                "value": "tr",
+                "label": "Turkish"
+              },
+              {
+                "value": "ts",
+                "label": "Tsonga"
+              },
+              {
+                "value": "ug",
+                "label": "Uyghur"
+              },
+              {
+                "value": "uk",
+                "label": "Ukrainian"
+              },
+              {
+                "value": "ur",
+                "label": "Urdu"
+              },
+              {
+                "value": "uz",
+                "label": "Uzbek"
+              },
+              {
+                "value": "ve",
+                "label": "Venda"
+              },
+              {
+                "value": "vi",
+                "label": "Vietnamese"
+              },
+              {
+                "value": "war",
+                "label": "Waray"
+              },
+              {
+                "value": "wo",
+                "label": "Wolof"
+              },
+              {
+                "value": "yo",
+                "label": "Yoruba"
+              },
+              {
+                "value": "yue",
+                "label": "Cantonese"
+              },
+              {
+                "value": "zh",
+                "label": "Chinese"
+              },
+              {
+                "value": "zh-TW",
+                "label": "Chinese (Taiwan)"
+              },
+              {
+                "value": "zu",
+                "label": "Zulu"
+              }
+            ]
+          },
+          "source_language": {
+            "type": "select",
+            "label": "Source language",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "Detect automatically"
+              },
+              {
+                "value": "af",
+                "label": "Afrikaans"
+              },
+              {
+                "value": "ak",
+                "label": "Akan"
+              },
+              {
+                "value": "am",
+                "label": "Amharic"
+              },
+              {
+                "value": "ar",
+                "label": "Arabic"
+              },
+              {
+                "value": "as",
+                "label": "Assamese"
+              },
+              {
+                "value": "az",
+                "label": "Azerbaijani"
+              },
+              {
+                "value": "be",
+                "label": "Belarusian"
+              },
+              {
+                "value": "bg",
+                "label": "Bulgarian"
+              },
+              {
+                "value": "bo",
+                "label": "Tibetan"
+              },
+              {
+                "value": "bs",
+                "label": "Bosnian"
+              },
+              {
+                "value": "ca",
+                "label": "Catalan"
+              },
+              {
+                "value": "ceb",
+                "label": "Cebuano"
+              },
+              {
+                "value": "cmn",
+                "label": "Chinese"
+              },
+              {
+                "value": "cs",
+                "label": "Czech"
+              },
+              {
+                "value": "cy",
+                "label": "Welsh"
+              },
+              {
+                "value": "da",
+                "label": "Danish"
+              },
+              {
+                "value": "de",
+                "label": "German"
+              },
+              {
+                "value": "dgo",
+                "label": "Dogri"
+              },
+              {
+                "value": "el",
+                "label": "Greek"
+              },
+              {
+                "value": "en",
+                "label": "English"
+              },
+              {
+                "value": "es",
+                "label": "Spanish"
+              },
+              {
+                "value": "et",
+                "label": "Estonian"
+              },
+              {
+                "value": "eu",
+                "label": "Basque"
+              },
+              {
+                "value": "fa",
+                "label": "Persian"
+              },
+              {
+                "value": "fi",
+                "label": "Finnish"
+              },
+              {
+                "value": "fil",
+                "label": "Filipino"
+              },
+              {
+                "value": "fr",
+                "label": "French"
+              },
+              {
+                "value": "gl",
+                "label": "Galician"
+              },
+              {
+                "value": "gu",
+                "label": "Gujarati"
+              },
+              {
+                "value": "ha",
+                "label": "Hausa"
+              },
+              {
+                "value": "he",
+                "label": "Hebrew"
+              },
+              {
+                "value": "hi",
+                "label": "Hindi"
+              },
+              {
+                "value": "hr",
+                "label": "Croatian"
+              },
+              {
+                "value": "hu",
+                "label": "Hungarian"
+              },
+              {
+                "value": "hy",
+                "label": "Armenian"
+              },
+              {
+                "value": "id",
+                "label": "Indonesian"
+              },
+              {
+                "value": "is",
+                "label": "Icelandic"
+              },
+              {
+                "value": "it",
+                "label": "Italian"
+              },
+              {
+                "value": "ja",
+                "label": "Japanese"
+              },
+              {
+                "value": "jv",
+                "label": "Javanese"
+              },
+              {
+                "value": "ka",
+                "label": "Georgian"
+              },
+              {
+                "value": "ki",
+                "label": "Kikuyu"
+              },
+              {
+                "value": "kk",
+                "label": "Kazakh"
+              },
+              {
+                "value": "kn",
+                "label": "Kannada"
+              },
+              {
+                "value": "ko",
+                "label": "Korean"
+              },
+              {
+                "value": "ky",
+                "label": "Kyrgyz"
+              },
+              {
+                "value": "lg",
+                "label": "Ganda"
+              },
+              {
+                "value": "lt",
+                "label": "Lithuanian"
+              },
+              {
+                "value": "lv",
+                "label": "Latvian"
+              },
+              {
+                "value": "mk",
+                "label": "Macedonian"
+              },
+              {
+                "value": "ml",
+                "label": "Malayalam"
+              },
+              {
+                "value": "mn",
+                "label": "Mongolian"
+              },
+              {
+                "value": "mr",
+                "label": "Marathi"
+              },
+              {
+                "value": "ms",
+                "label": "Malay"
+              },
+              {
+                "value": "my",
+                "label": "Burmese"
+              },
+              {
+                "value": "ne",
+                "label": "Nepali"
+              },
+              {
+                "value": "nl",
+                "label": "Dutch"
+              },
+              {
+                "value": "no",
+                "label": "Norwegian"
+              },
+              {
+                "value": "nso",
+                "label": "Northern Sotho"
+              },
+              {
+                "value": "pa",
+                "label": "Punjabi"
+              },
+              {
+                "value": "pl",
+                "label": "Polish"
+              },
+              {
+                "value": "pt",
+                "label": "Portuguese"
+              },
+              {
+                "value": "rn",
+                "label": "Rundi"
+              },
+              {
+                "value": "ro",
+                "label": "Romanian"
+              },
+              {
+                "value": "ru",
+                "label": "Russian"
+              },
+              {
+                "value": "rw",
+                "label": "Kinyarwanda"
+              },
+              {
+                "value": "sd",
+                "label": "Sindhi"
+              },
+              {
+                "value": "sk",
+                "label": "Slovak"
+              },
+              {
+                "value": "sl",
+                "label": "Slovenian"
+              },
+              {
+                "value": "sq",
+                "label": "Albanian"
+              },
+              {
+                "value": "ss",
+                "label": "Swati"
+              },
+              {
+                "value": "st",
+                "label": "Southern Sotho"
+              },
+              {
+                "value": "su",
+                "label": "Sundanese"
+              },
+              {
+                "value": "sv",
+                "label": "Swedish"
+              },
+              {
+                "value": "sw",
+                "label": "Swahili"
+              },
+              {
+                "value": "ta",
+                "label": "Tamil"
+              },
+              {
+                "value": "te",
+                "label": "Telugu"
+              },
+              {
+                "value": "tg",
+                "label": "Tajik"
+              },
+              {
+                "value": "th",
+                "label": "Thai"
+              },
+              {
+                "value": "tn",
+                "label": "Tswana"
+              },
+              {
+                "value": "tr",
+                "label": "Turkish"
+              },
+              {
+                "value": "ts",
+                "label": "Tsonga"
+              },
+              {
+                "value": "ug",
+                "label": "Uyghur"
+              },
+              {
+                "value": "uk",
+                "label": "Ukrainian"
+              },
+              {
+                "value": "ur",
+                "label": "Urdu"
+              },
+              {
+                "value": "uz",
+                "label": "Uzbek"
+              },
+              {
+                "value": "ve",
+                "label": "Venda"
+              },
+              {
+                "value": "vi",
+                "label": "Vietnamese"
+              },
+              {
+                "value": "war",
+                "label": "Waray"
+              },
+              {
+                "value": "wo",
+                "label": "Wolof"
+              },
+              {
+                "value": "yo",
+                "label": "Yoruba"
+              },
+              {
+                "value": "yue",
+                "label": "Cantonese"
+              },
+              {
+                "value": "zh",
+                "label": "Chinese"
+              },
+              {
+                "value": "zu",
+                "label": "Zulu"
+              }
+            ]
+          },
+          "keyterms": {
+            "type": "text",
+            "label": "Names and key terms",
+            "description": "One term per line, up to 1000 terms. Each term may contain at most 50 characters and 5 words; angle brackets, braces, square brackets and backslashes are not supported.",
+            "default": ""
+          },
+          "voice_cloning_strength": {
+            "type": "number",
+            "label": "Voice cloning strength",
+            "description": "Higher values retain more of the original voice and accent. Lower values sound more natural in the target language.",
+            "default": 7,
+            "min": 0,
+            "max": 10,
+            "step": 1
+          }
+        },
+        "defaults": {
+          "target_language": "es-ES",
+          "source_language": "auto",
+          "keyterms": "",
+          "voice_cloning_strength": 7
+        }
+      },
+      "icon_url": "/icons/VEED.svg",
+      "icon_invert_dark": true,
+      "tags": [
+        "dubbing",
+        "translation",
+        "lip-sync",
+        "video-to-video"
+      ],
+      "category": "video"
+    },
+    {
+      "id": "ai-video-editor/video-translator",
+      "object": "model",
+      "created": 1792022400,
+      "owned_by": "nanogpt",
+      "name": "AI Video Translator",
+      "description": "Dub a talking video into another language using each speaker’s cloned voice. The picture, frame rate, resolution and speech timing are preserved. Source videos must be at most 2 hours. Billed per started source minute.",
+      "architecture": {
+        "modality": "video->video",
+        "input_modalities": [
+          "video"
+        ],
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "pricing": {
+        "currency": "USD",
+        "pricePerMinute": 0.425,
+        "minimum": 0.425,
+        "maxMinutes": 120,
+        "note": "Source duration rounded up to a whole minute. Source videos must be at most 2 hours. Server verifies duration before billing; videos are never silently truncated."
+      },
+      "capabilities": {
+        "video_generation": true,
+        "text_to_video": false,
+        "image_to_video": false,
+        "video_to_video": true,
+        "audio_input": false,
+        "audio_generation": false,
+        "nsfw": false
+      },
+      "supported_parameters": {
+        "max_prompt_characters": null,
+        "prompt_length": {
+          "status": "unknown",
+          "unit": null,
+          "trim_whitespace": null
+        },
+        "parameters": {
+          "target_language": {
+            "type": "select",
+            "label": "Target language",
+            "default": "en",
+            "options": [
+              {
+                "value": "en",
+                "label": "English"
+              },
+              {
+                "value": "es",
+                "label": "Spanish"
+              },
+              {
+                "value": "fr",
+                "label": "French"
+              },
+              {
+                "value": "de",
+                "label": "German"
+              },
+              {
+                "value": "it",
+                "label": "Italian"
+              },
+              {
+                "value": "pt",
+                "label": "Portuguese"
+              },
+              {
+                "value": "nl",
+                "label": "Dutch"
+              },
+              {
+                "value": "sv",
+                "label": "Swedish"
+              },
+              {
+                "value": "da",
+                "label": "Danish"
+              },
+              {
+                "value": "no",
+                "label": "Norwegian"
+              },
+              {
+                "value": "fi",
+                "label": "Finnish"
+              },
+              {
+                "value": "el",
+                "label": "Greek"
+              },
+              {
+                "value": "ru",
+                "label": "Russian"
+              },
+              {
+                "value": "pl",
+                "label": "Polish"
+              },
+              {
+                "value": "tr",
+                "label": "Turkish"
+              },
+              {
+                "value": "he",
+                "label": "Hebrew"
+              },
+              {
+                "value": "id",
+                "label": "Indonesian"
+              },
+              {
+                "value": "ms",
+                "label": "Malay"
+              },
+              {
+                "value": "vi",
+                "label": "Vietnamese"
+              },
+              {
+                "value": "th",
+                "label": "Thai"
+              },
+              {
+                "value": "tl",
+                "label": "Filipino"
+              },
+              {
+                "value": "sw",
+                "label": "Swahili"
+              },
+              {
+                "value": "zh-CN",
+                "label": "Chinese (China)"
+              },
+              {
+                "value": "zh-TW",
+                "label": "Chinese (Taiwan)"
+              },
+              {
+                "value": "ja",
+                "label": "Japanese"
+              },
+              {
+                "value": "ko",
+                "label": "Korean"
+              },
+              {
+                "value": "ar",
+                "label": "Arabic"
+              },
+              {
+                "value": "hi",
+                "label": "Hindi"
+              }
+            ]
+          },
+          "source_language": {
+            "type": "select",
+            "label": "Source language",
+            "description": "Target must differ from the spoken source. Set the source if automatic detection is unreliable.",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "Detect automatically"
+              },
+              {
+                "value": "en",
+                "label": "English"
+              },
+              {
+                "value": "zh-CN",
+                "label": "Chinese (China)"
+              },
+              {
+                "value": "zh-TW",
+                "label": "Chinese (Taiwan)"
+              },
+              {
+                "value": "yue",
+                "label": "Cantonese"
+              },
+              {
+                "value": "es",
+                "label": "Spanish"
+              },
+              {
+                "value": "fr",
+                "label": "French"
+              },
+              {
+                "value": "de",
+                "label": "German"
+              },
+              {
+                "value": "it",
+                "label": "Italian"
+              },
+              {
+                "value": "pt",
+                "label": "Portuguese"
+              },
+              {
+                "value": "ru",
+                "label": "Russian"
+              },
+              {
+                "value": "ja",
+                "label": "Japanese"
+              },
+              {
+                "value": "ko",
+                "label": "Korean"
+              },
+              {
+                "value": "ar",
+                "label": "Arabic"
+              },
+              {
+                "value": "hi",
+                "label": "Hindi"
+              },
+              {
+                "value": "tr",
+                "label": "Turkish"
+              },
+              {
+                "value": "vi",
+                "label": "Vietnamese"
+              },
+              {
+                "value": "th",
+                "label": "Thai"
+              },
+              {
+                "value": "id",
+                "label": "Indonesian"
+              },
+              {
+                "value": "ms",
+                "label": "Malay"
+              },
+              {
+                "value": "nl",
+                "label": "Dutch"
+              },
+              {
+                "value": "pl",
+                "label": "Polish"
+              },
+              {
+                "value": "uk",
+                "label": "Ukrainian"
+              },
+              {
+                "value": "sv",
+                "label": "Swedish"
+              },
+              {
+                "value": "fi",
+                "label": "Finnish"
+              },
+              {
+                "value": "da",
+                "label": "Danish"
+              },
+              {
+                "value": "no",
+                "label": "Norwegian"
+              },
+              {
+                "value": "nn",
+                "label": "Norwegian Nynorsk"
+              },
+              {
+                "value": "cs",
+                "label": "Czech"
+              },
+              {
+                "value": "sk",
+                "label": "Slovak"
+              },
+              {
+                "value": "ro",
+                "label": "Romanian"
+              },
+              {
+                "value": "hu",
+                "label": "Hungarian"
+              },
+              {
+                "value": "el",
+                "label": "Greek"
+              },
+              {
+                "value": "bg",
+                "label": "Bulgarian"
+              },
+              {
+                "value": "hr",
+                "label": "Croatian"
+              },
+              {
+                "value": "sr",
+                "label": "Serbian"
+              },
+              {
+                "value": "sl",
+                "label": "Slovenian"
+              },
+              {
+                "value": "bs",
+                "label": "Bosnian"
+              },
+              {
+                "value": "mk",
+                "label": "Macedonian"
+              },
+              {
+                "value": "sq",
+                "label": "Albanian"
+              },
+              {
+                "value": "lt",
+                "label": "Lithuanian"
+              },
+              {
+                "value": "lv",
+                "label": "Latvian"
+              },
+              {
+                "value": "et",
+                "label": "Estonian"
+              },
+              {
+                "value": "he",
+                "label": "Hebrew"
+              },
+              {
+                "value": "fa",
+                "label": "Persian"
+              },
+              {
+                "value": "ur",
+                "label": "Urdu"
+              },
+              {
+                "value": "ps",
+                "label": "Pashto"
+              },
+              {
+                "value": "sd",
+                "label": "Sindhi"
+              },
+              {
+                "value": "bn",
+                "label": "Bangla"
+              },
+              {
+                "value": "as",
+                "label": "Assamese"
+              },
+              {
+                "value": "pa",
+                "label": "Punjabi"
+              },
+              {
+                "value": "gu",
+                "label": "Gujarati"
+              },
+              {
+                "value": "mr",
+                "label": "Marathi"
+              },
+              {
+                "value": "ne",
+                "label": "Nepali"
+              },
+              {
+                "value": "sa",
+                "label": "Sanskrit"
+              },
+              {
+                "value": "ta",
+                "label": "Tamil"
+              },
+              {
+                "value": "te",
+                "label": "Telugu"
+              },
+              {
+                "value": "kn",
+                "label": "Kannada"
+              },
+              {
+                "value": "ml",
+                "label": "Malayalam"
+              },
+              {
+                "value": "si",
+                "label": "Sinhala"
+              },
+              {
+                "value": "my",
+                "label": "Burmese"
+              },
+              {
+                "value": "km",
+                "label": "Khmer"
+              },
+              {
+                "value": "lo",
+                "label": "Lao"
+              },
+              {
+                "value": "bo",
+                "label": "Tibetan"
+              },
+              {
+                "value": "ka",
+                "label": "Georgian"
+              },
+              {
+                "value": "hy",
+                "label": "Armenian"
+              },
+              {
+                "value": "az",
+                "label": "Azerbaijani"
+              },
+              {
+                "value": "kk",
+                "label": "Kazakh"
+              },
+              {
+                "value": "uz",
+                "label": "Uzbek"
+              },
+              {
+                "value": "tg",
+                "label": "Tajik"
+              },
+              {
+                "value": "tk",
+                "label": "Turkmen"
+              },
+              {
+                "value": "mn",
+                "label": "Mongolian"
+              },
+              {
+                "value": "ba",
+                "label": "Bashkir"
+              },
+              {
+                "value": "tt",
+                "label": "Tatar"
+              },
+              {
+                "value": "be",
+                "label": "Belarusian"
+              },
+              {
+                "value": "is",
+                "label": "Icelandic"
+              },
+              {
+                "value": "fo",
+                "label": "Faroese"
+              },
+              {
+                "value": "cy",
+                "label": "Welsh"
+              },
+              {
+                "value": "br",
+                "label": "Breton"
+              },
+              {
+                "value": "eu",
+                "label": "Basque"
+              },
+              {
+                "value": "gl",
+                "label": "Galician"
+              },
+              {
+                "value": "ca",
+                "label": "Catalan"
+              },
+              {
+                "value": "oc",
+                "label": "Occitan"
+              },
+              {
+                "value": "lb",
+                "label": "Luxembourgish"
+              },
+              {
+                "value": "la",
+                "label": "Latin"
+              },
+              {
+                "value": "mt",
+                "label": "Maltese"
+              },
+              {
+                "value": "af",
+                "label": "Afrikaans"
+              },
+              {
+                "value": "sw",
+                "label": "Swahili"
+              },
+              {
+                "value": "so",
+                "label": "Somali"
+              },
+              {
+                "value": "am",
+                "label": "Amharic"
+              },
+              {
+                "value": "ha",
+                "label": "Hausa"
+              },
+              {
+                "value": "yo",
+                "label": "Yoruba"
+              },
+              {
+                "value": "ln",
+                "label": "Lingala"
+              },
+              {
+                "value": "sn",
+                "label": "Shona"
+              },
+              {
+                "value": "mg",
+                "label": "Malagasy"
+              },
+              {
+                "value": "tl",
+                "label": "Filipino"
+              },
+              {
+                "value": "jw",
+                "label": "Javanese"
+              },
+              {
+                "value": "su",
+                "label": "Sundanese"
+              },
+              {
+                "value": "haw",
+                "label": "Hawaiian"
+              },
+              {
+                "value": "mi",
+                "label": "Māori"
+              },
+              {
+                "value": "ht",
+                "label": "Haitian Creole"
+              },
+              {
+                "value": "yi",
+                "label": "Yiddish"
+              }
+            ]
+          },
+          "speakers": {
+            "type": "select",
+            "label": "Speakers",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "Detect automatically"
+              },
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              }
+            ]
+          },
+          "background": {
+            "type": "select",
+            "label": "Music and sound effects",
+            "default": "keep",
+            "options": [
+              {
+                "value": "keep",
+                "label": "Keep"
+              },
+              {
+                "value": "remove",
+                "label": "Remove"
+              }
+            ]
+          },
+          "subtitles": {
+            "type": "switch",
+            "label": "Translated subtitles",
+            "description": "Download an SRT file and include a soft subtitle track in the MP4.",
+            "default": false
+          },
+          "glossary": {
+            "type": "text",
+            "label": "Translation glossary",
+            "description": "Up to 100 entries, one per line, as source=translation. Example: NanoGPT=NanoGPT.",
+            "default": ""
+          }
+        },
+        "defaults": {
+          "target_language": "en",
+          "source_language": "auto",
+          "speakers": "auto",
+          "background": "keep",
+          "subtitles": false,
+          "glossary": ""
+        }
+      },
+      "icon_url": "/icons/icon-192x192.png",
+      "tags": [
+        "dubbing",
+        "translation",
+        "subtitles",
+        "video-to-video"
+      ],
+      "category": "video"
     }
   ],
   "meta": {
-    "count": 14
+    "count": 37
   }
 }

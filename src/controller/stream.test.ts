@@ -4723,7 +4723,7 @@ describe('dez.controller/submitTab with a model that Dez cannot use', () => {
   // The model can be used, but it makes nothing without a clip, which the
   // message does not have.
   it('refuses a model that writes down a clip when the message has no audio clip', async () => {
-    const message = missingClipProblem(model.modelName, 'transcription', [])
+    const message = missingClipProblem(model.modelName, 'transcription', undefined, [])
     sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
     sbp('dez.model/modelCache/applyProviderResult', model.providerId, {
       ok: true,

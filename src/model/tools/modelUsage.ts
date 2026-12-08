@@ -3,7 +3,7 @@ import { effectiveOutputs, type ModelOutput } from '../modelOutputs'
 import { takesChatClip } from '../modelInputs'
 import { byteSizeText } from '../../utils/byteSize'
 import { imagesText, maxInputImages, minInputImages } from '../providers/clipImages'
-import { clipsText, maxInputClips, neededClipKind, type ClipUse, type InputClipRules, type InputField } from '../providers/clipInputs'
+import { clipsText, maxInputClips, minInputClips, type ClipUse, type InputClipRules, type InputField } from '../providers/clipInputs'
 import { lyricsHowTo } from '../providers/clipText'
 import type { ChatClipRules } from '../providers/config'
 import { toolsApply } from '../providers/modelToggles'
@@ -140,10 +140,10 @@ const CLIP_USE_USAGE: Readonly<Record<ClipUse, string>> = {
   source: 'It is the clip that the model changes or writes down.',
 }
 
-// A model that makes nothing without a clip of `kind` (`neededClipKind`,
-// `missingClipProblem`).
-export function neededClipUsage(kind: MediaTagKind): string {
-  return `Dez refuses a message with no ${kind} clip.`
+// A model that makes nothing without `least` clips of `kind`
+// (`minInputClips`, `missingClipProblem`).
+export function neededClipUsage(kind: MediaTagKind, least: number): string {
+  return least === 1 ? `Dez refuses a message with no ${kind} clip.` : `Dez refuses a message with fewer than ${clipsText(least, kind)}.`
 }
 
 /** How many clips of `kind` of the message (pasted, or named with @id) a
@@ -192,12 +192,14 @@ export function inputFieldsUsage(fields: readonly InputField[]): string {
 // What the input clips of a request are (`mediaRequestInput`), and what
 // generateMedia checks and converts. Of the kinds that take clips, only a
 // video model can have no clip rules (`MediaFormat.clipRules`), so only a
-// video model gets told that it takes none. A model that needs a clip
-// (`neededClipKind`) gets told so with or without rules, as the submit
-// refuses a message with no such clip either way.
+// video model gets told that it takes none. A model that needs clips
+// (`minInputClips`) gets told so with or without rules, as the submit
+// refuses a message with fewer either way.
 function inputClipsUsage(kind: MediaKind, clips: InputClipRules | undefined): string[] {
-  const needed = neededClipKind(kind)
-  const neededText = needed ? [neededClipUsage(needed)] : []
+  const neededText = (['audio', 'video'] as const).flatMap((clipKind) => {
+    const least = minInputClips(kind, clips, clipKind)
+    return least > 0 ? [neededClipUsage(clipKind, least)] : []
+  })
   if (!clips) return [...(isClipKind(kind) && CLIP_KINDS[kind] === 'video' ? [USAGE_TEXTS.noClips] : []), ...neededText]
   const kinds = (['audio', 'video'] as const).flatMap((clipKind) => {
     const rules = clips[clipKind]

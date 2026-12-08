@@ -3,7 +3,7 @@ import { mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import type { ModelRef, Section } from '../chat/types'
 import type { ModelCache } from '../persistence/types'
 import { inputImageRulesFor, maxInputImages, type InputImageRules } from '../providers/clipImages'
-import { clipTagProblem, maxInputClips, missingClipProblem, needsWavCopy, type ClipAttachment, type InputClipRules } from '../providers/clipInputs'
+import { clipTagProblem, maxInputClips, minInputClips, missingClipProblem, needsWavCopy, type ClipAttachment, type InputClipRules } from '../providers/clipInputs'
 import { lyricsHowTo, type ClipTextRules } from '../providers/clipText'
 import type { ChatClipRules } from '../providers/config'
 import { MEDIA_FORMATS, type ClipFormat } from '../providers/mediaFormats'
@@ -302,6 +302,7 @@ describe('modelUsage', () => {
         { audio: { use: 'reference', maxClips: 3, promptName: '<Audio {n}>' }, video: { use: 'reference', maxClips: 3, promptName: '<Video {n}>' }, audioNeedsVisual: true },
         { audio: { use: 'voice', types: ['audio/mpeg'] }, video: { use: 'reference', maxClips: 5 } },
         { audio: { use: 'reference', urlOnly: true }, video: { use: 'reference', urlOnly: true } },
+        { audio: { use: 'background', minClips: 2, maxClips: 2 }, video: { use: 'source', minClips: 1, maxClips: 1 } },
       ]
       // The clips as a model made them, with a web address that works.
       const withUrls = (clips: ClipAttachment[]) => clips.map((clip) => ({ ...clip, url: `https://files.example.com/${clip.id}` }))
@@ -473,16 +474,22 @@ describe('modelUsage', () => {
         }
       })
 
-      it('tells that a message needs a clip of a kind exactly when Dez refuses a message with none of that kind', () => {
+      it('tells how many clips of a kind a message needs exactly when Dez refuses a message with fewer', () => {
         for (const kind of MEDIA_KINDS) {
           for (const model of clipModels(kind)) {
             const usage = modelUsage(model, NO_FACTS)
 
             for (const clipKind of ['audio', 'video'] as const) {
-              const other = clipKind === 'audio' ? DANCE : SONG
-              const refused = missingClipProblem('M', kind, [other]) !== null
+              const otherKind = clipKind === 'audio' ? 'video' as const : 'audio' as const
+              const least = minInputClips(kind, model.clips, clipKind)
+              // Enough clips of the other kind, and one too few of this one.
+              const fewer = [
+                ...Array.from({ length: minInputClips(kind, model.clips, otherKind) }, () => ({ kind: otherKind })),
+                ...Array.from({ length: Math.max(least - 1, 0) }, () => ({ kind: clipKind })),
+              ]
+              const refused = missingClipProblem('M', kind, model.clips, fewer) !== null
 
-              expect(usage.includes(neededClipUsage(clipKind)), `${clipKind} ${kind} ${JSON.stringify(model)}`).toBe(refused)
+              expect(least > 0 && usage.includes(neededClipUsage(clipKind, least)), `${clipKind} ${kind} ${JSON.stringify(model)}`).toBe(refused)
             }
           }
         }

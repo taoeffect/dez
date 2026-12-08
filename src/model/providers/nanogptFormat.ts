@@ -3,8 +3,8 @@ import { bytesToBase64 } from '../../utils/base64'
 import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
 import { usageNumber } from './chatUsage'
-import type { InputImageRules } from './clipImages'
-import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
+import { cloneInputImageRules, type InputImageRules } from './clipImages'
+import { cloneInputClipRules, type ClipKindRules, type InputClipRules, type InputField } from './clipInputs'
 import type { ClipTextRules } from './clipText'
 import { trimTrailingSlashes } from './config'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
@@ -22,7 +22,7 @@ import {
   type TextFacts,
 } from './modelParameters'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_AUDIO_KINDS } from './nanogptModels'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
 import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
@@ -31,7 +31,8 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // lists of its media API, so they come from those (`listModels`). The
 // parameters and the prompt rules of a video model come from the rows of
 // its entry (`videoParameters`, `videoTextRules`), and so do the fields of
-// its input images and clips (`imageRules`, `clipRules`). A video request
+// its input images and clips (`imageRules`, `clipRules`); the facts that
+// an entry does not tell come from `NANOGPT_VIDEO_INPUTS`. A video request
 // sends its input files in those fields, as data URLs or as links, and
 // starts a job; Dez asks for its state until it ends (`clips`). The format
 // has no request of the speech and music models yet, so a request to one
@@ -70,6 +71,11 @@ function inputKinds(entry: Entry): ReadonlySet<unknown> {
   return new Set(Array.isArray(inputs) ? inputs : [])
 }
 
+// The row of `NANOGPT_VIDEO_INPUTS` of an entry of the video list.
+function videoInputs(mediaEntry: unknown): NanogptVideoInputs | undefined {
+  return isRecord(mediaEntry) ? ownEntry(NANOGPT_VIDEO_INPUTS, mediaEntry.id) : undefined
+}
+
 // Whether a row of `supported_parameters.parameters` (an object by field
 // name) that the request needs (`required`) takes one of `fields`, by its
 // name or by an alias.
@@ -80,16 +86,18 @@ function needsField(entry: Entry, fields: ReadonlySet<string>): boolean {
     && (fields.has(name) || (Array.isArray(row.aliases) && row.aliases.some((alias) => fields.has(alias)))))
 }
 
-// The kind of a video model. A field that the request needs wins: a video
-// makes the model one that changes a video, an image one that makes a
-// video from an image. Else the inputs tell it: a model that takes a video
-// but not both a text and an image (an extend, an edit, an upscale, a
-// motion control) needs the video; one that takes a text makes a video
-// from it (some also take images or clips); one that takes an image needs
-// it. Every entry of the video list is a model, also one whose entry tells
-// too little for these rules (a preset avatar that takes only an audio
-// clip).
+// The kind of a video model: its row's (`NANOGPT_VIDEO_INPUTS`), else from
+// its entry. A field that the request needs wins: a video makes the model
+// one that changes a video, an image one that makes a video from an image.
+// Else the inputs tell it: a model that takes a video but not both a text
+// and an image (an extend, an edit, an upscale, a motion control) needs
+// the video; one that takes a text makes a video from it (some also take
+// images or clips); one that takes an image needs it. Every entry of the
+// video list is a model, also one whose entry tells too little for these
+// rules (a preset avatar that takes only an audio clip).
 function videoKind(entry: Entry): MediaKind {
+  const own = videoInputs(entry)?.kind
+  if (own !== undefined) return own
   if (needsField(entry, VIDEO_FIELDS)) return 'videoToVideo'
   if (needsField(entry, IMAGE_FIELDS)) return 'imageToVideo'
   const inputs = inputKinds(entry)
@@ -316,7 +324,8 @@ function videoParameters(mediaEntry: unknown): ModelParameter[] {
 // UTF-16 code units, so the most characters count only in that unit (the
 // list tells the unit, `prompt_length.unit`); for a model with limits by
 // mode, `max_prompt_characters` is the largest. A model whose prompt row
-// is required needs a prompt.
+// is required needs a prompt. The row of the model in
+// `NANOGPT_VIDEO_INPUTS` adds what its entry does not tell.
 function videoTextRules(mediaEntry: unknown): ClipTextRules | undefined {
   const most = valueAtPath(mediaEntry, 'supported_parameters.max_prompt_characters')
   const unit = valueAtPath(mediaEntry, 'supported_parameters.prompt_length.unit')
@@ -324,6 +333,7 @@ function videoTextRules(mediaEntry: unknown): ClipTextRules | undefined {
   const rules: ClipTextRules = {
     ...(prompt?.required === true && { minPromptLength: 1 }),
     ...(unit === 'utf16_code_units' && typeof most === 'number' && Number.isInteger(most) && most > 0 && { maxPromptLength: most }),
+    ...videoInputs(mediaEntry)?.text,
   }
   return Object.keys(rules).length > 0 ? rules : undefined
 }
@@ -334,13 +344,14 @@ function isVideoKind(kind: ClipKind): boolean {
 
 // The input files of a video request. The docs: each media field takes a
 // public HTTPS link or a data URL, and "Uploads sent via the API must be
-// 4 MB or smaller. For larger assets, host them externally". They do not
-// tell whether the 4 MB counts the file or its base64 text, nor whether it
-// is 4,000,000 bytes or 4 MiB, so Dez takes the strictest reading: the
-// base64 text (4 characters for each 3 bytes) of at most 4,000,000
-// characters, with room for the `data:<type>;base64,` head. A larger clip
-// goes by its link (`takesLinks`), and a larger image does not go.
-export const NANOGPT_MAX_INPUT_BYTES = 2_999_000
+// 4 MB or smaller. For larger assets, host them externally". The submit
+// checks no size: video data URLs of 4.1 and 4.3 MB (5.5 and 5.7 MB as
+// base64 text) made their videos (checked live 2026-12-07). So the limit
+// counts the file, not its base64 text, and Dez keeps the 4 MB of the docs
+// in its smaller reading, which NanoGPT can start to check at any time. A
+// larger clip goes by its link (`takesLinks`), and a larger image does not
+// go.
+export const NANOGPT_MAX_INPUT_BYTES = 4_000_000
 
 // The host of the API takes a body of at most 32 MiB (a live check), and
 // the fields that are no file (the prompt, at most 32,000 characters, and
@@ -427,8 +438,7 @@ function singleRows(mediaEntry: unknown): [string, Entry][] {
 // whose mode row has `reference-to-video` takes the list only in that
 // mode, and the single fields in the others. Each image goes as a data
 // URL, at most `NANOGPT_MAX_INPUT_BYTES`.
-function imageRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputImageRules | undefined {
-  if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
+function entryImageRules(mediaEntry: unknown): InputImageRules | undefined {
   const singles = singleRows(mediaEntry)
   const first = singleField(singles, FIRST_FRAME_FIELDS, 'imageDataUrl') ?? (isRecord(mediaEntry) && inputKinds(mediaEntry).has('image') ? { name: 'imageDataUrl' } : undefined)
   const last = singleField(singles, LAST_FRAME_FIELDS, 'lastImageDataUrl')
@@ -452,19 +462,42 @@ function imageRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): Inpu
   return { ...own(fields, fields.length, asReferences), whenParameter: { name: mode[0], value: REFERENCE_MODE, rules: own([list.field], listCount, true) } }
 }
 
+// The image rules of the entry, with the facts of the model's row in
+// `NANOGPT_VIDEO_INPUTS` over them (each image at most
+// `NANOGPT_MAX_INPUT_BYTES` in every mode). A row adds to the images of
+// an entry, and makes no model of an entry with no image take one.
+function imageRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputImageRules | undefined {
+  if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
+  const rules = entryImageRules(mediaEntry)
+  const own = videoInputs(mediaEntry)?.images
+  if (!rules || !own) return rules
+  const { whenParameter, ...fewest } = own
+  return cloneInputImageRules({
+    ...rules,
+    ...fewest,
+    ...(whenParameter && { whenParameter: { ...whenParameter, rules: { ...whenParameter.rules, maxBytes: NANOGPT_MAX_INPUT_BYTES } } }),
+  })
+}
+
 // The rules of the input clips of `clipKind` of a video model of `kind`,
-// from the rows of its entry: the generic field (also when the model takes
-// the kind and no row names a field of it), the named fields, then the
-// list. A clip goes as a data URL, and one larger than
-// `NANOGPT_MAX_INPUT_BYTES` by its link; a kind with a field that takes
-// only links takes every clip by its link (`urlOnly`).
+// from the rows of its entry: the generic field, the named fields, then
+// the list. A model that needs a clip row (`required`) needs a clip for
+// it. The facts of the model's row in `NANOGPT_VIDEO_INPUTS` go over
+// these. A kind that the model takes with no row of its own (by the inputs
+// of its entry, or by its row in the table) goes into the generic field
+// of the docs: a link in `audioUrl` or `videoUrl`, a data URL in
+// `audioDataUrl` or `videoDataUrl`. A clip goes as a data URL, and one
+// larger than `NANOGPT_MAX_INPUT_BYTES` by its link; a kind with a field
+// that takes only links takes every clip by its link (`urlOnly`).
 function clipKindRules(kind: ClipKind, clipKind: 'audio' | 'video', mediaEntry: unknown): ClipKindRules | undefined {
   const names = CLIP_FIELDS[clipKind]
+  const own = videoInputs(mediaEntry)?.[clipKind]
   const singles = singleRows(mediaEntry)
   const named = names.named.flatMap((name) => singleField(singles, new Set([name])) ?? [])
   const list = listField(videoRows(mediaEntry), names.lists)
+  const takesKind = own !== undefined || (isRecord(mediaEntry) && inputKinds(mediaEntry).has(clipKind))
   const generic = singleField(singles, names.generic, names.dataName)
-    ?? (named.length === 0 && !list && isRecord(mediaEntry) && inputKinds(mediaEntry).has(clipKind) ? { name: names.dataName } : undefined)
+    ?? (named.length === 0 && !list && takesKind ? { ...GENERIC_FIELDS[clipKind][0] } : undefined)
   const single = [...(generic ? [generic] : []), ...named]
   const fields = [...single, ...(list ? [list.field] : [])]
   if (fields.length === 0) return undefined
@@ -473,21 +506,29 @@ function clipKindRules(kind: ClipKind, clipKind: 'audio' | 'video', mediaEntry: 
     ? (kind === 'videoToVideo' || firstIsSingle ? 'source' : 'reference')
     : (firstIsSingle ? 'background' : 'reference')
   const maxClips = list ? (list.maxItems === undefined ? undefined : single.length + list.maxItems) : single.length
-  return {
+  const required = singles.filter(([name, row]) => row.required === true && single.some((field) => field.name === name)).length
+  const rules: ClipKindRules & { fields: InputField[] } = {
     use,
     ...(maxClips !== undefined && { maxClips }),
+    ...(required > 0 && { minClips: required }),
     fields,
-    ...(fields.some((field) => LINK_ONLY_FIELDS.has(field.name))
+    ...own,
+  }
+  return {
+    ...rules,
+    ...(rules.urlOnly || rules.fields.some((field) => LINK_ONLY_FIELDS.has(field.name))
       ? { urlOnly: true as const }
       : { maxBytes: NANOGPT_MAX_INPUT_BYTES, takesLinks: true as const }),
   }
 }
 
+// The clip rules of a video model, as copies: the rows of the table share
+// their objects.
 function clipRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputClipRules | undefined {
   if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
   const audio = clipKindRules(kind, 'audio', mediaEntry)
   const video = clipKindRules(kind, 'video', mediaEntry)
-  return audio || video ? { ...(audio && { audio }), ...(video && { video }) } : undefined
+  return audio || video ? cloneInputClipRules({ ...(audio && { audio }), ...(video && { video }) }) : undefined
 }
 
 // One input file of a request, as its field takes it: a data URL, or a

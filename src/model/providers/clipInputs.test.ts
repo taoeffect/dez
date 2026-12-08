@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaTagKind } from '../chat/mediaTags'
-import { clipFileProblem, clipLink, clipTagProblem, cloneInputClipRules, LINK_SAFETY_MS, maxInputClips, missingClipProblem, needsWavCopy, wavCopyReason, type ClipAttachment, type ClipKindRules, type InputClipRules, type ReadInputClip, type WavCopyReason } from './clipInputs'
+import { clipFileProblem, clipLink, clipTagProblem, cloneInputClipRules, LINK_SAFETY_MS, maxInputClips, minInputClips, missingClipProblem, needsWavCopy, wavCopyReason, type ClipAttachment, type ClipKindRules, type InputClipRules, type ReadInputClip, type WavCopyReason } from './clipInputs'
 
 const MP3_OR_WAV: ClipKindRules = { use: 'reference', maxClips: 2, types: ['audio/mpeg', 'audio/wav'] }
 
@@ -76,21 +76,50 @@ describe('cloneInputClipRules', () => {
 describe('missingClipProblem', () => {
   it('lets a model that changes or writes down a clip go with a clip of its kind, and every other model go with none', () => {
     expect([
-      missingClipProblem('Edit', 'videoToVideo', [clip('audio', 'a'), clip('video', 'b')]),
-      missingClipProblem('Voice', 'voiceChange', [clip('audio', 'a')]),
-      missingClipProblem('Whisper', 'transcription', [clip('audio', 'a')]),
-      missingClipProblem('Film', 'imageToVideo', []),
+      missingClipProblem('Edit', 'videoToVideo', undefined, [clip('audio', 'a'), clip('video', 'b')]),
+      missingClipProblem('Voice', 'voiceChange', undefined, [clip('audio', 'a')]),
+      missingClipProblem('Whisper', 'transcription', undefined, [clip('audio', 'a')]),
+      missingClipProblem('Film', 'imageToVideo', undefined, []),
     ]).toStrictEqual([null, null, null, null])
   })
 
   it('tells which clip the model needs when the message has none of its kind', () => {
     expect([
-      missingClipProblem('Edit', 'videoToVideo', [clip('audio', 'a')]),
-      missingClipProblem('Whisper', 'transcription', [clip('video', 'b')]),
+      missingClipProblem('Edit', 'videoToVideo', undefined, [clip('audio', 'a')]),
+      missingClipProblem('Whisper', 'transcription', undefined, [clip('video', 'b')]),
     ]).toStrictEqual([
       'Edit makes a new video from a video clip, and this message has no video clip. Paste or drop a video clip into the message, or name one with @id.',
       'Whisper writes down the speech of an audio clip, and this message has no audio clip. Paste or drop an audio clip into the message, or name one with @id.',
     ])
+  })
+
+  // A lip-sync model that needs a video and its speech, and an avatar model
+  // of two people that needs the speech of each.
+  const LIP_SYNC: InputClipRules = { audio: { use: 'background', minClips: 1, maxClips: 1 }, video: { use: 'source', maxClips: 1 } }
+  const TWO_PEOPLE: InputClipRules = { audio: { use: 'background', minClips: 2, maxClips: 2 } }
+
+  it('refuses a message with fewer clips than the rules of the model need, the video first', () => {
+    expect([
+      missingClipProblem('Sync', 'videoToVideo', LIP_SYNC, [clip('video', 'v')]),
+      missingClipProblem('Sync', 'videoToVideo', LIP_SYNC, [clip('audio', 'a')]),
+      missingClipProblem('Duo', 'imageToVideo', TWO_PEOPLE, [clip('audio', 'a')]),
+      missingClipProblem('Duo', 'imageToVideo', TWO_PEOPLE, [clip('audio', 'a')], 'model'),
+    ]).toStrictEqual([
+      'Sync needs an audio clip, and this message has no audio clip. Paste or drop an audio clip into the message, or name one with @id.',
+      'Sync makes a new video from a video clip, and this message has no video clip. Paste or drop a video clip into the message, or name one with @id.',
+      'Duo needs at least 2 audio clips, and this message has 1. Paste or drop more audio clips into the message, or name them with @id.',
+      'Duo needs at least 2 audio clips, and the prompt names 1. Name more audio clips with @id in `prompt`.',
+    ])
+  })
+
+  it('lets a message with as many clips as the rules need go', () => {
+    expect([
+      missingClipProblem('Sync', 'videoToVideo', LIP_SYNC, [clip('video', 'v'), clip('audio', 'a')]),
+      missingClipProblem('Duo', 'imageToVideo', TWO_PEOPLE, [clip('audio', 'a'), clip('audio', 'b')]),
+      minInputClips('imageToVideo', TWO_PEOPLE, 'audio'),
+      minInputClips('videoToVideo', LIP_SYNC, 'video'),
+      minInputClips('imageToVideo', undefined, 'video'),
+    ]).toStrictEqual([null, null, 2, 1, 0])
   })
 })
 

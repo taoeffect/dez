@@ -591,6 +591,31 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['copycat/clone', 'videoToVideo', ['video'], 0],
     ['longcat-avatar-1.6', 'imageToVideo', ['video'], 0],
     ['minimax/h3-lite', 'video', ['video'], 0],
+    // The models of `NANOGPT_VIDEO_INPUTS`: a row of the table sets the
+    // kind of the first three.
+    ['heygen/avatar-6', 'video', ['video'], 0],
+    ['heygen/avatar-6/turbo', 'video', ['video'], 0],
+    ['heygen/avatar-iv', 'video', ['video'], 0],
+    ['longcat-avatar', 'imageToVideo', ['video'], 0],
+    ['longcat-avatar-1.5', 'imageToVideo', ['video'], 0],
+    ['longcat-avatar-1.5/multi', 'imageToVideo', ['video'], 0],
+    ['infinitetalk', 'imageToVideo', ['video'], 0],
+    ['minimax/h3-max/lip-sync/image-to-video', 'imageToVideo', ['video'], 0],
+    ['bytedance/seedance-2.5/talking-avatar', 'imageToVideo', ['video'], 0],
+    ['pruna-ai/p-video/avatar', 'imageToVideo', ['video'], 0],
+    ['wan-s2v', 'imageToVideo', ['video'], 0],
+    ['kling-lipsync-t2v', 'videoToVideo', ['video'], 0],
+    ['kling-lipsync-a2v', 'videoToVideo', ['video'], 0],
+    ['kling-v2-avatar-standard', 'imageToVideo', ['video'], 0],
+    ['kling-v2-avatar-pro', 'imageToVideo', ['video'], 0],
+    ['veed-fabric-1.0', 'imageToVideo', ['video'], 0],
+    ['bytedance/omnihuman/v2', 'imageToVideo', ['video'], 0],
+    ['bytedance-avatar-omni-human-1.5', 'imageToVideo', ['video'], 0],
+    ['bytedance-waver-1.0', 'imageToVideo', ['video'], 0],
+    ['davinci-magihuman', 'imageToVideo', ['video'], 0],
+    ['veed/dubbing', 'videoToVideo', ['video'], 0],
+    ['veed/dubbing/pro', 'videoToVideo', ['video'], 0],
+    ['ai-video-editor/video-translator', 'videoToVideo', ['video'], 0],
   ]
   // Lyrics, a song that only a web address gives, and a voice clone are
   // no models of Dez.

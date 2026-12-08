@@ -50,6 +50,11 @@ export interface ClipKindRules {
   /** The most clips of the kind in one request. Missing: no known limit
    *  (a `voice` model takes one for each reference). */
   maxClips?: number
+  /** The least clips of the kind in one request, 1 or more, for a model
+   *  that makes nothing without them (a lip-sync model needs its speech).
+   *  Missing: none, but for the kinds that need a clip
+   *  (`minInputClips`). */
+  minClips?: number
   /** The least and the most seconds of one clip, and the most seconds of
    *  all clips of the kind in one request together. Missing: no known
    *  limit. */
@@ -180,24 +185,37 @@ const NEEDS_INPUT_CLIP: Readonly<Partial<Record<MediaKind, { kind: MediaTagKind,
   transcription: { kind: 'audio', does: 'writes down the speech of an audio clip' },
 }
 
-/** The kind of the clip that a request of `kind` cannot go without;
- *  undefined for a kind that needs none. */
-export function neededClipKind(kind: MediaKind): MediaTagKind | undefined {
-  return NEEDS_INPUT_CLIP[kind]?.kind
+/** The fewest clips of `clipKind` of a request of `kind` to a model with
+ *  `rules`: 1 for the clip that a kind needs (`NEEDS_INPUT_CLIP`), else
+ *  what the rules tell, else 0. */
+export function minInputClips(kind: MediaKind, rules: InputClipRules | undefined, clipKind: MediaTagKind): number {
+  return Math.max(NEEDS_INPUT_CLIP[kind]?.kind === clipKind ? 1 : 0, rules?.[clipKind]?.minClips ?? 0)
 }
 
 /** Why a request of `kind` with the clips `clips` does not go to the
- *  model `modelName`, as a sentence for `reader` (the user, or the model
- *  that called `model_invoke`); null when it can go. A model that changes
- *  or writes down a clip needs one clip of its kind (`NEEDS_INPUT_CLIP`).
- *  The check costs nothing, and the submit makes it before the reply
- *  starts. */
-export function missingClipProblem(modelName: string, kind: MediaKind, clips: readonly Pick<ClipAttachment, 'kind'>[], reader: RequestReader = 'user'): string | null {
-  const needed = NEEDS_INPUT_CLIP[kind]
-  if (!needed || clips.some((clip) => clip.kind === needed.kind)) return null
-  const clip = needed.kind === 'audio' ? 'an audio clip' : 'a video clip'
-  const fix = reader === 'user' ? `Paste or drop ${clip} into the message, or name one with @id.` : `Name ${clip} with @id in \`prompt\`.`
-  return `${modelName} ${needed.does}, and ${requestHas(reader)} no ${needed.kind} clip. ${fix}`
+ *  model `modelName` with the clip rules `rules`, as a sentence for
+ *  `reader` (the user, or the model that called `model_invoke`); null when
+ *  it can go. A model that changes or writes down a clip needs one clip of
+ *  its kind (`NEEDS_INPUT_CLIP`), and a model whose rules tell so needs
+ *  that many (`minClips`). The video comes first, as it is the main input
+ *  of a model that needs both. The check costs nothing, and the submit
+ *  makes it before the reply starts. */
+export function missingClipProblem(modelName: string, kind: MediaKind, rules: InputClipRules | undefined, clips: readonly Pick<ClipAttachment, 'kind'>[], reader: RequestReader = 'user'): string | null {
+  for (const clipKind of ['video', 'audio'] as const) {
+    const least = minInputClips(kind, rules, clipKind)
+    const count = clips.filter((clip) => clip.kind === clipKind).length
+    if (count >= least) continue
+    if (least > 1) {
+      const fix = reader === 'user' ? `Paste or drop more ${clipKind} clips into the message, or name them with @id.` : `Name more ${clipKind} clips with @id in \`prompt\`.`
+      return `${modelName} needs at least ${clipsText(least, clipKind)}, and ${requestHas(reader)} ${count}. ${fix}`
+    }
+    const needed = NEEDS_INPUT_CLIP[kind]
+    const clip = clipKind === 'audio' ? 'an audio clip' : 'a video clip'
+    const does = needed?.kind === clipKind ? needed.does : `needs ${clip}`
+    const fix = reader === 'user' ? `Paste or drop ${clip} into the message, or name one with @id.` : `Name ${clip} with @id in \`prompt\`.`
+    return `${modelName} ${does}, and ${requestHas(reader)} no ${clipKind} clip. ${fix}`
+  }
+  return null
 }
 
 // A copy that shares no object with `rules`.

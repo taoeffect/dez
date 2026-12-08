@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
-import type { InputImageRules } from './clipImages'
+import { inputImageRulesFor, type InputImageRules } from './clipImages'
 import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import type { ClipFormat, ClipInput, ClipJob } from './mediaFormats'
 import { OPEN_BOUND, type ModelParameter } from './modelParameters'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
+import { NANOGPT_VIDEO_INPUTS } from './nanogptModels'
 import { thrownError } from './testing'
 import type { MediaKind } from './types'
 
@@ -297,18 +298,25 @@ describe('the input images and clips of a NanoGPT video model', () => {
   const references = (maxImages: number, fields: InputField[]): InputImageRules => ({ maxImages, maxBytes: MAX, references: {}, fields })
   const FIRST = { name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' } as const
   const LAST = { name: 'lastImageUrl', dataName: 'lastImageDataUrl', frame: 'last' } as const
+  // The generic clip fields of the docs: a link, and a data URL.
+  const AUDIO = { name: 'audioUrl', dataName: 'audioDataUrl' }
+  const VIDEO = { name: 'videoUrl', dataName: 'videoDataUrl' }
+  const SPEECH_TYPES = ['audio/wav', 'audio/mpeg']
   const rules = (kind: MediaKind, mediaEntry: unknown) => [nanogptFormat.imageRules?.(kind, undefined, mediaEntry), nanogptFormat.clipRules?.(kind, undefined, mediaEntry, {})]
 
   it.each<[string, MediaKind, InputImageRules | undefined, InputClipRules | undefined]>([
-    ['lightricks/ltx-2.5/upscale', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoUrl', dataName: 'videoDataUrl' }]) }],
-    ['heygen/avatar-v', 'video', undefined, { audio: byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]) }],
+    // Its video row is required.
+    ['lightricks/ltx-2.5/upscale', 'videoToVideo', undefined, { video: { ...byData('source', 1, [VIDEO]), minClips: 1 } }],
+    // Its audio row is required; its row in the table tells the rest.
+    ['heygen/avatar-v', 'video', undefined, { audio: { ...byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]), minClips: 1, maxSeconds: 600, types: SPEECH_TYPES } }],
     ['tbc/mischief-1', 'imageToVideo', frames([FIRST]), undefined],
     ['longstories/story-fast', 'video', undefined, undefined],
     // The model takes images and videos, and no row names a field.
-    ['kling-v30-std-motion-control', 'videoToVideo', frames([{ name: 'imageDataUrl', frame: 'first' }]), { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
-    ['grok-imagine-video-extend', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
-    ['mirelo-ai/sfx2.0', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
-    ['latentsync', 'videoToVideo', undefined, { video: byData('source', 1, [{ name: 'videoDataUrl' }]) }],
+    ['kling-v30-std-motion-control', 'videoToVideo', frames([{ name: 'imageDataUrl', frame: 'first' }]), { video: byData('source', 1, [VIDEO]) }],
+    ['grok-imagine-video-extend', 'videoToVideo', undefined, { video: byData('source', 1, [VIDEO]) }],
+    ['mirelo-ai/sfx2.0', 'videoToVideo', undefined, { video: byData('source', 1, [VIDEO]) }],
+    // The entry tells no audio input; the table tells that it needs one.
+    ['latentsync', 'videoToVideo', undefined, { audio: { ...byData('background', 1, [AUDIO]), minClips: 1 }, video: byData('source', 1, [VIDEO]) }],
     ['copycat/talking', 'video', references(7, [{ name: 'presenter_image' }, { name: 'reference_images', list: true }]), {
       audio: { use: 'background', maxClips: 2, fields: [{ name: 'presenter_audio' }, { name: 'background_music' }], urlOnly: true },
     }],
@@ -327,10 +335,11 @@ describe('the input images and clips of a NanoGPT video model', () => {
     }],
     ['copycat/clone', 'videoToVideo', references(8, [{ name: 'presenter_image' }, { name: 'guest_image' }, { name: 'reference_images', list: true }]), {
       audio: { use: 'background', maxClips: 3, fields: [{ name: 'presenter_audio' }, { name: 'guest_audio' }, { name: 'background_music' }], urlOnly: true },
-      video: byData('source', 1, [{ name: 'videoUrl', dataName: 'videoDataUrl' }]),
+      video: { ...byData('source', 1, [VIDEO]), minClips: 1 },
     }],
+    // The table keeps its one-person field.
     ['longcat-avatar-1.6', 'imageToVideo', frames([FIRST]), {
-      audio: byData('background', 3, [{ name: 'audio', dataName: 'audioDataUrl' }, { name: 'left_audio' }, { name: 'right_audio' }]),
+      audio: { ...byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]), minClips: 1 },
     }],
     ['minimax/h3-lite', 'video', frames([FIRST, LAST], {
       whenParameter: { name: 'mode', value: 'reference-to-video', rules: references(9, [{ name: 'reference_images', list: true }]) },
@@ -351,14 +360,73 @@ describe('the input images and clips of a NanoGPT video model', () => {
     const audioList = entryWith({ audios: { type: 'array', aliases: ['audioUrl'], max_items: 3 } })
 
     expect(rules('video', avatar)).toStrictEqual([frames([FIRST]), {
-      audio: byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]),
-      video: byData('source', 1, [{ name: 'videoUrl', dataName: 'videoDataUrl' }]),
+      audio: { ...byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]), minClips: 1 },
+      video: byData('source', 1, [VIDEO]),
     }])
     expect(rules('video', audioList)).toStrictEqual([undefined, { audio: byData('reference', 3, [{ name: 'audios', list: true }]) }])
   })
 
   it('gives no input files to a model that makes no video', () => {
     expect(rules('tts', listEntry('heygen/avatar-v'))).toStrictEqual([undefined, undefined])
+  })
+
+  describe('the rows of `NANOGPT_VIDEO_INPUTS`', () => {
+    const kindOf = (mediaEntry: unknown) => nanogptFormat.listModels?.(0, { data: [mediaEntry] })[0]?.request
+    // The entry of a model, under an id that has no row in the table.
+    const withNoRow = (id: string) => ({ ...(listEntry(id) as Record<string, unknown>), id: 'test-model' })
+
+    it('names only models of the video list', () => {
+      const ids = new Set(nanogptVideoList.data.map(({ id }) => id))
+      expect(Object.keys(NANOGPT_VIDEO_INPUTS).filter((id) => !ids.has(id))).toStrictEqual([])
+    })
+
+    it('puts the kind and the clip facts of a row over those of the entry', () => {
+      const avatar = listEntry('heygen/avatar-6')
+      const [, avatarClips] = rules('video', avatar)
+      const [, entryClips] = rules('videoToVideo', withNoRow('heygen/avatar-6'))
+
+      expect([kindOf(avatar), kindOf(withNoRow('heygen/avatar-6'))]).toStrictEqual(['video', 'videoToVideo'])
+      expect(avatarClips).toStrictEqual({
+        audio: { ...byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]), minClips: 1, maxSeconds: 8, types: SPEECH_TYPES },
+        video: { ...byData('reference', 1, [VIDEO]), maxSeconds: 10, types: ['video/mp4'] },
+      })
+      expect(entryClips).toStrictEqual({
+        audio: { ...byData('background', 1, [{ name: 'audio', dataName: 'audioDataUrl' }]), minClips: 1 },
+        video: byData('source', 1, [VIDEO]),
+      })
+    })
+
+    it('gives a model that needs speech an audio field that the entry does not tell', () => {
+      expect(rules('imageToVideo', listEntry('kling-v2-avatar-pro'))).toStrictEqual([frames([{ name: 'imageDataUrl', frame: 'first' }]), { audio: { ...byData('background', 1, [AUDIO]), minClips: 1 } }])
+      expect(rules('imageToVideo', withNoRow('kling-v2-avatar-pro'))).toStrictEqual([frames([{ name: 'imageDataUrl', frame: 'first' }]), undefined])
+    })
+
+    it('sends the video of a dubbing model only by its link', () => {
+      expect(rules('videoToVideo', listEntry('veed/dubbing'))).toStrictEqual([undefined, { video: { use: 'source', maxClips: 1, fields: [VIDEO], maxSeconds: 600, urlOnly: true } }])
+    })
+
+    it('needs a portrait image of an avatar model only in the mode that takes one', () => {
+      const [images] = rules('video', listEntry('heygen/avatar-iv'))
+      const preset = frames([FIRST])
+
+      expect(images).toStrictEqual(frames([FIRST], { minImages: 1, whenParameter: { name: 'mode', value: 'preset', rules: preset } }))
+      expect(inputImageRulesFor(images as InputImageRules, { mode: 'preset' })).toStrictEqual(preset)
+    })
+
+    it('puts the prompt rules of a row over those of the entry', () => {
+      const textRules = (mediaEntry: unknown) => clips.textRules?.('imageToVideo', undefined, mediaEntry, {})
+
+      expect([textRules(listEntry('bytedance-waver-1.0')), textRules(withNoRow('bytedance-waver-1.0'))]).toStrictEqual([{ minPromptLength: 1 }, undefined])
+    })
+
+    it('gives rules that share no object with the table', () => {
+      const [images, clipRules] = rules('video', listEntry('heygen/avatar-iv')) as [InputImageRules, InputClipRules]
+      images.whenParameter?.rules.fields?.push(LAST)
+      clipRules.audio?.types?.push('audio/flac')
+
+      expect(rules('video', listEntry('heygen/avatar-iv'))).not.toStrictEqual([images, clipRules])
+      expect([NANOGPT_VIDEO_INPUTS['heygen/avatar-iv']?.images?.whenParameter?.rules.fields, NANOGPT_VIDEO_INPUTS['heygen/avatar-iv']?.audio?.types]).toStrictEqual([[FIRST], SPEECH_TYPES])
+    })
   })
 })
 

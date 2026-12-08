@@ -313,12 +313,12 @@ describe('model cache persistence format', () => {
         request: 'imageToVideo',
         images: {
           maxImages: 3,
-          maxBytes: 2_999_000,
+          maxBytes: 4_000_000,
           fields: [{ name: 'imageUrl', dataName: 'imageDataUrl', frame: 'first' }, { name: 'end_image', frame: 'last' }],
           whenParameter: { name: 'mode', value: 'reference-to-video', rules: { maxImages: 9, references: {}, fields: [{ name: 'images', list: true }] } },
         },
         clips: {
-          audio: { use: 'background', maxClips: 2, maxBytes: 2_999_000, takesLinks: true, fields: [{ name: 'audio', dataName: 'audioDataUrl' }, { name: 'audios', list: true }] },
+          audio: { use: 'background', maxClips: 2, minClips: 2, maxBytes: 4_000_000, takesLinks: true, fields: [{ name: 'audio', dataName: 'audioDataUrl' }, { name: 'audios', list: true }] },
           video: { use: 'source', maxClips: 1, urlOnly: true, fields: [{ name: 'videoUrl' }] },
         },
       },
@@ -445,7 +445,7 @@ describe('model cache persistence format', () => {
   })
 
   it('drops a clip rule that is not valid alone, and keeps the model, the kind, and its other rules', () => {
-    const model = (id: string, audio: Record<string, unknown>) => ({ id, name: id, provider: 'venice', request: 'video', clips: { audio: { use: 'reference', maxSeconds: 10, ...audio } } })
+    const model = (id: string, audio: Record<string, unknown>) => ({ id, name: id, provider: 'venice', request: 'video', clips: { audio: { use: 'reference', maxClips: 2, maxSeconds: 10, ...audio } } })
     const parsed = parseModelCacheJson(JSON.stringify({
       version: MODEL_CACHE_VERSION,
       providers: {
@@ -456,6 +456,8 @@ describe('model cache persistence format', () => {
             model('type-not-text', { types: ['audio/wav', 3] }),
             model('no-types', { types: [] }),
             model('least-above-most', { minSeconds: 20 }),
+            model('no-least-count', { minClips: 0 }),
+            model('least-count-above-most', { minClips: 3 }),
             model('no-number', { promptName: '@Audio' }),
             model('url-only-not-true', { urlOnly: 'yes' }),
           ],
@@ -466,13 +468,15 @@ describe('model cache persistence format', () => {
       },
     }))
 
-    const kept = { audio: { use: 'reference', maxSeconds: 10 } }
+    const kept = { audio: { use: 'reference', maxClips: 2, maxSeconds: 10 } }
     expect(parsed.providers.venice?.models.map(({ id, clips }) => [id, clips])).toStrictEqual([
-      ['no-count', kept],
-      ['part-count', kept],
+      ['no-count', { audio: { use: 'reference', maxSeconds: 10 } }],
+      ['part-count', { audio: { use: 'reference', maxSeconds: 10 } }],
       ['type-not-text', kept],
       ['no-types', kept],
       ['least-above-most', kept],
+      ['no-least-count', kept],
+      ['least-count-above-most', kept],
       ['no-number', kept],
       ['url-only-not-true', kept],
     ])

@@ -373,7 +373,9 @@ function onOverlayClick(event: MouseEvent) {
               A clip goes only to a model that takes audio or video, for example a video model or
               a transcription model. In the conversation, Dez sends a chat model only the id of a
               clip. A model that needs an image and can work with one, for example an image editor,
-              takes the newest image of the conversation when your message has none.
+              takes the newest image of the conversation when your message has none. A model that
+              needs clips, for example a lip-sync model that needs a video and its speech, gets no
+              request when your message has too few of them: Dez tells you which clips to add.
             </p>
             <p>
               A chat model can ask another model for an image, a clip, a transcription, or an

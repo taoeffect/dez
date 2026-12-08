@@ -110,12 +110,13 @@ const inputImageRulesSchema = z.object({ ...ownImageRulesShape, whenParameter: z
 // ClipKindRules (src/model/providers/clipInputs.ts). A bad rule is dropped
 // alone, and the kind stays with its use: the provider then checks what
 // Dez does not. A least length above the most length is no rule, so it is
-// dropped too, and so is a prompt name with no `{n}` (the clips then keep
-// their ids in the prompt). A kind with no known use, or with bad fields
-// (`inputFieldsSchema`), is dropped.
+// dropped too, and so is a least count above the most count, and a prompt
+// name with no `{n}` (the clips then keep their ids in the prompt). A kind
+// with no known use, or with bad fields (`inputFieldsSchema`), is dropped.
 const clipKindRulesSchema = z.object({
   use: z.enum(CLIP_USES),
   maxClips: z.unknown(),
+  minClips: z.unknown(),
   minSeconds: z.unknown(),
   maxSeconds: z.unknown(),
   maxTotalSeconds: z.unknown(),
@@ -127,6 +128,7 @@ const clipKindRulesSchema = z.object({
   fields: inputFieldsSchema.optional(),
 }).transform((rules): ClipKindRules => {
   const maxClips = positiveLimit(rules.maxClips, true)
+  const minClips = positiveLimit(rules.minClips, true)
   const maxSeconds = positiveLimit(rules.maxSeconds, false)
   const minSeconds = positiveLimit(rules.minSeconds, false)
   const maxTotalSeconds = positiveLimit(rules.maxTotalSeconds, false)
@@ -136,6 +138,7 @@ const clipKindRulesSchema = z.object({
   return {
     use: rules.use,
     ...(maxClips !== undefined && { maxClips }),
+    ...(minClips !== undefined && (maxClips === undefined || minClips <= maxClips) && { minClips }),
     ...(minSeconds !== undefined && (maxSeconds === undefined || minSeconds <= maxSeconds) && { minSeconds }),
     ...(maxSeconds !== undefined && { maxSeconds }),
     ...(maxTotalSeconds !== undefined && { maxTotalSeconds }),

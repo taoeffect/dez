@@ -323,7 +323,7 @@ export function mediaRequestProblem(
   now = Date.now(),
 ): string | null {
   const sentVideo = input.clips.some((clip) => clip.kind === 'video')
-  return missingClipProblem(modelName, kind, input.clips, reader)
+  return missingClipProblem(modelName, kind, model.clips, input.clips, reader)
     ?? clipTagProblem(modelName, model.clips, input.clips, input.images.length, now, reader)
     ?? (sentVideo ? null : missingImageProblem(modelName, kind, input.images.length, imageRules, reader))
     ?? learnedImagesProblem(modelName, model.learnedImageLimit, input.images.length + input.imagesLeftOut, reader)
