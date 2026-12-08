@@ -9,9 +9,12 @@ import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from '../../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER } from '../../model/chat/shownPictures'
 import { UNUSED_FILE_MIN_AGE_MS } from '../../model/chat/unusedFiles'
 import { APIMART_UPLOAD_DAYS } from '../../model/providers/apimartFormat'
+import { BUILT_IN_PROVIDER_CONFIGS } from '../../model/providers/builtins'
+import { LINK_SAFETY_MS } from '../../model/providers/clipInputs'
 import { DOCS_LIFETIME_MS } from '../../model/providers/modelDocs'
 import { CHAT_IMAGE_SIDE } from '../../model/providers/imageSize'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from '../../model/providers/mediaTurns'
+import { NANOGPT_MAX_INPUT_BYTES, NANOGPT_TRANSCRIBE_MAX_BYTES } from '../../model/providers/nanogptFormat'
 import { AUDIO_ALIASES, VIDEO_ALIASES, aliasCallText } from '../../model/tools/appAliases'
 import { APP_RUN_FRAME_SIZE } from '../../model/tools/appBridge'
 import { BUILT_IN_APP_PREFIX, MANIFEST_FILE } from '../../model/tools/appManifest'
@@ -57,6 +60,20 @@ const HOUR_MS = 60 * 60 * 1000
 const TEMP_COPY_HOURS = MEDIA_TEMP_LIFETIME_MS / HOUR_MS
 const WORK_FOLDER_HOURS = WORK_FOLDER_LIFETIME_MS / HOUR_MS
 const DOCS_LIFETIME_TEXT = countOf(DOCS_LIFETIME_MS / HOUR_MS, 'hour')
+
+// The limits of the NanoGPT part of the Providers page: those of the input
+// files of a media request, the least time that a link must have left to
+// go, and the clips of a chat request (`chatClips` of the NanoGPT literal
+// in builtins.ts). They come from the code, so the page tells no limit that
+// Dez does not keep; a limit that the literal does not set is null.
+const nanogptChatClips = BUILT_IN_PROVIDER_CONFIGS.find((config) => config.id === 'nanogpt')?.chatClips
+const NANOGPT_LIMITS = {
+  inputSize: byteSizeText(NANOGPT_MAX_INPUT_BYTES),
+  transcriptionSize: byteSizeText(NANOGPT_TRANSCRIBE_MAX_BYTES),
+  linkTime: countOf(LINK_SAFETY_MS / HOUR_MS, 'hour'),
+  chatVideos: nanogptChatClips?.maxVideos === undefined ? null : countOf(nanogptChatClips.maxVideos, 'video clip'),
+  chatClipSize: nanogptChatClips?.maxBytes === undefined ? null : byteSizeText(nanogptChatClips.maxBytes),
+}
 
 // The side over which a chat request sends a smaller copy of an image, as
 // the text writes a number (`1,568`).
@@ -342,8 +359,9 @@ function onOverlayClick(event: MouseEvent) {
 
           <!-- This page tells the user the asset rules of the code: what a
                model sees, ids, intermediate assets, compaction, the folders,
-               the bundled programs, copy or link, and delete. A change to one
-               of those rules must change this text too. -->
+               the download links of clips, the bundled programs, copy or
+               link, and delete. A change to one of those rules must change
+               this text too. -->
           <section v-if="page === 'assets'" class="help-page help-page--assets">
             <h3>What a model sees</h3>
             <p>
@@ -527,6 +545,18 @@ function onOverlayClick(event: MouseEvent) {
               until when the clip is available. Click Save on the player to keep the clip. Before
               that time, Delete Unreferenced Files in Settings › General deletes a temporary copy
               that no conversation uses.
+            </p>
+            <!-- The download link: `fetch-url` and `fetch-expires` of a clip
+                 tag (src/model/chat/mediaTags.ts), which only `clipLink`
+                 (src/model/providers/clipInputs.ts) sends. -->
+            <p>
+              Some providers also give a download link of a clip that their model made. The link
+              works for about a day, and Dez keeps it with the clip. Dez never plays the clip from
+              the link: it uses the link only to send a large clip to a model whose provider
+              downloads it (see the
+              <button type="button" class="help-link" @click="page = 'providers'">Providers</button>
+              page). Like the web address of a clip, the link is a secret: anyone who has it can
+              download the clip until the link ends.
             </p>
             <!-- The menu: `dez.controller/menu/popupAsset`
                  (src/controller/menu.ts); the Export:
@@ -1039,7 +1069,16 @@ function onOverlayClick(event: MouseEvent) {
                (`wavCopyReason`, src/model/providers/clipInputs.ts); the doc
                reads (`dez.controller/modelCache/loadDocs`, its callers, and
                `DOCS_LIFETIME_MS`); and the upload gate of
-               dez.provider/generateMedia. -->
+               dez.provider/generateMedia. NanoGPT: the `otherRates` of
+               `modelTokenPrices`, the `thinking`, the `models` that correct
+               the clip flags, the `chatClips`, and the `modelCacheMarks` of
+               its literal in builtins.ts; the input limits
+               (`NANOGPT_MAX_INPUT_BYTES`, `NANOGPT_TRANSCRIBE_MAX_BYTES`),
+               the fields that take only links (`LINK_ONLY_FIELDS`, and the
+               `urlOnly` of src/model/providers/nanogptModels.ts), the costs
+               in XNO (`costInUsd`), and the cost of a job (`videoJob`) of
+               src/model/providers/nanogptFormat.ts; and the links of large
+               clips (`clipLink`, `LINK_SAFETY_MS`, clipInputs.ts). -->
           <section v-if="page === 'providers'" class="help-page help-page--providers">
             <p>
               Some providers work in a way that changes what you pay, or what leaves your computer.
@@ -1108,6 +1147,87 @@ function onOverlayClick(event: MouseEvent) {
               the money limit checks. When the task is done, the tab counts the cost that APIMart
               tells. APIMart tells the price of a video only for a set length: a video whose length
               the model picks has an unknown price.
+            </p>
+
+            <h3>NanoGPT</h3>
+            <p>
+              The model picker shows the base price of a NanoGPT chat model. Some models have other
+              rates for some requests, and their price tells you so. For example, many models charge
+              all the tokens of a request at a higher rate when the prompt is longer than a set
+              size, and the tokens from the prompt cache count toward that size. Before a request,
+              Dez knows only the base price, so for a long prompt the money limit checks a price
+              that is too low. After the reply, the tab counts the cost that NanoGPT tells.
+            </p>
+            <p>
+              NanoGPT has a subscription that covers some chat models. Dez cannot know if you have
+              one, so the picker and the money limit use the pay-as-you-go price, also for a model
+              that a subscription covers. When you pay from a Nano (XNO) balance, NanoGPT tells its
+              costs in XNO, but Dez counts only USD: the tab then counts the price of NanoGPT's
+              price list in USD.
+            </p>
+            <p>
+              Only the Claude models get the prompt cache marks of Dez; the other models use their
+              cache with no marks. NanoGPT bills a request with marks pay-as-you-go, also for a
+              model that a subscription covers. So a Claude model that the subscription plan covers
+              gets no marks, also when you have no subscription, and its requests do not use the
+              cache. NanoGPT sends each Claude request to one of several services, each with its
+              own cache. So the first requests of a conversation can each pay to put the same
+              prompt in the cache, before a request reads it.
+            </p>
+            <p>
+              When the Thinking toggle is off, Dez sends no thinking setting. A model that thinks by
+              default, such as Claude Haiku 5.5 or Hunyuan 4 Flash, then still thinks, and you pay
+              for that thinking. Some models, such as Claude Opus 5.5 and GLM 5.3, always think.
+            </p>
+            <p>
+              The model list of NanoGPT tells that most Gemini models hear audio and see video, but
+              NanoGPT refuses the audio clips, and the video clips, of most of them. Dez sends no
+              clip of a <code>model_invoke</code> call to a model that refused that kind of clip in
+              the checks of Dez. A Gemini model also hears the sound of a video.
+              <template v-if="NANOGPT_LIMITS.chatVideos">
+                One request can hold at most {{ NANOGPT_LIMITS.chatVideos }}.
+              </template>
+              <template v-if="NANOGPT_LIMITS.chatClipSize">
+                The clips of one request can be at most {{ NANOGPT_LIMITS.chatClipSize }} together.
+              </template>
+            </p>
+            <p>
+              NanoGPT has no file upload. So Dez sends each input image and clip of a media request
+              (for example of a video, a lip sync, or a song to extend) inside the request, and
+              NanoGPT takes at most {{ NANOGPT_LIMITS.inputSize }} for each file. The clip of a
+              transcription can be at most {{ NANOGPT_LIMITS.transcriptionSize }}, or less when
+              the model tells a lower limit.
+            </p>
+            <p>
+              A larger clip goes only by its web address or its download link, which only a clip
+              that a provider made can have (see the
+              <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
+              page). Dez sends the link while it works for at least {{ NANOGPT_LIMITS.linkTime }}
+              more, and NanoGPT downloads the clip. With the link, NanoGPT and the service that runs
+              the model can download the clip. When NanoGPT cannot download a link, it refuses the
+              request, and you pay nothing. A clip of yours has no link, and the link of an older
+              clip can have ended: Dez then sends no clip larger than {{ NANOGPT_LIMITS.inputSize }},
+              and tells you why. Ask the chat model to make the clip
+              smaller (with the video tool, <code>video ffmpeg</code>, or for an audio clip a cut
+              with the audio tool, <code>audio clip</code>), then try again. Some models take a clip
+              only by a link, for example the audio of the copycat models and the video of the
+              dubbing models: only a clip that a provider made, with a link that works, can go to
+              them.
+            </p>
+            <p>
+              NanoGPT says that its zero data retention does not cover the video and image models.
+              The service that runs such a model can keep your prompt, your input files, and what
+              the model makes.
+            </p>
+            <p>
+              NanoGPT takes the money of a video or a lip sync when its job starts. That amount can
+              be an estimate: NanoGPT pays back the part that the job did not use, and all of it
+              when the job fails. The tab counts the final cost when NanoGPT tells it, else the
+              amount at the start, and $0 for a job that failed. Some models have no price before a
+              request, for example a model that bills by the time of the computer that runs it, or
+              a video upscale. In a tab with a money limit, Dez sends a request to such a model only
+              when you check "Allow unknown prices". Some image models charge more than their answer
+              tells, so the tab can count less than you pay.
             </p>
           </section>
 

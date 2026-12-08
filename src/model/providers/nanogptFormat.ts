@@ -913,7 +913,7 @@ function clipRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): Input
 // form: "Direct File Upload (≤3MB)" in the docs, in its smaller reading.
 // A larger clip needs a public link (`audioUrl`), which Dez does not
 // send.
-const TRANSCRIBE_MAX_BYTES = 3_000_000
+export const NANOGPT_TRANSCRIBE_MAX_BYTES = 3_000_000
 
 // The types of the docs ("MP3, WAV, M4A, OGG, AAC"), for an entry that
 // lists none.
@@ -950,7 +950,7 @@ function transcriptionClipRules(mediaEntry: unknown): InputClipRules {
     audio: {
       use: 'source',
       maxClips: 1,
-      maxBytes: Math.min(TRANSCRIBE_MAX_BYTES, ...sizes.filter((size) => size !== undefined)),
+      maxBytes: Math.min(NANOGPT_TRANSCRIBE_MAX_BYTES, ...sizes.filter((size) => size !== undefined)),
       ...(maxSeconds !== undefined && maxSeconds > 0 && { maxSeconds }),
       types: listed.length > 0 ? [...new Set(listed)] : [...TRANSCRIBE_TYPES],
     },
