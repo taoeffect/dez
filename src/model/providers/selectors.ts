@@ -1017,9 +1017,13 @@ export default sbp('sbp/selectors/register', {
       // whose job counts the uploads too) is not only the time of the
       // provider's job.
       const upload = provider.inputUpload(secret)
+      // The clip parts that go in the upload: those with bytes, of a clip
+      // request (an image request sends no clip). The upload and the
+      // addresses of the request both read this one list.
+      const uploadedClips = upload !== null && isClipKind(kind) ? clipParts.filter((part) => 'bytes' in part) : []
       const uploadFiles: InputUploadFile[] = upload === null ? [] : [
         ...readImages.map((image): InputUploadFile => ({ kind: 'image', ...image })),
-        ...(isClipKind(kind) ? clipParts.flatMap((part): InputUploadFile[] => ('bytes' in part ? [{ kind: part.kind, bytes: part.bytes, mediaType: part.mediaType }] : [])) : []),
+        ...uploadedClips.map((part): InputUploadFile => ({ kind: part.kind, bytes: part.bytes, mediaType: part.mediaType })),
       ]
       let imageUrls: string[] | undefined
       let sentClipParts = clipParts
@@ -1028,9 +1032,13 @@ export default sbp('sbp/selectors/register', {
         input.beforeSend?.(undefined)
         const urls = await uploadInputFiles(run, upload, uploadFiles, ({ cost }) => progress('uploaded', cost === undefined ? {} : { cost }))
         if (readImages.length > 0) imageUrls = urls.slice(0, readImages.length)
-        // The clips that went in an upload follow the images in `urls`.
-        let nextClipUrl = readImages.length
-        sentClipParts = clipParts.map((part): InputClipPart => ('bytes' in part ? { kind: part.kind, use: part.use, url: urls[nextClipUrl++] } : part))
+        // The addresses of the clips follow those of the images in `urls`,
+        // in the order of `uploadedClips`.
+        const clipUrls = new Map<InputClipPart, string>(uploadedClips.map((part, index) => [part, urls[readImages.length + index]]))
+        sentClipParts = clipParts.map((part): InputClipPart => {
+          const url = clipUrls.get(part)
+          return url === undefined ? part : { kind: part.kind, use: part.use, url }
+        })
       }
 
       if (!isClipKind(kind)) {
