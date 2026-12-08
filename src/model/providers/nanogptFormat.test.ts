@@ -144,10 +144,100 @@ describe('the parameters of a NanoGPT video model', () => {
       ['on_two', undefined],
     ])
   })
+})
 
-  it('gives a music model no parameters', () => {
-    expect(clips.parameters('music', undefined, nanogptVideoEntry('copycat/talking'), {})).toStrictEqual([])
-    expect(clips.textRules?.('music', undefined, nanogptVideoEntry('copycat/talking'), {})).toBeUndefined()
+// Rows of the audio list (2026-12-07), cut to a few values of each list.
+const XL_MUSIC = {
+  id: 'ACE-Step-v1.5-XL-Turbo',
+  supported_parameters: {
+    max_chars: 3000,
+    min_prompt_characters: 2,
+    min_duration: 30,
+    max_duration: 300,
+    duration_step: 0.1,
+    default_duration: 60,
+    duration_requires_no_audio_input: true,
+    music_mode: ['text', 'cover', 'repaint', 'extend'],
+    audio_url: { type: 'string', format: 'HTTP(S) URL or UUID', required_for: ['cover', 'repaint', 'extend'] },
+    steps: { min: 1, max: 20, default: 8 },
+    strength: { min: 0, max: 1, step: 0.01, requires: 'audio_url' },
+    repainting_start: { min: -300, max: 300, requires: 'audio_url' },
+    repainting_end: { min: 0, max: 300, requires: 'audio_url', greater_than: 'repainting_start' },
+    lyrics: { min_length: 10, max_length: 3000, required: false },
+    bpm: { min: 30, max: 300 },
+    key_scale: 'Note[#|b] major|minor',
+    time_signature: [2, 3, 4, 6],
+    vocal_language: ['unknown', 'en', 'ja'],
+    output_format: ['mp3', 'wav', 'flac', 'ogg'],
+    seed: { min: 0, max: 2147483647, random: 'omit or -1' },
+  },
+}
+const YUE_MUSIC = {
+  id: 'yue2-3b/text-to-music',
+  supported_parameters: {
+    required: ['lyrics', 'style'],
+    lyrics: { type: 'string', required: true },
+    style: { type: 'string', required: true },
+    seed: { type: 'integer', minimum: -1, maximum: 2147483647, default: -1 },
+  },
+}
+const musicEntry = (id: string, rows: Record<string, unknown> = {}) => ({ id, supported_parameters: rows })
+const MUREKA_SONG = musicEntry('mureka-ai/mureka-v7.6/generate-song', { max_generations: 3, generation_count_parameter: 'number_of_songs' })
+const MUREKA_BGM = musicEntry('mureka-ai/mureka-v7.6/generate-bgm', { max_generations: 3, generation_count_parameter: 'number_of_songs' })
+const MUREKA_EXTEND = musicEntry('mureka-ai/mureka-v7.6/extend-song')
+const MIRELO = musicEntry('mirelo-ai/sfx1.6/text-to-audio', { min_duration: 1, max_duration: 60, sample_count_parameter: 'num_samples', min_samples: 1, max_samples: 4 })
+const ACE_STEP = musicEntry('ACE-Step', { min_duration: 5, max_duration: 240 })
+
+describe('the parameters of a NanoGPT music model', () => {
+  const musicParameters = (mediaEntry: unknown) => clips.parameters('music', undefined, mediaEntry, {})
+
+  // The modes that need a song at a web address (`music_mode`,
+  // `audio_url`, and their rows) are left out.
+  it('reads the flat rows of the request fields: the length, the format, the lists, the key, and the ranges', () => {
+    expect(musicParameters(XL_MUSIC)).toStrictEqual([
+      { name: 'duration', label: 'Length (seconds)', min: 30, max: 300, step: 0.1, default: 60 },
+      { name: 'output_format', label: 'Format', options: ['mp3', 'wav', 'flac', 'ogg'] },
+      { name: 'vocal_language', label: 'Vocal language', options: ['unknown', 'en', 'ja'] },
+      { name: 'time_signature', label: 'Time signature', options: [2, 3, 4, 6] },
+      { name: 'key_scale', label: 'Key', options: [], custom: true, text: { placeholder: 'F# minor' } },
+      { name: 'steps', label: 'Steps', min: 1, max: 20, step: 1, default: 8 },
+      { name: 'bpm', label: 'BPM', min: 30, max: 300, step: 1 },
+      { name: 'seed', label: 'Seed', min: 0, max: 2147483647, step: 1 },
+    ])
+  })
+
+  // The price is by the count of clips, and by a length that no default
+  // tells when the request has none.
+  it('gives the count of clips of the field that the entry names, from one, and a length with no default of its own', () => {
+    expect(musicParameters(MUREKA_SONG)).toStrictEqual([{ name: 'number_of_songs', label: 'Clips', min: 1, max: 3, step: 1, default: 1 }])
+    expect(musicParameters(MIRELO)).toStrictEqual([
+      { name: 'duration', label: 'Length (seconds)', min: 1, max: 60, step: 1 },
+      { name: 'num_samples', label: 'Clips', min: 1, max: 4, step: 1, default: 1 },
+    ])
+    expect(musicParameters(ACE_STEP)).toStrictEqual([{ name: 'duration', label: 'Length (seconds)', min: 5, max: 240, step: 1 }])
+    expect(musicParameters(MUREKA_EXTEND)).toStrictEqual([])
+  })
+
+  it('reads the bounds of a row named `minimum` and `maximum`, and drops the formats that Dez has no file type for', () => {
+    expect(musicParameters(YUE_MUSIC)).toStrictEqual([{ name: 'seed', label: 'Seed', min: -1, max: 2147483647, step: 1, default: -1 }])
+    expect(musicParameters(musicEntry('test-music', { output_format: ['pcm'] }))).toStrictEqual([])
+  })
+})
+
+describe('the prompt rules of a NanoGPT music model', () => {
+  const textRules = (mediaEntry: unknown) => clips.textRules?.('music', undefined, mediaEntry, {})
+
+  it('needs a prompt of the least length of the entry, and does not count its most characters', () => {
+    expect(textRules(XL_MUSIC)).toStrictEqual({ minPromptLength: 2, lyrics: { required: false } })
+    expect(textRules(musicEntry('test-music', { min_prompt_characters: 1.5 }))).toStrictEqual({ minPromptLength: 1 })
+  })
+
+  it('takes the lyrics rule of the model\'s row in the table, else of its entry, and none for a model with no lyrics', () => {
+    expect(textRules(MUREKA_SONG)).toStrictEqual({ minPromptLength: 1, lyrics: { required: true } })
+    expect(textRules(ACE_STEP)).toStrictEqual({ minPromptLength: 1, lyrics: { required: false } })
+    expect(textRules(YUE_MUSIC)).toStrictEqual({ minPromptLength: 1, lyrics: { required: true } })
+    expect(textRules(MUREKA_BGM)).toStrictEqual({ minPromptLength: 1 })
+    expect(textRules(MIRELO)).toStrictEqual({ minPromptLength: 1 })
   })
 })
 
@@ -316,7 +406,7 @@ const FAILED = {
 }
 
 const videoJob = (data: unknown = SUBMIT): ClipJob => clips.job('video', BASE_URL, MODEL, data)
-const request = (input: Partial<ClipInput>, kind: 'video' | 'imageToVideo' | 'music' = 'video') =>
+const request = (input: Partial<ClipInput>, kind: 'video' | 'imageToVideo' = 'video') =>
   clips.request(kind, BASE_URL, MODEL, { prompt: 'A red ball', images: [], values: {}, ...input })
 
 describe('the request of a NanoGPT video', () => {
@@ -328,8 +418,9 @@ describe('the request of a NanoGPT video', () => {
     expect(request({ prompt: ' ' }).body).toStrictEqual({ model: MODEL })
   })
 
-  it('does not make a music clip', () => {
-    expect(thrownError(() => request({}, 'music'))).toStrictEqual(new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.'))
+  it('does not make a voice change', () => {
+    expect(thrownError(() => clips.request('voiceChange', BASE_URL, MODEL, { prompt: '', images: [], values: {} })))
+      .toStrictEqual(new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.'))
   })
 
   const image = (data: string) => ({ type: 'image' as const, mediaType: 'image/png' as const, data })
@@ -474,6 +565,17 @@ describe('the input images and clips of a NanoGPT video model', () => {
     expect(rules('tts', nanogptVideoEntry('heygen/avatar-v'))).toStrictEqual([undefined, undefined])
   })
 
+  // Mureka's Extend Song needs its song; no check sent one by a link.
+  it('gives a music model only the song that it extends, as a data URL, as a copy', () => {
+    const extend = { audio: { use: 'source', minClips: 1, maxClips: 1, fields: [{ name: 'audio' }], maxBytes: MAX } }
+    const made = nanogptFormat.clipRules?.('music', undefined, MUREKA_EXTEND, {}) as InputClipRules
+
+    made.audio?.fields?.push({ name: 'other' })
+
+    expect(rules('music', MUREKA_EXTEND)).toStrictEqual([undefined, extend])
+    expect([rules('music', MUREKA_SONG), rules('music', XL_MUSIC)]).toStrictEqual([[undefined, undefined], [undefined, undefined]])
+  })
+
   describe('the rows of `NANOGPT_VIDEO_INPUTS`', () => {
     const kindOf = (mediaEntry: unknown) => nanogptFormat.listModels?.(0, { data: [mediaEntry] })[0]?.request
     // The entry of a model, under an id that has no row in the table.
@@ -612,6 +714,36 @@ describe('the request of NanoGPT speech', () => {
   })
 })
 
+describe('the request of a NanoGPT music model', () => {
+  const musicRequest = (modelId: string, input: Partial<ClipInput>) => clips.request('music', `${BASE_URL}/`, modelId, { prompt: 'upbeat synth pop', images: [], values: {}, ...input })
+  const SPEECH_ROUTE = 'https://api.nano-gpt.com/api/v1/audio/speech'
+
+  // The route needs a text in `input`; Mureka reads its prompt only in
+  // `prompt`, ACE-Step in `tags`, and YuE's entry needs `style`.
+  it('sends the prompt in `input` and in the field of the model, with the values and the lyrics, to the speech route', () => {
+    expect(musicRequest('mureka-ai/mureka-v7.6/generate-song', { values: { number_of_songs: 2 }, lyrics: '[Verse]\nHello' })).toStrictEqual({
+      url: SPEECH_ROUTE,
+      body: { number_of_songs: 2, model: 'mureka-ai/mureka-v7.6/generate-song', input: 'upbeat synth pop', prompt: 'upbeat synth pop', lyrics: '[Verse]\nHello' },
+    })
+    expect(musicRequest('ACE-Step', { values: { duration: 30 } }).body).toStrictEqual({ duration: 30, model: 'ACE-Step', input: 'upbeat synth pop', tags: 'upbeat synth pop' })
+    expect(musicRequest('yue2-3b/text-to-music', { lyrics: 'La la' }).body)
+      .toStrictEqual({ model: 'yue2-3b/text-to-music', input: 'upbeat synth pop', style: 'upbeat synth pop', lyrics: 'La la' })
+    expect(musicRequest('elevenlabs/music', { values: { duration: 5 } }).body).toStrictEqual({ duration: 5, model: 'elevenlabs/music', input: 'upbeat synth pop' })
+  })
+
+  it('sends the song of an extend as a data URL in its field', () => {
+    const song = { kind: 'audio' as const, use: 'source' as const, mediaType: 'audio/mpeg', bytes: Uint8Array.from([1, 2, 3]) }
+
+    expect(musicRequest('mureka-ai/mureka-v7.6/extend-song', { lyrics: 'La la', clips: [song], inputFields: { audio: [{ name: 'audio' }] } }).body).toStrictEqual({
+      model: 'mureka-ai/mureka-v7.6/extend-song',
+      input: 'upbeat synth pop',
+      prompt: 'upbeat synth pop',
+      lyrics: 'La la',
+      audio: 'data:audio/mpeg;base64,AQID',
+    })
+  })
+})
+
 const SPEECH_MODEL = 'mureka/api/generate/speech'
 // The answers of a live Mureka job (2026-12-08), with a made-up audio URL.
 const SPEECH_SUBMIT = {
@@ -698,9 +830,49 @@ describe('the job of NanoGPT speech', () => {
     expect(thrownError(() => speechJob().state({ status: 'failed' }))).toStrictEqual(new JobNotMadeError('State: failed'))
   })
 
-  it('fails a job in a state that it does not know, an answer that names no job, and a music job', () => {
+  it('fails a job in a state that it does not know, and an answer that names no job', () => {
     expect(thrownError(() => speechJob().state({ status: 'paused' }))).toStrictEqual(new UnusableAnswerError('The job is in a state that Dez does not know (State: paused).'))
     expect(thrownError(() => speechJob({ status: 'pending', cost: 0.0817 }))).toStrictEqual(new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.'))
-    expect(thrownError(() => clips.job('music', BASE_URL, 'ACE-Step-v1.5-XL-Turbo', SPEECH_SUBMIT))).toStrictEqual(new UnusableAnswerError('The answer to the clip request is neither a clip nor a job.'))
+  })
+})
+
+const MUSIC_MODEL = 'ACE-Step-v1.5-XL-Turbo'
+// The answers of a live job (2026-12-08), with a made-up id and audio URL:
+// the submit holds the most price of the default values, and the done
+// answer tells the cost of the compute.
+const MUSIC_SUBMIT = {
+  status: 'pending',
+  runId: '28cbdca4-0000-4000-8000-000000000000',
+  model: MUSIC_MODEL,
+  billing: 'prepaid_ceiling',
+  reconciledOnCompletion: true,
+  charged: true,
+  cost: 0.00528,
+  paymentSource: 'USD',
+  isApiRequest: true,
+}
+const MUSIC_URL = 'https://v3b.fal.media/files/b/x/fake.wav'
+const MUSIC_DONE = {
+  status: 'completed',
+  audioUrl: MUSIC_URL,
+  contentType: 'audio/wav',
+  model: MUSIC_MODEL,
+  cost: 0.0024749999999999998,
+  paymentSource: 'USD',
+  billingReconciled: true,
+  terminal: true,
+}
+
+describe('the job of a NanoGPT music model', () => {
+  const musicJob = (data: unknown = MUSIC_SUBMIT): ClipJob => clips.job('music', BASE_URL, MUSIC_MODEL, data)
+
+  it('asks for the state of the job at the speech status route', () => {
+    expect(musicJob().poll.url).toBe(`https://api.nano-gpt.com/api/tts/status?runId=${MUSIC_SUBMIT.runId}&model=ACE-Step-v1.5-XL-Turbo&cost=0.00528&paymentSource=USD&isApiRequest=true`)
+  })
+
+  it('copies the audio of a done job, at the cost that the done answer tells, else at the submit cost', () => {
+    expect(musicJob().state(MUSIC_DONE)).toStrictEqual({ fileUrls: [MUSIC_URL], cost: 0.002475 })
+    expect(musicJob().state({ status: 'completed', audioUrl: MUSIC_URL })).toStrictEqual({ fileUrls: [MUSIC_URL], cost: 0.00528 })
+    expect(musicJob({ ...MUSIC_SUBMIT, paymentSource: 'XNO' }).state(MUSIC_DONE)).toStrictEqual({ fileUrls: [MUSIC_URL] })
   })
 })

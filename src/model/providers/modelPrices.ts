@@ -108,11 +108,17 @@ export function inputLengthCost(price: InputLengthPrice | undefined, lengths: re
   return roundedPrice(Math.max(price.minUsd ?? 0, (price.baseUsd ?? 0) + billed * price.usdPerSecond))
 }
 
+/** How a price per second counts the seconds, by the step of its bill:
+ *  `whole seconds`, `started minutes`, or `steps of 30 s`. */
+export function billingStepText(stepSeconds: number): string {
+  return stepSeconds === 1 ? 'whole seconds' : stepSeconds === 60 ? 'started minutes' : `steps of ${stepSeconds} s`
+}
+
 /** The rule of a price by the length of an input clip as a short text:
  *  `input audio, whole seconds, 3–64 s billed, +$0.70 a request`. */
 export function inputLengthText(price: InputLengthPrice): string {
   const { minSeconds: min, maxSeconds: max } = price
-  const step = price.stepSeconds === 1 ? 'whole seconds' : price.stepSeconds === 60 ? 'started minutes' : `steps of ${price.stepSeconds} s`
+  const step = billingStepText(price.stepSeconds)
   const billed = min !== undefined && max !== undefined
     ? `${min}–${max} s billed`
     : min !== undefined ? `at least ${min} s billed` : max !== undefined ? `at most ${max} s billed` : undefined

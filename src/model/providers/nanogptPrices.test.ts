@@ -3,7 +3,7 @@ import type { ClipFormat } from './mediaFormats'
 import { effectiveParameterValues, type ParameterValues } from './modelParameters'
 import { roundedPrice } from './modelPrices'
 import { nanogptFormat } from './nanogptFormat'
-import { nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
+import { nanogptMusicEntryPrice, nanogptMusicListPrice, nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
 import { nanogptVideoEntry } from './testing'
 
 const clips = nanogptFormat.clips as ClipFormat
@@ -150,9 +150,7 @@ describe('the NanoGPT video models that have no price', () => {
     expect(listPrice(entry)).toBeUndefined()
   })
 
-  it('gives no price of a music model, nor of an entry with no prices', () => {
-    expect(clips.entryPrice?.('music', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
-    expect(nanogptFormat.listPrice?.('music', {}, undefined, nanogptVideoEntry('latentsync'), {})).toBeUndefined()
+  it('gives no price of an entry with no prices', () => {
     expect(nanogptVideoEntryPrice({}, { id: 'test-model' })).toBeUndefined()
     expect(nanogptVideoListPrice({}, { id: 'test-model' })).toBeUndefined()
   })
@@ -218,5 +216,88 @@ describe('the prices of a NanoGPT speech model', () => {
 
   it('gives no price of an entry with no prices', () => {
     expect([nanogptSpeechEntryPrice({ id: 'test-speech' }), nanogptSpeechListPrice({ id: 'test-speech' })]).toStrictEqual([undefined, undefined])
+  })
+})
+
+// The `pricing` objects of music entries of the live audio list
+// (2026-12-07).
+const musicEntry = (id: string, pricing: Record<string, unknown>) => ({ id, pricing, supported_parameters: {} })
+const ELEVENLABS_V2 = musicEntry('elevenlabs/music/v2', {
+  per_billing_interval: 0.75,
+  billing_interval_seconds: 60,
+  billing_interval_label: 'started minute',
+  minimum: 0.75,
+  currency: 'USD',
+})
+const ACE_STEP = musicEntry('ACE-Step', { per_second: 0.0004, minimum: 0.05, currency: 'USD' })
+const ACE_TURBO = musicEntry('ACE-Step-v1.5-Turbo', { per_second: 0.0001, minimum: 0, currency: 'USD' })
+const MIRELO = musicEntry('mirelo-ai/sfx1.6/text-to-audio', { per_second: 0.01, minimum: 0.01, currency: 'USD', multiplier_parameter: 'num_samples', multiplier_min: 1, multiplier_max: 4 })
+const MUREKA_SONG = musicEntry('mureka-ai/mureka-v7.6/generate-song', { per_generation: 0.045, currency: 'USD', multiplier_parameter: 'number_of_songs' })
+const YUE = musicEntry('yue2-3b/text-to-music', { per_generation: 0.1, currency: 'USD' })
+const XL = musicEntry('ACE-Step-v1.5-XL-Turbo', {
+  billing: 'compute',
+  currency: 'USD',
+  default_prepaid_ceiling: 0.00528,
+  ceiling_step_parameter: 'steps',
+  reconciliation: 'reported_provider_cost_with_10_percent_markup_capped_at_prepaid_ceiling',
+})
+
+describe('the prices of a NanoGPT music model', () => {
+  const musicEntryPrice = (values: ParameterValues, mediaEntry: unknown) => clips.entryPrice?.('music', values, undefined, mediaEntry, {})
+  const musicListPrice = (mediaEntry: unknown) => nanogptFormat.listPrice?.('music', {}, undefined, mediaEntry, {})
+
+  // Live: $0.05 for 5 s of elevenlabs/music, $0.0031 for 31 s of ACE-Step
+  // v1.5 Turbo, $0.04 for two clips of 2 s of Mirelo.
+  it('gives the price of a length by the second, by the started step, and at least the least price', () => {
+    expect(musicEntryPrice({ duration: 31 }, ACE_TURBO)).toStrictEqual({ usd: 0.0031 })
+    expect(musicEntryPrice({ duration: 5 }, ACE_STEP)).toStrictEqual({ usd: 0.05 })
+    expect(musicEntryPrice({ duration: 200 }, ACE_STEP)).toStrictEqual({ usd: 0.08 })
+    expect(musicEntryPrice({ duration: 61 }, ELEVENLABS_V2)).toStrictEqual({ usd: 1.5 })
+    expect(musicEntryPrice({ duration: 3 }, ELEVENLABS_V2)).toStrictEqual({ usd: 0.75 })
+  })
+
+  it('multiplies the price of one clip by the count of clips of the field that the prices name', () => {
+    expect(musicEntryPrice({ duration: 2, num_samples: 2 }, MIRELO)).toStrictEqual({ usd: 0.04 })
+    expect(musicEntryPrice({ number_of_songs: 3 }, MUREKA_SONG)).toStrictEqual({ usd: 0.135 })
+    expect(musicEntryPrice({}, MUREKA_SONG)).toStrictEqual({ usd: 0.045 })
+    expect(musicEntryPrice({}, YUE)).toStrictEqual({ usd: 0.1 })
+    expect(musicEntryPrice({ number_of_songs: 1.5 }, MUREKA_SONG))
+      .toStrictEqual(priceError('the price is per clip, and the count of clips (`number_of_songs`) is no whole number over 0'))
+  })
+
+  it('gives the list price per clip, or per second with its step and its least price', () => {
+    expect(musicListPrice(MUREKA_SONG)).toStrictEqual({ unit: 'clip', usd: 0.045 })
+    expect(musicListPrice(ACE_STEP)).toStrictEqual({ unit: 'second', usd: 0.0004, note: 'at least $0.05' })
+    expect(musicListPrice(ACE_TURBO)).toStrictEqual({ unit: 'second', usd: 0.0001 })
+    expect(musicListPrice(ELEVENLABS_V2)).toStrictEqual({ unit: 'second', usd: roundedPrice(0.75 / 60), note: 'started minutes, at least $0.75' })
+  })
+
+  // A model with no default length makes a length that no data tells.
+  it('gives no price of a request with no length when the price is by the length', () => {
+    expect(musicEntryPrice({}, ACE_STEP)).toStrictEqual(priceError('the price is by the length, and the request has no length (`duration`)'))
+  })
+
+  it.each([
+    // HeartMuLa.
+    ['a least price with no rate', { per_second: 0, minimum: 0.1, currency: 'USD' }, 'the model tells only a least price ($0.10, `minimum`), and no rate over 0'],
+    ['no rate over 0', { per_generation: 0, currency: 'USD' }, 'the model tells no rate over 0'],
+    ['two rates over 0', { per_generation: 0.1, per_second: 0.01, currency: 'USD' }, 'the model tells several rates (`per_generation`, `per_second`), and no data tells which one applies'],
+    ['another currency', { per_generation: 0.1, currency: 'EUR' }, 'the prices are in EUR, not in USD'],
+    ['a rule that Dez does not know', { per_generation: 0.1, per_token: 0.01, currency: 'USD' }, 'no data tells the rule of the prices `per_token`'],
+    ['a step that is no number', { per_billing_interval: 0.75, billing_interval_seconds: 0, currency: 'USD' }, '`billing_interval_seconds` is no number over 0'],
+  ])('gives no price for %s', (_name, pricing, reason) => {
+    const entry = musicEntry('test-music', pricing)
+
+    expect([musicEntryPrice({ duration: 10 }, entry), musicListPrice(entry)]).toStrictEqual([priceError(reason), undefined])
+  })
+
+  // NanoGPT tells the cost of the compute only when the job ends.
+  it('gives no price of a model billed by its compute, and tells what the submit holds', () => {
+    expect(musicEntryPrice({}, XL)).toStrictEqual(priceError('the price is the cost of the compute of the job, which NanoGPT tells only when the job ends (`billing` `compute`); the submit holds $0.00528 for the default values (`default_prepaid_ceiling`)'))
+    expect(musicListPrice(XL)).toBeUndefined()
+  })
+
+  it('gives no price of an entry with no prices', () => {
+    expect([nanogptMusicEntryPrice({}, { id: 'test-music' }), nanogptMusicListPrice({ id: 'test-music' })]).toStrictEqual([undefined, undefined])
   })
 })

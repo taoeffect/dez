@@ -24,8 +24,8 @@ import {
 } from './modelParameters'
 import { roundedPrice } from './modelPrices'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_AUDIO_KINDS, NANOGPT_SPEECH_FACTS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
-import { nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
+import { nanogptMusicEntryPrice, nanogptMusicListPrice, nanogptSpeechEntryPrice, nanogptSpeechListPrice, nanogptVideoEntryPrice, nanogptVideoListPrice } from './nanogptPrices'
 import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
@@ -41,11 +41,11 @@ import { CLIP_KINDS, isClipKind, isTextKind, type ClipKind, type MediaKind } fro
 // model reads its parameters from the flat facts of its entry in the audio
 // list (`speechParameters`), with the facts of `NANOGPT_SPEECH_FACTS`; its
 // request goes to the speech route of the OpenAI form, which answers with
-// the clip, or with a job for some models. The prices of a video and a
-// speech model come from the `pricing` object of its entry
-// (nanogptPrices.ts). The format has no request of the music models yet,
-// so a request to one fails with a text that tells the user to choose
-// another model.
+// the clip, or with a job for some models. A music model reads the same
+// flat facts (`musicParameters`, `musicTextRules`), with the facts of
+// `NANOGPT_MUSIC_FACTS`, and its request goes to the same route, which
+// answers with a job. The prices of a video, a speech, and a music model
+// come from the `pricing` object of its entry (nanogptPrices.ts).
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/audio-models.md
 // https://docs.nano-gpt.com/api-reference/endpoint/image-api-models.md
@@ -360,10 +360,14 @@ function speechFacts(mediaEntry: unknown) {
   return isRecord(mediaEntry) ? ownEntry(NANOGPT_SPEECH_FACTS, mediaEntry.id) : undefined
 }
 
-// The speech formats that Dez asks NanoGPT for: the ones that it has a
-// file type for (mediaFiles.ts). The Qwen rows also list `pcm`: raw
+function musicFacts(mediaEntry: unknown) {
+  return isRecord(mediaEntry) ? ownEntry(NANOGPT_MUSIC_FACTS, mediaEntry.id) : undefined
+}
+
+// The audio formats that Dez asks NanoGPT for: the ones that it has a
+// file type for (mediaFiles.ts). The Qwen speech rows also list `pcm`: raw
 // samples, whose size no data of NanoGPT tells (`pcmSampleBits`).
-const SPEECH_FORMATS: ReadonlySet<OptionValue> = new Set(['mp3', 'wav', 'flac', 'aac', 'opus'])
+const AUDIO_FORMATS: ReadonlySet<OptionValue> = new Set(['mp3', 'wav', 'flac', 'aac', 'opus', 'ogg'])
 
 // The range rows of a speech entry (`{ min, max, default }`), in the order
 // of the settings popup, each with the step of the arrows of its field.
@@ -380,10 +384,10 @@ const SPEECH_RANGES: readonly { name: string, label: string, step: number, anyNu
 
 // A range row, with its default when the range takes it; none when the
 // row tells no range. A range with no `anyNumber` takes the whole steps
-// from `min`.
+// from `min`. The YuE rows name the bounds `minimum` and `maximum`.
 function speechRange(name: string, label: string, row: unknown, step: number, anyNumber: boolean): RangeParameter[] {
-  const min = numberValue(valueAtPath(row, 'min'))
-  const max = numberValue(valueAtPath(row, 'max'))
+  const min = numberValue(valueAtPath(row, 'min') ?? valueAtPath(row, 'minimum'))
+  const max = numberValue(valueAtPath(row, 'max') ?? valueAtPath(row, 'maximum'))
   if (min === undefined || max === undefined || !(min < max)) return []
   const range: RangeParameter = { name, label, min, max, step, ...(anyNumber && { anyNumber: true as const }) }
   const value = numberValue(valueAtPath(row, 'default'))
@@ -440,7 +444,7 @@ function speechInstructions(row: unknown): ModelParameter[] {
 // the facts that are no field.
 function speechParameters(mediaEntry: unknown): ModelParameter[] {
   const row = (name: string) => speechRow(mediaEntry, name)
-  const format = speechList('response_format', 'Format', row('response_format'), (value) => SPEECH_FORMATS.has(value))
+  const format = speechList('response_format', 'Format', row('response_format'), (value) => AUDIO_FORMATS.has(value))
   const ssml = row('enable_ssml')
   const ssmlDefault = valueAtPath(ssml, 'default')
   return [
@@ -463,6 +467,104 @@ function speechParameters(mediaEntry: unknown): ModelParameter[] {
 // nothing and tells the limit ("Text too long (10001 > 10000)").
 function speechTextRules(): ClipTextRules {
   return { minPromptLength: 1 }
+}
+
+// The range rows of a music entry that take whole numbers (`{ min, max,
+// default }`), in the order of the settings popup. ACE-Step v1.5 XL
+// Turbo refuses a number off the steps ("'steps' must be an integer
+// between 1 and 20", "'bpm' must be between 30 and 300 in increments of
+// 1"; checked live 2026-12-08).
+const MUSIC_RANGES: readonly { name: string, label: string }[] = [
+  { name: 'steps', label: 'Steps' },
+  { name: 'bpm', label: 'BPM' },
+  { name: 'seed', label: 'Seed' },
+]
+
+// The length of a music clip (`duration`, in seconds), from the flat
+// facts `min_duration`, `max_duration`, `duration_step` (missing: whole
+// seconds), and `default_duration`. NanoGPT makes and bills the least
+// length for a shorter one (ACE-Step v1.5 Turbo, checked live
+// 2026-12-08), so the range keeps the price of a request true. A model
+// with no default makes a length of its own, which no data tells, so the
+// price of a request with no length is not known (nanogptPrices.ts).
+function musicLength(row: (name: string) => unknown): ModelParameter[] {
+  const step = numberValue(row('duration_step'))
+  const bounds = { min: row('min_duration'), max: row('max_duration'), default: row('default_duration') }
+  return speechRange('duration', 'Length (seconds)', bounds, step !== undefined && step > 0 ? step : 1, false)
+}
+
+// The count of the clips of one request, in the field that the entry
+// names: `generation_count_parameter` (Mureka's `number_of_songs`, 1 to
+// `max_generations`) or `sample_count_parameter` (`num_samples`,
+// `min_samples` to `max_samples`). Its default is the least count: the
+// price is by the count (`multiplier_parameter` of `pricing`).
+function musicCount(row: (name: string) => unknown): ModelParameter[] {
+  const songs = nonEmptyText(row('generation_count_parameter'))
+  if (songs !== undefined) return speechRange(songs, 'Clips', { min: 1, max: row('max_generations'), default: 1 }, 1, false)
+  const samples = nonEmptyText(row('sample_count_parameter'))
+  if (samples === undefined) return []
+  return speechRange(samples, 'Clips', { min: row('min_samples'), max: row('max_samples'), default: row('min_samples') }, 1, false)
+}
+
+// The key of the music (`key_scale`), for a row that tells its form as a
+// text ("Note[#|b] major|minor"): a free text, with the example of
+// NanoGPT's refusal of another form ("Key must use a note and
+// major/minor scale, for example 'F# minor'.", checked live 2026-12-08).
+function musicKey(row: unknown): ModelParameter[] {
+  if (typeof row !== 'string') return []
+  return [{ name: 'key_scale', label: 'Key', options: [], custom: true, text: { placeholder: 'F# minor' } }]
+}
+
+// The parameters of a music model, from the flat facts of its entry that
+// are a request field. The rows that are plain lists (`output_format`,
+// `vocal_language`, `time_signature`) have no default: NanoGPT picks.
+// Dez leaves out the modes of ACE-Step v1.5 XL Turbo other than its
+// default text mode (`music_mode`), with their rows (`audio_url`,
+// `strength`, `repainting_start`, `repainting_end`): they need a song at a
+// web address or in NanoGPT's files, as `audio_url` refuses a data URL
+// ("'audio_url' must be an HTTP(S) URL or an audio UUID.", checked live
+// 2026-12-08). It leaves out `image_url` of Lyria 3.5 too: no check
+// showed what it does. The prompt and the lyrics are no parameters
+// (`musicTextRules`).
+function musicParameters(mediaEntry: unknown): ModelParameter[] {
+  const row = (name: string) => speechRow(mediaEntry, name)
+  return [
+    ...musicLength(row),
+    ...musicCount(row),
+    ...optionsParameter('output_format', 'Format', listedValues(row('output_format')).filter((format) => AUDIO_FORMATS.has(format))),
+    ...optionsParameter('vocal_language', 'Vocal language', listedValues(row('vocal_language'))),
+    ...optionsParameter('time_signature', 'Time signature', listedValues(row('time_signature'))),
+    ...musicKey(row('key_scale')),
+    ...MUSIC_RANGES.flatMap(({ name, label }) => speechRange(name, label, row(name), 1, false)),
+  ]
+}
+
+// The lyrics of a music model: the row of the model in
+// `NANOGPT_MUSIC_FACTS`, else the `lyrics` row of its entry (`required`:
+// true for YuE, false for ACE-Step v1.5 XL Turbo). None: the model takes
+// no lyrics.
+function musicLyrics(mediaEntry: unknown): ClipTextRules['lyrics'] {
+  const own = musicFacts(mediaEntry)?.lyrics
+  if (own) return { ...own }
+  const required = valueAtPath(speechRow(mediaEntry, 'lyrics'), 'required')
+  return typeof required === 'boolean' ? { required } : undefined
+}
+
+// The text rules of a music model. The speech route refuses an empty
+// `input` (400 `TTS_INVALID_TEXT`), and ACE-Step v1.5 XL Turbo a prompt of
+// fewer characters than `min_prompt_characters`, with no cost (checked
+// live 2026-12-08). As for speech (`speechTextRules`), Dez checks no most
+// length of the prompt (`max_chars`) or of the lyrics (`max_length`): a
+// text that is too long or too short gets a 400 that costs nothing and
+// tells the limits ("Lyrics must contain 10–3000 characters, or be
+// omitted.").
+function musicTextRules(mediaEntry: unknown): ClipTextRules {
+  const least = numberValue(speechRow(mediaEntry, 'min_prompt_characters'))
+  const lyrics = musicLyrics(mediaEntry)
+  return {
+    minPromptLength: least !== undefined && Number.isInteger(least) && least > 1 ? least : 1,
+    ...(lyrics && { lyrics }),
+  }
 }
 
 function isVideoKind(kind: ClipKind): boolean {
@@ -649,9 +751,16 @@ function clipKindRules(kind: ClipKind, clipKind: 'audio' | 'video', mediaEntry: 
   }
 }
 
-// The clip rules of a video model, as copies: the rows of the table share
-// their objects.
+// The clip rules of a model, as copies: the rows of the tables share
+// their objects. A video model reads the rows of its entry. A music model
+// takes only the clip of its row in `NANOGPT_MUSIC_FACTS` (the song that
+// Mureka's Extend Song extends), as a data URL in its field, at most
+// `NANOGPT_MAX_INPUT_BYTES`: no check sent one by a link.
 function clipRules(kind: MediaKind, _entry: unknown, mediaEntry: unknown): InputClipRules | undefined {
+  if (kind === 'music') {
+    const audio = musicFacts(mediaEntry)?.audio
+    return audio && cloneInputClipRules({ audio: { use: 'source', ...audio, maxBytes: NANOGPT_MAX_INPUT_BYTES } })
+  }
   if (!isClipKind(kind) || !isVideoKind(kind)) return undefined
   const audio = clipKindRules(kind, 'audio', mediaEntry)
   const video = clipKindRules(kind, 'video', mediaEntry)
@@ -702,7 +811,8 @@ function inputFileFields(input: ClipInput): Record<string, unknown> {
   return body
 }
 
-// Dez has no request of a NanoGPT music model yet.
+// Dez has no request of NanoGPT for a kind that none of its lists gives
+// (a voice change).
 function noClipRequest(): never {
   throw new ExplainedError('This provider has no request of this kind that Dez can use. Choose another model.')
 }
@@ -811,12 +921,19 @@ function speechFiles(answer: unknown, baseUrl: string): Extract<ClipLocation, { 
   return { fileUrls: [first, ...rest] }
 }
 
-// The cost of a done speech job: the submit cost, less what NanoGPT gave
-// back after the job (`billingReconciliationAmount`, when
-// `billingReconciliationRefunded` is true). Mureka's speech charges the
-// price of 60 s at the submit, and gives back the price of the time that
-// the speech did not take (checked live 2026-12-08).
-function speechCost(answer: unknown, submitCost: number | undefined): number | undefined {
+// The cost of a done speech or music job paid in USD: the cost that the
+// done answer tells (ACE-Step v1.5 XL Turbo holds a most price at the
+// submit, and its done answer tells the real one, with
+// `billingReconciled`; checked live 2026-12-08), else the submit cost,
+// less what NanoGPT gave back after the job
+// (`billingReconciliationAmount`, when `billingReconciliationRefunded` is
+// true). Mureka's speech charges the price of 60 s at the submit, and
+// gives back the price of the time that the speech did not take (checked
+// live 2026-12-08).
+function speechCost(answer: unknown, paidInUsd: boolean, submitCost: number | undefined): number | undefined {
+  if (!paidInUsd) return undefined
+  const finalCost = usageNumber(valueAtPath(answer, 'cost'))
+  if (finalCost !== undefined) return roundedPrice(finalCost)
   if (submitCost === undefined) return undefined
   const refunded = valueAtPath(answer, 'billingReconciliationRefunded') === true
   const refund = refunded ? usageNumber(valueAtPath(answer, 'billingReconciliationAmount')) ?? 0 : 0
@@ -825,15 +942,16 @@ function speechCost(answer: unknown, submitCost: number | undefined): number | u
 
 // The job of a speech model whose answer is JSON, not the clip (checked
 // live 2026-12-08: Elevenlabs-Turbo-V2.5 and Qwen-3-TTS-1.7B answer 200,
-// Mureka and Omnivoice 202). Dez asks for its state at the TTS status
-// route with the ticket of the submit: the docs ask for its `cost`,
+// Mureka and Omnivoice 202), and of every music model (each one that made
+// a song answered 202). Dez asks for its state at the TTS status route
+// with the ticket of the submit: the docs ask for its `cost`,
 // `paymentSource`, and `isApiRequest`, so that NanoGPT can give the money
 // back when the model's provider refuses the text after the charge. A
 // failed job costs nothing only when its answer tells that NanoGPT gave
 // the money back (`refundProcessed`, which a failed Mureka job of the same
 // route told); else Dez does not know its cost.
 function speechJob(baseUrl: string, modelId: string, data: unknown): ClipJob {
-  const { runId, ticket, submitCost } = jobTicket(data)
+  const { runId, ticket, paidInUsd, submitCost } = jobTicket(data)
   const query = new URLSearchParams({ runId, model: modelId })
   if (ticket.cost !== undefined) query.set('cost', String(ticket.cost))
   if (ticket.paymentSource !== undefined) query.set('paymentSource', String(ticket.paymentSource))
@@ -850,7 +968,7 @@ function speechJob(baseUrl: string, modelId: string, data: unknown): ClipJob {
         throw new JobNotMadeError(jobStateText(status, failureReason(answer)), valueAtPath(answer, 'refundProcessed') === true ? { cost: 0 } : {})
       }
       if (state !== 'completed') throw new UnusableAnswerError(`The job is in a state that Dez does not know (${jobStateText(status)}).`)
-      const cost = speechCost(answer, submitCost)
+      const cost = speechCost(answer, paidInUsd, submitCost)
       return { ...speechFiles(answer, baseUrl), ...(cost !== undefined && { cost }) }
     },
   }
@@ -880,20 +998,50 @@ function videoJob(baseUrl: string, data: unknown): ClipJob {
 }
 
 // The clip models: a video model reads the rows of its entry in the video
-// list, and a speech model the facts of its entry in the audio list. A
-// music model has no request yet.
+// list, and a speech or music model the facts of its entry in the audio
+// list.
 const clips: ClipFormat = {
-  parameters: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoParameters(mediaEntry) : kind === 'tts' ? speechParameters(mediaEntry) : []),
-  textRules: (kind, _entry, mediaEntry) => (isVideoKind(kind) ? videoTextRules(mediaEntry) : kind === 'tts' ? speechTextRules() : undefined),
-  entryPrice: (kind, values, _entry, mediaEntry) => (isVideoKind(kind) ? nanogptVideoEntryPrice(values, mediaEntry) : kind === 'tts' ? nanogptSpeechEntryPrice(mediaEntry) : undefined),
+  parameters: (kind, _entry, mediaEntry) => {
+    if (isVideoKind(kind)) return videoParameters(mediaEntry)
+    if (kind === 'tts') return speechParameters(mediaEntry)
+    return kind === 'music' ? musicParameters(mediaEntry) : []
+  },
+  textRules: (kind, _entry, mediaEntry) => {
+    if (isVideoKind(kind)) return videoTextRules(mediaEntry)
+    if (kind === 'tts') return speechTextRules()
+    return kind === 'music' ? musicTextRules(mediaEntry) : undefined
+  },
+  entryPrice: (kind, values, _entry, mediaEntry) => {
+    if (isVideoKind(kind)) return nanogptVideoEntryPrice(values, mediaEntry)
+    if (kind === 'tts') return nanogptSpeechEntryPrice(mediaEntry)
+    return kind === 'music' ? nanogptMusicEntryPrice(values, mediaEntry) : undefined
+  },
   // A video: the values of the rows of the model (a select value goes as
   // its text, as the rows list it), with the model, the prompt, and the
   // input files (`inputFileFields`). No `callback_url`: Dez asks for the
   // state. Speech: the speech route of the OpenAI form, for every speech
   // model (Mureka's too: it reads `input` there, checked live 2026-12-08).
-  // It answers with the clip, or with a job (`speechJob`).
+  // It answers with the clip, or with a job (`speechJob`). Music: the same
+  // route, which needs a text in `input`, with the prompt also in the
+  // field that the model reads it from (`NANOGPT_MUSIC_FACTS`), the lyrics
+  // in `lyrics`, and the song of an extend in its field.
   request: (kind, baseUrl, modelId, input) => {
-    if (kind === 'tts') return { url: `${trimTrailingSlashes(baseUrl)}/audio/speech`, body: { ...input.values, model: modelId, input: input.prompt } }
+    const speechUrl = `${trimTrailingSlashes(baseUrl)}/audio/speech`
+    if (kind === 'tts') return { url: speechUrl, body: { ...input.values, model: modelId, input: input.prompt } }
+    if (kind === 'music') {
+      const promptField = ownEntry(NANOGPT_MUSIC_FACTS, modelId)?.promptField
+      return {
+        url: speechUrl,
+        body: {
+          ...input.values,
+          model: modelId,
+          input: input.prompt,
+          ...(promptField !== undefined && { [promptField]: input.prompt }),
+          ...(input.lyrics !== undefined && { lyrics: input.lyrics }),
+          ...inputFileFields(input),
+        },
+      }
+    }
     if (!isVideoKind(kind)) noClipRequest()
     return {
       url: `${nativeApiRoot(baseUrl)}/generate-video`,
@@ -901,7 +1049,7 @@ const clips: ClipFormat = {
     }
   },
   job: (kind, baseUrl, modelId, data) => {
-    if (kind === 'tts') return speechJob(baseUrl, modelId, data)
+    if (kind === 'tts' || kind === 'music') return speechJob(baseUrl, modelId, data)
     if (!isVideoKind(kind)) throw new UnusableAnswerError(NOT_A_JOB)
     return videoJob(baseUrl, data)
   },
@@ -934,7 +1082,8 @@ export const nanogptFormat: MediaFormat = {
   listPrice: (kind, values, _entry, mediaEntry) => {
     if (!isClipKind(kind)) return undefined
     if (isVideoKind(kind)) return nanogptVideoListPrice(values, mediaEntry)
-    return kind === 'tts' ? nanogptSpeechListPrice(mediaEntry) : undefined
+    if (kind === 'tts') return nanogptSpeechListPrice(mediaEntry)
+    return kind === 'music' ? nanogptMusicListPrice(mediaEntry) : undefined
   },
   clips,
 }

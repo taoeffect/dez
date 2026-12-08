@@ -1,7 +1,7 @@
 import type { ClipEntryPrice } from './mediaFormats'
 import { lengthSeconds, videoPriceError } from './mediaFormatParts'
 import type { ParameterValues } from './modelParameters'
-import { inputLengthText, priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
+import { billingStepText, inputLengthText, priceNumber, roundedPrice, unitPrice, usdText, type InputLengthPrice, type ModelPrice } from './modelPrices'
 import { isRecord, ownEntry, valueAtPath } from './modelParsing'
 import { NANOGPT_SPEECH_FACTS, NANOGPT_VIDEO_INPUTS } from './nanogptModels'
 
@@ -373,4 +373,110 @@ export function nanogptSpeechListPrice(mediaEntry: unknown): ModelPrice | undefi
   const price = speechPrice(mediaEntry)
   if (price === undefined) return undefined
   return unitPrice(price.unit, price.usd, price.unit === 'clip' ? speechPriceNote(mediaEntry) : undefined)
+}
+
+// The keys of the `pricing` object of a music entry in the audio list
+// whose rule Dez knows (the music rows of the live list, 2026-12-07):
+// - `per_generation`: a price per clip;
+// - `per_second`: a price per second of the length that the request asks
+//   for (`duration`), at least `minimum` a clip;
+// - `per_billing_interval`: a price per started step of
+//   `billing_interval_seconds` of that length, at least `minimum`
+//   (`billing_interval_label` tells the step to people);
+// - `multiplier_parameter`: the request field of the count of clips, which
+//   multiplies the price (`multiplier_min` and `multiplier_max` are its
+//   limits, which the parameters of the model tell);
+// - `billing: compute`, with `default_prepaid_ceiling`,
+//   `ceiling_step_parameter`, and `reconciliation`: the price is the cost
+//   of the compute of the job, which NanoGPT tells only at its end.
+// A least price with no rate over 0 (HeartMuLa: `per_second: 0`,
+// `minimum: 0.1`) is no price: no data tells what the request costs over
+// it. Live checks of 2026-12-08 agree with these rules: `elevenlabs/music`
+// cost $0.05 for 5 s, `ACE-Step-v1.5-Turbo` $0.0031 for 31 s,
+// `sonilo/text-to-music` $0.03 for 12 s, `mirelo-ai/sfx1.6/text-to-audio`
+// $0.04 for two clips of 2 s, and Mureka v7.6 Generate Song $0.045.
+const MUSIC_PRICE_KEYS: ReadonlySet<string> = new Set([
+  'currency', 'per_generation', 'per_second', 'minimum',
+  'per_billing_interval', 'billing_interval_seconds', 'billing_interval_label',
+  'multiplier_parameter', 'multiplier_min', 'multiplier_max',
+  'billing', 'default_prepaid_ceiling', 'ceiling_step_parameter', 'reconciliation',
+])
+
+const MUSIC_RATES = ['per_generation', 'per_second', 'per_billing_interval'] as const
+
+// The `pricing` object of a music entry, with its one rate over 0 and its
+// least price; an error when Dez does not know its rule; undefined for an
+// entry with no `pricing`.
+function musicRate(mediaEntry: unknown): { pricing: Pricing, key: typeof MUSIC_RATES[number], usd: number, leastUsd: number } | { error: string } | undefined {
+  const pricing = valueAtPath(mediaEntry, 'pricing')
+  if (!isRecord(pricing)) return undefined
+  const unknownKeys = Object.keys(pricing).filter((key) => !MUSIC_PRICE_KEYS.has(key))
+  if (unknownKeys.length > 0) return priceError(`no data tells the rule of the prices ${unknownKeys.map(code).join(', ')}`)
+  if (pricing.currency !== undefined && pricing.currency !== 'USD') return priceError(`the prices are in ${String(pricing.currency)}, not in USD`)
+  if (pricing.billing === 'compute') {
+    const ceiling = rateNumber(pricing.default_prepaid_ceiling)
+    const hold = ceiling === undefined ? '' : `; the submit holds ${usdText(ceiling)} for the default values (${code('default_prepaid_ceiling')})`
+    return priceError(`the price is the cost of the compute of the job, which NanoGPT tells only when the job ends (${code('billing')} ${code('compute')})${hold}`)
+  }
+  if (pricing.billing !== undefined) return priceError(`no data tells the rule of ${code('billing')} ${JSON.stringify(pricing.billing)}`)
+  const rates = MUSIC_RATES.flatMap((key) => {
+    const usd = rateNumber(pricing[key])
+    return usd === undefined ? [] : [{ key, usd }]
+  })
+  const leastUsd = rateNumber(pricing.minimum) ?? 0
+  if (rates.length > 1) return priceError(`the model tells several rates (${rates.map(({ key }) => code(key)).join(', ')}), and no data tells which one applies`)
+  if (rates.length === 0) {
+    return priceError(leastUsd > 0
+      ? `the model tells only a least price (${usdText(leastUsd)}, ${code('minimum')}), and no rate over 0`
+      : 'the model tells no rate over 0')
+  }
+  return { pricing, ...rates[0], leastUsd }
+}
+
+// The count of the clips of a request: the value of the field that
+// `multiplier_parameter` names (with no value, NanoGPT makes one clip),
+// else 1.
+function musicCount(pricing: Pricing, values: ParameterValues): number | { error: string } {
+  const field = pricing.multiplier_parameter
+  if (field === undefined) return 1
+  if (typeof field !== 'string' || field === '') return priceError(`${code('multiplier_parameter')} is no field name`)
+  const count = values[field] ?? 1
+  return typeof count === 'number' && Number.isInteger(count) && count >= 1
+    ? count
+    : priceError(`the price is per clip, and the count of clips (${code(field)}) is no whole number over 0`)
+}
+
+/** The price of one request of a NanoGPT music model with `values`, from
+ *  its entry in the audio list (`ClipFormat.entryPrice`): the price of one
+ *  clip, for the length of the request when the rate is by the length,
+ *  times the count of clips. Undefined for an entry with no `pricing`. */
+export function nanogptMusicEntryPrice(values: ParameterValues, mediaEntry: unknown): ClipEntryPrice | undefined {
+  const rate = musicRate(mediaEntry)
+  if (rate === undefined || 'error' in rate) return rate
+  const count = musicCount(rate.pricing, values)
+  if (typeof count === 'object') return count
+  if (rate.key === 'per_generation') return { usd: roundedPrice(rate.usd * count) }
+  const seconds = secondsOf(values.duration)
+  if (seconds === undefined) return priceError('the price is by the length, and the request has no length (`duration`)')
+  let clipUsd = rate.usd * seconds
+  if (rate.key === 'per_billing_interval') {
+    const interval = rateNumber(rate.pricing.billing_interval_seconds)
+    if (interval === undefined) return priceError(`${code('billing_interval_seconds')} is no number over 0`)
+    clipUsd = Math.ceil(seconds / interval) * rate.usd
+  }
+  return { usd: roundedPrice(Math.max(clipUsd, rate.leastUsd) * count) }
+}
+
+/** The list price of a NanoGPT music model (`MediaFormat.listPrice`): per
+ *  clip, or per second of the length that a request asks for, with its
+ *  step and its least price in the note; undefined when Dez has no
+ *  price. */
+export function nanogptMusicListPrice(mediaEntry: unknown): ModelPrice | undefined {
+  const rate = musicRate(mediaEntry)
+  if (rate === undefined || 'error' in rate) return undefined
+  if (rate.key === 'per_generation') return unitPrice('clip', rate.usd)
+  const least = rate.leastUsd > 0 ? `at least ${usdText(rate.leastUsd)}` : undefined
+  if (rate.key === 'per_second') return unitPrice('second', rate.usd, least)
+  const interval = rateNumber(rate.pricing.billing_interval_seconds)
+  return interval === undefined ? undefined : unitPrice('second', rate.usd / interval, [billingStepText(interval), ...(least === undefined ? [] : [least])].join(', '))
 }

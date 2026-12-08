@@ -28,6 +28,14 @@ export const NANOGPT_AUDIO_KINDS: Readonly<Record<string, MediaKind | null>> = {
   // In the category `audio_analysis` too, but it takes its song only at a
   // public web address, which Dez cannot give (checked live 2026-12-07).
   'mureka-ai/describe-song': null,
+  // Music models in the category `audio_music` that make nothing without
+  // an input that Dez cannot give: a reference song only at a public web
+  // address (a data URL gets the free 400 "requires a valid http(s)
+  // reference audio URL", checked live 2026-12-08), and a source song or
+  // video in a field that the entry does not name.
+  'yue2-3b/music-to-music': null,
+  'minimax/music-cover': null,
+  'sonilo/video-to-music': null,
 }
 
 // The facts of a NanoGPT speech model that its entry in the audio list
@@ -58,6 +66,72 @@ export const NANOGPT_SPEECH_FACTS: Readonly<Record<string, NanogptSpeechFacts>> 
     voiceRequired: true,
     priceNote: 'at most; billed by the length of the speech',
   },
+}
+
+// The facts of a NanoGPT music model that its entry in the audio list does
+// not tell (`musicParameters`, `musicTextRules`, and the music request of
+// nanogptFormat.ts). Checked live 2026-12-08: most rows come from the 400
+// answers, which cost nothing, to a request with no prompt field or no
+// lyrics (their texts are in the comments).
+export interface NanogptMusicFacts {
+  // The request field, beside `input`, that the model reads the prompt
+  // from: Mureka reads only `prompt` ("Generate BGM requires prompt" with
+  // an `input`), and ACE-Step its style tags only from `tags` ("Style tags
+  // are required for ACE-Step" with an `input` and with a `style`). YuE's
+  // entry marks `style` required.
+  promptField?: 'prompt' | 'tags' | 'style'
+  // The model reads lyrics from `lyrics`; `required`: it makes nothing
+  // without them.
+  lyrics?: { required: boolean }
+  // The input audio clip of the model: the song that it extends.
+  audio?: NanogptClipFacts
+}
+
+const MUREKA_SONG: NanogptMusicFacts = { promptField: 'prompt', lyrics: { required: true } }
+const MUREKA_INSTRUMENTAL: NanogptMusicFacts = { promptField: 'prompt' }
+// "Extend Song requires audio", then "requires lyrics". The song goes as a
+// data URL in `audio`: a 10 s MP3 made a song of 49 s.
+const MUREKA_EXTEND: NanogptMusicFacts = {
+  ...MUREKA_SONG,
+  audio: { use: 'source', minClips: 1, maxClips: 1, fields: [{ name: 'audio' }] },
+}
+// "requires lyrics" (HeartMuLa, ACE-Step 1.5), "requires lyrics between 10
+// and 3000 characters" (MiniMax Music 02, 2.5, 2.6), and "requires lyrics
+// unless Instrumental Only is enabled" (MiniMax Music 3; no data tells the
+// field of that switch).
+const NEEDS_LYRICS: NanogptMusicFacts = { lyrics: { required: true } }
+
+export const NANOGPT_MUSIC_FACTS: Readonly<Record<string, NanogptMusicFacts>> = {
+  'mureka-ai/mureka-o2/generate-song': MUREKA_SONG,
+  'mureka-ai/mureka-v7.6/generate-song': MUREKA_SONG,
+  'mureka-ai/mureka-v8/generate-song': MUREKA_SONG,
+  'mureka-ai/mureka-v9/generate-song': MUREKA_SONG,
+  'mureka-ai/mureka-v9.5/generate-song': MUREKA_SONG,
+  'mureka-ai/mureka-v7.6/extend-song': MUREKA_EXTEND,
+  'mureka-ai/mureka-v8/extend-song': MUREKA_EXTEND,
+  'mureka-ai/mureka-v7.5/generate-bgm': MUREKA_INSTRUMENTAL,
+  'mureka-ai/mureka-v7.6/generate-bgm': MUREKA_INSTRUMENTAL,
+  'mureka-ai/mureka-v8/generate-bgm': MUREKA_INSTRUMENTAL,
+  'mureka-ai/mureka-v9/generate-bgm': MUREKA_INSTRUMENTAL,
+  'mureka-ai/mureka-v9.5/generate-bgm': MUREKA_INSTRUMENTAL,
+  // It writes the lyrics itself. It does not refuse an empty `input`: the
+  // job fails, and NanoGPT gives the money back.
+  'mureka-ai/mureka-v9.5/prompt-to-song': MUREKA_INSTRUMENTAL,
+  // "Provide exactly one of prompt or instrumental_id."
+  'mureka/api/generate/instrumental': MUREKA_INSTRUMENTAL,
+  // "Mureka Song requires lyrics or a prompt."
+  'mureka/api/generate/song': { promptField: 'prompt', lyrics: { required: false } },
+  // The description: "style tags and optional custom lyrics".
+  'ACE-Step': { promptField: 'tags', lyrics: { required: false } },
+  'ACE-Step-1.5': { ...NEEDS_LYRICS, promptField: 'tags' },
+  'HeartMuLa': NEEDS_LYRICS,
+  'Minimax-Music-02': NEEDS_LYRICS,
+  'Minimax-Music-2.5': NEEDS_LYRICS,
+  'Minimax-Music-2.6': NEEDS_LYRICS,
+  'minimax/music-3': NEEDS_LYRICS,
+  // It made a song with no `style`, from `input` and `lyrics`; its lyrics
+  // rule is in its entry.
+  'yue2-3b/text-to-music': { promptField: 'style' },
 }
 
 // The facts of the input clips of one kind that a row of
