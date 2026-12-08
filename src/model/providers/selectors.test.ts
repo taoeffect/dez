@@ -624,11 +624,12 @@ describe('model checks of a provider with the NanoGPT media lists', () => {
     ['pruna-ai/p-video/animate', 'videoToVideo', ['video'], 0],
     ['pixverse/motion-control/mimic', 'videoToVideo', ['video'], 0],
   ]
-  // Lyrics, a song that only a web address gives, and a voice clone are
-  // no models of Dez.
+  // A song that only a web address gives, a voice clone, and a model of the
+  // video list are no models of Dez.
   const AUDIO_KINDS = [
     ['ACE-Step', 'music', ['audio'], 1],
     ['Elevenlabs-V3', 'tts', ['audio'], 1],
+    ['mureka-ai/generate-lyrics', 'lyrics', ['text'], 1],
     ['mureka-ai/mureka-v7.6/recognize-song', 'transcription', ['text'], 1],
     ['mureka/api/generate/speech', 'tts', ['audio'], 1],
     ['whisper-1', 'transcription', ['text'], 1],
@@ -2548,10 +2549,12 @@ describe('the price of a clip', () => {
 
 // Elevenlabs-STT answers a transcription with a job (202): Dez asks for
 // its state at the status route of the transcription route, with the
-// ticket of the submit.
-describe('a transcription that the provider writes as a job', () => {
+// ticket of the submit. A model that writes lyrics answers with a job of
+// the speech route.
+describe('a text that the provider writes as a job', () => {
   const NANO_ROOT = MEDIA_BASE_URL.replace(/\/v1$/, '')
   const TICKET = { runId: 'run-1', cost: 0.0085, paymentSource: 'USD' }
+  const LYRICS = 'mureka-ai/generate-lyrics'
 
   it('asks for the state of the job, and gives its text at the cost that the done answer tells', async () => {
     vi.useFakeTimers()
@@ -2589,6 +2592,42 @@ describe('a transcription that the provider writes as a job', () => {
       const form = await requestForm(streamRequests[0])
       expect([form.get('model'), (form.get('audio') as File).name, jsonBody(streamRequests[1])]).toStrictEqual(['Elevenlabs-STT', 'clip.mp3', { ...TICKET, isApiRequest: true }])
       expect(steps.filter(({ phase }) => phase === 'queued')).toStrictEqual([{ phase: 'queued', jobId: 'run-1', resume: TICKET }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The done answer holds the lyrics as JSON text, and tells no cost.
+  it('sends the text of the message to a model that writes lyrics, and gives the title and the lyrics at the price of the submit', async () => {
+    vi.useFakeTimers()
+    try {
+      sbp('dez.model/customProviders/save', {
+        id: 'nano', name: 'Nano', baseUrl: MEDIA_BASE_URL, apiFormat: 'openai', models: [], fetchModels: true, auth: 'apiKey', mediaApi: { format: 'nanogpt' },
+      })
+      sbp('dez.model/modelCache/applyProviderResult', 'nano', {
+        ok: true,
+        models: [{ id: LYRICS, name: 'Mureka Generate Lyrics', provider: 'nano', outputs: ['text'], request: 'lyrics' }],
+        mediaEntries: new Map([[LYRICS, nanogptAudioEntry(LYRICS)]]),
+      })
+      const ticket = { runId: 'run-2', cost: 0.015, paymentSource: 'USD' }
+      const poll = `${NANO_ROOT}/tts/status?runId=run-2&model=mureka-ai%2Fgenerate-lyrics&cost=0.015&paymentSource=USD&isApiRequest=true`
+      const output = JSON.stringify({ title: 'Sunny Purr', lyrics: '[Verse]\nLa la' })
+      streamAnswers.set(`${NANO_ROOT}/tts`, () => ({ status: 202, json: { ...ticket, status: 'pending', model: LYRICS, charged: true, isApiRequest: true } }))
+      streamAnswers.set(poll, () => ({ status: 200, json: { status: 'completed', output, outputs: [output], contentType: 'application/json', model: LYRICS, cost: null } }))
+      const checks: Array<number | undefined> = []
+
+      const result = sbp('dez.provider/generateMedia', {
+        providerId: 'nano',
+        modelId: LYRICS,
+        kind: 'lyrics',
+        prompt: 'A cat in the sun',
+        beforeSend: (usd: number | undefined) => checks.push(usd),
+      }) as Promise<ProviderGenerateMediaResult>
+      await vi.advanceTimersByTimeAsync(5000)
+
+      expect([await result, checks]).toStrictEqual([{ media: [], clips: [], text: 'Sunny Purr\n\n[Verse]\nLa la', cost: 0.015 }, [0.015]])
+      expect(streamRequests.map(({ url }) => url)).toStrictEqual([`${NANO_ROOT}/tts`, poll])
+      expect(jsonBody(streamRequests[0])).toStrictEqual({ model: LYRICS, prompt: 'A cat in the sun' })
     } finally {
       vi.useRealTimers()
     }

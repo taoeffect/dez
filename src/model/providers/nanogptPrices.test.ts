@@ -6,6 +6,8 @@ import { nanogptFormat } from './nanogptFormat'
 import {
   nanogptImageListPrice,
   nanogptImagePrice,
+  nanogptLyricsEntryPrice,
+  nanogptLyricsListPrice,
   nanogptMusicEntryPrice,
   nanogptMusicListPrice,
   nanogptSpeechEntryPrice,
@@ -254,6 +256,25 @@ const XL = musicEntry('ACE-Step-v1.5-XL-Turbo', {
   ceiling_step_parameter: 'steps',
   reconciliation: 'reported_provider_cost_with_10_percent_markup_capped_at_prepaid_ceiling',
 })
+// Elevenlabs Sound Effects V3: a price per whole second, with its length
+// rows.
+const SFX_V3 = {
+  id: 'elevenlabs/sound-effects/v3',
+  pricing: {
+    per_second: 0.002,
+    minimum: 0,
+    currency: 'USD',
+    billing_unit: 'second',
+    billing_basis: 'requested_seconds_or_output_seconds',
+    rounding: 'whole_seconds_including_codec_padding_when_output_billed',
+    reservation: 'ceil(requested_seconds) + 1; automatic: 31',
+    reconciled_on_completion: true,
+  },
+  supported_parameters: {
+    duration: { label: 'Duration (seconds)', type: 'number', default: 5, min: 0.5, max: 30, step: 0.1 },
+    automatic_duration: { label: 'Automatic duration', type: 'boolean', default: false },
+  },
+}
 
 describe('the prices of a NanoGPT music model', () => {
   const musicEntryPrice = (values: ParameterValues, mediaEntry: unknown) => clips.entryPrice?.('music', values, undefined, mediaEntry, {})
@@ -290,6 +311,17 @@ describe('the prices of a NanoGPT music model', () => {
     expect(musicEntryPrice({}, ACE_STEP)).toStrictEqual(priceError('the price is by the length, and the request has no length (`duration`)'))
   })
 
+  // Live: $0.004 for 2 s of V3, after NanoGPT gave back the second more
+  // that the submit held. With an automatic length, the model picks it.
+  it('counts started seconds of a model billed by whole seconds, and gives no price when the model picks the length', () => {
+    const values = (chosen: Record<string, unknown>) => effectiveParameterValues(clips.parameters('music', undefined, SFX_V3, {}), chosen)
+
+    expect(musicEntryPrice(values({ duration: 2 }), SFX_V3)).toStrictEqual({ usd: 0.004 })
+    expect(musicEntryPrice(values({ duration: 2.3 }), SFX_V3)).toStrictEqual({ usd: 0.006 })
+    expect(musicEntryPrice(values({ automatic_duration: true }), SFX_V3)).toStrictEqual(priceError('the price is by the length, and the request has no length (`duration`)'))
+    expect(musicListPrice(SFX_V3)).toStrictEqual({ unit: 'second', usd: 0.002, note: 'whole seconds' })
+  })
+
   it.each([
     // HeartMuLa.
     ['a least price with no rate', { per_second: 0, minimum: 0.1, currency: 'USD' }, 'the model tells only a least price ($0.10, `minimum`), and no rate over 0'],
@@ -298,6 +330,10 @@ describe('the prices of a NanoGPT music model', () => {
     ['another currency', { per_generation: 0.1, currency: 'EUR' }, 'the prices are in EUR, not in USD'],
     ['a rule that Dez does not know', { per_generation: 0.1, per_token: 0.01, currency: 'USD' }, 'no data tells the rule of the prices `per_token`'],
     ['a step that is no number', { per_billing_interval: 0.75, billing_interval_seconds: 0, currency: 'USD' }, '`billing_interval_seconds` is no number over 0'],
+    ['a unit of the bill that Dez does not know', { per_second: 0.002, billing_unit: 'minute', currency: 'USD' }, 'no data tells the rule of `billing_unit` "minute"'],
+    ['a basis of the bill that Dez does not know', { per_second: 0.002, billing_basis: 'tokens', currency: 'USD' }, 'no data tells the rule of `billing_basis` "tokens"'],
+    ['a rounding that Dez does not know', { per_second: 0.002, rounding: 'nearest_second', currency: 'USD' }, 'no data tells the rule of `rounding` "nearest_second"'],
+    ['a unit of the bill with no rate per second', { per_generation: 0.1, billing_unit: 'second', currency: 'USD' }, '`billing_unit` goes with no rate per second'],
   ])('gives no price for %s', (_name, pricing, reason) => {
     const entry = musicEntry('test-music', pricing)
 
@@ -338,9 +374,9 @@ describe('the prices of a NanoGPT transcription model', () => {
     expect([4, 20.2].map((seconds) => inputLengthCost(price, [{ kind: 'audio', seconds }]))).toStrictEqual([roundedPrice(10 * perSecond), roundedPrice(21 * perSecond)])
   })
 
-  it('gives the price per request of a lyrics model', () => {
-    const lyrics = 'mureka-ai/mureka-v7.6/recognize-song'
-    expect([textEntryPrice(lyrics), textListPrice(lyrics)]).toStrictEqual([{ usd: 0.03 }, { unit: 'clip', usd: 0.03 }])
+  it('gives the price per request of a model that writes down lyrics', () => {
+    const reader = 'mureka-ai/mureka-v7.6/recognize-song'
+    expect([textEntryPrice(reader), textListPrice(reader)]).toStrictEqual([{ usd: 0.03 }, { unit: 'clip', usd: 0.03 }])
   })
 
   it.each([
@@ -352,6 +388,26 @@ describe('the prices of a NanoGPT transcription model', () => {
   ])('gives no price for %s', (_name, pricing) => {
     const entry = { id: 'test-stt', pricing }
     expect([nanogptTranscriptionEntryPrice(entry), nanogptTranscriptionListPrice(entry)]).toStrictEqual([undefined, undefined])
+  })
+})
+
+describe('the prices of a NanoGPT model that writes lyrics', () => {
+  const lyricsEntry = (pricing: Record<string, unknown>) => ({ id: 'test-lyrics', category: 'audio_lyrics', pricing, supported_parameters: {} })
+
+  // Live: each check cost the price of its entry.
+  it('gives the price per request of the entry', () => {
+    const entry = nanogptAudioEntry('mureka-ai/generate-lyrics')
+
+    expect(texts.entryPrice?.('lyrics', {}, undefined, entry, {})).toStrictEqual({ usd: 0.015 })
+    expect(nanogptFormat.listPrice?.('lyrics', {}, undefined, entry, {})).toStrictEqual({ unit: 'request', usd: 0.015 })
+  })
+
+  it.each([
+    ['a rule that Dez does not know', { per_generation: 0.01, per_token: 0.001, currency: 'USD' }],
+    ['another currency', { per_generation: 0.01, currency: 'EUR' }],
+    ['no rate over 0', { per_generation: 0, currency: 'USD' }],
+  ])('gives no price for %s', (_name, pricing) => {
+    expect([nanogptLyricsEntryPrice(lyricsEntry(pricing)), nanogptLyricsListPrice(lyricsEntry(pricing))]).toStrictEqual([undefined, undefined])
   })
 })
 

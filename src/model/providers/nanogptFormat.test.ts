@@ -6,7 +6,7 @@ import { inputImageRulesFor, type InputImageRules } from './clipImages'
 import type { ClipKindRules, InputClipRules, InputField } from './clipInputs'
 import { JobNotMadeError, UnusableAnswerError } from './errors'
 import type { ClipFormat, ClipInput, ClipJob, ImageAnswerFormat, MediaInput, TextFormat, TextJob } from './mediaFormats'
-import { OPEN_BOUND, type ModelParameter, type OptionsParameter } from './modelParameters'
+import { effectiveParameterValues, OPEN_BOUND, type ModelParameter, type OptionsParameter } from './modelParameters'
 import nanogptAudioList from './nanogptCatalog.audio.fixture.json'
 import nanogptVideoList from './nanogptCatalog.video.fixture.json'
 import { NANOGPT_MAX_INPUT_BYTES, nanogptFormat } from './nanogptFormat'
@@ -192,6 +192,24 @@ const MUREKA_BGM = musicEntry('mureka-ai/mureka-v7.6/generate-bgm', { max_genera
 const MUREKA_EXTEND = musicEntry('mureka-ai/mureka-v7.6/extend-song')
 const MIRELO = musicEntry('mirelo-ai/sfx1.6/text-to-audio', { min_duration: 1, max_duration: 60, sample_count_parameter: 'num_samples', min_samples: 1, max_samples: 4 })
 const ACE_STEP = musicEntry('ACE-Step', { min_duration: 5, max_duration: 240 })
+const SFX_V2 = musicEntry('elevenlabs/sound-effects/v2', { min_duration: 0.5, max_duration: 22 })
+// The rows of Elevenlabs Sound Effects V3 (2026-12-08), with no help and
+// no flat rows but its length.
+const SFX_V3 = musicEntry('elevenlabs/sound-effects/v3', {
+  duration: { label: 'Duration (seconds)', type: 'number', default: 5, min: 0.5, max: 30, step: 0.1 },
+  automatic_duration: { label: 'Automatic duration', type: 'boolean', default: false },
+  loop: { label: 'Seamless loop', type: 'boolean', default: false },
+  prompt_influence: { label: 'Prompt influence', type: 'number', default: 0.3, min: 0, max: 1, step: 0.05 },
+  output_format: {
+    label: 'Output format',
+    type: 'string',
+    default: 'mp3_44100_128',
+    options: [{ value: 'mp3_44100_128', label: 'MP3 · 44.1 kHz · 128 kbps' }, { value: 'opus_48000_128', label: 'Opus · 48 kHz · 128 kbps' }],
+  },
+  min_duration: 0.5,
+  max_duration: 30,
+  duration_step: 0.1,
+})
 
 describe('the parameters of a NanoGPT music model', () => {
   const musicParameters = (mediaEntry: unknown) => clips.parameters('music', undefined, mediaEntry, {})
@@ -226,6 +244,55 @@ describe('the parameters of a NanoGPT music model', () => {
   it('reads the bounds of a row named `minimum` and `maximum`, and drops the formats that Dez has no file type for', () => {
     expect(musicParameters(YUE_MUSIC)).toStrictEqual([{ name: 'seed', label: 'Seed', min: -1, max: 2147483647, step: 1, default: -1 }])
     expect(musicParameters(musicEntry('test-music', { output_format: ['pcm'] }))).toStrictEqual([])
+  })
+
+  // A live check asked V2 for 1 s.
+  it('takes any length of a model whose least length is no whole number', () => {
+    expect(musicParameters(SFX_V2)).toStrictEqual([{ name: 'duration', label: 'Length (seconds)', min: 0.5, max: 22, step: 0.5, anyNumber: true }])
+  })
+
+  it('reads the rows that tell their type and their label over the flat rows, and sends the length only when the model does not pick it', () => {
+    const parameters = musicParameters(SFX_V3)
+    const shown = { loop: false, prompt_influence: 0.3, output_format: 'mp3_44100_128' }
+
+    expect(parameters).toStrictEqual([
+      { name: 'duration', label: 'Duration (seconds)', min: 0.5, max: 30, step: 0.1, anyNumber: true, default: 5, shownWhen: { name: 'automatic_duration', values: [false] } },
+      { name: 'automatic_duration', label: 'Automatic duration', default: false },
+      { name: 'loop', label: 'Seamless loop', default: false },
+      { name: 'prompt_influence', label: 'Prompt influence', min: 0, max: 1, step: 0.05, anyNumber: true, default: 0.3 },
+      { name: 'output_format', label: 'Output format', options: ['mp3_44100_128', 'opus_48000_128'], optionLabels: ['MP3 · 44.1 kHz · 128 kbps', 'Opus · 48 kHz · 128 kbps'], default: 'mp3_44100_128' },
+    ])
+    expect(effectiveParameterValues(parameters, { duration: 2 })).toStrictEqual({ duration: 2, automatic_duration: false, ...shown })
+    expect(effectiveParameterValues(parameters, { duration: 2, automatic_duration: true })).toStrictEqual({ automatic_duration: true, ...shown })
+  })
+
+  it('keeps the formats of a typed row whose codec has a file type, with their labels, and drops a row with none', () => {
+    const formats = (options: unknown[], more: Record<string, unknown> = {}) => musicParameters(musicEntry('test-music', { output_format: { label: 'Format', type: 'string', options, ...more } }))
+
+    expect(formats([{ value: 'pcm_16000', label: 'PCM' }, { value: 'mp3_44100_128', label: 'MP3' }], { default: 'pcm_16000' }))
+      .toStrictEqual([{ name: 'output_format', label: 'Format', options: ['mp3_44100_128'], optionLabels: ['MP3'] }])
+    expect(formats([{ value: 'pcm_16000' }])).toStrictEqual([])
+  })
+})
+
+describe('the request kind of a model of the NanoGPT audio list', () => {
+  const kindOf = (id: string, category: string) => nanogptFormat.listModels?.(1, { data: [{ id, category }] })[0]?.request ?? null
+
+  it('gives a sound effect model the kind of music, a model that writes lyrics its kind, and Seed Audio speech', () => {
+    expect([
+      kindOf('elevenlabs/sound-effects/v3', 'audio_generation'),
+      kindOf('mureka-ai/extend-lyrics', 'audio_lyrics'),
+      kindOf('bytedance/seed-audio-1.0', 'audio_generation'),
+    ]).toStrictEqual(['music', 'lyrics', 'tts'])
+  })
+
+  // Each model that changes a clip needs it at a public web address.
+  it('gives no kind to a talk of two voices, to a model of the video list, and to a model that changes a clip', () => {
+    expect([
+      kindOf('mureka/api/generate/podcast', 'audio_generation'),
+      kindOf('mirelo-ai/sfx2.0', 'audio_generation'),
+      kindOf('elevenlabs/audio-isolation', 'audio_processing'),
+    ]).toStrictEqual([null, null, null])
   })
 })
 
@@ -882,7 +949,7 @@ describe('the job of a NanoGPT music model', () => {
   })
 })
 
-const LYRICS_MODEL = 'mureka-ai/mureka-v7.6/recognize-song'
+const SONG_READER = 'mureka-ai/mureka-v7.6/recognize-song'
 
 describe('the parameters and the input clip of a NanoGPT transcription model', () => {
   const textParameters = (mediaEntry: unknown) => texts.parameters?.('transcription', undefined, mediaEntry, {})
@@ -899,7 +966,7 @@ describe('the parameters and the input clip of a NanoGPT transcription model', (
 
   // NanoGPT then finds the language.
   it('gives no parameter to an entry with no language, or with only `auto`', () => {
-    for (const id of ['Whisper-Large-V3', LYRICS_MODEL]) expect(textParameters(nanogptAudioEntry(id))).toStrictEqual([])
+    for (const id of ['Whisper-Large-V3', SONG_READER]) expect(textParameters(nanogptAudioEntry(id))).toStrictEqual([])
     expect(textParameters({ id: 'test-stt', supported_parameters: { supported_languages: ['auto'] } })).toStrictEqual([])
   })
 
@@ -914,8 +981,8 @@ describe('the parameters and the input clip of a NanoGPT transcription model', (
       .toStrictEqual(audioRules(2_000_000, ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/ogg', 'audio/aac']))
   })
 
-  it('takes the song of a lyrics model as an MP3 or M4A file of at most the data limit', () => {
-    expect(textClipRules(nanogptAudioEntry(LYRICS_MODEL))).toStrictEqual(audioRules(NANOGPT_MAX_INPUT_BYTES, ['audio/mpeg', 'audio/mp4']))
+  it('takes the song of a model that writes down lyrics as an MP3 or M4A file of at most the data limit', () => {
+    expect(textClipRules(nanogptAudioEntry(SONG_READER))).toStrictEqual(audioRules(NANOGPT_MAX_INPUT_BYTES, ['audio/mpeg', 'audio/mp4']))
   })
 
   describe('the rows of `NANOGPT_TIMED_TRANSCRIPTION`', () => {
@@ -956,8 +1023,19 @@ describe('the request of a NanoGPT transcription', () => {
     expect(timeFields('Elevenlabs-STT')).toStrictEqual([])
   })
 
-  it('sends the song of a lyrics model as a data URL in a JSON body to the speech route', () => {
-    expect(textRequest(LYRICS_MODEL, { wordTimes: true })).toStrictEqual({ url: 'https://api.nano-gpt.com/api/tts', body: { model: LYRICS_MODEL, audio: 'data:audio/mpeg;base64,AQID' } })
+  it('sends the song of a model that writes down lyrics as a data URL in a JSON body to the speech route', () => {
+    expect(textRequest(SONG_READER, { wordTimes: true })).toStrictEqual({ url: 'https://api.nano-gpt.com/api/tts', body: { model: SONG_READER, audio: 'data:audio/mpeg;base64,AQID' } })
+  })
+})
+
+describe('the request of a NanoGPT model that writes lyrics', () => {
+  const lyricsRequest = (modelId: string) => texts.request('lyrics', `${BASE_URL}/`, modelId, { prompt: 'A cat in the sun', images: [], values: {} })
+
+  // Each model refuses a request with no text in its field, with no cost.
+  it('sends the text of the message in the field of the model to the speech route', () => {
+    expect(lyricsRequest('mureka-ai/generate-lyrics')).toStrictEqual({ url: 'https://api.nano-gpt.com/api/tts', body: { model: 'mureka-ai/generate-lyrics', prompt: 'A cat in the sun' } })
+    expect(lyricsRequest('mureka/api/generate/lyrics').body).toStrictEqual({ model: 'mureka/api/generate/lyrics', prompt: 'A cat in the sun' })
+    expect(lyricsRequest('mureka-ai/extend-lyrics').body).toStrictEqual({ model: 'mureka-ai/extend-lyrics', lyrics: 'A cat in the sun' })
   })
 })
 
@@ -1092,7 +1170,7 @@ describe('the job of a NanoGPT transcription', () => {
 })
 
 // The answers of a live job (2026-12-07), with fewer lines and words.
-const LYRICS_SUBMIT = { status: 'pending', runId: 'fae3bd1b90e04f1e9b7d427ee1efd96c', model: LYRICS_MODEL, charged: true, cost: 0.03, paymentSource: 'USD', isApiRequest: true }
+const LYRICS_SUBMIT = { status: 'pending', runId: 'fae3bd1b90e04f1e9b7d427ee1efd96c', model: SONG_READER, charged: true, cost: 0.03, paymentSource: 'USD', isApiRequest: true }
 const LYRICS = {
   duration: 9795,
   lyrics_sections: [
@@ -1106,10 +1184,10 @@ const LYRICS = {
     { end: 9366, lines: [{ start: 7000, end: 9366, text: 'Like a diamond in the sky' }] },
   ],
 }
-const lyricsDone = (lyrics: unknown) => ({ status: 'completed', outputs: [JSON.stringify(lyrics)], output: JSON.stringify(lyrics), contentType: 'application/json', model: LYRICS_MODEL })
+const lyricsDone = (lyrics: unknown) => ({ status: 'completed', outputs: [JSON.stringify(lyrics)], output: JSON.stringify(lyrics), contentType: 'application/json', model: SONG_READER })
 
-describe('the job of a NanoGPT lyrics model', () => {
-  const lyricsJob = (data: unknown = LYRICS_SUBMIT) => textJob(LYRICS_MODEL, data) as TextJob
+describe('the job of a NanoGPT model that writes down lyrics', () => {
+  const lyricsJob = (data: unknown = LYRICS_SUBMIT) => textJob(SONG_READER, data) as TextJob
 
   it('asks for the state of the job at the speech status route', () => {
     expect([lyricsJob().poll, lyricsJob().resume]).toStrictEqual([
@@ -1145,6 +1223,39 @@ describe('the job of a NanoGPT lyrics model', () => {
     }
     const failed = { status: 'error', error: 'Audio generation failed', refundAttempted: true, refundProcessed: true, rateLimited: false, terminal: true }
     expect(thrownError(() => lyricsJob().state(failed))).toStrictEqual(new JobNotMadeError('State: error: Audio generation failed', { cost: 0 }))
+  })
+})
+
+const WRITER = 'mureka/api/generate/lyrics'
+// The answers of a live job (2026-12-07), with a made-up run id and fewer
+// lines. The done answer tells no cost.
+const WRITER_SUBMIT = { status: 'pending', runId: 'b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6', model: WRITER, charged: true, cost: 0.01485, paymentSource: 'USD', isApiRequest: true }
+const written = (output: unknown) => ({ status: 'completed', output: JSON.stringify(output), contentType: 'application/json', model: WRITER, cost: null, terminal: true })
+
+describe('the job of a NanoGPT model that writes lyrics', () => {
+  const writerJob = (data: unknown = WRITER_SUBMIT) => texts.job?.('lyrics', BASE_URL, WRITER, data) as TextJob
+
+  it('asks for the state of the job at the speech status route', () => {
+    expect(writerJob().poll).toStrictEqual({ url: `https://api.nano-gpt.com/api/tts/status?runId=${WRITER_SUBMIT.runId}&model=mureka%2Fapi%2Fgenerate%2Flyrics&cost=0.01485&paymentSource=USD&isApiRequest=true` })
+  })
+
+  // Mureka Extend Lyrics gives only the lyrics that it adds.
+  it('gives the title, a blank line, and the lyrics, at the submit cost', () => {
+    expect(writerJob().state(written({ title: 'Sunny Purr', lyrics: '[Verse]\nTail is twitching in the grass' })))
+      .toStrictEqual({ text: 'Sunny Purr\n\n[Verse]\nTail is twitching in the grass', cost: 0.01485 })
+    expect(writerJob().state(written({ lyrics: 'In the soft warm rays, her dreams take flight' }))).toStrictEqual({ text: 'In the soft warm rays, her dreams take flight', cost: 0.01485 })
+    expect(texts.parseResponse('lyrics', written({ lyrics: 'La la' }))).toStrictEqual({ text: 'La la' })
+  })
+
+  // Mureka Generate Lyrics also lists its output in `outputs`.
+  it('reads the first output of the list when the answer has no `output`', () => {
+    expect(writerJob().state({ status: 'completed', outputs: [JSON.stringify({ lyrics: 'La la' })] })).toStrictEqual({ text: 'La la', cost: 0.01485 })
+  })
+
+  it('fails a done job whose output holds no lyrics', () => {
+    for (const answer of [{ status: 'completed' }, written({ title: 'Sunny Purr' }), written({ lyrics: ' ' }), { status: 'completed', output: 'not JSON' }]) {
+      expect(thrownError(() => writerJob().state(answer))).toStrictEqual(new UnusableAnswerError('The job is done, and its answer holds no lyrics.'))
+    }
   })
 })
 

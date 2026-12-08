@@ -8,7 +8,7 @@ import { lyricsHowTo } from '../providers/clipText'
 import type { ChatClipRules } from '../providers/config'
 import { toolsApply } from '../providers/modelToggles'
 import { TOOLS_SETTING_KEY } from '../providers/toolsSetting'
-import { CLIP_KINDS, effectiveRequest, isClipKind, isTextKind, type MediaKind, type ModelInfo, type NoPromptKind, type ProviderInputImageRules } from '../providers/types'
+import { CLIP_KINDS, effectiveRequest, isClipKind, isTextKind, type MediaKind, type ModelInfo, type NoPromptKind, type ProviderInputImageRules, type TextKind } from '../providers/types'
 
 // The `usage` of a `model_info` result: how a request to a model is formed,
 // what it needs, and what comes back. Each text tells what the code that
@@ -107,6 +107,9 @@ export const USAGE_TEXTS = {
   audioResult: 'It answers with an audio clip, which the reply shows as a player with a new id.',
   videoResult: 'It answers with a video clip, which the reply shows as a player with a new id.',
   transcriptResult: 'It answers with the words of the speech, which go into the reply as text.',
+  // The NanoGPT lyrics format puts a title that the model gives on the
+  // first line (`writtenLyricsResult`, nanogptFormat.ts).
+  lyricsResult: 'It answers with the lyrics of a song, with its title on the first line when the model gives one, which go into the reply as text.',
   noClips: 'It takes no input clip: the clips of the message (pasted, or named with @id) do not go.',
   // `clipTagProblem`, `clipFileProblem` (clipInputs.ts). Dez cuts no clip of
   // a request, and the WAV copy (`wavCopyReason`) is its one conversion, so
@@ -242,6 +245,13 @@ const MEDIA_USAGE: Readonly<MediaUsage> = {
   videoToVideo: { prompt: 'The text of the message tells what to change; a video upscale model gets no text.', images: 'It is a reference for the new video, such as the person that a motion control model moves.' },
   voiceChange: {},
   transcription: {},
+  lyrics: { prompt: 'The text of the message is the prompt: what the song is about, or, for a model that goes on from lyrics, the lyrics to go on from.' },
+}
+
+// The last text of a model whose answer is text.
+const TEXT_RESULTS: Readonly<Record<TextKind, string>> = {
+  transcription: USAGE_TEXTS.transcriptResult,
+  lyrics: USAGE_TEXTS.lyricsResult,
 }
 
 /** What `model_info` knows besides the cached model, for `modelUsage`. */
@@ -339,7 +349,7 @@ function mediaUsage(kind: MediaKind, model: ModelInfo, facts: UsageFacts): strin
     ...(model.parameters ? [USAGE_TEXTS.parameters] : []),
     // Both media formats name the voice of a speech request `voice`.
     ...(kind === 'tts' && model.parameters?.some((parameter) => parameter.name === 'voice') ? [USAGE_TEXTS.ttsVoice] : []),
-    isTextKind(kind) ? USAGE_TEXTS.transcriptResult : !isClipKind(kind) ? USAGE_TEXTS.imageResult : CLIP_KINDS[kind] === 'audio' ? USAGE_TEXTS.audioResult : USAGE_TEXTS.videoResult,
+    isTextKind(kind) ? TEXT_RESULTS[kind] : !isClipKind(kind) ? USAGE_TEXTS.imageResult : CLIP_KINDS[kind] === 'audio' ? USAGE_TEXTS.audioResult : USAGE_TEXTS.videoResult,
   ]
 }
 

@@ -395,12 +395,36 @@ export function nanogptSpeechListPrice(mediaEntry: unknown): ModelPrice | undefi
 // cost $0.05 for 5 s, `ACE-Step-v1.5-Turbo` $0.0031 for 31 s,
 // `sonilo/text-to-music` $0.03 for 12 s, `mirelo-ai/sfx1.6/text-to-audio`
 // $0.04 for two clips of 2 s, and Mureka v7.6 Generate Song $0.045.
+// The rows of Elevenlabs Sound Effects V3 also tell:
+// - `billing_unit`: `second`, the unit of `per_second`;
+// - `billing_basis`: `requested_seconds_or_output_seconds`, the length
+//   that the request asks for, or that of the clip;
+// - `rounding`: whole seconds (`whole_seconds_…`); Dez counts started
+//   seconds of the length of the request, so a price is never too low by
+//   the rounding;
+// - `reservation`, `reconciled_on_completion`: the submit holds the price
+//   of one second more (of 31 s for a length that the model picks), and
+//   the done answer tells what NanoGPT gave back (`speechCost`,
+//   nanogptFormat.ts).
+// A live check of 2026-12-08 asked V3 for 2 s: the submit held $0.006, and
+// NanoGPT gave back $0.002 of it ($0.004 for 2 s).
 const MUSIC_PRICE_KEYS: ReadonlySet<string> = new Set([
   'currency', 'per_generation', 'per_second', 'minimum',
   'per_billing_interval', 'billing_interval_seconds', 'billing_interval_label',
   'multiplier_parameter', 'multiplier_min', 'multiplier_max',
   'billing', 'default_prepaid_ceiling', 'ceiling_step_parameter', 'reconciliation',
+  'billing_unit', 'billing_basis', 'rounding', 'reservation', 'reconciled_on_completion',
 ])
+
+// The values of the keys of a music entry's `pricing` that tell how
+// NanoGPT counts the seconds of a `per_second` rate.
+const MUSIC_BILLING_UNITS: ReadonlySet<unknown> = new Set(['second'])
+const MUSIC_BILLING_BASES: ReadonlySet<unknown> = new Set(['requested_seconds_or_output_seconds'])
+
+// Whether a music entry bills whole seconds (`rounding`).
+function billsWholeSeconds(pricing: Pricing): boolean {
+  return typeof pricing.rounding === 'string' && pricing.rounding.startsWith('whole_seconds')
+}
 
 const MUSIC_RATES = ['per_generation', 'per_second', 'per_billing_interval'] as const
 
@@ -419,6 +443,9 @@ function musicRate(mediaEntry: unknown): { pricing: Pricing, key: typeof MUSIC_R
     return priceError(`the price is the cost of the compute of the job, which NanoGPT tells only when the job ends (${code('billing')} ${code('compute')})${hold}`)
   }
   if (pricing.billing !== undefined) return priceError(`no data tells the rule of ${code('billing')} ${JSON.stringify(pricing.billing)}`)
+  if (pricing.billing_unit !== undefined && !MUSIC_BILLING_UNITS.has(pricing.billing_unit)) return priceError(`no data tells the rule of ${code('billing_unit')} ${JSON.stringify(pricing.billing_unit)}`)
+  if (pricing.billing_basis !== undefined && !MUSIC_BILLING_BASES.has(pricing.billing_basis)) return priceError(`no data tells the rule of ${code('billing_basis')} ${JSON.stringify(pricing.billing_basis)}`)
+  if (pricing.rounding !== undefined && !billsWholeSeconds(pricing)) return priceError(`no data tells the rule of ${code('rounding')} ${JSON.stringify(pricing.rounding)}`)
   const rates = MUSIC_RATES.flatMap((key) => {
     const usd = rateNumber(pricing[key])
     return usd === undefined ? [] : [{ key, usd }]
@@ -430,6 +457,7 @@ function musicRate(mediaEntry: unknown): { pricing: Pricing, key: typeof MUSIC_R
       ? `the model tells only a least price (${usdText(leastUsd)}, ${code('minimum')}), and no rate over 0`
       : 'the model tells no rate over 0')
   }
+  if (pricing.billing_unit !== undefined && rates[0].key !== 'per_second') return priceError(`${code('billing_unit')} goes with no rate per second`)
   return { pricing, ...rates[0], leastUsd }
 }
 
@@ -456,8 +484,9 @@ export function nanogptMusicEntryPrice(values: ParameterValues, mediaEntry: unkn
   const count = musicCount(rate.pricing, values)
   if (typeof count === 'object') return count
   if (rate.key === 'per_generation') return { usd: roundedPrice(rate.usd * count) }
-  const seconds = secondsOf(values.duration)
-  if (seconds === undefined) return priceError('the price is by the length, and the request has no length (`duration`)')
+  const asked = secondsOf(values.duration)
+  if (asked === undefined) return priceError('the price is by the length, and the request has no length (`duration`)')
+  const seconds = billsWholeSeconds(rate.pricing) ? Math.ceil(asked) : asked
   let clipUsd = rate.usd * seconds
   if (rate.key === 'per_billing_interval') {
     const interval = rateNumber(rate.pricing.billing_interval_seconds)
@@ -476,7 +505,7 @@ export function nanogptMusicListPrice(mediaEntry: unknown): ModelPrice | undefin
   if (rate === undefined || 'error' in rate) return undefined
   if (rate.key === 'per_generation') return unitPrice('clip', rate.usd)
   const least = rate.leastUsd > 0 ? `at least ${usdText(rate.leastUsd)}` : undefined
-  if (rate.key === 'per_second') return unitPrice('second', rate.usd, least)
+  if (rate.key === 'per_second') return unitPrice('second', rate.usd, [...(billsWholeSeconds(rate.pricing) ? ['whole seconds'] : []), ...(least === undefined ? [] : [least])].join(', '))
   const interval = rateNumber(rate.pricing.billing_interval_seconds)
   return interval === undefined ? undefined : unitPrice('second', rate.usd / interval, [billingStepText(interval), ...(least === undefined ? [] : [least])].join(', '))
 }
@@ -549,6 +578,34 @@ export function nanogptTranscriptionListPrice(mediaEntry: unknown): ModelPrice |
   const price = transcriptionPrice(mediaEntry)
   if (price === undefined) return undefined
   return 'usd' in price ? unitPrice('clip', price.usd) : unitPrice('second', price.byInputLength.usdPerSecond, inputLengthText(price.byInputLength))
+}
+
+// The keys of the `pricing` object of a lyrics entry in the audio list
+// (the `audio_lyrics` rows of the live list, 2026-12-08): a price per
+// request (`per_generation`). Live checks of 2026-12-07 cost the list
+// price.
+const LYRICS_PRICE_KEYS: ReadonlySet<string> = new Set(['currency', 'per_generation'])
+
+function lyricsPrice(mediaEntry: unknown): number | undefined {
+  const pricing = valueAtPath(mediaEntry, 'pricing')
+  if (!isRecord(pricing) || Object.keys(pricing).some((key) => !LYRICS_PRICE_KEYS.has(key))) return undefined
+  if (pricing.currency !== undefined && pricing.currency !== 'USD') return undefined
+  const usd = rateNumber(pricing.per_generation)
+  return usd === undefined ? undefined : roundedPrice(usd)
+}
+
+/** The price of one request of a NanoGPT lyrics model, from its entry in
+ *  the audio list (`TextFormat.entryPrice`); undefined when Dez has no
+ *  price. */
+export function nanogptLyricsEntryPrice(mediaEntry: unknown): ClipEntryPrice | undefined {
+  const usd = lyricsPrice(mediaEntry)
+  return usd === undefined ? undefined : { usd }
+}
+
+/** The list price of a NanoGPT lyrics model (`MediaFormat.listPrice`): per
+ *  request; undefined when Dez has no price. */
+export function nanogptLyricsListPrice(mediaEntry: unknown): ModelPrice | undefined {
+  return unitPrice('request', lyricsPrice(mediaEntry))
 }
 
 // The keys of the `pricing` object of an entry in the image list whose

@@ -191,6 +191,7 @@ describe('price texts', () => {
     expect(priceText({ unit: 'second', usd: 0.006, note: 'turbo' })).toBe('$0.006 per second (turbo)')
     expect(priceText({ unit: 'image', usd: 0.04 })).toBe('$0.04 per image')
     expect(priceText({ unit: 'clip', usd: 1.2 })).toBe('$1.20 per clip')
+    expect(priceText({ unit: 'request', usd: 0.015 })).toBe('$0.015 per request')
   })
 })
 

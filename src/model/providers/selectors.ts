@@ -1211,7 +1211,7 @@ export default sbp('sbp/selectors/register', {
       const explained = explainedProviderError(provider, error, reader)
       if (jobId === null) throw explained
       const stopped = signal?.aborted === true
-      const made = isClipKind(kind) ? 'clip' : isTextKind(kind) ? 'transcription' : 'image'
+      const made = isClipKind(kind) ? 'clip' : isTextKind(kind) ? 'text' : 'image'
       console.error(`The ${made} job ${jobId} of ${provider.name} (model ${modelId}) ${stopped ? 'was stopped' : 'failed'}:`, error)
       if (stopped) throw error
       // A provider takes the money for a job when it starts, so the text

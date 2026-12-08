@@ -536,7 +536,8 @@ export class Provider {
     return format.parseResponse(kind, head, body)
   }
 
-  // The request for a model of a text request kind (a transcription).
+  // The request for a model of a text request kind (a transcription, or
+  // lyrics).
   textRequest(kind: TextKind, modelId: string, input: MediaInput, secret: Secret<string> | null): NativeHttpRequest {
     return this.mediaApiRequest(this.withModelBody(kind, modelId, this.textFormat().request(kind, this.config.baseUrl, modelId, input)), secret)
   }
@@ -765,7 +766,7 @@ export class Provider {
 
   private textFormat(): TextFormat {
     const { texts } = this.mediaFormat()
-    if (!texts) throw new ProviderError(`${this.name} has no transcription API that Dez can use. Choose another model.`, this.id)
+    if (!texts) throw new ProviderError(`${this.name} has no API for transcriptions or lyrics that Dez can use. Choose another model.`, this.id)
     return texts
   }
 

@@ -36,9 +36,12 @@ export type ProviderId = string
 // larger copy), or the speech of an audio clip in another voice.
 // `transcription`: the media API writes down the speech of an audio clip
 // of the message, and the reply is that text.
-// The clip that each of the last three needs is `NEEDS_INPUT_CLIP`
-// (clipInputs.ts).
-export const MEDIA_KINDS = ['image', 'imageEdit', 'upscale', 'tts', 'music', 'video', 'imageToVideo', 'videoToVideo', 'voiceChange', 'transcription'] as const
+// `lyrics`: the media API writes the lyrics of a song from the text of the
+// message (a theme, or lyrics to go on from), and the reply is that text.
+// It takes no clip.
+// The clip that each of `videoToVideo`, `voiceChange`, and `transcription`
+// needs is `NEEDS_INPUT_CLIP` (clipInputs.ts).
+export const MEDIA_KINDS = ['image', 'imageEdit', 'upscale', 'tts', 'music', 'video', 'imageToVideo', 'videoToVideo', 'voiceChange', 'transcription', 'lyrics'] as const
 
 export type MediaKind = (typeof MEDIA_KINDS)[number]
 
@@ -67,8 +70,9 @@ export function isClipKind(kind: ModelRequest): kind is ClipKind {
 }
 
 // The media kinds whose answer is text, which goes into the reply as the
-// model's text (`MediaFormat.texts`).
-export const TEXT_KINDS = ['transcription'] as const satisfies readonly MediaKind[]
+// model's text (`MediaFormat.texts`): a transcription of a clip, and
+// lyrics.
+export const TEXT_KINDS = ['transcription', 'lyrics'] as const satisfies readonly MediaKind[]
 
 export type TextKind = (typeof TEXT_KINDS)[number]
 

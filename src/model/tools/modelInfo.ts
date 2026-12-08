@@ -164,6 +164,7 @@ export type ModelInfoCost =
   | { usdPerSecond: number, note?: string }
   | { usdPerImage: number, note?: string }
   | { usdPerClip: number, note?: string }
+  | { usdPerRequest: number, note?: string }
   | { error: string }
 
 function listPriceCost(price: ModelPrice): ModelInfoCost {
@@ -181,6 +182,7 @@ function listPriceCost(price: ModelPrice): ModelInfoCost {
     case 'second': return { usdPerSecond: price.usd, ...note }
     case 'image': return { usdPerImage: price.usd, ...note }
     case 'clip': return { usdPerClip: price.usd, ...note }
+    case 'request': return { usdPerRequest: price.usd, ...note }
   }
 }
 

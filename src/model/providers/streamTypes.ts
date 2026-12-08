@@ -190,7 +190,8 @@ export interface ProviderGenerateMediaResult {
   // The image files that the model made, in the provider's order.
   media: GeneratedMedia[]
   clips: GeneratedClip[]
-  // The text that the model wrote (a transcription), which can be empty.
+  // The text that the model wrote (a transcription, or lyrics), which can
+  // be empty.
   text?: string
   // With `wordTimes`: the times that the model gave with `text`. Absent
   // when it gave none, or when the API cannot give them.

@@ -1372,16 +1372,17 @@ function clearMediaReply(conversationId: string, jobId: string): void {
 // are saved in the generated image folder, and the section gets a
 // reference to each. A clip (audio, video) is not saved: the section gets
 // a media tag (mediaTags.ts) whose source is the provider's URL, or a temp
-// copy until the user saves the clip. A transcription model's text goes
-// into the section as the text of a chat reply. The request sets the
-// model's parameters to the values that the user chose in the provider
-// settings popup, and sends the lyrics that the message holds to a model
-// that takes lyrics; an edit, an upscale, and a video request send the
-// images of the message, and a request of a model that takes clips the
-// clips that it holds or names (`mediaRequestInput`). Images and clips get
-// new ids of the one id sequence. A reply of an earlier start of Dez
-// (`args.resume`) sends no request: it asks the provider for its job again,
-// with its stored quote. Ends the reply, except when it throws.
+// copy until the user saves the clip. The text of a transcription or a
+// lyrics model goes into the section as the text of a chat reply. The
+// request sets the model's parameters to the values that the user chose
+// in the provider settings popup, and sends the lyrics that the message
+// holds to a model that takes lyrics; an edit, an upscale, and a video
+// request send the images of the message, and a request of a model that
+// takes clips the clips that it holds or names (`mediaRequestInput`).
+// Images and clips get new ids of the one id sequence. A reply of an
+// earlier start of Dez (`args.resume`) sends no request: it asks the
+// provider for its job again, with its stored quote. Ends the reply,
+// except when it throws.
 async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: MediaKind): Promise<void> {
   const requestId = crypto.randomUUID()
   reply.requestId = requestId
@@ -1499,9 +1500,9 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
       other: [...clipModelMark(args.model), ...(clip.jobId === null ? [] : [{ name: MEDIA_JOB_ATTRIBUTE, value: clip.jobId }])],
     })),
   ]
-  // A transcription is escaped as the text of a chat reply
-  // (`ModelTextEscaper`), so that speech that spells a tag forms no tool
-  // block and no media tag. An empty one writes nothing.
+  // A text (a transcription, lyrics) is escaped as the text of a chat
+  // reply (`ModelTextEscaper`), so that a text that spells a tag forms no
+  // tool block and no media tag. An empty one writes nothing.
   const written = [...references, reply.escaper.push(text.trim()) + reply.escaper.flush()].filter((part) => part !== '')
   // The user can type in the section while a clip is made.
   if (written.length > 0) receiveToken(args.tabId, args.sectionId, paragraphGap(sectionText) + written.join('\n\n'))

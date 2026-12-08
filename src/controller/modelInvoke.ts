@@ -115,7 +115,7 @@ function withUploadCost(uploadCost: number | null, usd: number | null): number |
 // The one media request of `invocation`, as the work of its job.
 // - An image is saved in the generated image folder, and a clip stays at
 //   the provider's URL or in a temp copy, as in a reply of a media model.
-// - A text (a transcription) is the result text of the job. A
+// - A text (a transcription, lyrics) is the result text of the job. A
 //   transcription asks for the times of its words, which go into a file in
 //   the work folder of `conversationId` (`timesResultText`).
 // - `report` gets each step of the request, with the provider's own job id
@@ -404,9 +404,9 @@ async function invokeTextModel(
  *  - An image and a clip are the assets of the job. The reader of the
  *    job's result writes them into the reply (`writeJobAssets`), with a
  *    new id each.
- *  - A text (a transcription, the answer of a text model) is the result
- *    text of the job. It is never written into the reply: the calling
- *    model decides what the user sees.
+ *  - A text (a transcription, lyrics, the answer of a text model) is the
+ *    result text of the job. It is never written into the reply: the
+ *    calling model decides what the user sees.
  *  - `report` gets how far the request is, `reportCost` the price of the
  *    paid request, and `keepAsset` the files that the work keeps while it
  *    goes on (`JobWork`).

@@ -365,20 +365,20 @@ export interface ClipFormat {
   pcmSampleBits?: number
 }
 
-// The text that a text request gives (a transcription of an audio clip),
-// as the model wrote it (an empty text for a clip with no speech), the
-// times of its words and segments when the request asked for them and the
-// answer holds some, and the price of the request when the answer tells
-// it.
+// The text that a text request gives (a transcription of an audio clip,
+// or lyrics), as the model wrote it (an empty text for a clip with no
+// speech), the times of its words and segments when the request asked for
+// them and the answer holds some, and the price of the request when the
+// answer tells it.
 export type TextResult = { text: string, times?: TranscriptTimes } & AnswerCost
 
 // A text that the provider writes after its first response.
 export type TextJob = MediaJob<TextResult>
 
 // The requests of a media API whose answer is text (a transcription of an
-// audio clip). A 2xx response to `request` is JSON that holds the text, or
-// that names a job (`job`), whose state Dez asks for until it holds the
-// text.
+// audio clip, or lyrics). A 2xx response to `request` is JSON that holds
+// the text, or that names a job (`job`), whose state Dez asks for until it
+// holds the text.
 export interface TextFormat {
   // What a request to a model of `kind` can set, as for
   // `ClipFormat.parameters`. Missing: no model of the API has parameters.

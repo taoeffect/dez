@@ -36,6 +36,17 @@ export const NANOGPT_AUDIO_KINDS: Readonly<Record<string, MediaKind | null>> = {
   'yue2-3b/music-to-music': null,
   'minimax/music-cover': null,
   'sonilo/video-to-music': null,
+  // In the category `audio_generation`, which gives music models: it
+  // speaks a text, with a voice of its entry or none (it picked a voice of
+  // its own, checked live 2026-12-08). Its entry tells reference clips and
+  // a reference image, but names no field for them, so Dez sends none.
+  'bytedance/seed-audio-1.0': 'tts',
+  // In the category `audio_generation` too: a talk of two voices, whose
+  // request takes turns of speech, which Dez cannot send.
+  'mureka/api/generate/podcast': null,
+  // The video list has it, as a model that makes the sound of a video: its
+  // entry in the audio list is the same model.
+  'mirelo-ai/sfx2.0': null,
 }
 
 // The request kind of an image model whose inputs tell a wrong kind, by
@@ -86,7 +97,16 @@ export const NANOGPT_TIMED_TRANSCRIPTION: Readonly<Record<string, 'word' | 'segm
 // in `audio`) as a job, whose `output` is a JSON text of the lyrics with
 // the times of their lines and words. The transcription route refuses
 // them ("Unsupported transcription model", checked live 2026-12-07).
-export const NANOGPT_LYRICS_MODELS: ReadonlySet<string> = new Set(['mureka-ai/mureka-v7.6/recognize-song'])
+export const NANOGPT_LYRICS_READERS: ReadonlySet<string> = new Set(['mureka-ai/mureka-v7.6/recognize-song'])
+
+// The request field of the text of a lyrics model (the request kind
+// `lyrics`) whose field is not `prompt`, by model id. Each one refuses a
+// request with no text in its field, with no cost ("Mureka requires
+// lyrics.", checked live 2026-12-07). Its entry names no field.
+export const NANOGPT_LYRICS_TEXT_FIELDS: Readonly<Record<string, string>> = {
+  // It goes on from the lyrics of the message.
+  'mureka-ai/extend-lyrics': 'lyrics',
+}
 
 // The facts of a NanoGPT speech model that its entry in the audio list
 // does not tell, by model id (`speechParameters`, nanogptFormat.ts;

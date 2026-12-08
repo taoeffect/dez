@@ -62,12 +62,12 @@ function limitText(limitMs: number): string {
 // the time was over before a request: the job did not end in time. With
 // one, Rust ended a request at the deadline (`timeoutMs`), and that
 // request can be the download of a file that is made, or the answer that
-// holds the text. An image job can make more than one image, so its
-// `made` is `images`.
+// holds the text. An image job can make more than one image, and lyrics
+// are plural too, so their `made` takes `them`.
 function jobTimeoutError(run: JobRun, made: 'clip' | 'images' | TextKind, requestError?: unknown): ExplainedError {
   const name = run.provider.name
   const limit = `in ${limitText(run.limitMs)}, the longest time that Dez waits`
-  const it = made === 'images' ? 'them' : 'it'
+  const it = made === 'images' || made === 'lyrics' ? 'them' : 'it'
   if (requestError === undefined) return new ExplainedError(`${name} did not make the ${made} ${limit}. Send the request again later.`)
   const slow = made === 'clip' || made === 'images' ? `the download of the ${made}` : 'its answer'
   return new ExplainedError(

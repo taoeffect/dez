@@ -7,7 +7,7 @@ import { effectiveRequest, type MediaKind, type ModelInfo } from './types'
 
 // The units of a price with one number (`usd`), in the order of
 // `PRICE_UNITS`.
-export const SINGLE_PRICE_UNITS = ['character', 'second', 'image', 'clip'] as const
+export const SINGLE_PRICE_UNITS = ['character', 'second', 'image', 'clip', 'request'] as const
 
 // Every price unit, in the order that a sort by price uses: two prices of
 // different units cannot be compared, so the rows of one unit stay
@@ -27,6 +27,8 @@ export const PRICE_UNITS = ['token', ...SINGLE_PRICE_UNITS] as const
 // - `image`: per image that the model makes.
 // - `clip`: per clip that the model makes or reads (one request), for the
 //   default values of its parameters.
+// - `request`: per request of a model that makes no image and no clip
+//   (lyrics).
 // `note` tells the parameter values or the tier of the price, or that some
 // requests have another price. Never empty.
 export type ModelPrice =
@@ -191,7 +193,7 @@ export function usdText(usd: number): string {
   return `$${usd.toFixed(decimals).replace(/(\.\d\d\d*?)0+$/, '$1')}`
 }
 
-const UNIT_TEXTS = { character: 'per 1M chars', second: 'per second', image: 'per image', clip: 'per clip' } as const
+const UNIT_TEXTS = { character: 'per 1M chars', second: 'per second', image: 'per image', clip: 'per clip', request: 'per request' } as const
 
 /** A price as a short text, for a column of a list: `$0.10/$0.50 per 1M
  *  tokens` (input/output), `$0.01 per image`, with its note in

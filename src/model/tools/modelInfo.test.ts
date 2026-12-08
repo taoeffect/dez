@@ -558,6 +558,7 @@ describe('modelCost', () => {
     expect(cost({ unit: 'second', usd: 0.006 })).toStrictEqual({ usdPerSecond: 0.006 })
     expect(cost({ unit: 'image', usd: 0.04, note: 'at 1024x1024' })).toStrictEqual({ usdPerImage: 0.04, note: 'at 1024x1024' })
     expect(cost({ unit: 'clip', usd: 0.5 })).toStrictEqual({ usdPerClip: 0.5 })
+    expect(cost({ unit: 'request', usd: 0.015 })).toStrictEqual({ usdPerRequest: 0.015 })
   })
 
   // The call cannot give the length of an input clip, so the rate goes

@@ -27,10 +27,12 @@ import {
 } from './modelParameters'
 import { roundedPrice } from './modelPrices'
 import { isRecord, modelData, modelReleased, ownEntry, valueAtPath } from './modelParsing'
-import { NANOGPT_AUDIO_KINDS, NANOGPT_IMAGE_KINDS, NANOGPT_LYRICS_MODELS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
+import { NANOGPT_AUDIO_KINDS, NANOGPT_IMAGE_KINDS, NANOGPT_LYRICS_READERS, NANOGPT_LYRICS_TEXT_FIELDS, NANOGPT_MUSIC_FACTS, NANOGPT_SPEECH_FACTS, NANOGPT_TIMED_TRANSCRIPTION, NANOGPT_VIDEO_INPUTS, type NanogptVideoInputs } from './nanogptModels'
 import {
   nanogptImageListPrice,
   nanogptImagePrice,
+  nanogptLyricsEntryPrice,
+  nanogptLyricsListPrice,
   nanogptMusicEntryPrice,
   nanogptMusicListPrice,
   nanogptSpeechEntryPrice,
@@ -40,7 +42,7 @@ import {
   nanogptVideoEntryPrice,
   nanogptVideoListPrice,
 } from './nanogptPrices'
-import { CLIP_KINDS, isClipKind, isTextKind, sendsPrompt, type ClipKind, type MediaKind, type TranscriptTimes } from './types'
+import { CLIP_KINDS, isClipKind, isTextKind, sendsPrompt, type ClipKind, type MediaKind, type TextKind, type TranscriptTimes } from './types'
 
 // The media format of NanoGPT (`mediaApi.format: 'nanogpt'`). NanoGPT's
 // model list holds only its text models (every entry tells the output
@@ -55,19 +57,21 @@ import { CLIP_KINDS, isClipKind, isTextKind, sendsPrompt, type ClipKind, type Me
 // model reads its parameters from the flat facts of its entry in the audio
 // list (`speechParameters`), with the facts of `NANOGPT_SPEECH_FACTS`; its
 // request goes to the speech route of the OpenAI form, which answers with
-// the clip, or with a job for some models. A music model reads the same
-// flat facts (`musicParameters`, `musicTextRules`), with the facts of
-// `NANOGPT_MUSIC_FACTS`, and its request goes to the same route, which
-// answers with a job. The prices of a video, a speech, a music, and a
-// transcription model come from the `pricing` object of its entry
+// the clip, or with a job for some models. A music model (sound effects
+// too) reads the same flat facts (`musicParameters`, `musicTextRules`),
+// with the facts of `NANOGPT_MUSIC_FACTS`, and the rows of its entry that
+// tell their type; its request goes to the same route, which answers with
+// a job. The prices of a video, a speech, a music, a transcription, and a
+// lyrics model come from the `pricing` object of its entry
 // (nanogptPrices.ts). A transcription model reads its language and the
 // rules of its clip from the flat facts of its entry in the audio list
 // (`transcriptionParameters`, `transcriptionClipRules`); its request goes
 // to the transcription route, which answers with the text, or with a job
 // for some models (`texts`). A model that writes down the lyrics of a song
-// (`NANOGPT_LYRICS_MODELS`) runs on the speech route as a job. An image
-// model reads its parameters, the rules of its input images, and its price
-// from its entry in the image list (`imageParameters`, `imageModelRules`,
+// (`NANOGPT_LYRICS_READERS`), and a model that writes lyrics (the request
+// kind `lyrics`), run on the TTS route as a job. An image model reads its
+// parameters, the rules of its input images, and its price from its entry
+// in the image list (`imageParameters`, `imageModelRules`,
 // nanogptPrices.ts); its request goes to the image route of the OpenAI
 // form, which answers with the images (`images`).
 // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
@@ -146,14 +150,19 @@ function videoKind(entry: Entry): MediaKind {
 }
 
 // The request kind of each category of the audio list that Dez has a
-// request of. The others (`audio_lyrics`, `audio_generation`,
-// `audio_processing`, `voice_clone`, and `audio_analysis` but for the rows
-// of `NANOGPT_AUDIO_KINDS`) give no model.
+// request of. `audio_generation` holds the sound effect models, whose
+// request is that of a music model; its other models have a row of
+// `NANOGPT_AUDIO_KINDS`. The others (`audio_processing`, `voice_clone`,
+// and `audio_analysis` but for the rows of `NANOGPT_AUDIO_KINDS`) give no
+// model: each one needs a clip at a public web address, or the id of an
+// upload, or gives stems or an archive.
 const AUDIO_CATEGORY_KINDS: Readonly<Record<string, MediaKind>> = {
   audio_tts: 'tts',
   text_to_speech: 'tts',
   audio_stt: 'transcription',
   audio_music: 'music',
+  audio_generation: 'music',
+  audio_lyrics: 'lyrics',
 }
 
 function audioKind(entry: Entry): MediaKind | null {
@@ -513,7 +522,8 @@ const MUSIC_RANGES: readonly { name: string, label: string }[] = [
 
 // The length of a music clip (`duration`, in seconds), from the flat
 // facts `min_duration`, `max_duration`, `duration_step` (missing: whole
-// seconds), and `default_duration`. NanoGPT makes and bills the least
+// seconds, or any length for a least length that is no whole number), and
+// `default_duration`. NanoGPT makes and bills the least
 // length for a shorter one (ACE-Step v1.5 Turbo, checked live
 // 2026-12-08), so the range keeps the price of a request true. A model
 // with no default makes a length of its own, which no data tells, so the
@@ -521,7 +531,13 @@ const MUSIC_RANGES: readonly { name: string, label: string }[] = [
 function musicLength(row: (name: string) => unknown): ModelParameter[] {
   const step = numberValue(row('duration_step'))
   const bounds = { min: row('min_duration'), max: row('max_duration'), default: row('default_duration') }
-  return speechRange('duration', 'Length (seconds)', bounds, step !== undefined && step > 0 ? step : 1, false)
+  if (step !== undefined && step > 0) return speechRange('duration', 'Length (seconds)', bounds, step, false)
+  // A least length that is no whole number (Elevenlabs Sound Effects V2:
+  // 0.5 s) tells that the model takes parts of a second: a live check of
+  // 2026-12-08 asked V2 for 1 s, which whole steps from 0.5 do not take.
+  const least = numberValue(bounds.min)
+  const anyLength = least !== undefined && !Number.isInteger(least)
+  return speechRange('duration', 'Length (seconds)', bounds, anyLength ? 0.5 : 1, anyLength)
 }
 
 // The count of the clips of one request, in the field that the entry
@@ -546,9 +562,48 @@ function musicKey(row: unknown): ModelParameter[] {
   return [{ name: 'key_scale', label: 'Key', options: [], custom: true, text: { placeholder: 'F# minor' } }]
 }
 
-// The parameters of a music model, from the flat facts of its entry that
-// are a request field. The rows that are plain lists (`output_format`,
-// `vocal_language`, `time_signature`) have no default: NanoGPT picks.
+// The rows of a music entry that tell their type and their label, read as
+// the rows of a video entry are (`rowParameter`): those of Elevenlabs
+// Sound Effects V3. A row with no label is not for the user (the input
+// files of YuE, ACE-Step v1.5 XL Turbo, and Lyria 3.5). When the rows have
+// a switch `automatic_duration`, the model picks the length when it is
+// on, so `duration` takes effect only when it is off.
+function typedMusicRows(mediaEntry: unknown): ModelParameter[] {
+  const rows = valueAtPath(mediaEntry, 'supported_parameters')
+  if (!isRecord(rows)) return []
+  const parameters = Object.entries(rows).flatMap(([name, row]) => {
+    if (!isRecord(row) || typeof row.type !== 'string' || nonEmptyText(row.label) === undefined) return []
+    const parameter = rowParameter(name, row, undefined)
+    if (parameter === null) return []
+    return name === 'output_format' ? knownAudioFormats(parameter) : [parameter]
+  })
+  const automatic = parameters.some((parameter) => parameter.name === 'automatic_duration' && !('options' in parameter) && !('min' in parameter))
+  if (!automatic) return parameters
+  return parameters.map((parameter) => (parameter.name === 'duration' ? { ...parameter, shownWhen: { name: 'automatic_duration', values: [false] } } : parameter))
+}
+
+// The options of a row of formats whose codec (`mp3` of `mp3_44100_128`)
+// has a file type (`AUDIO_FORMATS`), with their labels; none when no
+// option is left.
+function knownAudioFormats(parameter: ModelParameter): ModelParameter[] {
+  if (!('options' in parameter)) return []
+  const kept = parameter.options.flatMap((option, index) => (AUDIO_FORMATS.has(String(option).split('_')[0]) ? [index] : []))
+  if (kept.length === 0) return []
+  const { optionLabels, default: defaultValue, ...rest } = parameter
+  const options = kept.map((index) => parameter.options[index])
+  return [{
+    ...rest,
+    options,
+    ...(optionLabels && { optionLabels: kept.map((index) => optionLabels[index]) }),
+    ...(defaultValue !== undefined && options.includes(defaultValue) && { default: defaultValue }),
+  }]
+}
+
+// The parameters of a music model: the rows that tell their type
+// (`typedMusicRows`), then the flat facts of its entry that are a request
+// field, but for the names that a typed row gave. The rows that are plain
+// lists (`output_format`, `vocal_language`, `time_signature`) have no
+// default: NanoGPT picks.
 // Dez leaves out the modes of ACE-Step v1.5 XL Turbo other than its
 // default text mode (`music_mode`), with their rows (`audio_url`,
 // `strength`, `repainting_start`, `repainting_end`): they need a song at a
@@ -559,7 +614,9 @@ function musicKey(row: unknown): ModelParameter[] {
 // (`musicTextRules`).
 function musicParameters(mediaEntry: unknown): ModelParameter[] {
   const row = (name: string) => speechRow(mediaEntry, name)
-  return [
+  const typed = typedMusicRows(mediaEntry)
+  const typedNames = new Set(typed.map(({ name }) => name))
+  const flat = [
     ...musicLength(row),
     ...musicCount(row),
     ...optionsParameter('output_format', 'Format', listedValues(row('output_format')).filter((format) => AUDIO_FORMATS.has(format))),
@@ -568,6 +625,7 @@ function musicParameters(mediaEntry: unknown): ModelParameter[] {
     ...musicKey(row('key_scale')),
     ...MUSIC_RANGES.flatMap(({ name, label }) => speechRange(name, label, row(name), 1, false)),
   ]
+  return [...typed, ...flat.filter(({ name }) => !typedNames.has(name))]
 }
 
 // The lyrics of a music model: the row of the model in
@@ -875,11 +933,11 @@ function megabytes(value: unknown): number | undefined {
 // (`max_file_size_mb`, and `max_request_body_mb` of the whole form), its
 // formats (`supported_formats`, as extension names: Dez keeps the audio
 // types), and its most length (`max_duration_seconds`); a value of
-// another form counts as none. A lyrics model takes its clip as a data
-// URL in a JSON body, at most `NANOGPT_MAX_INPUT_BYTES`.
+// another form counts as none. A model that writes down lyrics takes its
+// clip as a data URL in a JSON body, at most `NANOGPT_MAX_INPUT_BYTES`.
 function transcriptionClipRules(mediaEntry: unknown): InputClipRules {
   const id = valueAtPath(mediaEntry, 'id')
-  if (typeof id === 'string' && NANOGPT_LYRICS_MODELS.has(id)) {
+  if (typeof id === 'string' && NANOGPT_LYRICS_READERS.has(id)) {
     return { audio: { use: 'source', maxClips: 1, maxBytes: NANOGPT_MAX_INPUT_BYTES, types: [...LYRICS_TYPES] } }
   }
   const listed = listedValues(speechRow(mediaEntry, 'supported_formats')).flatMap((name) => {
@@ -1268,20 +1326,26 @@ function lyricsTimed(entry: unknown, key: 'word' | 'text'): Record<string, unkno
   return { [key]: valueAtPath(entry, 'text'), start: seconds(valueAtPath(entry, 'start')), end: seconds(valueAtPath(entry, 'end')) }
 }
 
-// The lyrics of a done job of a lyrics model. Its `output` is a JSON
-// text: `{ duration, lyrics_sections: [{ lines: [{ text, start, end,
-// words: [{ text, start, end }] }] }] }`, with all times in ms. The text
-// has one line for each line of the lyrics, and a blank line between two
-// sections. A live job of a cut clip gave no `lyrics_sections` (checked
-// 2026-12-07): an empty text. The lines are the segments of the times.
-function lyricsResult(answer: unknown): TextResult {
-  const output = valueAtPath(answer, 'output')
-  let lyrics: unknown
+// The value of a JSON text of an answer; undefined for no text, or for a
+// text that is no JSON.
+function outputJson(output: unknown): unknown {
+  if (typeof output !== 'string') return undefined
   try {
-    lyrics = typeof output === 'string' ? JSON.parse(output) : undefined
+    return JSON.parse(output)
   } catch {
-    lyrics = undefined
+    return undefined
   }
+}
+
+// The lyrics of a done job of a model that writes down the lyrics of a
+// song. Its `output` is a JSON text: `{ duration, lyrics_sections: [{
+// lines: [{ text, start, end, words: [{ text, start, end }] }] }] }`, with
+// all times in ms. The text has one line for each line of the lyrics, and
+// a blank line between two sections. A live job of a cut clip gave no
+// `lyrics_sections` (checked 2026-12-07): an empty text. The lines are the
+// segments of the times.
+function heardLyricsResult(answer: unknown): TextResult {
+  const lyrics = outputJson(valueAtPath(answer, 'output'))
   if (!isRecord(lyrics)) throw new UnusableAnswerError('The job is done, and its answer holds no lyrics.')
   const sections = lyricsList(lyrics, 'lyrics_sections').map((section) => lyricsList(section, 'lines'))
   const text = sections
@@ -1297,44 +1361,65 @@ function lyricsResult(answer: unknown): TextResult {
   return { text, ...(times && { times }) }
 }
 
+// The text of a done job of a model that writes lyrics (the request kind
+// `lyrics`). Its `output` (else the first entry of `outputs`) is a JSON
+// text: `{ lyrics }`, or `{ title, lyrics }` (checked live 2026-12-07).
+// The text is the title, a blank line, then the lyrics.
+function writtenLyricsResult(answer: unknown): TextResult {
+  const outputs = valueAtPath(answer, 'outputs')
+  const written = outputJson(valueAtPath(answer, 'output') ?? (Array.isArray(outputs) ? outputs[0] : undefined))
+  const lyrics = nonEmptyText(valueAtPath(written, 'lyrics'))
+  if (lyrics === undefined) throw new UnusableAnswerError('The job is done, and its answer holds no lyrics.')
+  const title = nonEmptyText(valueAtPath(written, 'title'))
+  return { text: title === undefined ? lyrics : `${title}\n\n${lyrics}` }
+}
+
 // The job of a transcription: of the transcription route for some models
 // (Elevenlabs-STT answered 202, checked live 2026-12-08), whose state Dez
 // asks for with a POST of the ticket of the submit to its status route;
-// and of a lyrics model on the TTS route (`ttsStatusPoll`), which answers
-// with a job each time. The cost of a job paid in USD is the one that the
-// done answer tells, else that of the submit (`speechCost`). Undefined for
-// an answer that names no job: it holds the text.
-function textJob(baseUrl: string, modelId: string, data: unknown): TextJob | undefined {
+// and of a model of lyrics on the TTS route (`ttsStatusPoll`), which
+// answers with a job each time. The cost of a job paid in USD is the one
+// that the done answer tells, else that of the submit (`speechCost`).
+// Undefined for an answer that names no job: it holds the text.
+function textJob(kind: TextKind, baseUrl: string, modelId: string, data: unknown): TextJob | undefined {
   if (submittedRunId(data) === undefined) return undefined
   const { runId, ticket, paidInUsd, submitCost } = jobTicket(data)
-  const lyrics = NANOGPT_LYRICS_MODELS.has(modelId)
+  const heard = NANOGPT_LYRICS_READERS.has(modelId)
+  const result = kind === 'lyrics' ? writtenLyricsResult : heard ? heardLyricsResult : transcribeResult
   return {
     id: runId,
     resume: ticket,
-    poll: lyrics
+    poll: kind === 'lyrics' || heard
       ? ttsStatusPoll(baseUrl, modelId, runId, ticket)
       : { url: `${nativeApiRoot(baseUrl)}/transcribe/status`, body: { ...ticket, isApiRequest: true } },
     state: (answer) => {
       if (speechJobState(answer) === 'running') return 'running'
-      const { cost: answerCost, ...result } = lyrics ? lyricsResult(answer) : transcribeResult(answer)
+      const { cost: answerCost, ...text } = result(answer)
       const cost = paidInUsd ? answerCost ?? speechCost(answer, paidInUsd, submitCost) : undefined
-      return { ...result, ...(cost !== undefined && { cost }) }
+      return { ...text, ...(cost !== undefined && { cost }) }
     },
   }
 }
 
-// The transcription models. A model of the transcription route gets a
-// form: `model`, the language when the request has one, and the clip in
-// `audio` (named `clip.<ext>`). With `wordTimes`, a model of
+// The transcription and lyrics models. A model of the transcription route
+// gets a form: `model`, the language when the request has one, and the
+// clip in `audio` (named `clip.<ext>`). With `wordTimes`, a model of
 // `NANOGPT_TIMED_TRANSCRIPTION` also gets `verbose_json` and its one kind
-// of times. A lyrics model gets a JSON body on the TTS route, with the
-// clip as a data URL in `audio`.
+// of times. A model that writes down lyrics gets a JSON body on the TTS
+// route, with the clip as a data URL in `audio`. A model that writes
+// lyrics gets a JSON body on the same route, with the text of the message
+// in its field (`NANOGPT_LYRICS_TEXT_FIELDS`, else `prompt`); it has no
+// parameters (its entry lists none).
 const texts: TextFormat = {
-  parameters: (_kind, _entry, mediaEntry) => transcriptionParameters(mediaEntry),
-  entryPrice: (_kind, _values, _entry, mediaEntry) => nanogptTranscriptionEntryPrice(mediaEntry),
-  request: (_kind, baseUrl, modelId, { clips = [], values, wordTimes }) => {
+  parameters: (kind, _entry, mediaEntry) => (kind === 'lyrics' ? [] : transcriptionParameters(mediaEntry)),
+  entryPrice: (kind, _values, _entry, mediaEntry) => (kind === 'lyrics' ? nanogptLyricsEntryPrice(mediaEntry) : nanogptTranscriptionEntryPrice(mediaEntry)),
+  request: (kind, baseUrl, modelId, { prompt, clips = [], values, wordTimes }) => {
+    if (kind === 'lyrics') {
+      const field = ownEntry(NANOGPT_LYRICS_TEXT_FIELDS, modelId) ?? 'prompt'
+      return { url: `${nativeApiRoot(baseUrl)}/tts`, body: { model: modelId, [field]: prompt } }
+    }
     const clip = sourceClip(clips)
-    if (NANOGPT_LYRICS_MODELS.has(modelId)) return { url: `${nativeApiRoot(baseUrl)}/tts`, body: { model: modelId, audio: clipUrl(clip) } }
+    if (NANOGPT_LYRICS_READERS.has(modelId)) return { url: `${nativeApiRoot(baseUrl)}/tts`, body: { model: modelId, audio: clipUrl(clip) } }
     const times = wordTimes ? ownEntry(NANOGPT_TIMED_TRANSCRIPTION, modelId) : undefined
     return {
       url: `${nativeApiRoot(baseUrl)}/transcribe`,
@@ -1346,8 +1431,8 @@ const texts: TextFormat = {
       ],
     }
   },
-  job: (_kind, baseUrl, modelId, data) => textJob(baseUrl, modelId, data),
-  parseResponse: (_kind, data) => transcribeResult(data),
+  job: (kind, baseUrl, modelId, data) => textJob(kind, baseUrl, modelId, data),
+  parseResponse: (kind, data) => (kind === 'lyrics' ? writtenLyricsResult(data) : transcribeResult(data)),
 }
 
 // The values of `resolutions` that are no size: the modes of an upscaler
@@ -1490,6 +1575,7 @@ export const nanogptFormat: MediaFormat = {
   imageRules,
   clipRules,
   listPrice: (kind, values, _entry, mediaEntry) => {
+    if (kind === 'lyrics') return nanogptLyricsListPrice(mediaEntry)
     if (kind === 'transcription') return nanogptTranscriptionListPrice(mediaEntry)
     if (!isClipKind(kind)) return nanogptImageListPrice(values, mediaEntry)
     if (isVideoKind(kind)) return nanogptVideoListPrice(values, mediaEntry)

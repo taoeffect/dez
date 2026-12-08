@@ -112,11 +112,12 @@ describe('model cache persistence format', () => {
       { unit: 'token', input: 0, output: 0 },
       { unit: 'character', usd: 115 },
       { unit: 'clip', usd: 0.03, note: '60 s' },
+      { unit: 'request', usd: 0.015 },
     ]
     const badPrices = [
       { unit: 'token', input: 1 },
       { unit: 'clip', usd: -1 },
-      { unit: 'request', usd: 0.1 },
+      { unit: 'job', usd: 0.1 },
       { unit: 'second', usd: 0.1, note: '' },
       '0.1',
     ]
