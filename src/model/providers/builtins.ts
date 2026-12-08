@@ -328,6 +328,177 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // (checked live, 2026-11-20).
     thinking: { enabledBody: { reasoning: { enabled: true } } },
   },
+  // NanoGPT: one key for chat models of many makers. The facts of this
+  // literal are from the docs and the detailed model list (checked
+  // 2026-12-07: 619 entries, all chat).
+  // https://docs.nano-gpt.com/api-reference/endpoint/models.md
+  // https://api.nano-gpt.com/api/v1/models?detailed=true
+  {
+    id: 'nanogpt',
+    name: 'NanoGPT',
+    // The API host takes a chat body of up to 32 MiB; `nano-gpt.com`
+    // refuses a body over about 4.5 MB with 413, so a conversation with
+    // images would fail there.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/api-hosts.md
+    baseUrl: 'https://api.nano-gpt.com/api/v1',
+    // The key goes as `Authorization: Bearer`, the header that the docs
+    // recommend.
+    apiFormat: 'openai',
+    // The list tells `audio_input` and `video_input` for many models whose
+    // requests NanoGPT then refuses: a chat request with one short clip of
+    // each kind went to every such model that Dez lists, on 2026-12-07. Most
+    // Gemini rows and five Muse Spark rows answer 400 to an audio clip ("No
+    // available route for this model supports audio input"), most Gemini
+    // rows and three others 400 to a video clip; Inkling, Qwen3.7 Plus, and
+    // Seed 2.0 Code answer 503 to the clip while a text request works. These
+    // entries correct the flags, so that the picker and `model_invoke` do
+    // not offer a clip to them. A refusal costs nothing, so a model that
+    // gets a route later only loses its clips until this list changes.
+    models: [
+      { id: 'gemini-2.5-flash-lite', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3-flash-preview', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3-flash-preview-thinking', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.1-pro-preview', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.1-pro-preview-high', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.5-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.5-flash-lite', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.5-flash-thinking', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.6-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.7-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.8-flash', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-flash-latest', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-flash-lite-latest', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-pro-latest', fetchedOnly: true, audioInput: false, videoInput: false },
+      { id: 'google/gemini-3.1-flash-lite', fetchedOnly: true, audioInput: false },
+      { id: 'google/gemini-3.1-pro-preview-low', fetchedOnly: true, audioInput: false },
+      { id: 'google/gemini-4-carbon', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.1', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.2', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.2-contributor', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.3', fetchedOnly: true, audioInput: false },
+      { id: 'meta/muse-spark-1.3-contributor', fetchedOnly: true, audioInput: false },
+      { id: 'thinkingmachines/inkling', fetchedOnly: true, audioInput: false },
+      { id: 'thinkingmachines/inkling:thinking', fetchedOnly: true, audioInput: false },
+      { id: 'bytedance-seed/seed-2.0-code', fetchedOnly: true, videoInput: false },
+      { id: 'minimax/minimax-m3.1-flash', fetchedOnly: true, videoInput: false },
+      { id: 'qwen/qwen3.7-plus', fetchedOnly: true, videoInput: false },
+      { id: 'qwen/qwen3.8-max:thinking', fetchedOnly: true, videoInput: false },
+      { id: 'stepfun/step-5-preview', fetchedOnly: true, videoInput: false },
+    ],
+    fetchModels: true,
+    // With no query, an entry has only `id`, `object`, `created`, and
+    // `owned_by`: no name, capabilities, context, or availability.
+    modelListQuery: { detailed: 'true' },
+    modelImageInput: { path: 'capabilities.vision' },
+    modelAudioInput: { path: 'capabilities.audio_input' },
+    modelVideoInput: { path: 'capabilities.video_input' },
+    modelToolCalling: { path: 'capabilities.tool_calling' },
+    modelThinking: { path: 'capabilities.reasoning' },
+    // `reasoning.enabled` names no effort, so each model thinks at its own
+    // default effort (the list tells 31 sets of efforts). No `disabledBody`:
+    // `reasoning.enabled: false` turns thinking off for some models, but one
+    // that always thinks refuses it with 400 `reasoning_required` (Claude
+    // Opus 5.5, GLM 5.3). So with the toggle off, a model that thinks on its
+    // own still thinks (Claude Haiku 5.5). Claude models also send signed
+    // `reasoning_details`, which NanoGPT passes on when they come back in a
+    // tool round. Checked live on 2026-12-07 with nine models.
+    // https://docs.nano-gpt.com/migrate-from-openrouter.md
+    thinking: { enabledBody: { reasoning: { enabled: true } } },
+    // The paused models of a private enclave (`TEE/` ids) tell `false`;
+    // the others tell `null` or leave it out, and the docs say to skip
+    // only `false` (15 entries in the list).
+    modelAvailable: { path: 'available' },
+    // 84 ids end in `:thinking`: a copy of a model that thinks by default.
+    // For 59 the model of the id without it thinks too; 24 copies are of a
+    // model that does not (`anthropic/claude-haiku-4.5`), and one has no
+    // such model (`stepfun/step-3.7-flash:thinking`). Only the 59 are left
+    // out, and only with `thinking`.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/model-suffixes.md
+    thinkingCopySuffix: ':thinking',
+    // Every entry of the list tells `["text"]`.
+    modelOutputs: {
+      path: 'architecture.output_modalities',
+      values: { text: { outputs: ['text'], request: 'chat' } },
+    },
+    modelReleased: { path: 'created', format: 'unixSeconds' },
+    // Null for 4 entries (`fastgpt`).
+    modelContextWindow: { paths: ['context_length'] },
+    // `prompt` and `completion` are USD per 1M tokens (`unit` is
+    // "per_million_tokens" in every entry), and the cache prices are USD per
+    // 1K tokens; `cacheWriteInputPer1kTokens` is the 5-minute write. Dez's
+    // sums of a live reply that wrote the cache and of one that read it
+    // matched their `usage.cost` (checked 2026-12-07, Claude Haiku 5.5).
+    // Other rates: a prompt longer than `firstContextThresholdTokens` or
+    // `highContextThresholdTokens` bills all of its tokens at higher rates
+    // (61 entries); a request with a video (`video_request`), the audio
+    // tokens of some Gemini models (`audio_input`), and Kagi's
+    // `universal-summarizer` (`max_billable_prompt_tokens`,
+    // `muriel_request`) have rates of their own. `fastgpt` (a price per
+    // request) and the two Qwen Omni models tell no token price: unknown.
+    // `image_output` is the price of the image tokens of one Gemini model.
+    // https://docs.nano-gpt.com/api-reference/endpoint/models.md
+    modelTokenPrices: {
+      input: 'pricing.prompt',
+      output: 'pricing.completion',
+      cachedInput: 'pricing.cacheReadInputPer1kTokens',
+      cacheWrite: 'pricing.cacheWriteInputPer1kTokens',
+      perTokens: 1_000_000,
+      cachePerTokens: 1000,
+      otherRates: [
+        'pricing.firstContextThresholdTokens',
+        'pricing.highContextThresholdTokens',
+        'pricing.video_request',
+        'pricing.audio_input',
+        'pricing.max_billable_prompt_tokens',
+        'pricing.muriel_request',
+      ],
+      imageOutput: 'pricing.image_output',
+    },
+    auth: 'apiKey',
+    // A stream tells its token counts and its `usage.cost` only when the
+    // request asks for them (or when the prompt cache is on); they come in
+    // the chunk with `finish_reason`.
+    // https://docs.nano-gpt.com/migrate-from-openrouter.md
+    requestBody: { stream_options: { include_usage: true } },
+    // NanoGPT's model list holds only its text models; the video, audio,
+    // and image models are in the lists of its own media API, which Dez
+    // reads at each model check (nanogptFormat.ts).
+    // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
+    mediaApi: { format: 'nanogpt' },
+    // A `model_invoke` call sends clips as base64. Each route that takes
+    // audio read `mp3` and `wav`, but Perceptron mk1.5 answers 503 to `ogg`
+    // and `m4a`. Each route that takes video read an H.264 MP4, but Seed 2.0
+    // Lite answers 503 to a WebM, and Gemini to a PNG-in-MOV clip (Dez's
+    // frame sequences with alpha), so other clips go as MP4 copies. A
+    // request takes at most 2 videos (400 `video_attachment_limit_exceeded`),
+    // each at most 20 MB (400 `video_attachment_too_large`), and a body of
+    // at most 32 MiB. `maxBytes` counts all clips together, so 20 MB keeps
+    // each video under its limit, and the base64 text (about 27 MB) under
+    // that of the body. Checked live on 2026-12-07.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/video-input.md
+    chatClips: {
+      audioFormats: ['wav', 'mp3'],
+      videoTypes: ['video/mp4'],
+      maxVideos: 2,
+      maxBytes: 20_000_000,
+    },
+    // Claude caches only a marked prompt; the other models cache on their
+    // own and need no marks. So only Claude (`anthropic/`) gets them: the
+    // ends of the last two turns (a tool message takes its mark on a text
+    // part), and the end of the system prompt, or of the tools when there
+    // is no system prompt, which a new conversation then reads (3 of the 4
+    // marks that Claude allows). But a request with a mark is a
+    // pay-as-you-go request, also for a model of the user's subscription,
+    // so a model that the subscription holds (`subscription.included`) gets
+    // none. No `anthropic/` entry tells `true` now. Each mark was checked
+    // live on 2026-12-07 with Claude Haiku 5.5. NanoGPT sends a request to
+    // one of several services, each with its own cache, so a request can
+    // miss a prompt that an earlier one wrote.
+    // https://docs.nano-gpt.com/api-reference/miscellaneous/prompt-caching.md
+    cacheBreakpoints: true,
+    prefixCacheMark: true,
+    modelCacheMarks: { modelIdPrefixes: ['anthropic/'], unlessPath: 'subscription.included' },
+  },
   {
     id: 'openrouter',
     name: 'OpenRouter',
@@ -575,177 +746,6 @@ export const BUILT_IN_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
     // answered with no text and `finish_reason: "refusal"` (checked live,
     // 2026-11-24, Claude Haiku 5.5, three tries). Without it, Dez drops the
     // reasoning of the stream and sends none back; the models still think.
-  },
-  // NanoGPT: one key for chat models of many makers. The facts of this
-  // literal are from the docs and the detailed model list (checked
-  // 2026-12-07: 619 entries, all chat).
-  // https://docs.nano-gpt.com/api-reference/endpoint/models.md
-  // https://api.nano-gpt.com/api/v1/models?detailed=true
-  {
-    id: 'nanogpt',
-    name: 'NanoGPT',
-    // The API host takes a chat body of up to 32 MiB; `nano-gpt.com`
-    // refuses a body over about 4.5 MB with 413, so a conversation with
-    // images would fail there.
-    // https://docs.nano-gpt.com/api-reference/miscellaneous/api-hosts.md
-    baseUrl: 'https://api.nano-gpt.com/api/v1',
-    // The key goes as `Authorization: Bearer`, the header that the docs
-    // recommend.
-    apiFormat: 'openai',
-    // The list tells `audio_input` and `video_input` for many models whose
-    // requests NanoGPT then refuses: a chat request with one short clip of
-    // each kind went to every such model that Dez lists, on 2026-12-07. Most
-    // Gemini rows and five Muse Spark rows answer 400 to an audio clip ("No
-    // available route for this model supports audio input"), most Gemini
-    // rows and three others 400 to a video clip; Inkling, Qwen3.7 Plus, and
-    // Seed 2.0 Code answer 503 to the clip while a text request works. These
-    // entries correct the flags, so that the picker and `model_invoke` do
-    // not offer a clip to them. A refusal costs nothing, so a model that
-    // gets a route later only loses its clips until this list changes.
-    models: [
-      { id: 'gemini-2.5-flash-lite', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3-flash-preview', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3-flash-preview-thinking', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.1-pro-preview', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.1-pro-preview-high', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.5-flash', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.5-flash-lite', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.5-flash-thinking', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.6-flash', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.7-flash', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.8-flash', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-flash-latest', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-flash-lite-latest', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-pro-latest', fetchedOnly: true, audioInput: false, videoInput: false },
-      { id: 'google/gemini-3.1-flash-lite', fetchedOnly: true, audioInput: false },
-      { id: 'google/gemini-3.1-pro-preview-low', fetchedOnly: true, audioInput: false },
-      { id: 'google/gemini-4-carbon', fetchedOnly: true, audioInput: false },
-      { id: 'meta/muse-spark-1.1', fetchedOnly: true, audioInput: false },
-      { id: 'meta/muse-spark-1.2', fetchedOnly: true, audioInput: false },
-      { id: 'meta/muse-spark-1.2-contributor', fetchedOnly: true, audioInput: false },
-      { id: 'meta/muse-spark-1.3', fetchedOnly: true, audioInput: false },
-      { id: 'meta/muse-spark-1.3-contributor', fetchedOnly: true, audioInput: false },
-      { id: 'thinkingmachines/inkling', fetchedOnly: true, audioInput: false },
-      { id: 'thinkingmachines/inkling:thinking', fetchedOnly: true, audioInput: false },
-      { id: 'bytedance-seed/seed-2.0-code', fetchedOnly: true, videoInput: false },
-      { id: 'minimax/minimax-m3.1-flash', fetchedOnly: true, videoInput: false },
-      { id: 'qwen/qwen3.7-plus', fetchedOnly: true, videoInput: false },
-      { id: 'qwen/qwen3.8-max:thinking', fetchedOnly: true, videoInput: false },
-      { id: 'stepfun/step-5-preview', fetchedOnly: true, videoInput: false },
-    ],
-    fetchModels: true,
-    // With no query, an entry has only `id`, `object`, `created`, and
-    // `owned_by`: no name, capabilities, context, or availability.
-    modelListQuery: { detailed: 'true' },
-    modelImageInput: { path: 'capabilities.vision' },
-    modelAudioInput: { path: 'capabilities.audio_input' },
-    modelVideoInput: { path: 'capabilities.video_input' },
-    modelToolCalling: { path: 'capabilities.tool_calling' },
-    modelThinking: { path: 'capabilities.reasoning' },
-    // `reasoning.enabled` names no effort, so each model thinks at its own
-    // default effort (the list tells 31 sets of efforts). No `disabledBody`:
-    // `reasoning.enabled: false` turns thinking off for some models, but one
-    // that always thinks refuses it with 400 `reasoning_required` (Claude
-    // Opus 5.5, GLM 5.3). So with the toggle off, a model that thinks on its
-    // own still thinks (Claude Haiku 5.5). Claude models also send signed
-    // `reasoning_details`, which NanoGPT passes on when they come back in a
-    // tool round. Checked live on 2026-12-07 with nine models.
-    // https://docs.nano-gpt.com/migrate-from-openrouter.md
-    thinking: { enabledBody: { reasoning: { enabled: true } } },
-    // The paused models of a private enclave (`TEE/` ids) tell `false`;
-    // the others tell `null` or leave it out, and the docs say to skip
-    // only `false` (15 entries in the list).
-    modelAvailable: { path: 'available' },
-    // 84 ids end in `:thinking`: a copy of a model that thinks by default.
-    // For 59 the model of the id without it thinks too; 24 copies are of a
-    // model that does not (`anthropic/claude-haiku-4.5`), and one has no
-    // such model (`stepfun/step-3.7-flash:thinking`). Only the 59 are left
-    // out, and only with `thinking`.
-    // https://docs.nano-gpt.com/api-reference/miscellaneous/model-suffixes.md
-    thinkingCopySuffix: ':thinking',
-    // Every entry of the list tells `["text"]`.
-    modelOutputs: {
-      path: 'architecture.output_modalities',
-      values: { text: { outputs: ['text'], request: 'chat' } },
-    },
-    modelReleased: { path: 'created', format: 'unixSeconds' },
-    // Null for 4 entries (`fastgpt`).
-    modelContextWindow: { paths: ['context_length'] },
-    // `prompt` and `completion` are USD per 1M tokens (`unit` is
-    // "per_million_tokens" in every entry), and the cache prices are USD per
-    // 1K tokens; `cacheWriteInputPer1kTokens` is the 5-minute write. Dez's
-    // sums of a live reply that wrote the cache and of one that read it
-    // matched their `usage.cost` (checked 2026-12-07, Claude Haiku 5.5).
-    // Other rates: a prompt longer than `firstContextThresholdTokens` or
-    // `highContextThresholdTokens` bills all of its tokens at higher rates
-    // (61 entries); a request with a video (`video_request`), the audio
-    // tokens of some Gemini models (`audio_input`), and Kagi's
-    // `universal-summarizer` (`max_billable_prompt_tokens`,
-    // `muriel_request`) have rates of their own. `fastgpt` (a price per
-    // request) and the two Qwen Omni models tell no token price: unknown.
-    // `image_output` is the price of the image tokens of one Gemini model.
-    // https://docs.nano-gpt.com/api-reference/endpoint/models.md
-    modelTokenPrices: {
-      input: 'pricing.prompt',
-      output: 'pricing.completion',
-      cachedInput: 'pricing.cacheReadInputPer1kTokens',
-      cacheWrite: 'pricing.cacheWriteInputPer1kTokens',
-      perTokens: 1_000_000,
-      cachePerTokens: 1000,
-      otherRates: [
-        'pricing.firstContextThresholdTokens',
-        'pricing.highContextThresholdTokens',
-        'pricing.video_request',
-        'pricing.audio_input',
-        'pricing.max_billable_prompt_tokens',
-        'pricing.muriel_request',
-      ],
-      imageOutput: 'pricing.image_output',
-    },
-    auth: 'apiKey',
-    // A stream tells its token counts and its `usage.cost` only when the
-    // request asks for them (or when the prompt cache is on); they come in
-    // the chunk with `finish_reason`.
-    // https://docs.nano-gpt.com/migrate-from-openrouter.md
-    requestBody: { stream_options: { include_usage: true } },
-    // NanoGPT's model list holds only its text models; the video, audio,
-    // and image models are in the lists of its own media API, which Dez
-    // reads at each model check (nanogptFormat.ts).
-    // https://docs.nano-gpt.com/api-reference/endpoint/video-models.md
-    mediaApi: { format: 'nanogpt' },
-    // A `model_invoke` call sends clips as base64. Each route that takes
-    // audio read `mp3` and `wav`, but Perceptron mk1.5 answers 503 to `ogg`
-    // and `m4a`. Each route that takes video read an H.264 MP4, but Seed 2.0
-    // Lite answers 503 to a WebM, and Gemini to a PNG-in-MOV clip (Dez's
-    // frame sequences with alpha), so other clips go as MP4 copies. A
-    // request takes at most 2 videos (400 `video_attachment_limit_exceeded`),
-    // each at most 20 MB (400 `video_attachment_too_large`), and a body of
-    // at most 32 MiB. `maxBytes` counts all clips together, so 20 MB keeps
-    // each video under its limit, and the base64 text (about 27 MB) under
-    // that of the body. Checked live on 2026-12-07.
-    // https://docs.nano-gpt.com/api-reference/miscellaneous/video-input.md
-    chatClips: {
-      audioFormats: ['wav', 'mp3'],
-      videoTypes: ['video/mp4'],
-      maxVideos: 2,
-      maxBytes: 20_000_000,
-    },
-    // Claude caches only a marked prompt; the other models cache on their
-    // own and need no marks. So only Claude (`anthropic/`) gets them: the
-    // ends of the last two turns (a tool message takes its mark on a text
-    // part), and the end of the system prompt, or of the tools when there
-    // is no system prompt, which a new conversation then reads (3 of the 4
-    // marks that Claude allows). But a request with a mark is a
-    // pay-as-you-go request, also for a model of the user's subscription,
-    // so a model that the subscription holds (`subscription.included`) gets
-    // none. No `anthropic/` entry tells `true` now. Each mark was checked
-    // live on 2026-12-07 with Claude Haiku 5.5. NanoGPT sends a request to
-    // one of several services, each with its own cache, so a request can
-    // miss a prompt that an earlier one wrote.
-    // https://docs.nano-gpt.com/api-reference/miscellaneous/prompt-caching.md
-    cacheBreakpoints: true,
-    prefixCacheMark: true,
-    modelCacheMarks: { modelIdPrefixes: ['anthropic/'], unlessPath: 'subscription.included' },
   },
   {
     id: 'charm_hyper',

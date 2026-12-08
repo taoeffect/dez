@@ -54,9 +54,9 @@ const SERVER_MODELS = [
 const BUILT_INS: ProviderRow[] = [
   { id: 'venice', name: 'Venice' },
   { id: 'trustedrouter', name: 'TrustedRouter' },
+  { id: 'nanogpt', name: 'NanoGPT' },
   { id: 'openrouter', name: 'OpenRouter' },
   { id: 'apimart', name: 'APIMart' },
-  { id: 'nanogpt', name: 'NanoGPT' },
   { id: 'charm_hyper', name: 'Charm Hyper' },
   { id: 'zai', name: 'Z.ai' },
   { id: 'anthropic', name: 'Anthropic Console' },
