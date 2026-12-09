@@ -9,13 +9,15 @@ import type { Role } from './types'
 // work (`is_intermediate` of `model_invoke`, of the `join_clips` and
 // `ffmpeg` subcommands of `video`, and of the `invoke` subcommand of
 // `apps`; `isIntermediateCall`, tools/registry.ts). The text of such an
-// asset is where every asset of a
-// job is (after the blocks of the `jobs_wait` group that gave its result),
-// with a marker that names its job (`IMAGE_HIDDEN_KEY`,
-// `MEDIA_HIDDEN_ATTRIBUTE`). The editor shows it under the chip of the
-// call that started that job, and not at its own place. A tool call of the
-// code of a `js_eval` call can start the job too (`blockJobStarts`): the
-// chip of that `js_eval` call then shows the asset.
+// asset is where every asset of a job is: at the end of the reply when
+// the job ends, so after the blocks of the `jobs_wait` group that waits
+// for it, also while that call still waits for other jobs (`TabJobs.wait`,
+// controller/jobs.ts). It has a marker that names its job
+// (`IMAGE_HIDDEN_KEY`, `MEDIA_HIDDEN_ATTRIBUTE`). The editor shows it under
+// the chip of the call that started that job, and not at its own place, so
+// the chip shows it as soon as the job ends. A tool call of the code of a
+// `js_eval` call can start the job too (`blockJobStarts`): the chip of that
+// `js_eval` call then shows the asset.
 //
 // The marker alone hides nothing. An asset is hidden only while a chip of
 // a call that started its job can show it: a tool block of its agent

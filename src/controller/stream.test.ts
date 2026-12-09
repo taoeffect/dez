@@ -3467,6 +3467,9 @@ describe('dez.stream/start jobs', () => {
   const PROMPT = 'A fox in the snow.'
   // A `model_invoke` call, which starts a job.
   const invokeCall = (id: string, target = PAINTER) => ({ id, name: 'model_invoke', argumentsText: JSON.stringify({ model: target, prompt: PROMPT }) })
+  // A `model_invoke` call with `is_intermediate`, whose assets are hidden
+  // assets of its job.
+  const intermediateCall = (id: string, target: string) => ({ id, name: 'model_invoke', argumentsText: JSON.stringify({ model: target, prompt: PROMPT, is_intermediate: true }) })
   const fox = generated('fox.png')
   // The reference of the image of the job of the call `callId`, which the
   // invoked model made.
@@ -3662,7 +3665,6 @@ describe('dez.stream/start jobs', () => {
   // Both readers of a job's result write the markers: a `jobs_wait` call,
   // and the end of the reply.
   it('marks the assets of a call with `is_intermediate` as hidden assets of its job, at the place of any other asset', async () => {
-    const intermediateCall = (id: string, target: string) => ({ id, name: 'model_invoke', argumentsText: JSON.stringify({ model: target, prompt: PROMPT, is_intermediate: true }) })
     replyRounds([
       async (input) => ({ requestId: input.requestId as string, toolCalls: [intermediateCall('c1', PAINTER), intermediateCall('c2', FILMER)] }),
       async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{}' }] }),
@@ -3688,6 +3690,85 @@ describe('dez.stream/start jobs', () => {
       `</dez:tool>\n\n![id=a|tool=model_invoke|model=${PAINTER}|made-by=${jobId('c1')}|hidden=${jobId('c1')}](${fox})\n\nDone.\n\n`
       + `<dez:video id="b" type="video/mp4" src="${run.src}" expires="${run.expires}" tool="model_invoke" model="${FILMER}" job="q-17" made-by="${jobId('c2')}" hidden="${jobId('c2')}"/>`,
     )
+    expect(toasts).toStrictEqual([])
+  })
+
+  // The chip of each job shows its asset at once, while the model still
+  // waits for the other jobs (`JobWaitOptions.write`).
+  it('puts the asset of each job into the reply when that job ends, while a jobs_wait call with `all` still waits for the other jobs', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [intermediateCall('c1', PAINTER), intermediateCall('c2', FILMER)] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => {
+        await input.onToken('Done.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+
+    const image = `![id=a|tool=model_invoke|model=${PAINTER}|made-by=${jobId('c1')}|hidden=${jobId('c1')}](${fox})`
+    const waiting = sectionVisibleText(agentSection())
+    expect(findToolBlocks(waiting).map(({ id, status }) => [id, status])).toStrictEqual([['c1', 'success'], ['c2', 'success'], ['c3', 'running']])
+    expect(waiting.slice(waiting.lastIndexOf('</dez:tool>\n'))).toBe(`</dez:tool>\n\n${image}`)
+    expect(requests).toHaveLength(2)
+
+    jobs[1].end({ media: [], clips: [run] })
+    await stream
+
+    // The same ids and result as with one write after the wait.
+    expect(callResult('c3')).toBe(jobsWaitText([
+      { id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
+      { id: jobId('c2'), tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+    ], 0))
+    const text = sectionVisibleText(agentSection())
+    expect(text.slice(text.lastIndexOf('</dez:tool>\n'))).toBe(
+      `</dez:tool>\n\n${image}\n\n`
+      + `<dez:video id="b" type="video/mp4" src="${run.src}" expires="${run.expires}" tool="model_invoke" model="${FILMER}" job="q-17" made-by="${jobId('c2')}" hidden="${jobId('c2')}"/>\n\nDone.`,
+    )
+    expect(toasts).toStrictEqual([])
+  })
+
+  // The asset of the first job stays in the reply that the user stopped.
+  it('writes no asset twice: the next reply names the asset that a cut jobs_wait call put into the reply, with its id', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1'), invokeCall('c2', FILMER)] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c4', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => {
+        await input.onToken('Here they are.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+    await sbp('dez.stream/stop', activeTab().id)
+    await stream
+
+    const stopped = sectionVisibleText(agentSection('a1'))
+    expect(callResult('c3')).toBe(stoppedToolResult('jobs_wait').content)
+    expect(stopped.slice(stopped.lastIndexOf('</dez:tool>\n'))).toBe(`</dez:tool>\n\n${foxReference('c1')}`)
+
+    const next = nextReply('a2')
+    await settled()
+    jobs[1].end({ media: [], clips: [run] })
+    await next
+
+    expect(callResult('c4', 'a2')).toBe(jobsWaitText([
+      { id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
+      { id: jobId('c2'), tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+    ], 0))
+    const reply = sectionVisibleText(agentSection('a2'))
+    expect(reply).not.toContain(fox)
+    expect(reply).toContain(`<dez:video id="b" type="video/mp4" src="${run.src}" expires="${run.expires}" tool="model_invoke" model="${FILMER}" job="q-17" made-by="${jobId('c2')}"/>`)
+    expect(sectionVisibleText(agentSection('a1'))).toBe(stopped)
+    expect(deletedImages).toStrictEqual([])
     expect(toasts).toStrictEqual([])
   })
 

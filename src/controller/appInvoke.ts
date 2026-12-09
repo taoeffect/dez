@@ -478,7 +478,7 @@ export async function runAliasCall(
   signal.addEventListener('abort', stop, { once: true })
   try {
     const { text, isError, assets } = await runScriptJob({ kind: 'app', call }, caller, conversationId, clock.signal, () => {}, () => {})
-    const written = await writeMadeAssets(assets, writers)
+    const written = writeMadeAssets(assets, writers)
     const lines = written.map(({ kind, id }) => (id === null
       ? `The reply stopped before Dez could add the ${ASSET_NAMES[kind]} to it, so there is no new ${ASSET_NAMES[kind]}. This is not a fault of the call.`
       : `${madeAssetText(kind, id)}.`))

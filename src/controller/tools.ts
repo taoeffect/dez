@@ -41,7 +41,7 @@ import { editAppFile, findAppFiles, grepAppFiles, initApp, listAppFolder, listAp
 import { assetInfoResult } from './assetInfo'
 import { assetViewResult } from './assetView'
 import { audioClipSeconds, cutAudioClip } from './audioTool'
-import { discardMadeAssets, writeJobAssets, type JobOptions, type JobWork, type ToolJobs } from './jobs'
+import { discardMadeAssets, writeJobAssets, type JobAssets, type JobOptions, type JobWork, type ToolJobs } from './jobs'
 import { runJsEval } from './jsEval'
 import { invokeModel } from './modelInvoke'
 import { checkWorkPaths, runFfmpegJob, runFfprobe, runJoinJob } from './videoTool'
@@ -425,19 +425,23 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // their results). A stop ends the wait, but not the jobs: the next reply
   // gets their results (`dez.stream/stop`).
   // It also puts the images and the clips of those jobs into the reply,
-  // under the names of the tools that started them: a job writes nothing
-  // itself, so its asset comes with the result that names it, after the
-  // blocks of this call's group. Its result is never an error result: each
-  // part tells in words whether its job failed, and a named job that
-  // `job_cancel` cancelled is named as one with no result. Each part tells
-  // how long its job ran, from its start to its end, also for a call long
-  // after that end.
+  // under the names of the tools that started them, after the blocks of
+  // this call's group: a job writes nothing itself. The wait of the model
+  // writes the assets of each job when it ends, also while it still waits
+  // for other jobs, so the reply shows them at once; the result names
+  // what it wrote (`EndedJob.written`). The wait of the code of a script
+  // run writes them only after it (`TabJobs.scoped`). Its result is never
+  // an error result: each part tells in words whether its job failed, and
+  // a named job that `job_cancel` cancelled is named as one with no
+  // result. Each part tells how long its job ran, from its start to its
+  // end, also for a call long after that end.
   // Its chip names the jobs that it waits on (`showAwaitedJobs`).
   async jobs_wait (args, signal, context) {
     const ids = waitedJobIds(args, context.jobs.list().map((job) => job.id)) ?? undefined
+    const write = (job: JobAssets) => writeJobAssets(job, context)
     const results: JobResult[] = []
-    for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs })) {
-      results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, await writeJobAssets(job, context)), call: job.call, durationMs: job.durationMs })
+    for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs, write })) {
+      results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, job.written ?? write(job)), call: job.call, durationMs: job.durationMs })
     }
     const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && ids?.includes(job.id)).map((job) => job.id)
     return jobsWaitText(results, context.jobs.running, context.jobs.ready, cancelled)

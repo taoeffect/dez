@@ -78,7 +78,7 @@ export async function runJsEval(call: CodeRunCall, signal: AbortSignal, context:
 
   // The assets keep the marks of the tool calls that made them: the code
   // of the run made none itself, and no block names the job of the run.
-  const written = await writeMadeAssets(ended.assets, context, (asset) => ({
+  const written = writeMadeAssets(ended.assets, context, (asset) => ({
     tool: asset.tool ?? JS_EVAL_TOOL.name,
     ...(asset.model && { model: asset.model }),
     ...(asset.madeBy !== undefined && { madeBy: asset.madeBy }),

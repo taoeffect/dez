@@ -4,7 +4,7 @@ import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
 import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, type AwaitedJob } from '../model/tools/jobs'
 import { jobInfo } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
-import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type MadeAsset } from './jobs'
+import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type JobAssetWriter, type MadeAsset } from './jobs'
 import { APP_DIR, CACHE_DIR, heldWork, LONG, native, resetNative, running, settled } from './testing'
 
 const IMAGE = `${APP_DIR}/assets/generated/images/made.png`
@@ -18,6 +18,20 @@ const clip = (src: string | null, url: string | null = null, jobId?: string): Ma
   clip: src?.endsWith('.wav') ? { kind: 'audio', type: 'audio/wav', src, url, expires: null, fetchUrl: null, fetchExpires: null } : { kind: 'video', type: 'video/mp4', src, url, expires: null, fetchUrl: null, fetchExpires: null },
   ...(jobId !== undefined && { jobId }),
 })
+
+// A writer of the assets of a job (`JobAssetWriter`): it keeps the id of
+// each job that it got, in the order of the writes, and gives each asset
+// the id of its job.
+function assetWriter(): { write: JobAssetWriter, written: string[] } {
+  const written: string[] = []
+  return {
+    written,
+    write: (job) => {
+      written.push(job.id)
+      return job.assets.map((asset) => ({ kind: asset.kind === 'image' ? 'image' : asset.clip.kind, id: job.id }))
+    },
+  }
+}
 
 // The stub stores: the files that were deleted, and an error that the
 // delete of an image throws (set by a test). The native side is the stub
@@ -100,7 +114,7 @@ describe('TabJobs', () => {
 
   it('gives no result at once when the reply has no job', async () => {
     expect(await jobs.wait(running())).toStrictEqual([])
-    expect(await jobs.settle(running())).toStrictEqual([])
+    expect(await jobs.settle(running(), assetWriter().write)).toStrictEqual([])
     expect(jobs.hasOpen).toBe(false)
   })
 
@@ -149,6 +163,104 @@ describe('TabJobs', () => {
     expect(await jobs.wait(running(), { ids: [ids[0]] })).toStrictEqual([])
     expect((await jobs.wait(running())).map((job) => job.id)).toStrictEqual([ids[2]])
     expect(jobs.hasOpen).toBe(false)
+  })
+
+  // While the model waits for several jobs, the chip of each job shows its
+  // assets when that job ends (`JobWaitOptions.write`).
+  describe('the writes of the assets of a wait', () => {
+    it('writes the assets of each job when it ends while it waits for the others with `all`, and the results tell what it wrote', async () => {
+      const first = heldWork()
+      const second = heldWork()
+      const { id: firstId } = jobs.start('model_invoke', first.work, LONG)
+      const { id: secondId } = jobs.start('model_invoke', second.work, LONG)
+      const { write, written } = assetWriter()
+      let ended: EndedJob[] | undefined
+      void jobs.wait(running(), { all: true, write }).then((results) => { ended = results })
+
+      first.finish({ assets: [image] })
+      await settled()
+      expect(written).toStrictEqual([firstId])
+      expect(ended).toBeUndefined()
+
+      second.finish({ assets: [clip(TEMP_CLIP)] })
+      await settled()
+      expect(written).toStrictEqual([firstId, secondId])
+      expect(ended?.map((job) => [job.id, job.written])).toStrictEqual([
+        [firstId, [{ kind: 'image', id: firstId }]],
+        [secondId, [{ kind: 'video', id: secondId }]],
+      ])
+    })
+
+    it('writes a job that ended before the wait at its start, and with `ids` only the jobs of those ids', async () => {
+      const works = [heldWork(), heldWork(), heldWork()]
+      const ids = works.map((held) => jobs.start('model_invoke', held.work, LONG).id)
+      works[0].finish({ assets: [image] })
+      works[2].finish({ assets: [image] })
+      await settled()
+      const { write, written } = assetWriter()
+      let ended: EndedJob[] | undefined
+      void jobs.wait(running(), { ids: [ids[0], ids[1]], write }).then((results) => { ended = results })
+      await settled()
+      // Before the first sleep, and not the result of the job that it does
+      // not wait for.
+      expect(written).toStrictEqual([ids[0]])
+
+      works[1].finish({ assets: [image] })
+      await settled()
+      expect(written).toStrictEqual([ids[0], ids[1]])
+      expect(ended?.map((job) => job.id)).toStrictEqual([ids[0], ids[1]])
+      // The wait that gives the other result writes it.
+      expect((await jobs.wait(running(), { write })).map((job) => job.written)).toStrictEqual([[{ kind: 'image', id: ids[2] }]])
+      expect(written).toStrictEqual(ids)
+    })
+
+    // A stop of the reply cuts the wait: the next reply must not put the
+    // same assets into the reply again.
+    it('writes each job once: a later wait gives the result that a cut wait wrote, with what that wait wrote', async () => {
+      const first = heldWork()
+      const second = heldWork()
+      const { id: firstId } = jobs.start('model_invoke', first.work, LONG)
+      const { id: secondId } = jobs.start('model_invoke', second.work, LONG)
+      const stop = new AbortController()
+      const cut = assetWriter()
+      const wait = jobs.wait(stop.signal, { all: true, write: cut.write })
+      first.finish({ assets: [image] })
+      await settled()
+      stop.abort(new Error('stop'))
+      await expect(wait).rejects.toThrow('stop')
+
+      const next = assetWriter()
+      const results = jobs.wait(running(), { all: true, write: next.write })
+      second.finish({ assets: [image] })
+
+      expect((await results).map((job) => [job.id, job.written])).toStrictEqual([
+        [firstId, [{ kind: 'image', id: firstId }]],
+        [secondId, [{ kind: 'image', id: secondId }]],
+      ])
+      expect([cut.written, next.written]).toStrictEqual([[firstId], [secondId]])
+    })
+
+    it('writes nothing in a wait of the code of a script run, and the wait of the model writes a result that the run left', async () => {
+      const run = heldWork()
+      jobs.start('apps', run.work, LONG)
+      const inner = [heldWork(), heldWork()]
+      const [firstId] = inner.map((held) => run.jobs().start('model_invoke', held.work, LONG).id)
+      const stop = new AbortController()
+      const { write, written } = assetWriter()
+      const codeWait = run.jobs().wait(stop.signal, { all: true, write })
+      inner[0].finish({ assets: [image] })
+      await settled()
+      expect(written).toStrictEqual([])
+
+      // The run ends before its code took the result.
+      stop.abort(new Error('The run of the code ended.'))
+      await expect(codeWait).rejects.toThrow()
+      run.finish({ text: 'Ran.' })
+      await settled()
+
+      expect((await jobs.wait(running(), { ids: [firstId], write })).map((job) => job.written)).toStrictEqual([[{ kind: 'image', id: firstId }]])
+      expect(written).toStrictEqual([firstId])
+    })
   })
 
   it('ends a wait whose signal aborts, and the job goes on', async () => {
@@ -444,23 +556,31 @@ describe('TabJobs', () => {
   })
 
   describe('settle', () => {
-    it('waits until no job runs, then gives the results that no wait took', async () => {
-      const first = heldWork()
-      const second = heldWork()
-      const { id: firstId } = jobs.start('model_invoke', first.work, LONG)
-      const { id: secondId } = jobs.start('model_invoke', second.work, LONG)
-      first.finish({ text: 'First.' })
+    it('waits until no job runs, writes the assets of each job when it ends, then gives the results that no wait took', async () => {
+      const works = [heldWork(), heldWork(), heldWork()]
+      const ids = works.map((held) => jobs.start('model_invoke', held.work, LONG).id)
+      works[0].finish({ text: 'First.' })
       await jobs.wait(running())
 
+      const { write, written } = assetWriter()
       let settledJobs: EndedJob[] | null | undefined
-      void jobs.settle(running()).then((ended) => { settledJobs = ended })
+      void jobs.settle(running(), write).then((ended) => { settledJobs = ended })
       await settled()
       expect(settledJobs).toBeUndefined()
 
-      second.finish({ assets: [image] })
+      works[1].finish({ assets: [image] })
       await settled()
-      expect(settledJobs).toStrictEqual<EndedJob[]>([{ id: secondId, tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image], hidesAssets: false, call: { number: 2, label: '' } }])
-      expect(jobs.list().map((job) => [job.id, job.delivered])).toStrictEqual([[firstId, true], [secondId, true]])
+      expect(written).toStrictEqual([ids[1]])
+      expect(settledJobs).toBeUndefined()
+
+      works[2].finish({ text: 'Third.' })
+      await settled()
+      expect(written).toStrictEqual([ids[1], ids[2]])
+      expect(settledJobs).toStrictEqual<EndedJob[]>([
+        { id: ids[1], tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image], hidesAssets: false, call: { number: 2, label: '' }, written: [{ kind: 'image', id: ids[1] }] },
+        { id: ids[2], tool: 'model_invoke', status: 'finished', durationMs: 0, text: 'Third.', assets: [], hidesAssets: false, call: { number: 3, label: '' }, written: [] },
+      ])
+      expect(jobs.list().map((job) => [job.id, job.delivered])).toStrictEqual(ids.map((id) => [id, true]))
     })
 
     it('tells its reader that a job hides its assets', async () => {
@@ -468,12 +588,33 @@ describe('TabJobs', () => {
       const { id } = jobs.start('model_invoke', held.work, { ...LONG, hidesAssets: true })
       held.finish({ assets: [image] })
 
-      expect(await jobs.settle(running())).toStrictEqual<EndedJob[]>([{ id, tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image], hidesAssets: true, call: { number: 1, label: '' } }])
+      expect(await jobs.settle(running(), assetWriter().write)).toStrictEqual<EndedJob[]>([{ id, tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image], hidesAssets: true, call: { number: 1, label: '' }, written: [{ kind: 'image', id }] }])
+    })
+
+    // The code of the run can still take the result before its end.
+    it('writes the result of a job that the code of a script run started only when the run ended', async () => {
+      const run = heldWork()
+      const { id: runId } = jobs.start('apps', run.work, LONG)
+      const inner = heldWork()
+      const { id: innerId } = run.jobs().start('model_invoke', inner.work, LONG)
+      inner.finish({ assets: [image] })
+      const { write, written } = assetWriter()
+      let settledJobs: EndedJob[] | null | undefined
+      void jobs.settle(running(), write).then((ended) => { settledJobs = ended })
+      await settled()
+      expect(written).toStrictEqual([])
+
+      run.finish({ text: 'Ran.' })
+      await settled()
+
+      expect(written).toStrictEqual([innerId, runId])
+      expect(settledJobs?.map((job) => job.id)).toStrictEqual([innerId, runId])
     })
 
     // A stop during the end wait of a reply hands the jobs on: the next
-    // reply must still get every result.
-    it('gives null when the lease aborts, takes no result, and leaves the jobs and the results for the next reader', async () => {
+    // reply must still get every result, and must not write an asset that
+    // the wait wrote again.
+    it('gives null when the lease aborts, takes no result, and leaves the jobs and the results for the next reader, with what it wrote', async () => {
       const first = heldWork()
       const second = heldWork()
       const { id: firstId } = jobs.start('model_invoke', first.work, LONG)
@@ -481,15 +622,23 @@ describe('TabJobs', () => {
       const lease = jobs.take('r1')
       first.finish({ text: 'First.', assets: [image] })
       await settled()
-      const settle = jobs.settle(lease)
+      const cut = assetWriter()
+      const settle = jobs.settle(lease, cut.write)
 
       jobs.release()
 
       expect(await settle).toBeNull()
+      // The result that ended before the wait.
+      expect(cut.written).toStrictEqual([firstId])
       expect(second.signal().aborted).toBe(false)
       expect(deletedImages).toStrictEqual([])
       second.finish({ text: 'Second.' })
-      expect((await jobs.wait(jobs.take('r2'), { all: true })).map((job) => [job.id, job.text])).toStrictEqual([[firstId, 'First.'], [secondId, 'Second.']])
+      const next = assetWriter()
+      expect((await jobs.wait(jobs.take('r2'), { all: true, write: next.write })).map((job) => [job.id, job.text, job.written])).toStrictEqual([
+        [firstId, 'First.', [{ kind: 'image', id: firstId }]],
+        [secondId, 'Second.', []],
+      ])
+      expect([cut.written, next.written]).toStrictEqual([[firstId], [secondId]])
     })
   })
 
@@ -610,7 +759,7 @@ describe('TabJobs', () => {
     it('ends every job that runs with no result, aborts its work, and ends the waits', async () => {
       const held = heldWork()
       const { id } = jobs.start('model_invoke', held.work, { timeoutMs: 1000 })
-      const settle = jobs.settle(running())
+      const settle = jobs.settle(running(), assetWriter().write)
       await vi.advanceTimersByTimeAsync(400)
 
       jobs.stopAll()
@@ -653,6 +802,24 @@ describe('TabJobs', () => {
       expect(deletedImages).toStrictEqual([IMAGE])
       expect(native.deletedFiles).toStrictEqual([{ root: 'cache', path: 'media/made.mp4', folder: false }])
       expect(await jobs.wait(running())).toStrictEqual([])
+    })
+
+    // A text of the reply names them.
+    it('keeps the files of a result that a wait put into the reply', async () => {
+      const first = heldWork()
+      jobs.start('model_invoke', first.work, LONG)
+      jobs.start('model_invoke', heldWork().work, LONG)
+      const stop = new AbortController()
+      const wait = jobs.wait(stop.signal, { all: true, write: assetWriter().write })
+      first.finish({ assets: [image] })
+      await settled()
+      stop.abort(new Error('stop'))
+      await expect(wait).rejects.toThrow('stop')
+
+      jobs.stopAll()
+      await settled()
+
+      expect(deletedImages).toStrictEqual([])
     })
 
     it('starts no job after it', () => {
@@ -971,10 +1138,10 @@ describe('writeJobAssets', () => {
     id: 'j-aaaa', tool: 'model_invoke', status: 'finished', durationMs: 0, text: '', assets: [image, clip(SAVED_CLIP), clip(URL_CLIP, URL_CLIP, 'q-1')], hidesAssets: false, call: { number: 1, label: '' },
   }
 
-  it('writes each asset under the name of the job\'s tool and the job\'s id, a clip with the job id of its provider, and gives the new ids', async () => {
+  it('writes each asset under the name of the job\'s tool and the job\'s id, a clip with the job id of its provider, and gives the new ids', () => {
     const writes: unknown[] = []
     const ids = ['c', 'd', 'e']
-    const written = await writeJobAssets(job, {
+    const written = writeJobAssets(job, {
       writeImage: (path, options) => { writes.push([path, options]); return ids.shift() ?? null },
       writeClip: (made, options) => { writes.push([made.src, options]); return ids.shift() ?? null },
     })
@@ -986,9 +1153,9 @@ describe('writeJobAssets', () => {
     expect(deletedClips).toStrictEqual([])
   })
 
-  it('marks each asset of a job that hides its assets with the id of the job', async () => {
+  it('marks each asset of a job that hides its assets with the id of the job', () => {
     const writes: unknown[] = []
-    await writeJobAssets({ ...job, hidesAssets: true }, {
+    writeJobAssets({ ...job, hidesAssets: true }, {
       writeImage: (_path, options) => { writes.push(options); return 'c' },
       writeClip: (_made, options) => { writes.push(options); return 'd' },
     })
@@ -1001,7 +1168,8 @@ describe('writeJobAssets', () => {
   })
 
   it('deletes the file of an asset that the reply takes no more, and gives it no id', async () => {
-    const written = await writeJobAssets(job, { writeImage: () => null, writeClip: () => null })
+    const written = writeJobAssets(job, { writeImage: () => null, writeClip: () => null })
+    await settled()
 
     expect(written).toStrictEqual([{ kind: 'image', id: null }, { kind: 'audio', id: null }, { kind: 'video', id: null }])
     expect(deletedImages).toStrictEqual([IMAGE])
@@ -1010,7 +1178,7 @@ describe('writeJobAssets', () => {
     expect(native.deletedFiles).toStrictEqual([])
   })
 
-  it('writes an asset that a tool call of the code made with its own tool, model, and hidden mark as marks of this job, and gives its handle', async () => {
+  it('writes an asset that a tool call of the code made with its own tool, model, and hidden mark as marks of this job, and gives its handle', () => {
     const writes: unknown[] = []
     const flux = { providerId: 'venice', modelId: 'flux' }
     const made: MadeAsset[] = [
@@ -1019,7 +1187,7 @@ describe('writeJobAssets', () => {
       { ...clip(SAVED_CLIP), tool: 'model_invoke', model: flux, madeBy: 'j-inner', hidden: 'j-inner', handle: '&2' },
     ]
     const ids = ['c', 'd', 'e']
-    const written = await writeJobAssets({ id: 'j-aaaa', tool: 'apps', status: 'finished', durationMs: 0, text: '', assets: made, hidesAssets: false, call: { number: 1, label: '' } }, {
+    const written = writeJobAssets({ id: 'j-aaaa', tool: 'apps', assets: made, hidesAssets: false }, {
       writeImage: (_path, options) => { writes.push(options); return ids.shift() ?? null },
       writeClip: (_made, options) => { writes.push(options); return ids.shift() ?? null },
     })

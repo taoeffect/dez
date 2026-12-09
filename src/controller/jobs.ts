@@ -125,12 +125,24 @@ export type WaitedJob =
 
 /** The options of a wait for the results of jobs (`TabJobs.wait`).
  *  `onWaiting` gets the jobs that the wait waits on, each time before it
- *  sleeps (for the chip of a `jobs_wait` call). */
+ *  sleeps (for the chip of a `jobs_wait` call). `write` puts the assets of
+ *  each job whose result the wait gives into the reply when that job ends,
+ *  also while the wait still waits for other jobs; only the wait of the
+ *  model uses it (`TabJobs.wait`). */
 export interface JobWaitOptions {
   all?: boolean
   ids?: readonly string[]
   onWaiting?: (jobs: AwaitedJob[]) => void
+  write?: JobAssetWriter
 }
+
+/** What a writer of the assets of an ended job reads of the job. */
+export type JobAssets = Pick<EndedJob, 'id' | 'tool' | 'assets' | 'hidesAssets' | 'model'>
+
+/** Puts the assets of an ended job into the reply (`writeJobAssets`, with
+ *  the writers of the reply), and gives what it wrote, in the tick of the
+ *  call. */
+export type JobAssetWriter = (job: JobAssets) => WrittenJobAsset[]
 
 /** The jobs that the caller of a tool sees (`ToolRunContext.jobs`): a
  *  call of the model sees the jobs of its tab (`TabJobs`), and a call of
@@ -167,9 +179,15 @@ export interface EndedJob {
   model?: ModelRef
   /** Which call started the job, for the reader of the result. */
   call: JobCall
+  /** What a wait of the model put into the reply of the assets when the
+   *  job ended (`JobWaitOptions.write`, `TabJobs.settle`): the reader
+   *  names these, and writes nothing again. Absent when no wait wrote them
+   *  (the wait of the code of a script run writes none): the reader then
+   *  writes them itself (`writeJobAssets`). */
+  written?: WrittenJobAsset[]
 }
 
-interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'> {
+interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs' | 'written'> {
   status: JobStatus
   // While the job runs, the files that its work kept so far (`keepAsset`);
   // from its end, the assets of its result.
@@ -213,6 +231,10 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   label: string
   // The job of a provider that the work waits for (`JobReport`).
   providerJob?: StoredProviderJob
+  // What a wait of the model put into the reply of its assets, at its end
+  // (`EndedJob.written`); null before. A text names these files, so no
+  // discard of an unread result deletes them (`stopAll`).
+  written: WrittenJobAsset[] | null
 }
 
 // A job that has its number, so the views can hold it (`Job.number`).
@@ -230,7 +252,7 @@ function jobTimeMs(job: Job, now?: number): number {
 
 // The result of `job`, which ended with `status`, as its reader gets it.
 function resultOf(job: Job, status: JobResultStatus): Omit<EndedJob, 'call'> {
-  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }) }
+  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }), ...(job.written !== null && { written: job.written }) }
 }
 
 // The start of the job of `record` when `TabJobs.restore` makes it again, so
@@ -277,13 +299,15 @@ export async function discardMadeAssets(assets: readonly MadeAsset[]): Promise<v
 
 /** Puts made assets into the reply with `writers`, each with the options
  *  that `options` gives it, and tells the new id of each. All the writes
- *  are in one tick. An asset that the reply takes no more (its writer
- *  gives null) has no id, and its file is deleted. */
-export async function writeMadeAssets(
+ *  are in the tick of the call, so a caller can keep what it wrote before
+ *  any other reader of the same assets runs (`Job.written`). An asset that
+ *  the reply takes no more (its writer gives null) has no id, and its file
+ *  is deleted after the call (`discardMadeAssets` logs its own errors). */
+export function writeMadeAssets(
   assets: readonly MadeAsset[],
   writers: Pick<ToolRunContext, 'writeImage' | 'writeClip'>,
   options: (asset: MadeAsset) => { tool?: string, model?: ModelRef, madeBy?: string, hidden?: string } = () => ({}),
-): Promise<WrittenJobAsset[]> {
+): WrittenJobAsset[] {
   const written: WrittenJobAsset[] = []
   const lost: MadeAsset[] = []
   for (const asset of assets) {
@@ -293,7 +317,7 @@ export async function writeMadeAssets(
     if (id === null) lost.push(asset)
     written.push({ kind: asset.kind === 'image' ? 'image' : asset.clip.kind, id, ...(asset.handle !== undefined && { handle: asset.handle }) })
   }
-  await discardMadeAssets(lost)
+  void discardMadeAssets(lost)
   return written
 }
 
@@ -305,7 +329,7 @@ export async function writeMadeAssets(
  *  An asset with marks of its own (`MadeAsset`: a tool call of the code of
  *  the job made it) keeps its tool and its model, is hidden when its call
  *  made it as a part of its work, and its line names its handle. */
-export function writeJobAssets(job: EndedJob, writers: Pick<ToolRunContext, 'writeImage' | 'writeClip'>): Promise<WrittenJobAsset[]> {
+export function writeJobAssets(job: JobAssets, writers: Pick<ToolRunContext, 'writeImage' | 'writeClip'>): WrittenJobAsset[] {
   return writeMadeAssets(job.assets, writers, (asset) => {
     const model = asset.model ?? job.model
     return { tool: asset.tool ?? job.tool, madeBy: job.id, ...(model && { model }), ...((job.hidesAssets || asset.hidden !== undefined) && { hidden: job.id }) }
@@ -340,7 +364,22 @@ const ALL_JOBS: JobView = () => true
  *
  *  A call can wait for its job a short time (`startWithWait`): a job that
  *  ends within that wait was never a job of the model, and gives its
- *  result only to its call. */
+ *  result only to its call.
+ *
+ *  A wait of the model, and the wait at the end of a reply, put the assets
+ *  of a job into the reply when the job ends, also while they still wait
+ *  for other jobs (`wait`, `settle`); the job keeps what they wrote, so
+ *  each asset goes into the reply once. Two cases that this accepts:
+ *  - A stop after such a write leaves the asset in the cut reply, after
+ *    the group of the stopped `jobs_wait` call, whose result does not name
+ *    it: the next request sends its text as text of the model
+ *    (`roundRequestText`), and the result of the job in the next reply
+ *    names it again. The model reads of the asset twice.
+ *  - The record of the open jobs (`changed`) holds no writes: after a quit
+ *    of Dez, the next start asks the provider again, and the next reader
+ *    writes the asset again. When the conversation file held the first
+ *    write before the quit (a save of an edit of the user), the reply
+ *    then holds the asset twice. */
 export class TabJobs implements ToolJobs {
   // In the order of the starts.
   private readonly jobs = new Map<string, Job>()
@@ -622,6 +661,7 @@ export class TabJobs implements ToolJobs {
       queued: false,
       inputs,
       scope,
+      written: null,
       ...(restored?.cost !== undefined && { cost: restored.cost }),
       ...(restored?.providerJob && { providerJob: restored.providerJob }),
     }
@@ -701,6 +741,10 @@ export class TabJobs implements ToolJobs {
       get ready() {
         return ready()
       },
+      // With no `write`: the writers of a script run keep the assets as
+      // assets of its job, by handles (`ScriptRunBridge.keep`), and give
+      // ids that stand for them. A result that such a wait wrote and that
+      // the end of the run left unread would name those ids to the model.
       wait: (signal, options) => this.waitIn(view, signal, options),
       list: () => this.listIn(view),
       cancel: (ids) => this.cancelIn(view, ids),
@@ -749,6 +793,16 @@ export class TabJobs implements ToolJobs {
     })
   }
 
+  // Puts the assets of each result that `takeUnread(view, ids)` would give,
+  // and whose assets no wait wrote yet, into the reply with `write`, in the
+  // order of the ends. The job keeps what was written (`Job.written`) in
+  // the tick of the write, so no later reader writes it again.
+  private writeUnread(view: JobView, ids: readonly string[] | undefined, write: JobAssetWriter): void {
+    for (const job of this.unread) {
+      if (job.written === null && view(job) && (!ids || ids.includes(job.id))) job.written = write(job)
+    }
+  }
+
   // Resolves at the next end of a job; rejects with the reason of `signal`
   // when it aborts first.
   private nextEnd(signal?: AbortSignal): Promise<void> {
@@ -778,21 +832,35 @@ export class TabJobs implements ToolJobs {
    *  order of their starts: of `ids`, the ones that run, else every job
    *  that runs. So the list gets shorter as jobs end, and gets the jobs of
    *  a script run that ends; a wait that ends at once gives it nothing.
+   *
+   *  `write` gets each job whose result the wait gives, once: at the start
+   *  of the wait for a job that ended before, else at the end of the job,
+   *  while the wait still waits for the others. So the reply shows what a
+   *  job made at once, and the result tells what was written
+   *  (`EndedJob.written`). The writes go in the order of the ends, as the
+   *  results do, so the assets get the same ids as with one write after
+   *  the wait. A job whose result the wait does not give gets no write: a
+   *  request drops the text of an asset only when a result of its group
+   *  names it (`roundRequestText`, streams/messages.ts).
+   *
    *  Rejects with the reason of `signal` when it aborts; the jobs go on,
-   *  and the results stay for the next reader. */
+   *  and the results stay for the next reader, with what was written. */
   wait(signal: AbortSignal, options?: JobWaitOptions): Promise<EndedJob[]> {
-    return this.waitIn(this.modelView, signal, options)
+    return this.waitIn(this.modelView, signal, options, options?.write)
   }
 
   // `wait` for the jobs of the view `view`: a job of another view counts
-  // as a job of no id.
-  private async waitIn(view: JobView, signal: AbortSignal, { all = false, ids, onWaiting }: JobWaitOptions = {}): Promise<EndedJob[]> {
+  // as a job of no id. `write` is the `write` of the model's wait; a wait of
+  // the code of a script run has none (`scoped`).
+  private async waitIn(view: JobView, signal: AbortSignal, { all = false, ids, onWaiting }: JobWaitOptions = {}, write?: JobAssetWriter): Promise<EndedJob[]> {
     const isAwaited = (job: Job | undefined): boolean => job?.status === 'running' && view(job)
     const done = ids
       ? () => !ids.some((id) => isAwaited(this.jobs.get(id)))
       : () => this.runningIn(view) === 0 || (!all && this.unread.some(view))
     for (;;) {
+      // After the check: a stop takes no more assets into the reply.
       signal.throwIfAborted()
+      if (write) this.writeUnread(view, ids, write)
       if (done()) return this.takeUnread(view, ids)
       if (onWaiting) {
         const awaited = [...this.jobs.values()].filter((job) => isAwaited(job) && (!ids || ids.includes(job.id)))
@@ -804,13 +872,25 @@ export class TabJobs implements ToolJobs {
 
   /** For the end of a reply whose model did not wait for its jobs: waits
    *  until no job runs, then gives the results that no reader took, as
-   *  `wait` does, of every job. `lease` is the lease of the reply
+   *  `wait` does, of every job. Meanwhile it puts the assets of each job of
+   *  the model into the reply with `write` when the job ends, as `wait`
+   *  does, and so every result that it gives tells what was written
+   *  (`EndedJob.written`). A job that the code of a script run started
+   *  gets its write only when that run ended: until then the code can
+   *  take its result (`modelView`). `lease` is the lease of the reply
    *  (`take`): when it aborts (the user cut the reply, and it handed the
-   *  jobs on), the wait ends and gives null, and the results stay for the
-   *  next reader. A `stopAll` ends the wait, with no result. */
-  async settle(lease: AbortSignal): Promise<EndedJob[] | null> {
-    while (this.runningIn(ALL_JOBS) > 0 && !lease.aborted) await this.nextEnd(lease).catch(() => {})
-    return lease.aborted ? null : this.takeUnread(ALL_JOBS)
+   *  jobs on), the wait ends, writes nothing more, and gives null, and the
+   *  results stay for the next reader, with what was written. A `stopAll`
+   *  ends the wait, with no result. */
+  async settle(lease: AbortSignal, write: JobAssetWriter): Promise<EndedJob[] | null> {
+    for (;;) {
+      if (lease.aborted) return null
+      this.writeUnread(this.modelView, undefined, write)
+      // With no job that runs, every job is in the view of the model, so
+      // each result has its write.
+      if (this.runningIn(ALL_JOBS) === 0) return this.takeUnread(ALL_JOBS)
+      await this.nextEnd(lease).catch(() => {})
+    }
   }
 
   /** The jobs of the model, in the order of the starts. */
@@ -877,7 +957,8 @@ export class TabJobs implements ToolJobs {
   /** Ends every job at once: at the end of a reply that ended on its own,
    *  and at a close of the tab. The results that no reader took are thrown
    *  away with their files, as the output of a media request that the user
-   *  stopped, and no job starts after this. */
+   *  stopped, except the files that a wait put into the reply (`written`):
+   *  a text names them. No job starts after this. */
   stopAll(): void {
     this.stopped = true
     this.changesHeld++
@@ -888,7 +969,9 @@ export class TabJobs implements ToolJobs {
     } finally {
       this.changesHeld--
     }
-    for (const job of this.unread.splice(0)) void discardMadeAssets(job.assets)
+    for (const job of this.unread.splice(0)) {
+      if (job.written === null) void discardMadeAssets(job.assets)
+    }
     this.changed()
   }
 }

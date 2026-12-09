@@ -808,25 +808,22 @@ async function writeReplyClip(tabId: string, reply: ReplyRuntime, clip: Generate
 // that no `jobs_wait` gave to the model: the model ended its reply before
 // it got them, or the reply failed. Waits until no job runs, as a job can
 // be a request that the user pays for, and puts the images and the clips
-// of those jobs at the section end, under the names of their tools, as
-// `jobs_wait` does. The reply stays busy meanwhile. A stop or a new submit
-// ends the wait, but not the jobs: the reply hands them on, with their
-// results, to the next reply (`handOverJobs`). The result text of such a
-// job has no reader: the text of a job that finished is dropped, and
-// `endReply` logs the others. Returns the jobs that failed or timed out,
-// for the error toast (`unreadJobsMessage`); null when the reply ended
-// meanwhile.
+// of each job at the section end when that job ends, under the names of
+// their tools, as `jobs_wait` does (`TabJobs.settle`). The reply stays busy
+// meanwhile. A stop or a new submit ends the wait, but not the jobs: the
+// reply hands them on, with their results, to the next reply
+// (`handOverJobs`). The result text of such a job has no reader: the text
+// of a job that finished is dropped, and `endReply` logs the others.
+// Returns the jobs that failed or timed out, for the error toast
+// (`unreadJobsMessage`); null when the reply ended meanwhile.
 async function settleJobs(tabId: string, reply: ReplyRuntime, { tabJobs, lease }: TakenJobs): Promise<EndedJob[] | null> {
   // A section that is gone (the user merged it into the one before) takes
   // no asset, so nothing is worth the wait.
   if (!streamingReply(tabId, reply.sectionId)) tabJobs.stopAll()
-  const ended = await tabJobs.settle(lease)
-  if (ended === null) return null
   // When the reply ended in another way meanwhile, the writers give null,
   // which deletes the files.
-  for (const job of ended) {
-    await writeJobAssets(job, toolAssetWriters(tabId, reply, job.tool, () => replyIsCurrent(tabId, reply)))
-  }
+  const ended = await tabJobs.settle(lease, (job) => writeJobAssets(job, toolAssetWriters(tabId, reply, job.tool, () => replyIsCurrent(tabId, reply))))
+  if (ended === null) return null
   return replyIsCurrent(tabId, reply) ? ended.filter((job) => job.status !== 'finished') : null
 }
 

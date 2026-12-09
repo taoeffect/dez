@@ -65,7 +65,9 @@ import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolC
 //   asset keeps its id, and an `@id` mention of it sends it. It stays
 //   hidden after a relaunch, and under the chip of a stopped reply when the
 //   next reply takes its job. A new call of the same tool that changes the
-//   summary of the chip keeps the chip and its player;
+//   summary of the chip keeps the chip and its player. While a `jobs_wait`
+//   call with `all` still waits for another job, the chip of a job that
+//   ended shows its image at once;
 // - the answer of a text model to such a call shows in the panel too;
 // - a quit of Dez loses no paid job: after a relaunch, the job of a
 //   provider asks the provider for the same job again, any other job
@@ -761,6 +763,62 @@ describe('model_invoke', () => {
     })
     await sendChatReply(next.reply, CALLER.modelName)
     await waitForValue(browser, 'sections after the second reply', async () => (await threadSections(browser)).length, 5)
+    expect(await openToasts(browser, 'error')).toStrictEqual([])
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  // The model can wait a long time for the last job: the user sees each
+  // image as soon as its job ends.
+  it('shows the image of an intermediate job under its chip when that job ends, while jobs_wait with `all` still waits for another job', async () => {
+    const harePrompt = 'A hare in the snow'
+    const harePng = solidPng(40, 30, [20, 120, 200])
+    const before = await filesIn(generatedDir)
+    await submit(browser, 'Make two drafts.')
+    const first = await requestTo(CHAT_PATH)
+    sendToolCalls(first.reply, [
+      paintCall('call_fox', { is_intermediate: true }),
+      paintCall('call_hare', { prompt: harePrompt, is_intermediate: true }),
+    ])
+    const paints = [await requestTo(GENERATE_PATH), await requestTo(GENERATE_PATH)]
+    const paintOf = (prompt: string) => paints.find((request) => (JSON.parse(request.body) as { prompt: string }).prompt === prompt) as HeldRequest
+    const second = await requestTo(CHAT_PATH)
+    const foxJob = startedJob(second, 'call_fox')
+    const hareJob = startedJob(second, 'call_hare')
+    sendToolCalls(second.reply, [waitCall('call_wait', true)])
+    const runs = { eye: 'closed' as const, lit: false, types: ['image'], text: 'intermediate' }
+    await waitForValue(browser, 'chips while both jobs run', () => intermediateParts(browser), [runs, runs, null])
+
+    answerHeld(paintOf(PAINT_PROMPT).reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
+    const foxPath = path.join(generatedDir, await newFileIn(browser, generatedDir, before))
+    await waitForValue(browser, 'chips after the first job ended', () => intermediateParts(browser), [hidingPart('image'), runs, null])
+    await waitForValue(browser, 'the job of the running wait', async () => (await toolChips(browser))[2]?.summary, `waiting on model_invoke to ${STUDIO.modelName}`)
+    const fox = `![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${foxJob}|hidden=${foxJob}](${foxPath})`
+    expect((await threadSections(browser))[1]?.text.endsWith(`</dez:tool>\n\n${fox}`)).toBe(true)
+    expect(setup.mock.hasWaitingRequest()).toBe(false)
+    expect(await activeTabStreaming(browser)).toBe(true)
+
+    // The open chip shows the image in its panel while the wait goes on.
+    await pressToolChip(browser, 0)
+    await waitForValue(browser, 'image in the panel', imageSizes, [{ width: 48, height: 36 }])
+    expect(await hiddenPart(browser, 0)).toStrictEqual({ heading: 'Intermediate asset', assets: 1, text: null })
+    await pressToolChip(browser, 0)
+    await waitForValue(browser, 'image after the chip closed', () => shownImages(browser), [])
+
+    // The model reads the same result as from one write after the wait.
+    answerHeld(paintOf(harePrompt).reply, 'application/json', JSON.stringify({ images: [harePng.toString('base64')] }))
+    const third = await requestTo(CHAT_PATH)
+    expect(waitedText(third, 'call_wait')).toBe(jobsWaitText([
+      { id: foxJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } },
+      { id: hareJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 2, label: harePrompt } },
+    ], 0))
+    await sendChatReply(third.reply, CALLER.modelName)
+
+    const reply = await endedReply(browser)
+    const harePath = path.join(generatedDir, await newFileIn(browser, generatedDir, [...before, path.basename(foxPath)]))
+    expect(await fs.promises.readFile(harePath)).toEqual(harePng)
+    const hare = `![id=b|tool=model_invoke|${PAINT_MARK}|made-by=${hareJob}|hidden=${hareJob}](${harePath})`
+    expect(reply.endsWith(`</dez:tool>\n\n${fox}\n\n${hare}\n\n${replyText(CALLER.modelName)}`)).toBe(true)
+    await waitForValue(browser, 'chips after the reply', () => intermediateParts(browser), [hidingPart('image'), hidingPart('image'), null])
     expect(await openToasts(browser, 'error')).toStrictEqual([])
     expect(await consoleErrors(browser)).toStrictEqual([])
   })

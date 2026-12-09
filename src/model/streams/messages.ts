@@ -543,8 +543,10 @@ function pictureParts(block: ToolBlock, images: RequestImages): MessagePart[] {
 // model the id and the kind of each asset, so the request loses nothing.
 //
 // An asset that no result of that group names keeps its text: the model's
-// own image, and the asset of a job whose result the model did not take
-// (`settleJobs`, controller/stream.ts), which nothing else tells it of.
+// own image, the asset of a job whose result the model did not take
+// (`settleJobs`, controller/stream.ts), which nothing else tells it of,
+// and the asset that a `jobs_wait` call wrote before a stop cut it
+// (`TabJobs`, controller/jobs.ts).
 // So does the tag of an app that no result of that group names (a tag
 // that the user moved there). The stored text never changes, and the
 // stored result of a block never changes, so a round is the same bytes in
