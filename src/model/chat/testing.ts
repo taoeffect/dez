@@ -5,8 +5,8 @@
 // compaction tag, the data of its notes, a message part and a reply part
 // of its notes, and an origin of its notes; the start of a JPEG file with
 // no picture data, which the model tests and the controller tests share;
-// and the start of a font file, which the model tests and the editor tests
-// share.
+// and the start of a font file, and a font file with names, which the
+// model tests and the editor tests share.
 import type { PromptInput } from '../streams/mediaRequest'
 import { jobStartedText } from '../tools/jobs'
 import { invocationInputsText } from '../tools/modelInvoke'
@@ -155,5 +155,67 @@ export function fontHeader(tag: readonly number[] | string, tableCount = 4): Uin
   bytes.set(typeof tag === 'string' ? [...tag].map((character) => character.charCodeAt(0)) : tag)
   bytes[4] = tableCount >> 8
   bytes[5] = tableCount & 0xFF
+  return bytes
+}
+
+/** One record of the `name` table of `fontFile`. A string text is in
+ *  UTF-16BE, or one byte a char on the Mac platform (1); an array is the
+ *  bytes of the text. By default the record is of Windows (3), its BMP
+ *  encoding (1), and US English (0x409). */
+export interface FontNameRecord {
+  nameId: number
+  text: string | readonly number[]
+  platform?: number
+  encoding?: number
+  language?: number
+}
+
+// The bytes of the text of a name record.
+function nameRecordBytes({ text, platform = 3 }: FontNameRecord): number[] {
+  if (typeof text !== 'string') return [...text]
+  const units = Array.from({ length: text.length }, (_, index) => text.charCodeAt(index))
+  return platform === 1 ? units.map((unit) => unit & 0xFF) : units.flatMap((unit) => [unit >> 8, unit & 0xFF])
+}
+
+/** A TrueType font file with a `maxp` table of `glyphCount` glyphs (none
+ *  when null), then a `name` table of `names`: the tables that fontNames.ts
+ *  reads, and no outlines. */
+export function fontFile(names: readonly FontNameRecord[], glyphCount: number | null = 10): Uint8Array {
+  const texts = names.map(nameRecordBytes)
+  const nameTable = new Uint8Array(6 + 12 * names.length + texts.reduce((sum, bytes) => sum + bytes.length, 0))
+  const name = new DataView(nameTable.buffer)
+  name.setUint16(2, names.length)
+  name.setUint16(4, 6 + 12 * names.length)
+  let textOffset = 0
+  names.forEach((record, index) => {
+    const at = 6 + 12 * index
+    name.setUint16(at, record.platform ?? 3)
+    name.setUint16(at + 2, record.encoding ?? 1)
+    name.setUint16(at + 4, record.language ?? 0x409)
+    name.setUint16(at + 6, record.nameId)
+    name.setUint16(at + 8, texts[index].length)
+    name.setUint16(at + 10, textOffset)
+    nameTable.set(texts[index], 6 + 12 * names.length + textOffset)
+    textOffset += texts[index].length
+  })
+  // maxp version 0.5: the version, then the glyph count.
+  const tables: [string, Uint8Array][] = [
+    ...(glyphCount === null ? [] : [['maxp', new Uint8Array([0, 0, 0x50, 0, glyphCount >> 8, glyphCount & 0xFF])] as [string, Uint8Array]]),
+    ['name', nameTable],
+  ]
+  const directoryBytes = 12 + 16 * tables.length
+  const bytes = new Uint8Array(directoryBytes + tables.reduce((sum, [, table]) => sum + table.length, 0))
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, 0x00010000)
+  view.setUint16(4, tables.length)
+  let tableOffset = directoryBytes
+  tables.forEach(([tag, table], index) => {
+    const at = 12 + 16 * index
+    bytes.set([...tag].map((char) => char.charCodeAt(0)), at)
+    view.setUint32(at + 8, tableOffset)
+    view.setUint32(at + 12, table.length)
+    bytes.set(table, tableOffset)
+    tableOffset += table.length
+  })
   return bytes
 }

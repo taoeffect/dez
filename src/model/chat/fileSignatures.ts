@@ -1,3 +1,4 @@
+import type { FontType } from './fontTags'
 import { imageExtension, type ImageMediaType } from './images'
 import { mediaFileExtension } from './mediaFiles'
 import type { MediaTagKind } from './mediaTags'
@@ -157,7 +158,7 @@ const SFNT_TABLE_RECORD_BYTES = 16
  *  that its header tells (at least one table), so a text that starts with
  *  "true" fails. A font collection (`ttcf`) and a web font (`wOFF`,
  *  `wOF2`) give null: ffmpeg and the canvas of a run read neither. */
-export function fontTypeOfBytes(data: Uint8Array): 'font/ttf' | 'font/otf' | null {
+export function fontTypeOfBytes(data: Uint8Array): FontType | null {
   const type = hasBytes(data, 0, [0, 1, 0, 0]) || hasText(data, 0, 'true')
     ? 'font/ttf'
     : hasText(data, 0, 'OTTO') ? 'font/otf' : null
