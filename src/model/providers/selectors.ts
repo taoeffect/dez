@@ -112,7 +112,7 @@ async function inputClipParts(
   measureAudio: boolean,
   signal: AbortSignal | undefined,
   reader: RequestReader,
-): Promise<{ parts: InputClipPart[], lengths: ClipLength[] }> {
+): Promise<RequestClips> {
   const now = Date.now()
   const sources = await Promise.all(clips.map(async (clip): Promise<ClipSource> => {
     const kindRules = rules?.[clip.kind]
@@ -584,8 +584,8 @@ function quoteNeedsText(provider: Provider, needs: readonly string[], values: Pa
 // The input clips of one media request, and the length of each in the
 // same order (`inputClipParts`).
 interface RequestClips {
-  parts: readonly InputClipPart[]
-  lengths: readonly ClipLength[]
+  parts: InputClipPart[]
+  lengths: ClipLength[]
 }
 
 // The price in USD of one media request before it goes, as far as
@@ -1136,7 +1136,8 @@ export default sbp('sbp/selectors/register', {
       const clipsUploaded = isClipKind(kind) && provider.uploadsInputFiles
       const entryPrice = isClipKind(kind) || isTextKind(kind) ? modelEntryPrice(provider, kind, modelId, values) : undefined
       const measureAudio = entryPrice !== undefined && 'byInputLength' in entryPrice && entryPrice.byInputLength.clipKind === 'audio'
-      const { parts: clipParts, lengths: clipLengths } = await inputClipParts(modelName, cachedModel?.clips, clips, clipsUploaded, measureAudio, signal, reader)
+      const requestClips = await inputClipParts(modelName, cachedModel?.clips, clips, clipsUploaded, measureAudio, signal, reader)
+      const clipParts = requestClips.parts
 
       const { run, secret, apiRequest } = await startJobRun()
       // A text request that is no job has no time limit, as an image
@@ -1144,7 +1145,7 @@ export default sbp('sbp/selectors/register', {
       // limit of `run`.
       if (isTextKind(kind)) {
         const request = provider.textRequest(kind, modelId, { prompt: input.prompt, images, clips: clipParts, values, ...(input.wordTimes && { wordTimes: true }) }, secret)
-        const quote = await mediaRequestQuote(provider, input, values, cachedModel, { parts: clipParts, lengths: clipLengths })
+        const quote = await mediaRequestQuote(provider, input, values, cachedModel, requestClips)
         signal?.throwIfAborted()
         send(quote)
         const { response, chunks } = await sbp('dez.http/stream', request, requestId) as NativeHttpStreamResult
@@ -1230,7 +1231,7 @@ export default sbp('sbp/selectors/register', {
       // field value that the model needs: the request goes once more with
       // it (`Provider.clipRequestAfterRefusal`).
       const firstRequest = provider.clipRequest(kind, modelId, clipInput)
-      const quote = await mediaRequestQuote(provider, input, values, cachedModel, { parts: clipParts, lengths: clipLengths })
+      const quote = await mediaRequestQuote(provider, input, values, cachedModel, requestClips)
       signal?.throwIfAborted()
       send(quote)
       const sentAt = Date.now()
