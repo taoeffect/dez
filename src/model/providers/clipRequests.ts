@@ -5,9 +5,9 @@ import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError, rawErrorText } from '../../utils/errorText'
 import { responseOk, sanitizeErrorText } from '../../utils/protocol/errors'
 import { readNativeChunkBytes, responseContentType, textFromNativeBody, type NativeHttpDownload, type NativeHttpRequest, type NativeHttpResponseHead, type NativeHttpStreamResult } from '../../utils/protocol/nativeHttp'
-import { inputUploadError, providerStatusError, UnusableAnswerError } from './errors'
+import { inputUploadError, providerStatusError, UnusableAnswerError, type ProviderHttpError } from './errors'
 import { jsonBody } from './mediaFormatParts'
-import type { AnswerCost, InputUploadFile } from './mediaFormats'
+import type { AnswerCost, ClipJob, InputUploadFile, PollRetry } from './mediaFormats'
 import { clipFileType, wavFile } from './pcmAudio'
 import type { Provider } from './provider'
 import { assertStreamResponseOk } from './streaming'
@@ -21,6 +21,16 @@ import { CLIP_KINDS, type ClipKind, type GeneratedClip, type TextKind } from './
 
 // The time between two requests for the state of a job.
 export const JOB_POLL_INTERVAL_MS = 5_000
+// The tries again of the polls of one clip job, after answers that its
+// provider tells a client to try again (`ClipJob.retryPoll`), by the
+// user's rule (2026-12-08): at most POLL_RETRY_COUNT tries, with at most
+// POLL_RETRY_TIME_MS of waits for them in all. The budget is for the whole
+// job, not for a run of such answers in a row: polls of Venice jobs were
+// seen to mix bad answers with `PROCESSING` answers (2026-12-08), and a
+// count that started again after each good answer would let such a job
+// wait until its time limit. No try goes past the time limit of the job.
+const POLL_RETRY_COUNT = 5
+const POLL_RETRY_TIME_MS = 5 * 60 * 1000
 // The longest time from the first request of a clip or a job to its last
 // byte, for a caller that names none
 // (`ProviderGenerateMediaInput.timeoutMs`). A job that the provider never
@@ -86,6 +96,16 @@ export function tempCopyClip(clip: Pick<GeneratedClip, 'kind' | 'mediaType' | 'j
   return { ...clip, src: `${cacheDir}/${file}`, url: null, expires: new Date(startedAt + MEDIA_TEMP_LIFETIME_MS).toISOString(), fetchUrl: null, fetchExpires: null }
 }
 
+// What a clip request gives: the clip, or the JSON of a 2xx answer.
+type ClipAnswer = { clip: GeneratedClip } | { data: unknown }
+
+// An answer to a poll of a clip job that the job lets Dez send again
+// (`ClipJob.retryPoll`): the wait that it tells, and the error that ends
+// the job when the job has no tries left (`pollRetries`).
+export interface RetriedPoll {
+  retry: PollRetry & { error: ProviderHttpError }
+}
+
 // Sends one request of a clip, with the time that the clip has left as its
 // time limit. A 2xx response with the content type of the clip's kind
 // (audio or video) is the clip: Rust writes it to a temp copy
@@ -94,14 +114,21 @@ export function tempCopyClip(clip: Pick<GeneratedClip, 'kind' | 'mediaType' | 'j
 // PCM audio comes through the webview, to get its file format. Any other
 // 2xx response is JSON, which comes back as `data`. Throws for any other
 // status, for a response that is neither, and when the clip's time is over.
-// `keyed`: the request has the provider's key (`providerStatusError`).
+// The one exception is a poll of a job (`retryPoll`, the hook of the job): a
+// status that the hook lets Dez try again comes back as `retry`, with the
+// error that the status would throw. The headers of the answer, which the
+// hook reads, stay here. `keyed`: the request has the provider's key
+// (`providerStatusError`).
+export function sendClipRequest(run: ClipRun, request: NativeHttpRequest, jobId: string | null, cacheDir: string, keyed?: boolean): Promise<ClipAnswer>
+export function sendClipRequest(run: ClipRun, request: NativeHttpRequest, jobId: string, cacheDir: string, keyed: boolean, retryPoll: ClipJob['retryPoll']): Promise<ClipAnswer | RetriedPoll>
 export async function sendClipRequest(
   run: ClipRun,
   request: NativeHttpRequest,
   jobId: string | null,
   cacheDir: string,
   keyed = true,
-): Promise<{ clip: GeneratedClip } | { data: unknown }> {
+  retryPoll?: ClipJob['retryPoll'],
+): Promise<ClipAnswer | RetriedPoll> {
   run.signal?.throwIfAborted()
   const startedAt = Date.now()
   const timeoutMs = run.deadline - startedAt
@@ -133,7 +160,12 @@ export async function sendClipRequest(
       { cause: error },
     )
   }
-  if (!responseOk(download)) throw providerStatusError(run.provider, download, textFromNativeBody(download.body), keyed, run.hiddenLinks)
+  if (!responseOk(download)) {
+    const error = providerStatusError(run.provider, download, textFromNativeBody(download.body), keyed, run.hiddenLinks)
+    const retry = retryPoll?.(download)
+    if (retry) return { retry: { ...retry, error } }
+    throw error
+  }
   if (!download.saved) {
     try {
       return { data: JSON.parse(textFromNativeBody(download.body)) as unknown }
@@ -250,9 +282,39 @@ export async function uploadInputFiles(
   return urls
 }
 
-// Waits before the next request for a job's state. Rejects at once when
-// the caller stops the job.
-export function jobPollDelay(signal: AbortSignal | undefined): Promise<void> {
+// The budget of the tries again of the polls of one clip job
+// (`POLL_RETRY_COUNT`, `POLL_RETRY_TIME_MS`). The function that it gives
+// takes an answer that the job lets Dez send again (`RetriedPoll`), logs
+// the try, and gives the wait before the next poll; it throws the error of
+// the answer when the job has no tries left. The wait is the one that the
+// answer tells, else Dez's own: twice the poll time, and twice as long at
+// each try (10, 20, 40, 80, 160 seconds). It is never less than the poll
+// time, so that a `Retry-After: 0` makes no tight loop; never more than
+// the budget that is left; and never past the deadline of the job, after
+// which the next request throws the time-out (`jobTimeoutError`). The
+// budget is in memory: a resume after a restart of Dez gets a new one, as
+// it gets a new time limit.
+export function pollRetries(run: ClipRun, jobId: string): (retry: RetriedPoll['retry']) => number {
+  let tries = 0
+  let waitedMs = 0
+  return ({ error, waitMs }) => {
+    const budgetLeftMs = POLL_RETRY_TIME_MS - waitedMs
+    if (tries === POLL_RETRY_COUNT || budgetLeftMs <= 0) throw error
+    tries += 1
+    const wait = Math.min(
+      Math.max(waitMs ?? JOB_POLL_INTERVAL_MS * 2 ** tries, JOB_POLL_INTERVAL_MS),
+      budgetLeftMs,
+      Math.max(run.deadline - Date.now(), 0),
+    )
+    waitedMs += wait
+    console.error(`The clip job ${jobId} of ${run.provider.name} answered HTTP ${error.status}, which Dez may try again: it asks again in ${Math.round(wait / 1000)} s (try ${tries} of ${POLL_RETRY_COUNT}):`, error)
+    return wait
+  }
+}
+
+// Waits `waitMs` before the next request for a job's state. Rejects at
+// once when the caller stops the job.
+export function jobPollDelay(signal: AbortSignal | undefined, waitMs = JOB_POLL_INTERVAL_MS): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     signal?.throwIfAborted()
     const onAbort = () => {
@@ -262,7 +324,7 @@ export function jobPollDelay(signal: AbortSignal | undefined): Promise<void> {
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort)
       resolve()
-    }, JOB_POLL_INTERVAL_MS)
+    }, waitMs)
     signal?.addEventListener('abort', onAbort, { once: true })
   })
 }

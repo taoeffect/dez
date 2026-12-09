@@ -1,7 +1,7 @@
 import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
 import type { JsonObject } from '../../utils/json'
-import { responseContentType, type NativeHttpResponseHead } from '../../utils/protocol/nativeHttp'
+import { responseContentType, responseHeader, type NativeHttpResponseHead } from '../../utils/protocol/nativeHttp'
 import type { ImageSize } from '../chat/imageDrawing'
 import type { ImageMediaType } from '../chat/images'
 import type { MediaTagKind } from '../chat/mediaTags'
@@ -190,8 +190,23 @@ export interface MediaJob<Done> {
   resume: JsonObject
 }
 
+// What `ClipJob.retryPoll` gives for an answer that lets Dez ask again:
+// `waitMs`, the wait (0 or more) that the answer tells; none, for Dez's own
+// wait.
+export interface PollRetry {
+  waitMs?: number
+}
+
 // A clip that the provider makes after its first response.
-export type ClipJob = MediaJob<ClipLocation>
+export interface ClipJob extends MediaJob<ClipLocation> {
+  // Whether a non-2xx answer to `poll` lets Dez ask again, as the
+  // provider's docs tell a client: undefined when the answer ends the job.
+  // The format holds only its provider's rule; the poll loop holds the
+  // budget of the tries again (`pollRetries` of clipRequests.ts). A job
+  // with none ends at any non-2xx answer. A plain function, not a method:
+  // the poll loop passes it on.
+  retryPoll?: (answer: NativeHttpResponseHead) => PollRetry | undefined
+}
 
 // Images that the provider makes after its first response (a task): when
 // the job is done, the URLs that give its images with no header, one for
@@ -626,6 +641,46 @@ const VENICE_UPSCALE_LIMITS = { pixelsBelow: 16_777_216, maxBytes: 25 * 1024 ** 
 // How long the `download_url` of a Venice video job works after the queue
 // answer that gave it ("good for 24 hours").
 const VENICE_DOWNLOAD_URL_LIFETIME_MS = 24 * 60 * 60 * 1000
+
+// The statuses of an answer to a Venice retrieve request that its docs
+// tell a client to try again (see `job` of `veniceFormat.clips`).
+const VENICE_RETRY_STATUSES: ReadonlySet<number> = new Set([409, 429, 502, 503])
+
+// `ClipJob.retryPoll` of a Venice clip job: whether the answer lets Dez
+// ask again, and the wait that it tells. That is `Retry-After` on any of
+// the four statuses, else on a 429 the end of the rate window
+// (`x-ratelimit-reset-requests`), after which a try again is "always
+// safe". Other answers can carry that header too, but there it is only
+// the end of the window, not a wait. A header that is neither a number nor
+// a date tells no wait.
+// https://docs.venice.ai/api-reference/rate-limiting
+function veniceRetryPoll(answer: NativeHttpResponseHead): PollRetry | undefined {
+  if (!VENICE_RETRY_STATUSES.has(answer.status)) return undefined
+  const waitMs = retryAfterMs(responseHeader(answer, 'retry-after'))
+    ?? (answer.status === 429 ? unixMsWait(responseHeader(answer, 'x-ratelimit-reset-requests')) : undefined)
+  return waitMs === undefined ? {} : { waitMs }
+}
+
+// The wait (ms, 0 or more) that a `Retry-After` header tells: seconds, or
+// an HTTP date. Undefined for no header, or one that is neither. Each of
+// the three forms of an HTTP date has a time of day: the check keeps
+// V8's loose `Date.parse` from finding a date in other text ("later 5").
+// https://www.rfc-editor.org/rfc/rfc9110#field.retry-after
+function retryAfterMs(value: string | undefined): number | undefined {
+  const text = value?.trim()
+  if (text === undefined) return undefined
+  if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text) * 1000
+  const at = /\d\d:\d\d:\d\d/.test(text) ? Date.parse(text) : NaN
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now())
+}
+
+// The wait (ms, 0 or more) until the time that a header tells in Unix ms.
+// Undefined for no header, or one that is no whole number.
+function unixMsWait(value: string | undefined): number | undefined {
+  const text = value?.trim()
+  if (text === undefined || !/^\d+$/.test(text)) return undefined
+  return Math.max(0, Number(text) - Date.now())
+}
 
 // The price key of each Venice image kind in the model entry
 // (`model_spec.pricing`), and the keys of the table that are prices of
@@ -1153,19 +1208,25 @@ const veniceFormat: MediaFormat = {
     // would lose a paid clip. The URL ends 24 hours after the queue answer,
     // so 24 hours after the send of the request (`sentAt`) is a safe end;
     // after a resume with no saved time, the end is not known, and the
-    // clip keeps no fetch link. A non-2xx answer to a poll ends the job
-    // (`sendClipRequest`). For the retrieve 400 that is right: two HappyWan
-    // video jobs, polled until 30 and 50 minutes after their queue,
-    // answered a 400 ("The request could not be processed. Check your
-    // inputs and try again.", with no `credits_refunded`) mixed with
-    // out-of-date `PROCESSING` answers, while the balance headers showed
-    // that Venice gave back their money soon after the queue: the jobs had
-    // failed (seen 2026-12-08). Jobs of other models answered no 400. The
-    // docs tell a client to try a 409 ("still uploading"), a 429, a 502, or
-    // a 503 again; none was seen, and each also ends a job.
+    // clip keeps no fetch link. The docs tell a client to try a 409 ("still
+    // uploading"), a 429, a 502, or a 503 again: such an answer to a poll
+    // lets Dez ask again (`veniceRetryPoll`), within the budget of the poll
+    // loop (`pollRetries` of clipRequests.ts). None was seen. Any other
+    // non-2xx answer ends the job (`sendClipRequest`). For the 400 that is
+    // right: two HappyWan video jobs, polled until 30 and 50 minutes after
+    // their queue, answered a 400 ("The request could not be processed.
+    // Check your inputs and try again.", with no `credits_refunded`) mixed
+    // with out-of-date `PROCESSING` answers, while the balance headers
+    // showed that Venice gave back their money soon after the queue: the
+    // jobs had failed (seen 2026-12-08). Jobs of other models answered no
+    // 400. The error-codes table tells a client to try a 500 again, but a
+    // 500 of a retrieve tells that the generation failed ("Video or
+    // voice-changer generation failed"), and a job that failed at its
+    // submit answers the same error at every poll.
     // https://docs.venice.ai/api-reference/endpoint/audio/retrieve
     // https://docs.venice.ai/api-reference/endpoint/video/retrieve
     // https://docs.venice.ai/api-reference/error-codes
+    // https://docs.venice.ai/api-reference/rate-limiting
     // https://docs.venice.ai/guides/media/voice-changer
     job: (kind, baseUrl, modelId, data, sentAt) => {
       const queueId = isRecord(data) ? data.queue_id : undefined
@@ -1187,6 +1248,7 @@ const veniceFormat: MediaFormat = {
           if (downloadUrl === null) throw new UnusableAnswerError('The job is done, and its answer holds no clip and no download URL.')
           return { fileUrls: [downloadUrl], ...(sentAt !== undefined && { fetchExpires: sentAt + VENICE_DOWNLOAD_URL_LIFETIME_MS }) }
         },
+        retryPoll: veniceRetryPoll,
       }
     },
     // The quote endpoints are free and answer `{ quote }`, a price in USD.

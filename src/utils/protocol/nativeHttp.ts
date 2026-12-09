@@ -97,12 +97,18 @@ export function nativeResponseJson<T>(response: NativeHttpResponse): T {
   return JSON.parse(nativeResponseText(response)) as T
 }
 
+// The value of the response header `name` in any case of its name;
+// undefined when the response has none. Response header names are lower
+// case (reqwest), but a test server or a proxy may differ.
+export function responseHeader(head: NativeHttpResponseHead, name: string): string | undefined {
+  const lowerName = name.toLowerCase()
+  return Object.entries(head.headers).find(([key]) => key.toLowerCase() === lowerName)?.[1]
+}
+
 // The content type of a response in lower case, with its parameters; empty
-// when the response names none. Response header names are lower case
-// (reqwest), but a test server or a proxy may differ.
+// when the response names none.
 export function responseContentType(head: NativeHttpResponseHead): string {
-  const entry = Object.entries(head.headers).find(([name]) => name.toLowerCase() === 'content-type')
-  return entry?.[1].toLowerCase() ?? ''
+  return responseHeader(head, 'content-type')?.toLowerCase() ?? ''
 }
 
 export async function readNativeChunkText(chunks: AsyncIterable<Uint8Array>, maxLength = 1000): Promise<string> {

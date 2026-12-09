@@ -83,6 +83,14 @@ const bytesOf = (text: string) => Array.from(new TextEncoder().encode(text))
 const clip = (contentType: string): NativeHttpDownload => ({ status: 200, headers: { 'content-type': contentType }, saved: true, body: [] })
 const json = (value: unknown, status = 200): NativeHttpDownload =>
   ({ status, headers: { 'content-type': 'application/json' }, saved: false, body: bytesOf(JSON.stringify(value)) })
+// An answer that refuses a request for now, with the headers that tell
+// when to try again.
+const busy = (status: number, headers: Record<string, string> = {}): NativeHttpDownload => {
+  const answer = json({ error: 'Busy' }, status)
+  return { ...answer, headers: { ...answer.headers, ...headers } }
+}
+// The time of each request, in seconds from the start of the test.
+const requestSeconds = () => downloads.map(({ at }) => (at - STARTED_AT) / SECOND_MS)
 
 sbp('sbp/selectors/register', {
   async 'dez.native/getProviderSecret' (): Promise<string | null> {
@@ -683,6 +691,97 @@ describe('a clip job', () => {
     expect(downloads.at(-1)).toMatchObject({ at: STARTED_AT + timeoutMs - 5 * SECOND_MS, request: { timeoutMs: 5 * SECOND_MS } })
   })
 
+  // The provider tells a client to try these answers again. The budget of
+  // a job is 5 tries again and 5 minutes of waits for them in all.
+  describe('a poll answer that the provider lets Dez try again', () => {
+    const PROCESSING = json({ status: 'PROCESSING' })
+    const BUSY_FAILURE = `This is a problem at Media server, not in your message or in Dez. Try again later. ${JOB_ADVICE}\n\nDetails: HTTP 503: Busy`
+
+    it('asks again 10 seconds later, and takes the clip of the answer after it', async () => {
+      answers = [json({ queue_id: 'q-1' }), busy(409), clip('audio/wav')]
+
+      const result = generate({ kind: 'music' })
+      await vi.advanceTimersByTimeAsync(15 * SECOND_MS - 1)
+      expect(requestSeconds()).toStrictEqual([0, 5])
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect((await result).clips).toMatchObject([{ src: tempPath(3, 'wav'), jobId: 'q-1' }])
+      expect(requestSeconds()).toStrictEqual([0, 5, 15])
+    })
+
+    it.each([
+      ['the seconds of Retry-After', busy(429, { 'Retry-After': '30' }), 30],
+      ['until the end of the rate window of a 429 with no Retry-After', busy(429, { 'x-ratelimit-reset-requests': String(STARTED_AT + 50 * SECOND_MS) }), 45],
+      ['the poll time after a Retry-After of 0', busy(503, { 'Retry-After': '0' }), 5],
+    ])('waits %s', async (_name, answer, seconds) => {
+      answers = [json({ queue_id: 'q-1' }), answer, clip('audio/wav')]
+
+      const result = generate({ kind: 'music' })
+      await vi.advanceTimersByTimeAsync((5 + seconds) * SECOND_MS)
+      await result
+
+      expect(requestSeconds()).toStrictEqual([0, 5, 5 + seconds])
+    })
+
+    it('ends the job with the 6th such answer, after waits that double, and logs each try', async () => {
+      answers = [json({ queue_id: 'q-1' }), ...Array.from({ length: 6 }, () => busy(503)), PROCESSING]
+
+      const failure = expect(generate({ kind: 'music' })).rejects.toThrow(BUSY_FAILURE)
+      await vi.advanceTimersByTimeAsync(305 * SECOND_MS)
+      await failure
+      await vi.advanceTimersByTimeAsync(5 * 60 * SECOND_MS)
+
+      // The 5th wait is what is left of the 5 minutes.
+      expect(requestSeconds()).toStrictEqual([0, 5, 15, 35, 75, 155, 305])
+      expect(consoleError.mock.calls.map(([text]) => text)).toStrictEqual([
+        ...[10, 20, 40, 80, 150].map((seconds, index) => `The clip job q-1 of Media server answered HTTP 503, which Dez may try again: it asks again in ${seconds} s (try ${index + 1} of 5):`),
+        'The clip job q-1 of Media server (model m) failed:',
+      ])
+    })
+
+    it('counts the tries of the whole job, also between answers of a job that runs', async () => {
+      answers = [json({ queue_id: 'q-1' }), ...Array.from({ length: 5 }, () => [busy(503), PROCESSING]).flat(), busy(503), PROCESSING]
+
+      const failure = expect(generate({ kind: 'music' })).rejects.toThrow(BUSY_FAILURE)
+      await vi.advanceTimersByTimeAsync(330 * SECOND_MS)
+      await failure
+
+      expect(requestSeconds()).toStrictEqual([0, 5, 15, 20, 40, 45, 85, 90, 170, 175, 325, 330])
+    })
+
+    it('waits at most what is left of the 5 minutes, and ends the job when nothing is left', async () => {
+      answers = [json({ queue_id: 'q-1' }), busy(429, { 'Retry-After': '240' }), busy(429, { 'Retry-After': '120' }), busy(429, { 'Retry-After': '30' }), PROCESSING]
+
+      const failure = expect(generate({ kind: 'music' })).rejects.toThrow(`${JOB_ADVICE}\n\nDetails: HTTP 429: Busy`)
+      await vi.advanceTimersByTimeAsync(305 * SECOND_MS)
+      await failure
+
+      expect(requestSeconds()).toStrictEqual([0, 5, 245, 305])
+    })
+
+    it('makes no request at or after the time limit of the job', async () => {
+      // The 348th poll comes a minute before the 30 minutes are over.
+      answers = [json({ queue_id: 'q-1' }), ...Array.from({ length: 347 }, () => PROCESSING), busy(503, { 'Retry-After': '120' }), PROCESSING]
+
+      const ended = generate({ kind: 'music' }).then(() => null, (error: unknown) => ({ error, at: Date.now() }))
+      await vi.advanceTimersByTimeAsync(JOB_TIMEOUT_MS + 120 * SECOND_MS)
+
+      expect(await ended).toStrictEqual({ error: expect.objectContaining({ message: expect.stringContaining('Media server did not make the clip in 30 minutes') }), at: STARTED_AT + JOB_TIMEOUT_MS })
+      expect(requestSeconds().slice(-2)).toStrictEqual([1735, 1740])
+    })
+
+    it.each([400, 404, 422, 500, 504])('ends the job at its first answer of HTTP %i, whatever its headers tell', async (status) => {
+      answers = [json({ queue_id: 'q-1' }), busy(status, { 'Retry-After': '1' }), PROCESSING]
+
+      const failure = expect(generate({ kind: 'music' })).rejects.toThrow(`${JOB_ADVICE}\n\nDetails: HTTP ${status}: Busy`)
+      await vi.advanceTimersByTimeAsync(5 * SECOND_MS)
+      await failure
+      await vi.advanceTimersByTimeAsync(60 * SECOND_MS)
+
+      expect(requestSeconds()).toStrictEqual([0, 5])
+    })
+  })
+
   // The provider took the money for the job, so its id is in each step
   // from the answer that gave it.
   it('tells the caller each step of a job, with the job id of the provider from its start', async () => {
@@ -832,6 +931,20 @@ describe('a stop of a clip', () => {
     expect(downloads).toHaveLength(1)
     expect(cancelled).toStrictEqual(['reply-1'])
     expect(consoleError.mock.calls.map(([text]) => text)).toStrictEqual(['The clip job q-1 of Media server (model m) was stopped:'])
+  })
+
+  it('ends the wait before a try again at once', async () => {
+    const abort = new AbortController()
+    answers = [json({ queue_id: 'q-1' }), busy(503), json({ status: 'PROCESSING' })]
+
+    const failure = expect(generate({ kind: 'music', signal: abort.signal })).rejects.toThrow('This operation was aborted')
+    await vi.advanceTimersByTimeAsync(7 * SECOND_MS)
+    abort.abort()
+    await failure
+
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(20 * SECOND_MS)
+    expect(downloads).toHaveLength(2)
   })
 
   it('cancels the request that runs, and sends no other', async () => {

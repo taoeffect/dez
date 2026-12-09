@@ -23,7 +23,7 @@ import { chatImageCopies, chatImageKey } from './chatImageCopies'
 import { chatRequestCost } from './chatUsage'
 import { clipFileProblem, clipLink, clipTagProblem, hasLengthRules, largeClipLink, missingClipProblem, wavCopyReason, wavCopyText, type ClipAttachment, type ClipUse, type InputClipRules, type WavCopyReason } from './clipInputs'
 import { imageBytesProblem, inputImageRulesFor, missingImageProblem } from './clipImages'
-import { JOB_TIMEOUT_MS, jobPollDelay, sendClipRequest, sendJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
+import { JOB_POLL_INTERVAL_MS, JOB_TIMEOUT_MS, jobPollDelay, pollRetries, sendClipRequest, sendJobRequest, uploadInputFiles, type ClipRun, type JobRun } from './clipRequests'
 import { assertProviderResponseOk, explainedProviderError, InputImageError, JobNotMadeError, providerConnectionError, UnusableAnswerError, withoutLinks } from './errors'
 import { generatedImage, generatedImageFromUrl } from './generatedImages'
 import { chatImageDrawing, imageFit, type ImageSizeRules } from './imageSize'
@@ -681,11 +681,20 @@ function fetchLink(url: string, fetchExpires: number | undefined): Pick<Generate
 
 // Asks for the state of the clip job `job` until it ends, then gets its
 // clips; `pollNow` as for `imageJobResult`. `cost`: the price that the
-// answer tells.
+// answer tells. A poll answer that the job lets Dez send again
+// (`ClipJob.retryPoll`) sets the wait before the next poll, within the
+// budget of the job (`pollRetries`).
 async function clipJobResult(run: ClipRun, job: ClipJob, apiRequest: ApiRequest, cacheDir: string, onDownload: () => void, pollNow: boolean): Promise<{ clips: GeneratedClip[] } & AnswerCost> {
+  const retryWaitMs = pollRetries(run, job.id)
+  let waitMs = JOB_POLL_INTERVAL_MS
   for (let first = true; ; first = false) {
-    if (!(pollNow && first)) await jobPollDelay(run.signal)
-    const poll = await sendClipRequest(run, apiRequest(job.poll), job.id, cacheDir)
+    if (!(pollNow && first)) await jobPollDelay(run.signal, waitMs)
+    const poll = await sendClipRequest(run, apiRequest(job.poll), job.id, cacheDir, true, job.retryPoll)
+    if ('retry' in poll) {
+      waitMs = retryWaitMs(poll.retry)
+      continue
+    }
+    waitMs = JOB_POLL_INTERVAL_MS
     if ('clip' in poll) return { clips: [poll.clip] }
 
     const state = clipJobState(run, job, poll.data)
@@ -945,7 +954,8 @@ export default sbp('sbp/selectors/register', {
   //   limit.
   // - A clip (speech, music, video): the answer to the first request is the
   //   clip, or a job. For a job, the provider is asked for its state each
-  //   `JOB_POLL_INTERVAL_MS` until the clip is there: in the answer to
+  //   `JOB_POLL_INTERVAL_MS` (longer after an answer that the job lets Dez
+  //   send again: `pollRetries`) until the clip is there: in the answer to
   //   that request, at a URL that plays, at URLs to copy (a job of some
   //   music models makes more than one song: the result has each one), or
   //   behind one more request. A clip that is not there after

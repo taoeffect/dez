@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ExplainedError } from '../../utils/errorText'
 import { base64ToBytes, bytesToBase64 } from '../../utils/base64'
 import type { NativeHttpResponseHead } from '../../utils/protocol/nativeHttp'
@@ -1225,6 +1225,52 @@ describe('venice clip jobs', () => {
     expect([again.id, again.poll, again.resume]).toStrictEqual([first.id, first.poll, first.resume])
     const done = (job: typeof first) => (job.resume.download_url === undefined ? thrownError(() => job.state({ status: 'COMPLETED' })) : job.state({ status: 'COMPLETED' }))
     expect([again.state({ status: 'QUEUED' }), done(again)]).toStrictEqual([first.state({ status: 'QUEUED' }), done(first)])
+  })
+
+  // The docs tell a client to try these answers to a retrieve request
+  // again; the poll loop holds the budget of the tries.
+  describe('a poll answer to try again', () => {
+    const NOW = Date.parse('2026-12-08T10:00:00.000Z')
+    const retryPoll = (kind: ClipKind, status: number, headers: Record<string, string> = {}) =>
+      veniceClips.job(kind, VENICE_URL, 'm', { queue_id: 'q-1' }).retryPoll?.({ status, headers })
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: NOW })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it.each(['music', 'video', 'voiceChange'] as const)('lets Dez ask again after a 409, 429, 502, or 503 to a %s job, with its own wait', (kind) => {
+      expect([409, 429, 502, 503].map((status) => retryPoll(kind, status))).toStrictEqual([{}, {}, {}, {}])
+    })
+
+    it.each([
+      ['seconds', { 'Retry-After': '30' }, 30_000],
+      ['an HTTP date', { 'retry-after': new Date(NOW + 90_000).toUTCString() }, 90_000],
+      ['a date that is over', { 'Retry-After': new Date(NOW - 60_000).toUTCString() }, 0],
+      ['seconds, with the name in upper case', { 'RETRY-AFTER': '2' }, 2_000],
+    ])('takes the wait of a Retry-After in %s', (_name, headers, waitMs) => {
+      expect(retryPoll('video', 503, headers)).toStrictEqual({ waitMs })
+    })
+
+    it('takes the end of the rate window as the wait of a 429 only, and a Retry-After over it', () => {
+      const reset = { 'x-ratelimit-reset-requests': String(NOW + 45_000) }
+
+      expect([
+        retryPoll('video', 429, reset),
+        retryPoll('video', 503, reset),
+        retryPoll('video', 429, { ...reset, 'Retry-After': '10' }),
+      ]).toStrictEqual([{ waitMs: 45_000 }, {}, { waitMs: 10_000 }])
+    })
+
+    it.each(['soon', 'later 5', '-5'])('takes a Retry-After of "%s" for no wait', (value) => {
+      expect(retryPoll('video', 429, { 'Retry-After': value })).toStrictEqual({})
+    })
+
+    it.each([400, 404, 413, 422, 500, 504])('ends the job at an answer of HTTP %i', (status) => {
+      expect(retryPoll('video', status, { 'Retry-After': '5' })).toBeUndefined()
+    })
   })
 })
 
