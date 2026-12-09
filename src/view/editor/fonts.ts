@@ -2,16 +2,17 @@ import sbp from '@sbp/sbp'
 import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { fontExport } from '../../model/chat/assetExport'
-import { fontPreviewSvg, type FontPreview, type FontPreviewResult } from '../../model/chat/fontPreviews'
+import { fontPreviewSvg, type FontPreview, type FontPreviewPart, type FontPreviewResult } from '../../model/chat/fontPreviews'
 import { findFontTags, fontExtension, type FontTag, type FontTagData, type FontType, type StoredFontFacts } from '../../model/chat/fontTags'
 import { assetFactsText } from '../assetFacts'
 import { assetIcon } from '../assetIcons'
 import { FONT_CARD_HEIGHT_PX, FONT_CARD_PADDING_PX, editorSizePx } from '../thread/cmEditor'
-import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, type OverlayAssetKey } from './assetOverlay'
+import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type OverlayAssetKey } from './assetOverlay'
 import { compactionBlockEnd } from './compactionBlock'
-import { noteDrawnAsset, type AssetPlace } from './drawnAssets'
+import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
 import { syncDomSelection } from './focus'
 import { hiddenAssetLines } from './hiddenAssets'
+import { openImageZoom, zoomFollow } from './imageZoom'
 import { linesRemovalRange } from './images'
 import { lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
 import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
@@ -22,7 +23,8 @@ import { trashIcon } from './svgIcon'
 // shown as a card in place of its tag: the font symbol, and a sample line
 // drawn from the glyphs of the font (`dez.controller/fonts/preview`). The
 // card has the toolbar of an image (assetOverlay.ts): the id, the name, and
-// the facts of the font, and a trash. A context click shows the asset menu.
+// the facts of the font, a magnifier that shows its specimen in the zoom
+// (imageZoom.ts), and a trash. A context click shows the asset menu.
 
 /** A font tag with no doc offsets: what a card shows. */
 export function fontTagData({ id, type, src, name, other }: FontTagData): FontTagData {
@@ -60,27 +62,31 @@ function factsText(type: FontType, src: string | null): string {
   return assetFactsText({ extension: fontExtension(type), bytes: src === null ? null : fileSizes.get(src) ?? null })
 }
 
-/** The sample of a preview as a picture for a CSS mask (`.dez-font__glyphs`
- *  in `dezTheme`), and its size in the units of the preview. */
-interface SampleMask {
+/** A part of a preview as a picture for a CSS mask (`.dez-font__glyphs`,
+ *  `.dez-image-zoom__specimen` in `dezTheme`), and its size in the units
+ *  of the preview. */
+interface PreviewMask {
   url: string
   width: number
   height: number
 }
 
-/** The mask of each preview, by the preview: the preview controller gives
- *  the same object for a font all the session, so a card that CM draws
- *  again makes no new picture. A data URL needs no cleanup, as a blob URL
- *  would. */
-const sampleMasks = new WeakMap<FontPreview, SampleMask>()
+/** The masks of each preview, by the part and the preview: the preview
+ *  controller gives the same object for a font all the session, so a card
+ *  that CM draws again, or a second zoom, makes no new picture. A data URL
+ *  needs no cleanup, as a blob URL would. */
+const previewMasks: Record<FontPreviewPart, WeakMap<FontPreview, PreviewMask>> = {
+  sample: new WeakMap(),
+  specimen: new WeakMap(),
+}
 
-function sampleMask(preview: FontPreview): SampleMask {
-  let mask = sampleMasks.get(preview)
+function previewMask(preview: FontPreview, part: FontPreviewPart): PreviewMask {
+  let mask = previewMasks[part].get(preview)
   if (!mask) {
     // The SVG holds only ASCII (`fontPreviewSvg`), which `btoa` takes.
-    const { svg, width, height } = fontPreviewSvg(preview, 'sample')
+    const { svg, width, height } = fontPreviewSvg(preview, part)
     mask = { url: `data:image/svg+xml;base64,${btoa(svg)}`, width, height }
-    sampleMasks.set(preview, mask)
+    previewMasks[part].set(preview, mask)
   }
   return mask
 }
@@ -120,15 +126,52 @@ function trashTooltip(missing: boolean): HTMLElement {
   )
 }
 
+/** The drawn card of the font with `src` and `id` in `view`; null when the
+ *  editor draws none of it now. */
+function drawnFontCard(view: EditorView, src: string, id: string): HTMLElement | null {
+  const font = renderedFonts(view.state).find((tag) => tag.src === src && tag.id === id)
+  const root = font ? drawnAssetAt(view, font.from) : null
+  return root?.querySelector<HTMLElement>('.dez-font__card') ?? null
+}
+
+/** The magnifier (`overlayButton`) of the card `card` of a font with the
+ *  preview `preview`: shows the specimen of the font as large as the
+ *  conversation view (imageZoom.ts). The zoom gives the keyboard back to
+ *  the editor on close. Its tooltip is `zoomTooltip`. */
+function zoomButton(view: EditorView, card: HTMLElement, id: string, src: string, name: string, preview: FontPreview): HTMLButtonElement {
+  return overlayButton(view, 'dez-image__zoom', 'Zoom font', zoomIcon(), () => {
+    const { url, width, height } = previewMask(preview, 'specimen')
+    openImageZoom(view, {
+      tabId: sbp('dez.model/tabs/activeId') as string,
+      path: src,
+      id,
+      content: { kind: 'font', url, width, height, name },
+      menu: { file: src, export: fontExport(src, id) },
+      shownIn: (state) => renderedFonts(state).some((tag) => tag.src === src && tag.id === id),
+      // CodeMirror draws the card again after a rebuild of the tab.
+      findSource: () => card.isConnected ? card : drawnFontCard(view, src, id),
+    })
+  })
+}
+
+/** The magnifier's tooltip. */
+function zoomTooltip(): HTMLElement {
+  return tooltipContent(
+    'Zoom',
+    'Shows the font as large as the conversation view: a pangram in lower and upper case, the digits, and common signs. Press Escape or click next to it to close it.',
+  )
+}
+
 /** Draws the card of a font (`.dez-font` in `dezTheme`): the font symbol,
  *  and the sample line of the font, with a toolbar that shows while the
  *  pointer is over the card: the id badge, the name of the font (or "Font"
- *  when its file gives none), its facts (format and file size), and a trash
- *  that deletes it (`deleteFont`). The card states (`data-state`) are
- *  `pending` while Dez makes the sample, `ready`, `failed` ("No preview",
- *  with the reason in a tooltip), and `missing` ("Font not found": no file
- *  at `src`, or no `src`). A missing font has no facts, and its menu items
- *  are disabled.
+ *  when its file gives none), its facts (format and file size), a
+ *  magnifier that shows its specimen (`zoomButton`; only on a card with a
+ *  sample), and a trash that deletes it (`deleteFont`). The card states
+ *  (`data-state`) are `pending` while Dez makes the sample, `ready`,
+ *  `failed` ("No preview", with the reason in a tooltip), and `missing`
+ *  ("Font not found": no file at `src`, or no `src`). A missing font has
+ *  no facts, and its menu items are disabled.
  *
  *  `place` tells where the tag of the font is in the doc now, for the trash
  *  and the tooltips. With none, the card is drawn in place of its tag, and
@@ -152,7 +195,8 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
   addTooltip(view, fontTooltipKey, placeNow, badge, () => idTooltip('font', id))
   const nameItem = span('dez-image__name')
   const nameText = span('dez-image__name-text')
-  nameText.textContent = name ?? 'Font'
+  const shownName = name ?? 'Font'
+  nameText.textContent = shownName
   nameItem.append(nameText)
   addTooltip(view, fontTooltipKey, placeNow, nameItem, () => nameTooltip(name))
   const facts = span('dez-image__facts')
@@ -172,10 +216,15 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
   card.append(icon, sample, row)
   root.append(card)
 
+  // The magnifier of a card with a sample: the zoom shows the specimen of
+  // the same preview.
+  let zoom: HTMLButtonElement | null = null
   const showSample = (state: SampleState): void => {
     card.dataset.state = state.kind
+    zoom?.remove()
+    zoom = null
     if (state.kind === 'ready') {
-      const { url, width, height } = sampleMask(state.preview)
+      const { url, width, height } = previewMask(state.preview, 'sample')
       const glyphs = span('dez-font__glyphs')
       glyphs.setAttribute('role', 'img')
       glyphs.setAttribute('aria-label', name === null ? 'Sample of the font' : `Sample of the font ${name}`)
@@ -206,7 +255,12 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
       })
     }
     void (sbp('dez.controller/fonts/preview', src) as Promise<FontPreviewResult>).then((result) => {
-      if (!missing()) showSample(result)
+      if (missing()) return
+      showSample(result)
+      if (result.kind !== 'ready') return
+      zoom = zoomButton(view, card, id, src, shownName, result.preview)
+      addTooltip(view, fontTooltipKey, placeNow, zoom, zoomTooltip)
+      actions.prepend(zoom)
     })
   }
   addAssetMenu(view, root, () => src === null || missing() ? { file: null, export: null } : { file: src, export: fontExport(src, id) })
@@ -341,8 +395,9 @@ export async function deleteFont(view: EditorView, from: number, src: string | n
 }
 
 /** Fonts for the thread editor (`buildState()` in `ThreadEditor.vue`): the
- *  cards, the edit rules of whole-line blocks (`lineBlocks`), and the
- *  tooltips of the toolbar. The CSS is in `dezTheme`. */
+ *  cards, the edit rules of whole-line blocks (`lineBlocks`), the tooltips
+ *  of the toolbar, and the zoom that follows its font (`zoomFollow`). The
+ *  CSS is in `dezTheme`. */
 export function markdownFonts(): Extension {
-  return [sectionSpansField, fontDecorationsField, lineBlocks(fontBlocks), pendingRanges(), assetOverlay()]
+  return [sectionSpansField, fontDecorationsField, lineBlocks(fontBlocks), pendingRanges(), assetOverlay(), zoomFollow]
 }

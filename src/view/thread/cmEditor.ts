@@ -20,6 +20,7 @@ import { isToolBlockClosingLine, isToolBlockOpeningLine } from '../../model/chat
 import { EDITOR_FONT_SIZE_DEFAULT, EDITOR_FONT_SIZE_PROPERTY } from '../../model/editorFontSize'
 import { escapeMarkerAttribute, unescapeMarkerAttribute } from '../../utils/markerAttribute'
 import { ASSET_FLASH_MS } from '../editor/drawnAssets'
+import { ZOOM_FONT_NAME_GAP_PX, ZOOM_FONT_NAME_LINE_PX, ZOOM_PAPER_PADDING_PX } from '../editor/imageZoom'
 import { addModelToPill, modelDisplayNamesField, sameModelChip, sectionModelChips, streamingSectionField, type ModelChip } from './modelChip'
 import { renderPillTime } from './pillDuration'
 import { liveTimes, readLiveTimes, replyTime, type ShownTime } from '../editor/liveTimes'
@@ -2649,20 +2650,62 @@ export const dezTheme = EditorView.theme({
     backdropFilter: 'blur(10px) saturate(120%)',
     cursor: 'zoom-out',
   },
-  // The module gives the place and the size. The page color behind the
-  // image shows a transparent image as it is in the text. The shadow is
-  // deep, in layers: a hairline edge, a near shadow, and a wide soft one.
-  // The FLIP of the module scales the image from its top-left corner.
-  '.dez-image-zoom__img': {
+  // The module gives the place and the size of the zoomed image, or of the
+  // paper of a font's specimen. The page color behind the image shows a
+  // transparent image as it is in the text. The shadow is deep, in layers:
+  // a hairline edge, a near shadow, and a wide soft one. The FLIP of the
+  // module scales them from their top-left corner.
+  '.dez-image-zoom__img, .dez-image-zoom__paper': {
     position: 'absolute',
-    display: 'block',
     boxSizing: 'border-box',
-    objectFit: 'contain',
     borderRadius: '8px',
     background: 'var(--color-bg)',
     boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.24), 0 14px 36px rgba(0, 0, 0, 0.34), 0 36px 90px rgba(0, 0, 0, 0.42)',
     transformOrigin: '0 0',
     cursor: 'default',
+  },
+  '.dez-image-zoom__img': {
+    display: 'block',
+    objectFit: 'contain',
+  },
+  // The paper: the name of the font as a small heading, and the specimen
+  // under it in the room that the padding and the name leave. The numbers
+  // are the module's, which sizes the paper by them (`PAPER_CHROME`).
+  '.dez-image-zoom__paper': {
+    display: 'flex',
+    flexDirection: 'column',
+    padding: `${ZOOM_PAPER_PADDING_PX}px`,
+    color: 'var(--color-text)',
+  },
+  '.dez-image-zoom__font-name': {
+    flex: 'none',
+    height: `${ZOOM_FONT_NAME_LINE_PX}px`,
+    marginBottom: `${ZOOM_FONT_NAME_GAP_PX}px`,
+    overflow: 'hidden',
+    color: 'var(--color-muted, #888)',
+    fontSize: '13px',
+    fontWeight: '600',
+    lineHeight: `${ZOOM_FONT_NAME_LINE_PX}px`,
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  // The specimen is a picture of the glyphs of the font, black on nothing,
+  // as the sample of a card is (`.dez-font__glyphs`): the mask of a box in
+  // the color of the text, so it follows the theme. The module gives the
+  // box the aspect ratio of the picture; `contain` keeps the glyphs whole
+  // when a rounded px makes the two differ.
+  '.dez-image-zoom__specimen': {
+    flex: '1 1 auto',
+    minHeight: '0',
+    backgroundColor: 'var(--color-text)',
+    WebkitMaskImage: 'var(--dez-font-specimen)',
+    maskImage: 'var(--dez-font-specimen)',
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskPosition: 'left top',
+    maskPosition: 'left top',
+    WebkitMaskSize: 'contain',
+    maskSize: 'contain',
   },
   // The X: a round button of the dark glass of the image toolbar, in the
   // top-right corner, in the room that the module keeps clear of the image

@@ -23,4 +23,8 @@ describe('zoomedImageRect', () => {
   it('keeps at least one pixel each way when the margins take the whole area', () => {
     expect(zoomedImageRect({ width: 80, height: 60 }, { width: 40, height: 30 }, 52)).toEqual({ left: 40, top: 30, width: 1, height: 1 })
   })
+
+  it('keeps the room of a frame that does not scale, and fits the content in the rest', () => {
+    expect(zoomedImageRect(area, { width: 2000, height: 500 }, 50, { width: 56, height: 88 })).toEqual({ left: 50, top: 151, width: 900, height: 299 })
+  })
 })

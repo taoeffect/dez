@@ -1,6 +1,6 @@
 import sbp from '@sbp/sbp'
 import { StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type PluginValue, type ViewUpdate } from '@codemirror/view'
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { imageExport } from '../../model/chat/assetExport'
 import { assetModel } from '../../model/chat/assetModels'
 import { SENTINEL_CHAR, plainLiveText } from '../../model/chat/content'
@@ -16,10 +16,9 @@ import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButt
 import { selectedAssetLook } from './assetSelection'
 import { syncDomSelection } from './focus'
 import { compactionBlockEnd } from './compactionBlock'
-import { coverBox } from './coverBox'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
 import { HiddenAssetWidget, hiddenAssetLines, hiddenAssetOwnerKinds } from './hiddenAssets'
-import { closeImageZoom, hideIfZoomed, openImageZoom, placeImageZoom, zoomedImage } from './imageZoom'
+import { hideIfZoomed, openImageZoom, zoomFollow } from './imageZoom'
 import { assetModelsChanged, sectionRolesChanged } from './lineBlocks'
 import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
 import { endsOnSeparatorLine, sectionMemo, sectionSpans, sectionSpansField, startsOnSeparatorLine } from './sectionSpans'
@@ -109,8 +108,9 @@ function zoomButton(view: EditorView, img: HTMLImageElement, path: string, id: s
     tabId: sbp('dez.model/tabs/activeId') as string,
     path,
     id,
-    url: img.src,
-    alt: img.alt,
+    content: { kind: 'image', url: img.src, alt: img.alt },
+    menu: { file: path, export: imageExport(path, id) },
+    shownIn: (state) => renderedImages(state).some((image) => image.path === path && image.id === id),
     // CodeMirror draws the image again after a rebuild of the tab.
     findSource: () => img.isConnected ? img : drawnImageOf(view, path, id),
   }))
@@ -612,59 +612,12 @@ export async function deleteImage(view: EditorView, from: number, path: string):
   if (range) syncDomSelection(view)
 }
 
-/** Keeps the zoom of an image (imageZoom.ts) on its image. It closes when
- *  the editor shows another tab, and when the editor state has no
- *  reference with the path and the id of its image (a delete, an undo, an
- *  edit of the reference). A rebuild of the same tab (`setState` of a
- *  compaction that keeps the image) keeps it, so that the zoom does not
- *  close under the user. It goes on the new box of the conversation view
- *  after each change of the layout. */
-class ImageZoomFollow implements PluginValue {
-  // `setState` makes the plugins anew, so the constructor sees each new
-  // state. CodeMirror is still in its update then, and the old DOM is in
-  // the page: a close there only fades, with no look for the drawn image.
-  constructor(private readonly view: EditorView) {
-    this.check(view.state)
-  }
-
-  update(update: ViewUpdate): void {
-    if (zoomedImage()?.view !== this.view) return
-    if (renderedImages(update.state) !== renderedImages(update.startState) && !this.check(update.state)) return
-    if (update.geometryChanged) {
-      this.view.requestMeasure({ key: this, read: (view) => coverBox(view), write: (box, view) => placeImageZoom(view, box) })
-    }
-  }
-
-  // An editor that leaves the page takes the zoom's layer with it, and the
-  // zoom must not stay a modal. `setState` destroys each plugin too, while
-  // the editor stays in the page.
-  destroy(): void {
-    const { view } = this
-    queueMicrotask(() => {
-      if (zoomedImage()?.view === view && !view.dom.isConnected) closeImageZoom('now')
-    })
-  }
-
-  // Closes the zoom of this editor when `state` does not show its image.
-  // Returns whether the zoom of this editor still shows.
-  private check(state: EditorState): boolean {
-    const zoom = zoomedImage()
-    if (zoom?.view !== this.view) return false
-    const shown = zoom.tabId === sbp('dez.model/tabs/activeId')
-      && renderedImages(state).some((image) => image.path === zoom.path && image.id === zoom.id)
-    if (!shown) closeImageZoom('fade')
-    return shown
-  }
-}
-
-const imageZoomFollow = ViewPlugin.fromClass(ImageZoomFollow)
-
 /** Images for the thread editor (`buildState()` in `ThreadEditor.vue`).
  *  The Backspace and Delete rules (`deleteImageParen`, `deleteImageBang`)
  *  are in its `sectionKeymap`, and find skips the hidden source
  *  (`protectedRanges` in `find.ts`). An image inside a selection looks
  *  selected (`assetSelection.ts`). The zoom of an image follows its
- *  reference (`ImageZoomFollow`). The CSS is in `dezTheme`. */
+ *  reference (`zoomFollow`). The CSS is in `dezTheme`. */
 export function markdownImages(): Extension {
-  return [sectionSpansField, imageDecorationsField, pendingRanges(), assetOverlay(), imageZoomFollow, selectedAssetLook('dez-image', renderedImages)]
+  return [sectionSpansField, imageDecorationsField, pendingRanges(), assetOverlay(), zoomFollow, selectedAssetLook('dez-image', renderedImages)]
 }
