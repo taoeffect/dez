@@ -768,6 +768,10 @@ describe('a clip job', () => {
 
       expect(await ended).toStrictEqual({ error: expect.objectContaining({ message: expect.stringContaining('Media server did not make the clip in 30 minutes') }), at: STARTED_AT + JOB_TIMEOUT_MS })
       expect(requestSeconds().slice(-2)).toStrictEqual([1735, 1740])
+      expect(consoleError.mock.calls.map(([text]) => text)).toStrictEqual([
+        'The clip job q-1 of Media server answered HTTP 503, which Dez may try again: the job reaches its time limit first (try 1 of 5):',
+        'The clip job q-1 of Media server (model m) failed:',
+      ])
     })
 
     it.each([400, 404, 422, 500, 504])('ends the job at its first answer of HTTP %i, whatever its headers tell', async (status) => {

@@ -301,13 +301,13 @@ export function pollRetries(run: ClipRun, jobId: string): (retry: RetriedPoll['r
     const budgetLeftMs = POLL_RETRY_TIME_MS - waitedMs
     if (tries === POLL_RETRY_COUNT || budgetLeftMs <= 0) throw error
     tries += 1
-    const wait = Math.min(
-      Math.max(waitMs ?? JOB_POLL_INTERVAL_MS * 2 ** tries, JOB_POLL_INTERVAL_MS),
-      budgetLeftMs,
-      Math.max(run.deadline - Date.now(), 0),
-    )
+    const timeLeftMs = Math.max(run.deadline - Date.now(), 0)
+    const wait = Math.min(Math.max(waitMs ?? JOB_POLL_INTERVAL_MS * 2 ** tries, JOB_POLL_INTERVAL_MS), budgetLeftMs, timeLeftMs)
     waitedMs += wait
-    console.error(`The clip job ${jobId} of ${run.provider.name} answered HTTP ${error.status}, which Dez may try again: it asks again in ${Math.round(wait / 1000)} s (try ${tries} of ${POLL_RETRY_COUNT}):`, error)
+    // A wait that ends at the deadline is the last one: the next request
+    // throws the time-out, and asks nothing.
+    const next = wait === timeLeftMs ? 'the job reaches its time limit first' : `it asks again in ${Math.round(wait / 1000)} s`
+    console.error(`The clip job ${jobId} of ${run.provider.name} answered HTTP ${error.status}, which Dez may try again: ${next} (try ${tries} of ${POLL_RETRY_COUNT}):`, error)
     return wait
   }
 }
