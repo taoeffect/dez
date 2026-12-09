@@ -1,5 +1,6 @@
 import type { MentionSection } from './assetMentions'
-import { compactionLastId, linkedRuleParts, partsImageReferences, partsMediaTags } from './compaction'
+import { compactionLastId, linkedRuleParts, partsFontTags, partsImageReferences, partsMediaTags } from './compaction'
+import { fontTagText, type FontTagData } from './fontTags'
 import { IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, type ImageReference } from './images'
 import {
   findAssets,
@@ -25,22 +26,22 @@ import {
 import type { Role } from './types'
 
 // The rules of a paste of `@id` mentions (imageMentions.ts) into another tab
-// than the one of the copy. A mention names an image or a clip by its id,
-// and an id names another asset, or none, in another conversation. So at
-// the copy, the editor records the asset that each copied mention names
-// (`mentionedAssets`), and at the paste it makes the mentions name the same
-// assets in the new conversation (`mentionPastePlan`):
+// than the one of the copy. A mention names an image, a clip, or a font by
+// its id, and an id names another asset, or none, in another conversation.
+// So at the copy, the editor records the asset that each copied mention
+// names (`mentionedAssets`), and at the paste it makes the mentions name the
+// same assets in the new conversation (`mentionPastePlan`):
 //
 // - A mention names an asset by the rules of a request (`namedMentions`,
 //   assetMentions.ts): the last image of its id in its own section or an
-//   earlier one, else the last clip of its id there.
-// - Only a pasted mention of an id that no pasted image or clip has
-//   counts. A pasted asset and its mentions follow the paste rule of
+//   earlier one, else the last clip of its id there, else the last font.
+// - Only a pasted mention of an id that no pasted asset has counts. A
+//   pasted asset and its mentions follow the paste rule of
 //   `pastedMediaIdChanges` (mediaIds.ts), as before.
 // - An asset that the new conversation names at the paste place (the same
 //   image path, or the same clip `src`, or the same `url` when neither has
-//   a `src`) is present: its mentions get its id there, and no copy goes
-//   in.
+//   a `src`, or the same font `src`) is present: its mentions get its id
+//   there, and no copy goes in.
 // - Any other asset is missing: a copy of its reference or tag goes in, on
 //   a line of its own before the pasted text, in the order of the first
 //   mention of each asset. The editor gives the place
@@ -66,12 +67,13 @@ import type { Role } from './types'
 // a mention that the plan changed to `@b`, for an asset of the new
 // conversation.
 
-/** An image or a clip that a mention of a copied text names, as its
- *  reference or tag was at the copy. The source tab can change or close
+/** An image, a clip, or a font that a mention of a copied text names, as
+ *  its reference or tag was at the copy. The source tab can change or close
  *  before the paste. */
 export type MentionedAsset =
   | { kind: 'image', reference: Pick<ImageReference, 'path' | 'linked' | 'metadata'> }
   | { kind: 'clip', tag: MediaTagData }
+  | { kind: 'font', tag: FontTagData }
 
 /** A mention of a copied text: its id, and the index of its section in the
  *  conversation. */
@@ -89,6 +91,7 @@ export interface CopiedMention {
 export function mentionedAssets(sections: readonly MentionSection[], mentions: readonly CopiedMention[]): Map<string, MentionedAsset> {
   const images = new Map<string, MentionedAsset>()
   const clips = new Map<string, MentionedAsset>()
+  const fonts = new Map<string, MentionedAsset>()
   const named = new Map<string, MentionedAsset>()
   sections.forEach(({ role, text }, index) => {
     const parts = linkedRuleParts(role, text, index)
@@ -98,9 +101,12 @@ export function mentionedAssets(sections: readonly MentionSection[], mentions: r
     for (const { tag: { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other }, rule } of partsMediaTags(parts)) {
       clips.set(id, { kind: 'clip', tag: { kind, id, type, src: sectionClipSource(src, rule), url, expires, fetchUrl, fetchExpires, other } })
     }
+    for (const { id, type, src, name, other } of partsFontTags(parts)) {
+      fonts.set(id, { kind: 'font', tag: { id, type, src, name, other } })
+    }
     for (const mention of mentions) {
       if (mention.section !== index) continue
-      const asset = images.get(mention.id) ?? clips.get(mention.id)
+      const asset = images.get(mention.id) ?? clips.get(mention.id) ?? fonts.get(mention.id)
       if (asset) named.set(mention.id, asset)
     }
   })
@@ -151,20 +157,31 @@ const COPY_LEFT_OUT_IMAGE_KEYS: ReadonlySet<string> = new Set([IMAGE_TOOL_KEY, I
 const COPY_LEFT_OUT_TAG_ATTRIBUTES: ReadonlySet<string> = new Set([MEDIA_TOOL_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_HIDDEN_ATTRIBUTE, MEDIA_KEPT_ATTRIBUTE])
 
 // What makes two assets the same asset: the path of an image; the `src` of
-// a clip, or its `url` when it has no `src`. Null for a clip with neither,
-// which is the same as no other clip.
+// a clip, or its `url` when it has no `src`; the `src` of a font. Null for
+// a clip with neither, or a font with no `src`, which is the same as no
+// other asset.
 const imageIdentity = (path: string) => `image\n${path}`
 function clipIdentity({ kind, src, url }: Pick<MediaTagData, 'kind' | 'src' | 'url'>): string | null {
   if (src !== null) return `${kind}\nsrc\n${src}`
   return url === null ? null : `${kind}\nurl\n${url}`
 }
+const fontIdentity = (src: string | null) => (src === null ? null : `font\nsrc\n${src}`)
 function identity(asset: MentionedAsset): string | null {
-  return asset.kind === 'image' ? imageIdentity(asset.reference.path) : clipIdentity(asset.tag)
+  switch (asset.kind) {
+    case 'image': return imageIdentity(asset.reference.path)
+    case 'clip': return clipIdentity(asset.tag)
+    case 'font': return fontIdentity(asset.tag.src)
+  }
 }
 
-// Whether the asset has a linked file (linkedFiles.ts).
+// Whether the asset has a linked file (linkedFiles.ts). A font is never
+// linked: Dez always copies a font file into its own folder.
 function isLinked(asset: MentionedAsset): boolean {
-  return asset.kind === 'image' ? asset.reference.linked : asset.tag.src !== null && isLinkedMediaPath(asset.tag.src)
+  switch (asset.kind) {
+    case 'image': return asset.reference.linked
+    case 'clip': return asset.tag.src !== null && isLinkedMediaPath(asset.tag.src)
+    case 'font': return false
+  }
 }
 
 // The reference or tag text of a copy of `asset` with the id `id`.
@@ -175,11 +192,12 @@ function copyText(asset: MentionedAsset, id: string): string {
       .map((item) => (item.key === 'id' ? { key: 'id', value: id } : item))
     return imageMarkdown(asset.reference.path, metadata)
   }
-  return mediaTagText({ ...asset.tag, id, other: asset.tag.other.filter((attribute) => !COPY_LEFT_OUT_TAG_ATTRIBUTES.has(attribute.name)) })
+  const other = asset.tag.other.filter((attribute) => !COPY_LEFT_OUT_TAG_ATTRIBUTES.has(attribute.name))
+  return asset.kind === 'clip' ? mediaTagText({ ...asset.tag, id, other }) : fontTagText({ ...asset.tag, id, other })
 }
 
 // The owner of a copy with the id `id`, as `findAssets` reads it
-// (mediaIds.ts): the path of an image, the tag text of a clip.
+// (mediaIds.ts): the path of an image, the tag text of a clip or a font.
 function copyOwner(asset: MentionedAsset, id: string): string {
   return asset.kind === 'image' ? asset.reference.path : copyText(asset, id)
 }
@@ -198,6 +216,7 @@ function namedAssets(sections: readonly PastedDocSection[], pasted: readonly Tex
   const isPasted = (from: number, to: number) => inRanges({ from, to }, pasted)
   const images = new Map<string, NamedAsset>()
   const clips = new Map<string, NamedAsset>()
+  const fonts = new Map<string, NamedAsset>()
   sections.forEach(({ role, from: sectionFrom, text }, index) => {
     const parts = linkedRuleParts(role, text, index)
     for (const { id, path, from, to } of partsImageReferences(parts)) {
@@ -207,9 +226,13 @@ function namedAssets(sections: readonly PastedDocSection[], pasted: readonly Tex
       if (isPasted(sectionFrom + tag.from, sectionFrom + tag.to)) continue
       clips.set(tag.id, { identity: clipIdentity({ ...tag, src: sectionClipSource(tag.src, rule) }), from: sectionFrom + tag.from })
     }
+    for (const tag of partsFontTags(parts)) {
+      if (isPasted(sectionFrom + tag.from, sectionFrom + tag.to)) continue
+      fonts.set(tag.id, { identity: fontIdentity(tag.src), from: sectionFrom + tag.from })
+    }
   })
-  // An id that an image and a clip both have names the image.
-  return new Map([...clips, ...images])
+  // An id that more than one kind has names the image, else the clip.
+  return new Map([...fonts, ...clips, ...images])
 }
 
 // The id at the paste place of the asset `sourceId` with this identity: its

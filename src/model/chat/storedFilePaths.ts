@@ -1,4 +1,5 @@
 import { ExplainedError } from '../../utils/errorText'
+import { STORED_FONT_PATH_END_SOURCE } from './fontTags'
 import { IMAGE_DESTINATION_SOURCE, IMAGE_METADATA_SOURCE, IMAGE_PATH_END_SOURCE, LINKED_IMAGE_PATH_SOURCE, UNCLOSED_IMAGE_REFERENCE_SOURCE, imageMetadataForRequest, isImagePath } from './images'
 import { MEDIA_CACHE_PATH_END_SOURCE, MEDIA_TAG_KINDS, SAVED_MEDIA_PATH_END_SOURCES, isSavedMediaPath, type MediaTagKind } from './mediaTags'
 import { SHOWN_PICTURE_PATH_END_SOURCE } from './shownPictures'
@@ -7,10 +8,11 @@ import { SHOWN_PICTURE_PATH_END_SOURCE } from './shownPictures'
 //
 // A provider must never get the path of a file that Dez stores or links:
 // it holds the user's name and folders. The stored files are the images
-// (images.ts), the saved clips, the temp copies of clips (mediaTags.ts), and
-// the copies of the pictures that tools showed (shownPictures.ts);
-// the linked files are the dropped files that Dez reads in place
-// (linkedFiles.ts). Every request text goes through `withoutStoredFilePaths`.
+// (images.ts), the saved clips, the temp copies of clips (mediaTags.ts), the
+// fonts (fontTags.ts), and the copies of the pictures that tools showed
+// (shownPictures.ts); the linked files are the dropped files that Dez reads
+// in place (linkedFiles.ts). Every request text goes through
+// `withoutStoredFilePaths`.
 // It also takes the model mark out of an image reference: the name of a
 // model that made an image is for the view only (assetModels.ts).
 
@@ -41,6 +43,7 @@ const STORED_FILE_PATH_ENDS: readonly { source: string, standIn: string }[] = [
   { source: `${APP_FOLDER_SOURCE}${SAVED_MEDIA_PATH_END_SOURCES.audio}`, standIn: 'audio' },
   { source: `${APP_FOLDER_SOURCE}${SAVED_MEDIA_PATH_END_SOURCES.video}`, standIn: 'video' },
   { source: String.raw`\/${MEDIA_CACHE_PATH_END_SOURCE}`, standIn: 'media' },
+  { source: `${APP_FOLDER_SOURCE}${STORED_FONT_PATH_END_SOURCE}`, standIn: 'font' },
   { source: `${APP_FOLDER_SOURCE}apps(?![A-Za-z0-9._-])`, standIn: '/apps' },
 ]
 // One capture group for each entry, in order, so a match tells its entry.
@@ -76,34 +79,39 @@ const UNCLOSED_IMAGE_REFERENCE = new RegExp(UNCLOSED_IMAGE_REFERENCE_SOURCE, 'g'
 // more, and the text of a markdown link. Its path must not go to a
 // provider either.
 const IMAGE_ALT_TEXT_PATH = new RegExp(String.raw`\[${LINKED_IMAGE_PATH_SOURCE}\]\(`, 'g')
-// A media tag, valid or not, from its name to the end of its line: a valid
-// tag goes as its request form, with no `src` (`mediaTagsForRequest`), but a
-// tag that the user broke goes as plain text.
-const MEDIA_TAG_LINE = new RegExp(String.raw`<dez:(${MEDIA_TAG_KINDS.join('|')})\b[^\r\n]*`, 'g')
-// An absolute path as a `src` value in a media tag line: a linked clip, or a
-// stored one.
-const MEDIA_TAG_SRC_PATH = /(\ssrc\s*=\s*")\/[^"]*"/g
+// A media tag or a font tag, valid or not, from its name to the end of its
+// line: a valid tag goes as its request form, with no `src`
+// (`mediaTagsForRequest`, `fontTagsForRequest`), but a tag that the user
+// broke goes as plain text. Group 1 is the word that stands for its `src`
+// path: the kind of a clip, or `font`.
+const SRC_TAG_LINE = new RegExp(String.raw`<dez:(${[...MEDIA_TAG_KINDS, 'font'].join('|')})\b[^\r\n]*`, 'g')
+// An absolute path as a `src` value in a tag line: a linked clip, or a
+// stored clip or font.
+const TAG_SRC_PATH = /(\ssrc\s*=\s*")\/[^"]*"/g
 
 /** True when a text holds the path of a file that Dez stores, in an image
- *  reference, in a media tag, or in any other text. Linked paths do not
- *  count: Dez writes them only into image references and media tags. */
+ *  reference, in a media tag or a font tag, or in any other text. Linked
+ *  paths do not count: Dez writes them only into image references and
+ *  media tags. */
 export function holdsStoredFilePath(text: string): boolean {
   return ANY_STORED_FILE_PATH_END.test(text)
 }
 
 /** A text for a provider, with each path of a file that Dez stores or
  *  links replaced by one word. The `src` path of a media tag line becomes
- *  the tag's kind (`audio` or `video`), also for a temp copy; any other
- *  such path becomes `image`, `audio`, `video`, or `media` (a temp copy).
+ *  the tag's kind (`audio` or `video`), also for a temp copy, and that of
+ *  a font tag line `font`; any other such path becomes `image`, `audio`,
+ *  `video`, `font`, or `media` (a temp copy).
  *  So an image reference goes as `![id=a](image)`, with its metadata as it
  *  is in the text less the model mark (`imageMetadataForRequest`), and a
  *  reference that is not valid (the Backspace rule's `![id=a](/…/x.png`,
  *  also after more Backspaces, as `![id=a](/…/x.p`, which loses its model
- *  mark too; bad metadata), a `src` path of a media tag line that is not
- *  valid, and, for a stored file, a bare path and a path in a metadata
- *  value lose their paths too. A text with no such path comes back as it
- *  is, so text-only request bodies keep their bytes (prompt cache), and so
- *  do the references that Dez wrote before the model mark.
+ *  mark too; bad metadata), a `src` path of a media tag line or a font
+ *  tag line that is not valid, and, for a stored file, a bare path and a
+ *  path in a metadata value lose their paths too. A text with no such
+ *  path comes back as it is, so text-only request bodies keep their bytes
+ *  (prompt cache), and so do the references that Dez wrote before the
+ *  model mark.
  *
  *  A linked path is found only where Dez writes it, or wrote it: in the
  *  destination of an image reference (`](/…/x.png`, `](</…/x.png>`), in
@@ -125,7 +133,7 @@ export function withoutStoredFilePaths(text: string): string {
     // Group 1 is `![<metadata>](`.
     .replace(UNCLOSED_IMAGE_REFERENCE, (_reference, start: string) => `![${imageMetadataForRequest(start.slice(2, -2))}](image`)
     .replace(IMAGE_ALT_TEXT_PATH, '[image](')
-    .replace(MEDIA_TAG_LINE, (line, kind: string) => line.replace(MEDIA_TAG_SRC_PATH, `$1${kind}"`))
+    .replace(SRC_TAG_LINE, (line, standIn: string) => line.replace(TAG_SRC_PATH, `$1${standIn}"`))
   if (!holdsStoredFilePath(unlinked)) return unlinked
   return unlinked.replace(BRACKET_FREE_RUN, (run) => {
     let last: RegExpExecArray | undefined

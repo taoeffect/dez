@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MentionSection } from './assetMentions'
 import { compactionTagText } from './compaction'
+import { fontTagText, type FontTagData } from './fontTags'
 import { findAssetMentions } from './imageMentions'
 import { IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_MADE_BY_KEY, IMAGE_MODEL_KEY, IMAGE_TOOL_KEY, imageMarkdown, KEPT_MARK_VALUE } from './images'
 import { pastedMediaIdChanges } from './mediaIds'
@@ -25,11 +26,17 @@ const LINKED_DUCK = '/home/ann/Pictures/duck.png'
 const SAVED_VIDEO = '/home/ann/.config/dez/assets/generated/video/duck.mp4'
 const LINKED_VIDEO = '/home/ann/Videos/duck.mp4'
 const CLIP_URL = 'https://cdn.example/duck.mp4'
+const FONT_FILE = '/home/ann/.config/dez/assets/fonts/k3x9.ttf'
 
 /** The tag of a video with this id and these fields: by default, one that
  *  plays from `CLIP_URL`. */
 function clip(id: string, fields: Partial<MediaTagData> = {}): string {
   return mediaTagText({ kind: 'video', id, type: 'video/mp4', src: null, url: CLIP_URL, expires: null, fetchUrl: null, fetchExpires: null, other: [], ...fields })
+}
+
+/** The tag of a stored font with this id and these fields. */
+function font(id: string, fields: Partial<FontTagData> = {}): string {
+  return fontTagText({ id, type: 'font/ttf', src: FONT_FILE, name: 'Foco Bold', other: [], ...fields })
 }
 
 const SEPARATOR = '\n\u001E\n'
@@ -102,6 +109,14 @@ describe('mentionedAssets', () => {
     const sections: MentionSection[] = [{ role: 'user', text: `${clip('a')}\n${idImage(DUCK, 'a')}\n${clip('a', { url: 'https://cdn.example/other.mp4' })}\nEdit @a` }]
 
     expect(mentionedAssets(sections, [{ section: 0, id: 'a' }]).get('a')).toMatchObject({ kind: 'image', reference: { path: DUCK } })
+  })
+
+  it('takes a font when no image and no clip has its id', () => {
+    const sections: MentionSection[] = [{ role: 'user', text: `${font('a')}\n${font('b')}\n${clip('b')}\nSet @a and @b` }]
+    const named = mentionedAssets(sections, [{ section: 0, id: 'a' }, { section: 0, id: 'b' }])
+
+    expect(named.get('a')).toEqual({ kind: 'font', tag: { id: 'a', type: 'font/ttf', src: FONT_FILE, name: 'Foco Bold', other: [] } })
+    expect(named.get('b')).toMatchObject({ kind: 'clip' })
   })
 
   it('keeps the linked src of a clip only where a linked path counts, as a request reads it', () => {
@@ -292,6 +307,25 @@ describe('mentionPastePlan', () => {
 
       expect(paste(urlClip, [{ role: 'user', text: `${clip('d')}\n${PASTE_PLACE}` }], 'Make @a longer.'))
         .toEqual([`${clip('d')}\nMake @d longer.`])
+    })
+  })
+
+  describe('a font', () => {
+    const fontSource: MentionSection[] = [{ role: 'agent', text: `${font('a', { other: [{ name: MEDIA_KEPT_ATTRIBUTE, value: KEPT_MARK_VALUE }, { name: 'x-note', value: 'n' }] })}\nSet @a` }]
+
+    it('pastes a copy of a missing font, with no mark that ties it to its conversation, also into an agent section', () => {
+      expect(paste(fontSource, [{ role: 'user', text: 'Hi' }, { role: 'agent', text: PASTE_PLACE }], 'Set @a'))
+        .toEqual(['Hi', `${font('a', { other: [{ name: 'x-note', value: 'n' }] })}\nSet @a`])
+    })
+
+    it('is the same font as one with the same src', () => {
+      expect(paste(fontSource, [{ role: 'user', text: `${font('c', { name: null })}\n${PASTE_PLACE}` }], 'Set @a'))
+        .toEqual([`${font('c', { name: null })}\nSet @c`])
+    })
+
+    it('gives a copy a new id when an image has its id', () => {
+      expect(paste(fontSource, [{ role: 'user', text: `${idImage(CAT, 'a')}\n${PASTE_PLACE}` }], 'Set @a'))
+        .toEqual([`${idImage(CAT, 'a')}\n${font('b', { other: [{ name: 'x-note', value: 'n' }] })}\nSet @b`])
     })
   })
 

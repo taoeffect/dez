@@ -147,13 +147,13 @@ function replyBefore(sections: readonly Section[], index: number): string | null
  *  1. The hidden assets go, each with the line breaks around it: the user
  *     did not see them, and a mention of them would keep them.
  *  2. The tool blocks go, as the chips are no words of the reply.
- *  3. Each other image reference and media tag becomes its `@id` mention
- *     (an image with no id its label `[image]`), and each app tag its
- *     label `[app <name>]`. In the notes, a reference would count as an
- *     asset of the block, and a linked path that a model wrote must never
- *     count. The pieces are read with the rule of the user, where each
- *     linked path counts, so no reference stays that the rule of a block
- *     could take. Markdown code stays as it is: code is text.
+ *  3. Each other image reference, media tag, and font tag becomes its
+ *     `@id` mention (an image with no id its label `[image]`), and each
+ *     app tag its label `[app <name>]`. In the notes, a reference would
+ *     count as an asset of the block, and a linked path that a model wrote
+ *     must never count. The pieces are read with the rule of the user,
+ *     where each linked path counts, so no reference stays that the rule
+ *     of a block could take. Markdown code stays as it is: code is text.
  *
  *  The rule of the user does not end code at a `<dez:` line, as the rule
  *  of a reply does. So a tag of Dez after a fence that the reply left open
@@ -166,9 +166,11 @@ function finalReplyText(sections: readonly Section[], index: number): string | n
   const text = withoutToolBlocks(withoutAssetLines(chipSections[index].text, findHiddenAssets(chipSections)[index]))
   const shown = assetTextPieces(text, 'user').map((piece) => {
     switch (piece.kind) {
-      case 'media': return `@${piece.tag.id}`
+      case 'media':
+      case 'font': return `@${piece.tag.id}`
       case 'app': return appTagLabel(piece.tag.name)
-      case 'codeTag': return text.slice(piece.tag.from, piece.tag.to)
+      case 'codeTag':
+      case 'codeFont': return text.slice(piece.tag.from, piece.tag.to)
       case 'reference': {
         const id = findImageReferences(text.slice(piece.from, piece.to), 'user')[0]?.id ?? null
         return id === null ? IMAGE_LABEL : `@${id}`

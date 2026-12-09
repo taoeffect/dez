@@ -1,6 +1,6 @@
 import type { MessagePart, Section } from '../chat/types'
-import type { AssetKind } from '../chat/assetMentions'
 import { partsImageReferences, partsMediaTags, sectionLinkedRuleParts } from '../chat/compaction'
+import { findFontTags } from '../chat/fontTags'
 import { findAssetMentions } from '../chat/imageMentions'
 import { requestImageReferenceStart, type ImageReference, type LinkedPathRule } from '../chat/images'
 import { findMediaTags, sectionClipSource, type MediaTag, type MediaTagKind } from '../chat/mediaTags'
@@ -107,10 +107,11 @@ export function conversationAssets(sections: readonly Section[]): ConversationAs
   }
 }
 
-/** An image or a clip that a tool prompt names. */
+/** An image or a clip that a tool prompt names. A font is no input of a
+ *  media request. */
 export interface PromptInput {
   id: string
-  kind: AssetKind
+  kind: 'image' | MediaTagKind
 }
 
 /** A part of a tool prompt as a chat request sends it: text, an image, or
@@ -272,7 +273,8 @@ function promptWithNames(parts: readonly MessagePart[], imageNames: ReadonlyMap<
   // The whole text, and the places in it that a name can take: the
   // reference text before each image part, and each tag line. Mentions are
   // named only between these places, as `userMessageContent` and
-  // `messageClips` read them.
+  // `messageClips` read them. A font tag is a place with no name: it stays
+  // as it is, and an `@` in its name is no mention.
   let text = ''
   const places: { from: number, to: number, name: string | undefined }[] = []
   for (const [index, part] of parts.entries()) {
@@ -283,6 +285,7 @@ function promptWithNames(parts: readonly MessagePart[], imageNames: ReadonlyMap<
     text += part.text
   }
   for (const tag of findMediaTags(text, rule)) places.push({ from: tag.from, to: tag.to, name: clipNames.get(tag.id) })
+  for (const tag of findFontTags(text, rule)) places.push({ from: tag.from, to: tag.to, name: undefined })
   places.sort((a, b) => a.from - b.from)
 
   let prompt = ''

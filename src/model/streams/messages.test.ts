@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { appTagText } from '../chat/appTags'
 import { CARRIED_USER_ASSETS_LABEL, COMPACTION_MESSAGE_INTRO, COMPACTION_USER_MESSAGE_LABEL, compactionBlockText, compactionTagText, sectionsBeforeReply } from '../chat/compaction'
 import { compactionNotesText } from '../chat/compactionNotes'
+import { fontTagText, type FontTagData } from '../chat/fontTags'
 import { imageMarkdown } from '../chat/images'
 import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagRequestText, mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import { SHOWN_PICTURE_OVER_LIMIT_NOTE, type ShownPicture } from '../chat/shownPictures'
@@ -1079,6 +1080,47 @@ describe('sectionsToStreamMessages: clips of user messages', () => {
     const tag = mediaTagText({ ...PASTED_DANCE, src: '/home/u/clips/@a.mp4' })
 
     expect(sent([user('u1', `![id=a](${IMAGE})`), user('u2', `Dance\n${tag}`)]).messages.at(-1)).toStrictEqual({ role: 'user', content: `Dance\n${SENT_DANCE}` })
+  })
+})
+
+describe('sectionsToStreamMessages: fonts', () => {
+  const sent = (sections: Section[], sendImages = true) => sectionsToStreamMessages(sections, model, { sendImages, sendTools: false })
+  const FOCO: FontTagData = { id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [{ name: 'kept', value: '1' }] }
+  // An `@a` in the name of a font is no mention of the image `a`.
+  const MARKED: FontTagData = { id: 'g', type: 'font/otf', src: '/home/u/.config/dez/assets/fonts/m2.otf', name: 'Mark @a', other: [] }
+  const SENT_FOCO = '<dez:font id="f" type="font/ttf" name="Foco Bold"/>'
+  const SENT_MARKED = '<dez:font id="g" type="font/otf" name="Mark @a"/>'
+  const sections = [
+    user('u1', `![id=a](${IMAGE}) Use this:\n${fontTagText(FOCO)}`),
+    reply('a1', `Made:\n${fontTagText({ ...FOCO, id: 'h' })}`),
+    user('u2', `Set @f on ![id=c](${OTHER_IMAGE})\n${fontTagText(MARKED)}\n\`\`\`\n${fontTagText(MARKED)}\n\`\`\``),
+  ]
+
+  it('sends each font tag of a user or an agent message, also in code, in its request form, with no path and no part for a font', () => {
+    const newest = [
+      { type: 'text', text: 'Set @f on ![id=c](image)' },
+      { type: 'image', path: OTHER_IMAGE },
+      { type: 'text', text: `\n${SENT_MARKED}\n\`\`\`\n${SENT_MARKED}\n\`\`\`` },
+    ]
+
+    expect(sent(sections)).toStrictEqual({
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: '![id=a](image)' }, { type: 'image', path: IMAGE }, { type: 'text', text: ` Use this:\n${SENT_FOCO}` }] },
+        { role: 'agent', content: `Made:\n${SENT_FOCO.replace('"f"', '"h"')}` },
+        { role: 'user', content: newest },
+      ],
+      imagesLeftOut: 0,
+      imagesOverLimit: 0,
+      newestUserMessage: newest,
+    })
+  })
+
+  it('sends the same request forms in a message with no image part', () => {
+    expect(sent(sections, false).messages).toStrictEqual([
+      { role: 'user', content: `![id=a](image) Use this:\n${SENT_FOCO}` },
+      { role: 'agent', content: `Made:\n${SENT_FOCO.replace('"f"', '"h"')}` },
+      { role: 'user', content: `Set @f on ![id=c](image)\n${SENT_MARKED}\n\`\`\`\n${SENT_MARKED}\n\`\`\`` },
+    ])
   })
 })
 

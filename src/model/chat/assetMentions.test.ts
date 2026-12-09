@@ -4,6 +4,7 @@ import { appTagText } from './appTags'
 import { assetTextPieces, namedMentions, type MentionSection, type NamedMention } from './assetMentions'
 import { compactionBlockText } from './compaction'
 import { sectionPlainText } from './content'
+import { fontTagText, type FontTagData } from './fontTags'
 import { findImageReferences, imageMarkdown } from './images'
 import { findMediaTags, mediaTagText, type MediaTagData } from './mediaTags'
 import { idImage } from './testing'
@@ -14,6 +15,7 @@ const FOX = '/home/u/.config/dez/assets/generated/images/fox.webp'
 const LINKED = '/home/u/Pictures/@b/cat.png'
 const SONG: MediaTagData = { kind: 'audio', id: 'c', type: 'audio/mpeg', src: '/home/u/.cache/dez/media/s1.mp3', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
 const DANCE: MediaTagData = { kind: 'video', id: 'd', type: 'video/mp4', src: null, url: 'https://cdn.example/d.mp4', expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, other: [] }
+const FONT: FontTagData = { id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco @a Bold', other: [] }
 
 const user = (text: string): MentionSection => ({ role: 'user', text })
 const agent = (text: string): MentionSection => ({ role: 'agent', text })
@@ -94,6 +96,23 @@ describe('assetTextPieces', () => {
       { kind: 'code', text: `\`\`\`\n${appTagText('notes')}\n\`\`\`` },
     ])
   })
+
+  it('gives the font tags as font pieces, in text order with the other tags, and a tag in code as a codeFont', () => {
+    const font = fontTagText(FONT)
+    const clip = mediaTagText(SONG)
+    const text = `${clip}\n${font}\nSee @f\n\`\`\`\n${font}\n\`\`\``
+    const pieces = assetTextPieces(text, 'user').map((piece) => 'tag' in piece ? { kind: piece.kind, text: text.slice(piece.tag.from, piece.tag.to) } : { kind: piece.kind, text: text.slice(piece.from, piece.to) })
+
+    expect(pieces).toStrictEqual([
+      { kind: 'media', text: clip },
+      { kind: 'gap', text: '\n' },
+      { kind: 'font', text: font },
+      { kind: 'gap', text: '\nSee @f\n' },
+      { kind: 'code', text: '```\n' },
+      { kind: 'codeFont', text: font },
+      { kind: 'code', text: '\n```' },
+    ])
+  })
 })
 
 describe('namedMentions', () => {
@@ -133,6 +152,30 @@ describe('namedMentions', () => {
     ]
 
     expect(named(sections)[2]).toStrictEqual(['@a=image', '@e=video'])
+  })
+
+  it('names the fonts of every section, and reads no mention in a font tag', () => {
+    const sections = [
+      agent(`${idImage(RED, 'a')}\n${fontTagText(FONT)}`),
+      user('Set @f over @a.'),
+    ]
+
+    expect(named(sections)).toStrictEqual([[], ['@f=font', '@a=image']])
+    expect(named([user(`${fontTagText(FONT)}\nUse @f`)])).toStrictEqual([['@f=font']])
+  })
+
+  it('names the image, else the clip, else the font, when assets of more than one kind have one id', () => {
+    const sections = [
+      user(`${fontTagText({ ...FONT, id: 'a' })}\n${fontTagText({ ...FONT, id: 'c' })}\n${fontTagText(FONT)}`),
+      agent(`${idImage(FOX, 'a')}\n${mediaTagText({ ...SONG, id: 'f' })}`),
+      user(`${mediaTagText({ ...SONG, id: 'c' })}\n@a, @c, and @f`),
+    ]
+
+    expect(named(sections)[2]).toStrictEqual(['@a=image', '@c=audio', '@f=audio'])
+  })
+
+  it('takes no font in code for a mention', () => {
+    expect(named([user(`\`\`\`\n${fontTagText(FONT)}\n\`\`\`\n@f`)])).toStrictEqual([[]])
   })
 
   it('reads no mention in an image reference or in a media tag', () => {
@@ -221,7 +264,7 @@ describe('namedMentions and the request', () => {
     ]
     const clips = [
       ...findMediaTags(message.text, 'user').map(({ id }) => id).filter((id) => !pathsById.has(id)),
-      ...mentions.flatMap(({ id, kind }) => (kind === 'image' ? [] : [id])),
+      ...mentions.flatMap(({ id, kind }) => (kind === 'audio' || kind === 'video' ? [id] : [])),
     ]
     return { images: [...new Set(images)].sort(), clips: [...new Set(clips)].sort() }
   }
@@ -245,6 +288,7 @@ describe('namedMentions and the request', () => {
     ['a linked reference of an agent section', conversation('hi', idImage(LINKED, 'a'), '@a')],
     ['mentions next to a line with a bare path', conversation(idImage(RED, 'a'), idImage(FOX, 'b'), `Open ${FOX} now\nand @a with @b`)],
     ['a reference, a tag, and mentions in code', conversation(idImage(RED, 'a'), clips, `\`\`\`\n${idImage(FOX, 'b')}\n${mediaTagText({ ...SONG, id: 'e' })}\n@a @e\n\`\`\`\nand \`@d\` and @c`)],
+    ['a font and its mentions', conversation(`${idImage(RED, 'a')}\n${fontTagText(FONT)}`, clips, `Set @f over @a with @c\n${fontTagText({ ...FONT, id: 'g' })}\n@g`)],
     ['a reference in code of an agent section', conversation('hi', `\`\`\`\n${idImage(FOX, 'b')}\n\`\`\``, '@b')],
   ])('names what a request sends: %s', (_name, sections) => {
     expect(namedByMessage(sections)).toStrictEqual(sent(sections))

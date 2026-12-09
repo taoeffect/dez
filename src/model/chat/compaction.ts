@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { MARKER_ATTRIBUTES, escapeMarkerAttribute, markerAttributes, parseJsonAttribute } from '../../utils/markerAttribute'
 import { contentPlainText, sectionIsEmpty, sectionPlainText, stripLiveSentinels, textNode } from './content'
 import type { ConversationCost } from './conversationCost'
+import { findFontTags, type FontTag } from './fontTags'
 import { findImageReferences, IMAGE_ID_SOURCE, type ImageReference, type LinkedPathRule } from './images'
 import { findMediaTags, type MediaTag } from './mediaTags'
 import { readShownPictures, shownPicturesText, type ShownPicture } from './shownPictures'
@@ -390,6 +391,14 @@ export function partsImageReferences(parts: readonly LinkedRulePart[]): ImageRef
 export function partsMediaTags(parts: readonly LinkedRulePart[]): { tag: MediaTag, rule: LinkedPathRule }[] {
   return parts.flatMap(({ text, from, rule }) => findMediaTags(text, rule)
     .map((tag) => ({ tag: { ...tag, from: from + tag.from, to: from + tag.to }, rule })))
+}
+
+/** The font tags of `parts`, the parts of one text, in order, with offsets
+ *  in that text. A tag is a whole line, so no tag runs over the end of a
+ *  block. */
+export function partsFontTags(parts: readonly LinkedRulePart[]): FontTag[] {
+  return parts.flatMap(({ text, from, rule }) => findFontTags(text, rule)
+    .map((tag) => ({ ...tag, from: from + tag.from, to: from + tag.to })))
 }
 
 /** The text of a section, split at the end of its compaction block. */

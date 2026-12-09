@@ -3,6 +3,7 @@ import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, dropCursor } from '@codemirror/view'
 import { SENTINEL_CHAR } from '../../model/chat/content'
 import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileExtension, fitsDataFileBytes, isFontFileExtension, type DataFileExtension } from '../../model/chat/dataFiles'
+import { FONT_TAG_NAME } from '../../model/chat/fontTags'
 import { wholeImageDrawing, type DrawnImage } from '../../model/chat/imageDrawing'
 import { requestParts } from '../../model/chat/incognito'
 import { imageMarkdown, isImageMediaType, isLinkedImagePath, type ImageMediaType } from '../../model/chat/images'
@@ -56,17 +57,17 @@ const KIND_NAMES: Readonly<Record<FileKind, string>> = { image: 'image', clip: '
 const IMAGE_FILE_PATH = /\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|avif|svg|ico|heic|heif|jxl)$/i
 
 /** The start of every text that has an id of the one id sequence: an image
- *  reference, and a media tag of each kind. */
-const ASSET_STARTS: readonly string[] = ['![', ...MEDIA_TAG_NAMES.map((name) => `<${name}`)]
+ *  reference, a media tag of each kind, and a font tag. */
+const ASSET_STARTS: readonly string[] = ['![', ...[...MEDIA_TAG_NAMES, FONT_TAG_NAME].map((name) => `<${name}`)]
 
-/** Gives each image reference and each media tag that a paste or a drop
- *  brings into the doc an id of its own (`pastedMediaIdChanges`), in the
- *  same transaction, so one undo removes the paste and its ids. This covers
- *  every paste and drop path: the Dez clipboard paste and the plain-text
- *  paste (ThreadEditor.vue), which bring the ids of the tab that the text
- *  was copied in, and CodeMirror's own paste and text drop. The files that
- *  `insertFiles` puts in have new ids already, so they keep them. A text
- *  drag inside the doc is a `move.drop`: its images and clips keep their
+/** Gives each image reference, media tag, and font tag that a paste or a
+ *  drop brings into the doc an id of its own (`pastedMediaIdChanges`), in
+ *  the same transaction, so one undo removes the paste and its ids. This
+ *  covers every paste and drop path: the Dez clipboard paste and the
+ *  plain-text paste (ThreadEditor.vue), which bring the ids of the tab that
+ *  the text was copied in, and CodeMirror's own paste and text drop. The
+ *  files that `insertFiles` puts in have new ids already, so they keep
+ *  them. A text drag inside the doc is a `move.drop`: its assets keep their
  *  ids. */
 const pastedMediaIds = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(tr.isUserEvent('input.paste') || tr.isUserEvent('input.drop'))) return tr
@@ -74,8 +75,8 @@ const pastedMediaIds = EditorState.transactionFilter.of((tr) => {
   tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
     if (toB > fromB) pasted.push({ from: fromB, to: toB })
   })
-  // Only a paste with an image reference or a media tag needs the whole-doc
-  // scan.
+  // Only a paste with an image reference, a media tag, or a font tag needs
+  // the whole-doc scan.
   const holdsAsset = pasted.some(({ from, to }) => {
     const text = tr.newDoc.sliceString(from, to)
     return ASSET_STARTS.some((start) => text.includes(start))

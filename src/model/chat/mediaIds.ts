@@ -1,16 +1,17 @@
 import { compactionLastId } from './compaction'
+import { findFontTags, fontTagText } from './fontTags'
 import { findAssetMentions, type AssetMention } from './imageMentions'
 import { findImageReferences, imageIdChange } from './images'
 import { findMediaTags, mediaTagText } from './mediaTags'
 
-// The images and the clips of a conversation share one sequence of ids: the
-// `id` item of an image reference (images.ts) and the `id` attribute of a
-// media tag (mediaTags.ts). So an id names one thing, of any kind, and the
-// user and the models can name it (`@a`, imageMentions.ts). An id that is
-// in a conversation never changes. Only what a paste brings in can get
-// another id, at the paste (`pastedMediaIdChanges`). Only the texts tell
-// which ids are taken, so the highest id is given again after its image or
-// clip is deleted.
+// The images, the clips, and the fonts of a conversation share one
+// sequence of ids: the `id` item of an image reference (images.ts) and the
+// `id` attribute of a media tag (mediaTags.ts) or of a font tag
+// (fontTags.ts). So an id names one thing, of any kind, and the user and
+// the models can name it (`@a`, imageMentions.ts). An id that is in a
+// conversation never changes. Only what a paste brings in can get another
+// id, at the paste (`pastedMediaIdChanges`). Only the texts tell which ids
+// are taken, so the highest id is given again after its asset is deleted.
 //
 // The one exception is a compacted conversation (compaction.ts): a
 // compaction removes assets, and the text that it keeps can still name
@@ -19,9 +20,9 @@ import { findMediaTags, mediaTagText } from './mediaTags'
 // keeps an id that no other asset has, as before: a cut and a paste of an
 // asset must not give it a new id.
 //
-// The functions read media tags in every text, with no role check, and
-// `pastedMediaIdChanges` reads a whole editor doc: a tag counts in every
-// section, user (a pasted or dropped clip) or agent.
+// The functions read media tags and font tags in every text, with no role
+// check, and `pastedMediaIdChanges` reads a whole editor doc: a tag counts
+// in every section, user (a pasted or dropped clip or font) or agent.
 
 /** A range of a text. */
 export interface TextRange {
@@ -34,12 +35,13 @@ export interface TextChange extends TextRange {
   insert: string
 }
 
-/** One image reference or one media tag of a text. */
+/** One image reference, one media tag, or one font tag of a text. */
 export interface Asset extends TextRange {
   /** Null for an image reference with no id. */
   id: string | null
-  /** What the asset is: the path of an image, the tag text of a clip. A tag
-   *  starts with `<` and a path with `/`, so the two never match. */
+  /** What the asset is: the path of an image, the tag text of a clip or a
+   *  font. A tag starts with `<` and a path with `/`, so the two never
+   *  match. */
   owner: string
   /** The change to the text that gives the asset this id. */
   withId: (id: string) => TextChange
@@ -71,11 +73,11 @@ export function highestMediaId(ids: Iterable<string | null>): string | null {
 }
 
 /** The highest id that the conversation of `texts` ever gave: the highest
- *  one in its image references and media tags, also the ones in code, and
- *  the `last-id` of a compaction tag at the start of the first text. Null
- *  for a conversation that gave none. `texts` are the texts of the whole
- *  conversation in order: one for each section, or the editor doc as one
- *  text. A new compaction tag keeps this id (`last-id`). */
+ *  one in its image references, media tags, and font tags, also the ones
+ *  in code, and the `last-id` of a compaction tag at the start of the
+ *  first text. Null for a conversation that gave none. `texts` are the
+ *  texts of the whole conversation in order: one for each section, or the
+ *  editor doc as one text. A new compaction tag keeps this id (`last-id`). */
 export function highestConversationMediaId(texts: readonly string[]): string | null {
   // The ids of linked references count in every section (the `user` rule),
   // so a new id is never the id of one. An id in code counts too: the user
@@ -86,6 +88,7 @@ export function highestConversationMediaId(texts: readonly string[]): string | n
     ...texts.flatMap((text) => [
       ...findImageReferences(text, 'user', { inCode: true }).map((reference) => reference.id),
       ...findMediaTags(text, 'user', { inCode: true }).map((tag) => tag.id),
+      ...findFontTags(text, 'user', { inCode: true }).map((tag) => tag.id),
     ]),
   ])
 }
@@ -101,10 +104,10 @@ export function newMediaIds(texts: readonly string[], count: number): string[] {
   return Array.from({ length: count }, () => (id = nextMediaId(id)))
 }
 
-/** The image references and the media tags of `text`, in doc order, also
- *  the ones in code (see `highestConversationMediaId`). The text can span
- *  sections, so linked references count in each (the `user` rule): an id
- *  stays unique over every reference that has one. */
+/** The image references, the media tags, and the font tags of `text`, in
+ *  doc order, also the ones in code (see `highestConversationMediaId`).
+ *  The text can span sections, so linked references count in each (the
+ *  `user` rule): an id stays unique over every reference that has one. */
 export function findAssets(text: string): Asset[] {
   const references = findImageReferences(text, 'user', { inCode: true }).map((reference): Asset => ({
     from: reference.from,
@@ -113,35 +116,42 @@ export function findAssets(text: string): Asset[] {
     owner: reference.path,
     withId: (id) => imageIdChange(reference, id),
   }))
-  const tags = findMediaTags(text, 'user', { inCode: true }).map((tag): Asset => ({
+  // A tag has no change in place: its whole text is written again, which
+  // keeps the attributes that Dez does not know (mediaTags.ts, fontTags.ts).
+  const clips = findMediaTags(text, 'user', { inCode: true }).map((tag): Asset => ({
     from: tag.from,
     to: tag.to,
     id: tag.id,
     owner: text.slice(tag.from, tag.to),
-    // A tag has no change in place: its whole text is written again, which
-    // keeps the attributes that Dez does not know (mediaTags.ts).
     withId: (id) => ({ from: tag.from, to: tag.to, insert: mediaTagText({ ...tag, id }) }),
   }))
-  return [...references, ...tags].sort((a, b) => a.from - b.from)
+  const fonts = findFontTags(text, 'user', { inCode: true }).map((tag): Asset => ({
+    from: tag.from,
+    to: tag.to,
+    id: tag.id,
+    owner: text.slice(tag.from, tag.to),
+    withId: (id) => ({ from: tag.from, to: tag.to, insert: fontTagText({ ...tag, id }) }),
+  }))
+  return [...references, ...clips, ...fonts].sort((a, b) => a.from - b.from)
 }
 
 /** The changes to `text`, a whole conversation after a paste or a drop
- *  (the editor doc of one tab), that give the image references and the
- *  media tags that the paste brought in an id of their own: a text copied
- *  from another tab holds the ids of that tab. `pasted` holds the ranges of
- *  `text` that the paste inserted; a reference or a tag whose whole text is
- *  in one of them is pasted.
+ *  (the editor doc of one tab), that give the image references, the media
+ *  tags, and the font tags that the paste brought in an id of their own: a
+ *  text copied from another tab holds the ids of that tab. `pasted` holds
+ *  the ranges of `text` that the paste inserted; a reference or a tag
+ *  whose whole text is in one of them is pasted.
  *
  *  - A pasted reference or tag with no id (a new image), or with an id
- *    that another image or clip of `text` has, gets the id after the
- *    highest one in `text`. The pasted ones are read in doc order, so an
- *    earlier one keeps an id that a later one has too.
- *  - The same image (the same path) or the same clip (the same tag text)
- *    with the same id is a copy: it keeps its id. When that id is taken,
- *    all the pasted copies get one new id.
+ *    that another asset of `text` has, gets the id after the highest one
+ *    in `text`. The pasted ones are read in doc order, so an earlier one
+ *    keeps an id that a later one has too.
+ *  - The same image (the same path), or the same clip or font (the same
+ *    tag text), with the same id is a copy: it keeps its id. When that id
+ *    is taken, all the pasted copies get one new id.
  *  - An `@id` mention (imageMentions.ts) in the pasted text goes with its
- *    image or clip: when a pasted reference or tag gets a new id, each
- *    pasted mention of its old id gets the new one. Without this, a pasted
+ *    asset: when a pasted reference or tag gets a new id, each pasted
+ *    mention of its old id gets the new one. Without this, a pasted
  *    "edit @a" would name another image of this conversation, and a
  *    request would send that one. When two pasted assets had the same id,
  *    its mentions go with the last one, as a request takes the last image
@@ -150,8 +160,8 @@ export function findAssets(text: string): Asset[] {
  *    form (a bare `a` in a tool argument) stays: nothing tells that it is
  *    an id.
  *  - Nothing that was not pasted changes: a later tool history will name
- *    images and clips by these ids, and a change to an earlier message
- *    would also break the prompt cache.
+ *    the assets by these ids, and a change to an earlier message would
+ *    also break the prompt cache.
  *
  *  The changes are in doc order, and no two overlap. */
 export function pastedMediaIdChanges(text: string, pasted: readonly TextRange[]): TextChange[] {
@@ -172,8 +182,8 @@ export function pastedMediaIdChanges(text: string, pasted: readonly TextRange[])
   // one. The last pasted asset of an id counts.
   const newIds = new Map<string, string>()
   // The new id of a pasted asset by its old id and its owner, so that the
-  // pasted copies of one image or clip get one new id. An id has only
-  // letters (`IMAGE_ID_SOURCE`), so the first `\n` ends it.
+  // pasted copies of one asset get one new id. An id has only letters
+  // (`IMAGE_ID_SOURCE`), so the first `\n` ends it.
   const copyIds = new Map<string, string>()
   let changedTo = 0
   for (const asset of assets.filter(isPasted)) {

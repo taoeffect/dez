@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { fontTagText } from '../chat/fontTags'
 import { mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import type { ClipInputRules, MediaKind, ModelInfo } from '../providers/types'
 import { conversationAssets, mediaRequestProblem, preparedMediaRequest, promptRequestProblem, promptRequestSource } from './mediaRequest'
@@ -146,6 +147,18 @@ describe('preparedMediaRequest', () => {
   // model names each input, so that it never edits an image by chance.
   it('gives no image of the conversation to a tool prompt that names none, where a user message gets the newest one', () => {
     expect([invoked('imageEdit', 'Make it blue').input.images, submitted('imageEdit', 'Make it blue').images]).toStrictEqual([[], [GENERATED]])
+  })
+
+  it('keeps a font tag of a user message in its request form, with no name for an @ in the name of its font', () => {
+    const font = fontTagText({ id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Mark @a', other: [] })
+
+    expect(submitted('video', `Set @a in @f\n${font}`, references(4, 1, 3, true))).toStrictEqual({
+      prompt: 'Set @Image1 in @f\n<dez:font id="f" type="font/ttf" name="Mark @a"/>',
+      images: [GENERATED],
+      imagesLeftOut: 0,
+      clips: [],
+      clipsLeftOut: { audio: 0, video: 0 },
+    })
   })
 })
 

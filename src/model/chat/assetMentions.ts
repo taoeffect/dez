@@ -1,6 +1,7 @@
 import { findAppTags, type AppTag } from './appTags'
 import { codeRanges, inCode } from './codeRanges'
-import { linkedRuleParts, partsImageReferences, partsMediaTags, type LinkedRulePart } from './compaction'
+import { linkedRuleParts, partsFontTags, partsImageReferences, partsMediaTags, type LinkedRulePart } from './compaction'
+import { findFontTags, type FontTag } from './fontTags'
 import { findAssetMentions, type AssetMention } from './imageMentions'
 import { findImageReferences, isKeptImage, type LinkedPathRule } from './images'
 import { findMediaTags, type MediaTag, type MediaTagKind } from './mediaTags'
@@ -8,27 +9,33 @@ import { withoutStoredFilePaths } from './storedFilePaths'
 import type { Role } from './types'
 
 // Where a section's text can hold an `@id` mention (imageMentions.ts), and
-// which image or clip a mention names. Two readers need it: the request
-// builder (streams/messages.ts), which sends the image of each mention of
-// a user message (one time in a chat request) and the clip of each
-// mention of the newest user message of a media request, and the editor
-// (view/editor/mentions.ts), which shows each mention that names something
-// as a chip. A chip must be true: it shows where a request takes a mention.
-// So both split a text with `assetTextPieces`, and `namedMentions` follows
-// the rules of the request builder (`sectionsToStreamMessages`,
-// `messageClips`); a test ties the two.
+// which image, clip, or font a mention names. Two readers need it: the
+// request builder (streams/messages.ts), which sends the image of each
+// mention of a user message (one time in a chat request) and the clip of
+// each mention of the newest user message of a media request, and the
+// editor (view/editor/mentions.ts), which shows each mention that names
+// something as a chip. A chip must be true: it shows where a request takes
+// a mention. So both split a text with `assetTextPieces`, and
+// `namedMentions` follows the rules of the request builder
+// (`sectionsToStreamMessages`, `messageClips`); a test ties the two. A
+// request sends no file for a font mention: the mention and the request
+// form of the font tag are text.
 
-/** A run of a section's text: a media tag, an app tag (appTags.ts), an
- *  image reference, a run of Markdown code (codeRanges.ts), or other text
- *  between them (a gap). `from` and `to` are offsets in that text. `kept`
- *  tells whether a reference has the kept mark of a compaction
- *  (`IMAGE_KEPT_KEY`, images.ts). A media tag in code is text, but a
- *  request still sends it in its request form, so it is a piece of its own
- *  (`codeTag`): a reader that looks for `media` never takes it for a clip.
- *  An app tag in code is a part of its code piece: it goes as it is. */
+/** A run of a section's text: a media tag, a font tag (fontTags.ts), an
+ *  app tag (appTags.ts), an image reference, a run of Markdown code
+ *  (codeRanges.ts), or other text between them (a gap). `from` and `to`
+ *  are offsets in that text. `kept` tells whether a reference has the kept
+ *  mark of a compaction (`IMAGE_KEPT_KEY`, images.ts). A media tag or a
+ *  font tag in code is text, but a request still sends it in its request
+ *  form (its `src` is a path), so it is a piece of its own (`codeTag`,
+ *  `codeFont`): a reader that looks for `media` or `font` never takes it
+ *  for an asset. An app tag in code is a part of its code piece: it goes
+ *  as it is. */
 export type AssetTextPiece =
   | { kind: 'media', tag: MediaTag }
   | { kind: 'codeTag', tag: MediaTag }
+  | { kind: 'font', tag: FontTag }
+  | { kind: 'codeFont', tag: FontTag }
   | { kind: 'app', tag: AppTag }
   | { kind: 'reference', from: number, to: number, path: string, kept: boolean }
   | { kind: 'gap', from: number, to: number }
@@ -75,10 +82,12 @@ export function assetTextPieces(text: string, rule: LinkedPathRule): AssetTextPi
     addRun(end, to)
   }
   // The tag lines. A tag is a whole line, so no two tags share text, and
-  // the two kinds sort into text order by their starts.
+  // the kinds sort into text order by their starts.
   const tags: TagPiece[] = findMediaTags(text, rule, { inCode: true }).map((tag) => ({ kind: inCode(code, tag.from) ? 'codeTag' : 'media', tag }))
+  const fonts = findFontTags(text, rule, { inCode: true })
   const apps = findAppTags(text, rule, { inCode: true }).filter((tag) => !inCode(code, tag.from))
-  if (apps.length > 0) {
+  if (fonts.length > 0 || apps.length > 0) {
+    for (const tag of fonts) tags.push({ kind: inCode(code, tag.from) ? 'codeFont' : 'font', tag })
     for (const tag of apps) tags.push({ kind: 'app', tag })
     tags.sort((a, b) => a.tag.from - b.tag.from)
   }
@@ -93,9 +102,9 @@ export function assetTextPieces(text: string, rule: LinkedPathRule): AssetTextPi
 }
 
 /** What an `@id` mention names. */
-export type AssetKind = 'image' | MediaTagKind
+export type AssetKind = 'image' | MediaTagKind | 'font'
 
-/** A mention that names an image or a clip of its conversation. */
+/** A mention that names an image, a clip, or a font of its conversation. */
 export interface NamedMention extends AssetMention {
   kind: AssetKind
 }
@@ -145,6 +154,8 @@ interface SectionFacts {
   imageIds: readonly string[]
   /** The id and the kind of each of its clips, in text order. */
   clips: ReadonlyArray<readonly [id: string, kind: MediaTagKind]>
+  /** The ids of its fonts. */
+  fontIds: readonly string[]
   /** The mention words of its gaps, in text order. Null until a call asks:
    *  no word names something while the conversation has no asset. */
   words: readonly GapMention[] | null
@@ -172,6 +183,7 @@ function sectionFacts(section: MentionSection, index: number): SectionFacts {
     parts,
     imageIds,
     clips: partsMediaTags(parts).map(({ tag }) => [tag.id, tag.kind]),
+    fontIds: partsFontTags(parts).map((tag) => tag.id),
     words: section.text.includes('@') ? null : NO_WORDS,
   }
   factsBySection.set(section, facts)
@@ -194,13 +206,14 @@ function gapMentions(parts: readonly LinkedRulePart[]): GapMention[] {
 }
 
 /** For each of `sections` (a conversation, in order), the mentions of its
- *  text that name an image or a clip, in text order, with offsets in that
- *  text. The rules are the ones of a request:
- *  - A mention names the image or the clip that has its id in its own
- *    section or in a section before it, user or agent. A later section is
- *    never read. An id that an image and a clip both have (a hand edit)
- *    names the image; of two clips with one id, it names the last one. An
- *    image or a clip in code is text, and names nothing.
+ *  text that name an image, a clip, or a font, in text order, with offsets
+ *  in that text. The rules are the ones of a request:
+ *  - A mention names the image, the clip, or the font that has its id in
+ *    its own section or in a section before it, user or agent. A later
+ *    section is never read. An id that more than one kind has (a hand
+ *    edit) names the image, else the clip, else the font; of two clips
+ *    with one id, it names the last one. An asset in code is text, and
+ *    names nothing.
  *  - A mention counts only in a gap of `assetTextPieces`, so never in
  *    code.
  *  - A request reads the mentions of a gap after the path scrub
@@ -221,17 +234,19 @@ function gapMentions(parts: readonly LinkedRulePart[]): GapMention[] {
 export function namedMentions(sections: readonly MentionSection[]): Array<readonly NamedMention[]> {
   const imageIds = new Set<string>()
   const clipKinds = new Map<string, MediaTagKind>()
+  const fontIds = new Set<string>()
   return sections.map((section, index) => {
     const facts = sectionFacts(section, index)
     for (const id of facts.imageIds) imageIds.add(id)
     for (const [id, kind] of facts.clips) clipKinds.set(id, kind)
-    if (imageIds.size === 0 && clipKinds.size === 0) return NO_MENTIONS
+    for (const id of facts.fontIds) fontIds.add(id)
+    if (imageIds.size === 0 && clipKinds.size === 0 && fontIds.size === 0) return NO_MENTIONS
     const words = facts.words ??= gapMentions(facts.parts)
     if (words.length === 0) return NO_MENTIONS
 
     const mentions: NamedMention[] = []
     for (const word of words) {
-      const kind = imageIds.has(word.id) ? 'image' : clipKinds.get(word.id)
+      const kind: AssetKind | undefined = imageIds.has(word.id) ? 'image' : (clipKinds.get(word.id) ?? (fontIds.has(word.id) ? 'font' : undefined))
       if (kind === undefined) continue
       word.keepsLine ??= requestKeepsLine(word.gap, word.from - word.gapFrom, word.to - word.gapFrom)
       if (word.keepsLine) mentions.push({ from: word.from, to: word.to, id: word.id, kind })

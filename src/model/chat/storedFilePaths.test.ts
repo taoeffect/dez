@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { fontTagText } from './fontTags'
 import { mediaTagText } from './mediaTags'
 import { holdsStoredFilePath, withoutStoredFilePaths } from './storedFilePaths'
 
@@ -10,6 +11,7 @@ const VIDEO = '/home/ann/.config/dez/assets/generated/video/0c4e7a51-9b2d-4f6a-8
 const CACHED = '/home/ann/.cache/dez/media/0c4e7a51-9b2d-4f6a-8e13-5d7c9a2b4f60.mp4'
 const PASTED_AUDIO = '/home/ann/.config/dez/assets/audio/1d2e-3f.wav'
 const PASTED_VIDEO = '/home/ann/.config/dez/assets/video/0c4e7a51-9b2d-4f6a-8e13-5d7c9a2b4f60.mov'
+const FONT = '/home/ann/.config/dez/assets/fonts/k3x9-Q_1.ttf'
 
 describe('withoutStoredFilePaths', () => {
   it.each([
@@ -71,6 +73,8 @@ describe('withoutStoredFilePaths', () => {
     ['a temp copy in another cache folder', 'play /Users/Zoë Ann/Library/Caches/dez/media/x_1-2.webm now', 'play media now'],
     ['a saved clip with an extension that Dez does not know', 'play /home/ann/.config/dez/assets/generated/audio/x.opus7 now', 'play audio now'],
     ['a saved clip in a Markdown link', `[video](${VIDEO}) and [audio](<${AUDIO}>)`, '[video](video) and [audio](<audio>)'],
+    ['a stored font', `use ${FONT} now`, 'use font now'],
+    ['a stored font in JSON', JSON.stringify({ path: FONT }), '{"path":"font"}'],
   ])('takes the path out of %s', (_case, text, sent) => {
     expect(withoutStoredFilePaths(text)).toBe(sent)
   })
@@ -90,6 +94,15 @@ describe('withoutStoredFilePaths', () => {
       expect(sent, tag).not.toContain('.config')
       expect(sent, tag).not.toContain('dez/media')
     }
+  })
+
+  it('sends the src of a font tag line, valid or not, as font, and leaves no path of it', () => {
+    const tag = fontTagText({ id: 'f', type: 'font/ttf', src: FONT, name: 'Foco Bold', other: [] })
+    const cases = [
+      [`Hi\n${tag}\nmore`, 'Hi\n<dez:font id="f" type="font/ttf" src="font" name="Foco Bold"/>\nmore'],
+      ['<dez:font id="f" src="/home/ann/Fonts/My Font.otf" type="font/otf">', '<dez:font id="f" src="font" type="font/otf">'],
+    ]
+    for (const [text, sent] of cases) expect(withoutStoredFilePaths(text), text).toBe(sent)
   })
 
   it('leaves no part of a path in prose, also when it takes the prose before it', () => {
@@ -204,8 +217,8 @@ describe('holdsStoredFilePath', () => {
     }
   })
 
-  it('finds the path of a saved clip and of a temp copy', () => {
-    for (const path of [AUDIO, VIDEO, CACHED, PASTED_AUDIO, PASTED_VIDEO]) {
+  it('finds the path of a saved clip, of a temp copy, and of a stored font', () => {
+    for (const path of [AUDIO, VIDEO, CACHED, PASTED_AUDIO, PASTED_VIDEO, FONT]) {
       expect(holdsStoredFilePath(JSON.stringify({ thinking: `I made\n${path}` })), path).toBe(true)
     }
   })
@@ -214,5 +227,6 @@ describe('holdsStoredFilePath', () => {
     expect(holdsStoredFilePath('/home/ann/Pictures/x.png and assets/images/x.png')).toBe(false)
     expect(holdsStoredFilePath(JSON.stringify({ thinking: 'The logo is in /var/www/app/assets/images/logo.png' }))).toBe(false)
     expect(holdsStoredFilePath('https://cdn.example/assets/generated/video/x.mp4 and media/x.mp4')).toBe(false)
+    expect(holdsStoredFilePath('/var/www/app/assets/fonts/logo.ttf and type="font/ttf"')).toBe(false)
   })
 })

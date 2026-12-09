@@ -4,6 +4,7 @@ import { assetTextPieces } from '../chat/assetMentions'
 import { blockLinkedRule, COMPACTION_MESSAGE_INTRO, COMPACTION_USER_MESSAGE_LABEL, compactionMessageEnd, isCarriedUserAssets, partsImageReferences, sectionCompactionBlock, sectionLinkedRuleParts, sectionTextParts, type CompactionBlock, type LinkedRulePart } from '../chat/compaction'
 import { messageFence, notesMessageParts, notesMessages } from '../chat/compactionNotes'
 import { sectionIsEmpty, sectionPlainText } from '../chat/content'
+import { fontTagRequestText, fontTagsForRequest } from '../chat/fontTags'
 import { findAssetMentions, type AssetMention } from '../chat/imageMentions'
 import { findImageReferences, IMAGE_TOOL_KEY, type ImageReference, type LinkedPathRule } from '../chat/images'
 import { findMediaTags, MEDIA_TOOL_ATTRIBUTE, mediaTagRequestText, mediaTagsForRequest, type MediaTag } from '../chat/mediaTags'
@@ -57,7 +58,8 @@ export function imageOptionsOf(model: Pick<ModelInfo, 'id' | 'imageInput' | 'ima
 // with the ids and other metadata that later requests can name. A clip goes
 // as its tag with only the id and the type (`mediaTagRequestText`), in a
 // user section (a clip file that the user pasted or dropped) and in an
-// agent section: no path and no signed URL. Each message
+// agent section: no path and no signed URL. A font goes as its tag with
+// only the id, the type, and the name (`fontTagRequestText`). Each message
 // is built from its own section and, for the images that it mentions, the
 // sections before it.
 //
@@ -75,7 +77,8 @@ export function imageOptionsOf(model: Pick<ModelInfo, 'id' | 'imageInput' | 'ima
 // conversation too, until a compaction takes their round out. A clip adds
 // no part, neither its tag nor a mention of it (`@b`): only a media
 // request sends clips (`messageClips`, `mediaRequestInput`), so the bytes
-// of a chat request do not depend on them.
+// of a chat request do not depend on them. A font adds no part either: no
+// request sends a font file.
 //
 // A request has two limits of its image and picture parts: the count of
 // all its messages (`RequestOptions.imageLimit`), and the count of one
@@ -200,11 +203,11 @@ export function sectionsToStreamMessages(sections: Section[], requestModel: Mode
 }
 
 // The text of a message of the user as a request sends it with no image
-// part, before the path scrub: each media tag and each app tag in its
+// part, before the path scrub: each media tag, font tag, and app tag in its
 // request form, as `messageTextPieces` gives them to a message with image
 // parts.
 function userTextForRequest(text: string): string {
-  return appTagsForRequest(mediaTagsForRequest(text))
+  return fontTagsForRequest(appTagsForRequest(mediaTagsForRequest(text)))
 }
 
 /** The image and picture parts of the messages of one request while they
@@ -348,6 +351,10 @@ function addNotesText(list: PartList, notes: string, rule: LinkedPathRule, image
   for (const piece of assetTextPieces(notes, rule)) {
     if (piece.kind === 'media' || piece.kind === 'codeTag') {
       list.pendingText += withoutStoredFilePaths(mediaTagRequestText(piece.tag))
+      continue
+    }
+    if (piece.kind === 'font' || piece.kind === 'codeFont') {
+      list.pendingText += withoutStoredFilePaths(fontTagRequestText(piece.tag))
       continue
     }
     if (piece.kind === 'app') {
@@ -804,8 +811,9 @@ function addUserText(list: PartList, text: string, imagesById: ReadonlyMap<strin
 // an image reference (its text after the path scrub, its path, and whether
 // it has the kept mark of a compaction), a text between them (after the
 // path scrub, with its `@id` mentions), or a text that names nothing: a
-// run of Markdown code (after the path scrub, and a media tag in it in its
-// request form), or an app tag (in the text of its writer).
+// run of Markdown code (after the path scrub, and a media tag or a font
+// tag in it in its request form), a font tag (in its request form), or an
+// app tag (in the text of its writer).
 type MessageTextPiece =
   | { kind: 'media', tag: MediaTag }
   | { kind: 'reference', text: string, path: string, kept: boolean }
@@ -820,13 +828,14 @@ type MessageTextPiece =
 // (`userMessageContent`, `messageClips`, `messageMentionIds`), so a mention
 // names the same thing in a chat request, in a media request, and in the
 // asset rules of a compaction. References and mentions are read in the
-// text outside media tags and code, and mentions after the path scrub: a
+// text outside the tags and code, and mentions after the path scrub: a
 // bare path can hold an `@`, and a cut there would send the start of the
 // path.
 function messageTextPieces(text: string, rule: LinkedPathRule = 'user'): MessageTextPiece[] {
   return assetTextPieces(text, rule).map((piece): MessageTextPiece => {
     if (piece.kind === 'media') return piece
     if (piece.kind === 'codeTag') return { kind: 'text', text: withoutStoredFilePaths(mediaTagRequestText(piece.tag)) }
+    if (piece.kind === 'font' || piece.kind === 'codeFont') return { kind: 'text', text: withoutStoredFilePaths(fontTagRequestText(piece.tag)) }
     if (piece.kind === 'app') return { kind: 'text', text: appTagText(piece.tag.name) }
     const scrubbed = withoutStoredFilePaths(text.slice(piece.from, piece.to))
     if (piece.kind === 'code') return { kind: 'text', text: scrubbed }

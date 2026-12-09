@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compactionTagText } from './compaction'
+import { fontTagText } from './fontTags'
 import { compareMediaIds, highestConversationMediaId, newMediaIds, pastedMediaIdChanges } from './mediaIds'
 import { mediaTagText } from './mediaTags'
 import { idImage } from './testing'
@@ -10,6 +11,12 @@ const PNG = '/home/ann/.config/dez/assets/images/5f1c2a9e-0b7d-4c3e-9a51-2d8f6e4
  *  the same clip. */
 function clip(id: string, kind: 'audio' | 'video' = 'video', url = 'https://cdn.example/clip'): string {
   return mediaTagText({ kind, id, type: `${kind}/mp4`, src: null, url, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
+}
+
+/** The tag of a stored font with this id. Fonts with the same file name
+ *  are the same font. */
+function font(id: string, file = 'k3x9', other: { name: string, value: string }[] = []): string {
+  return fontTagText({ id, type: 'font/ttf', src: `/home/ann/.config/dez/assets/fonts/${file}.ttf`, name: 'Foco Bold', other })
 }
 
 describe('pastedMediaIdChanges', () => {
@@ -129,6 +136,21 @@ describe('pastedMediaIdChanges', () => {
     expect(paste(clip('a', 'video', nested), before)).toBe(before + clip('b', 'video', nested))
   })
 
+  it('gives a pasted font the next id when an image, a clip, or another font has its id, and keeps its other attributes', () => {
+    const before = `![id=a](${image('a')})\n${clip('b')}\n${font('c')}\n`
+    const kept = [{ name: 'kept', value: 'compaction' }]
+
+    expect(paste(`${font('a', 'x', kept)}\n${font('b', 'y')}\n${font('c', 'z')}`, before))
+      .toBe(`${before}${font('d', 'x', kept)}\n${font('e', 'y')}\n${font('f', 'z')}`)
+  })
+
+  it('keeps the id of a pasted copy of a font, and a pasted font id that no other asset has', () => {
+    const before = `${font('a')}\n`
+    const pasted = `${font('a')}\n${font('k', 'other')}`
+
+    expect(paste(pasted, before)).toBe(before + pasted)
+  })
+
   describe('mentions', () => {
     const before = `![id=a](${image('a')}) and @a\n`
 
@@ -139,6 +161,12 @@ describe('pastedMediaIdChanges', () => {
 
     it('gives the pasted mentions of a clip its new id', () => {
       expect(paste(`Make @a longer.\n${clip('a')}`, before)).toBe(`${before}Make @b longer.\n${clip('b')}`)
+    })
+
+    it('gives the pasted mentions of a font its new id, and changes no `@` text in its name', () => {
+      const tag = (id: string) => fontTagText({ id, type: 'font/otf', src: null, name: 'Sans @a', other: [] })
+
+      expect(paste(`Use @a.\n${tag('a')}`, before)).toBe(`${before}Use @b.\n${tag('b')}`)
     })
 
     it('keeps a pasted mention whose image keeps its id, and one of an id that the paste has no image for', () => {
@@ -211,6 +239,11 @@ describe('newMediaIds', () => {
     expect(newMediaIds([image('a', 'a'), `Done.\n${clip('b')}\n${clip('c', 'audio')}`], 2)).toStrictEqual(['d', 'e'])
     expect(newMediaIds([`${clip('e')}`, image('a', 'f')], 1)).toStrictEqual(['g'])
     expect(newMediaIds([clip('z')], 1)).toStrictEqual(['aa'])
+  })
+
+  it('counts the ids of the fonts in the one sequence, also in code', () => {
+    expect(newMediaIds([image('a', 'a'), `${font('c')}\n${clip('b')}`], 1)).toStrictEqual(['d'])
+    expect(newMediaIds([`\`\`\`\n${font('e')}\n\`\`\``, image('a', 'b')], 1)).toStrictEqual(['f'])
   })
 
   it('skips a line that only looks like a media tag', () => {
