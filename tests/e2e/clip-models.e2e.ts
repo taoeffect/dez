@@ -209,12 +209,12 @@ describe('models that change or write down a clip', () => {
     await openClip('edit', film, 'Make @a look like a painting', EDIT.name)
     await submit(browser, '')
 
-    // The one length (`Auto`, the length of the clip) and the lowest
-    // resolution.
+    // No length (the one length is `Auto`: Venice measures the source clip,
+    // and refuses `duration: "Auto"` with a `video_url` clip), and the
+    // lowest resolution.
     const queue = await takeRequest(setup, VIDEO_QUEUE_PATH, {
       model: EDIT.id,
       prompt: 'Make @a look like a painting',
-      duration: 'Auto',
       resolution: '720p',
       video_url: `data:video/mp4;base64,${MP4_VIDEO.toString('base64')}`,
     })
