@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
 import { DATA_FILE_EXTENSIONS, FONT_FILE_ENDINGS_TEXT, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
+import { STORED_FONT_FOLDER } from '../../model/chat/fontTags'
 import { IMAGE_FOLDERS } from '../../model/chat/images'
 import { MEDIA_TEMP_LIFETIME_MS } from '../../model/chat/mediaFiles'
 import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from '../../model/chat/mediaTags'
@@ -51,6 +52,7 @@ const PAGES: { id: HelpPage; label: string }[] = [
 const STORED_FOLDERS: { folders: readonly string[]; holds: string }[] = [
   { folders: [IMAGE_FOLDERS.pasted], holds: 'Pasted images, and dropped images that Dez copies.' },
   { folders: Object.values(MEDIA_FOLDERS.pasted), holds: 'Pasted clips, and dropped clips that Dez copies.' },
+  { folders: [STORED_FONT_FOLDER], holds: 'Pasted and dropped fonts. Dez always copies a font.' },
   { folders: [IMAGE_FOLDERS.generated], holds: 'Images that models and Dez tools make.' },
   { folders: Object.values(MEDIA_FOLDERS.generated), holds: 'Clips that you save, and clips that Dez tools make.' },
   { folders: [SHOWN_PICTURE_FOLDER], holds: 'Copies of the pictures that Dez showed a model: the pictures of the asset_view tool, which the requests of the conversation send to the model until its next compaction and the panel of the tool call shows, and the pictures of the clips that a compaction keeps in view of the model.' },

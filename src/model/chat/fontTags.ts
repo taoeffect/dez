@@ -79,6 +79,17 @@ export function storedFontFile(path: string, appDir: string): string | null {
   return path === `${appDir}/${file}` ? file : null
 }
 
+/** The extension of the stored file of a font of the type `type`. */
+export function fontExtension(type: FontType): 'ttf' | 'otf' {
+  return type === 'font/otf' ? 'otf' : 'ttf'
+}
+
+/** What a font card shows of the stored file of its font
+ *  (`dez.controller/fonts/facts`): the size of the file, in bytes. */
+export interface StoredFontFacts {
+  bytes: number
+}
+
 /** One font, as a tag holds it. A field that is null has no attribute. */
 export interface FontTagData {
   id: string

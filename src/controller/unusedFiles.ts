@@ -36,10 +36,11 @@ import type { AppFileEntry, FileTree } from './nativeTypes'
 
 // The two cleanups of Settings › General (`CleanupKind`). Delete
 // Unreferenced Files takes the stored files (pasted, dropped, and generated
-// images and clips, and the copies of the pictures that tools showed their
-// model) that no text uses any more, the entries of Dez's cache folder
-// that nothing uses (temp copies of clips, left-over downloads, and work
-// folders), and the work folders of the conversations that are gone.
+// images and clips, pasted and dropped fonts, and the copies of the
+// pictures that tools showed their model) that no text uses any more, the
+// entries of Dez's cache folder that nothing uses (temp copies of clips,
+// left-over downloads, and work folders), and the work folders of the
+// conversations that are gone.
 // Delete Unreferenced Apps takes the apps that no text names. The rules
 // are in src/model/chat/unusedFiles.ts. A compaction deletes some of its
 // files at once, by the same rules
@@ -82,7 +83,7 @@ async function deleteCleanupFile(file: FileRef, kind: CleanupKind, appDir: strin
       return
     }
     if (storedFilePath(`${appDir}/${file.path}`, appDir) !== file.path) {
-      throw new Error('Not a stored image, a saved clip, a copy of a shown picture, or the work folder of a conversation')
+      throw new Error('Not a stored image, a saved clip, a stored font, a copy of a shown picture, or the work folder of a conversation')
     }
     await sbp('dez.native/deleteAppFile', file.path)
     return

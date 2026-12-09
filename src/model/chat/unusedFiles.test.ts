@@ -24,6 +24,7 @@ describe('STORED_FILE_FOLDERS', () => {
   it('holds the folder of each kind of stored file', () => {
     expect([...STORED_FILE_FOLDERS].sort()).toEqual([
       'assets/audio',
+      'assets/fonts',
       'assets/generated/audio',
       'assets/generated/images',
       'assets/generated/video',
@@ -44,13 +45,16 @@ describe('storedFilePath', () => {
     `assets/video/${MP4}`,
     'assets/audio/voice.wav',
     `assets/generated/views/${PNG}`,
+    'assets/fonts/k3x9-Q_1.ttf',
+    'assets/fonts/k3x9.otf',
   ])('gives the app-file path of %s', (file) => {
     expect(storedFilePath(`${APP_DIR}/${file}`, APP_DIR)).toBe(file)
   })
 
   it.each([
-    // The temp file of a download that runs.
+    // The temp file of a download or a write that runs.
     `${APP_DIR}/assets/generated/video/${MP4}.4012.7.tmp`,
+    `${APP_DIR}/assets/fonts/k3x9.ttf.4012.7.tmp`,
     // Not an image type that Dez stores.
     `${APP_DIR}/assets/images/notes.txt`,
     `${APP_DIR}/assets/generated/views/notes.txt`,

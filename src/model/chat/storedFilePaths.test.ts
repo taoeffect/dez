@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fontTagText } from './fontTags'
 import { mediaTagText } from './mediaTags'
-import { holdsStoredFilePath, withoutStoredFilePaths } from './storedFilePaths'
+import { holdsStoredFilePath, newStoredFilePath, withoutStoredFilePaths } from './storedFilePaths'
 
 const PNG = '/home/ann/.config/dez/assets/images/5f1c2a9e-0b7d-4c3e-9a51-2d8f6e4b7c10.png'
 const JPG = '/home/ann/.config/dez/assets/images/a1.jpg'
@@ -228,5 +228,19 @@ describe('holdsStoredFilePath', () => {
     expect(holdsStoredFilePath(JSON.stringify({ thinking: 'The logo is in /var/www/app/assets/images/logo.png' }))).toBe(false)
     expect(holdsStoredFilePath('https://cdn.example/assets/generated/video/x.mp4 and media/x.mp4')).toBe(false)
     expect(holdsStoredFilePath('/var/www/app/assets/fonts/logo.ttf and type="font/ttf"')).toBe(false)
+  })
+})
+
+describe('newStoredFilePath of a font', () => {
+  it('gives the absolute path of the file, which a font tag names as a stored font', () => {
+    expect(newStoredFilePath('/home/ann/.config/dez', 'assets/fonts/k3x9-Q_1.ttf', 'font')).toBe(FONT)
+  })
+
+  // A tag with such a path would name a missing font.
+  it.each([
+    ['a relative Dez folder', './.config/dez'],
+    ['a Dez folder with a line break', '/home/ann\n/.config/dez'],
+  ])('throws a text that tells the fix for %s', (_case, appDir) => {
+    expect(() => newStoredFilePath(appDir, 'assets/fonts/k3x9.ttf', 'font')).toThrow(`Dez cannot store fonts in the Dez folder ${appDir}. The path of this folder must start with "/" and must not hold a line break.`)
   })
 })

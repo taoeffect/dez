@@ -164,6 +164,7 @@ describe('dez.controller/unusedFiles/find', () => {
       'app:assets/generated/video': [file('film-used.mp4', 80_000_000), file('film.mp4.4012.7.tmp', 900_000_000)],
       'app:assets/audio': [file('memo-free.m4a', 100)],
       'app:assets/video': [file('pasted-used.webm', 3_000_000)],
+      'app:assets/fonts': [file('font-used.ttf', 107_400), file('font-free.otf', 2_000)],
     }
     conversations = [
       `---\ntitle: One\n---\n![id=a](${APP_DIR}/assets/images/pasted-used.png)\n`,
@@ -171,7 +172,8 @@ describe('dez.controller/unusedFiles/find', () => {
       // names the file.
       `No file here, and ![${APP_DIR}/assets/images/pasted-old.png](id=e) as text.`,
       `<dez:video id="b" type="video/mp4" src="${APP_DIR}/assets/generated/video/film-used.mp4"/>\n`
-        + `<dez:video id="d" type="video/webm" src="${APP_DIR}/assets/video/pasted-used.webm"/>\n`,
+        + `<dez:video id="d" type="video/webm" src="${APP_DIR}/assets/video/pasted-used.webm"/>\n`
+        + `<dez:font id="f" type="font/ttf" src="${APP_DIR}/assets/fonts/font-used.ttf" name="Foco Bold"/>\n`,
     ]
     // A tab that is not saved yet, and a saved prompt.
     heldTexts = [`![id=c](${APP_DIR}/assets/generated/images/made-held.webp)`, 'Say it as in speech-prompt.mp3']
@@ -187,8 +189,9 @@ describe('dez.controller/unusedFiles/find', () => {
         { root: 'app', path: 'assets/generated/images/made-free.jpg', size: 50_000 },
         { root: 'app', path: 'assets/generated/audio/speech-free.wav', size: 7_000_000 },
         { root: 'app', path: 'assets/audio/memo-free.m4a', size: 100 },
+        { root: 'app', path: 'assets/fonts/font-free.otf', size: 2_000 },
       ],
-      bytes: 7_050_120,
+      bytes: 7_052_120,
     })
     expect(progress).toEqual([0, 1 / 3, 2 / 3, 1, 1])
     expect(deletedFiles).toEqual([])
@@ -541,6 +544,7 @@ describe('dez.controller/unusedFiles/deleteUnnamed', () => {
   const IMAGE = `${APP_DIR}/assets/generated/images/draft.png`
   const CLIP = `${APP_DIR}/assets/generated/video/take.mp4`
   const COPY = `${CACHE_DIR}/media/take.webm`
+  const FONT = `${APP_DIR}/assets/fonts/k3x9.ttf`
 
   function deleteUnnamed (sources: string[], pictures: string[] = []): Promise<void> {
     return sbp('dez.controller/unusedFiles/deleteUnnamed', { sources, pictures }) as Promise<void>
@@ -548,12 +552,13 @@ describe('dez.controller/unusedFiles/deleteUnnamed', () => {
 
   // The files are a moment old: the age rule of a scan would keep them.
   it('deletes the stored files, the temp copies, and the picture copies, each one time, whatever their age', async () => {
-    await deleteUnnamed([IMAGE, CLIP, COPY, IMAGE], ['sheet.jpg', 'wave.png'])
+    await deleteUnnamed([IMAGE, CLIP, COPY, IMAGE, FONT], ['sheet.jpg', 'wave.png'])
 
     expect(deletedFiles).toEqual([
       'app:assets/generated/images/draft.png',
       'app:assets/generated/video/take.mp4',
       'cache:media/take.webm',
+      'app:assets/fonts/k3x9.ttf',
       'app:assets/generated/views/sheet.jpg',
       'app:assets/generated/views/wave.png',
     ])

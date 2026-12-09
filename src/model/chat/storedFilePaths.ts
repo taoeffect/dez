@@ -1,5 +1,5 @@
 import { ExplainedError } from '../../utils/errorText'
-import { STORED_FONT_PATH_END_SOURCE } from './fontTags'
+import { STORED_FONT_PATH_END_SOURCE, storedFontFile } from './fontTags'
 import { IMAGE_DESTINATION_SOURCE, IMAGE_METADATA_SOURCE, IMAGE_PATH_END_SOURCE, LINKED_IMAGE_PATH_SOURCE, UNCLOSED_IMAGE_REFERENCE_SOURCE, imageMetadataForRequest, isImagePath } from './images'
 import { MEDIA_CACHE_PATH_END_SOURCE, MEDIA_TAG_KINDS, SAVED_MEDIA_PATH_END_SOURCES, isSavedMediaPath, type MediaTagKind } from './mediaTags'
 import { SHOWN_PICTURE_PATH_END_SOURCE } from './shownPictures'
@@ -146,16 +146,19 @@ export function withoutStoredFilePaths(text: string): string {
 }
 
 /** The absolute path of a new file that Dez stores at `file`, a path in the
- *  app folder `appDir`, for the image reference or the media tag that names
- *  it. Every code that stores an image or a clip in the app folder gets its
- *  path here, before it writes the file. The recognizers take only an
- *  absolute path on one line, with no bracket, `<`, or `>` for an image (so
- *  not `./.config/dez` when $HOME is not set): a reference or a tag with
- *  another path would show as plain text and never reach a model. For such
- *  a path, this throws an `ExplainedError` that tells the user the fix. */
-export function newStoredFilePath(appDir: string, file: string, kind: 'image' | MediaTagKind): string {
+ *  app folder `appDir`, for the image reference, the media tag, or the font
+ *  tag that names it. Every code that stores an image, a clip, or a font in
+ *  the app folder gets its path here, before it writes the file. The
+ *  recognizers take only an absolute path on one line, with no bracket,
+ *  `<`, or `>` for an image (so not `./.config/dez` when $HOME is not set):
+ *  a reference or a media tag with another path would show as plain text
+ *  and never reach a model, and a font tag would name a missing font
+ *  (`storedFontFile`). For such a path, this throws an `ExplainedError`
+ *  that tells the user the fix. */
+export function newStoredFilePath(appDir: string, file: string, kind: 'image' | MediaTagKind | 'font'): string {
   const path = `${appDir}/${file}`
-  if (kind === 'image' ? isImagePath(path) : isSavedMediaPath(path)) return path
-  const [files, refusedChars] = kind === 'image' ? ['images', '"[", "]", "<", ">", or a line break'] : ['clips', 'a line break']
+  const recognized = kind === 'image' ? isImagePath(path) : kind === 'font' ? storedFontFile(path, appDir) !== null : isSavedMediaPath(path)
+  if (recognized) return path
+  const [files, refusedChars] = kind === 'image' ? ['images', '"[", "]", "<", ">", or a line break'] : [kind === 'font' ? 'fonts' : 'clips', 'a line break']
   throw new ExplainedError(`Dez cannot store ${files} in the Dez folder ${appDir}. The path of this folder must start with "/" and must not hold ${refusedChars}. Start Dez with a HOME environment variable that gives such a path.`)
 }

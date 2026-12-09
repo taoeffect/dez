@@ -4,6 +4,7 @@ import { APPS_ROOT, appSize, pathIn, type AppsTree, type AppsTreeEntry } from '.
 import { CONVERSATION_WORK_ROOT, conversationWorkFolder } from '../tools/conversationWork'
 import { WORK_ROOT } from '../tools/workFolders'
 import { namedApps } from './appNames'
+import { STORED_FONT_FOLDER, storedFontFile } from './fontTags'
 import { IMAGE_FOLDERS, storedImageFile } from './images'
 import { savedMediaFile, tempMediaFile } from './mediaFiles'
 import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from './mediaTags'
@@ -11,20 +12,20 @@ import { SHOWN_PICTURE_FOLDER, shownPictureFile } from './shownPictures'
 
 // The files and the apps that no text uses any more, for the two cleanups
 // of Settings › General (`CleanupKind`). Dez stores a file for each pasted
-// or dropped image and clip, for each image that a model or a Dez tool
-// made, for each clip that the user saved or a Dez tool made, and for each
-// picture that an `asset_view` call showed its model (shownPictures.ts). A
-// text names the file by its path: in an image reference (images.ts) or in
-// the `src` of a media tag (mediaTags.ts); or by its name, in the
-// `pictures` attribute of a tool block (toolBlocks.ts) or of a compaction
-// tag (compaction.ts). A text edit or a conversation delete leaves the
-// file on disk.
+// or dropped image, clip, and font, for each image that a model or a Dez
+// tool made, for each clip that the user saved or a Dez tool made, and for
+// each picture that an `asset_view` call showed its model
+// (shownPictures.ts). A text names the file by its path: in an image
+// reference (images.ts), or in the `src` of a media tag (mediaTags.ts) or
+// of a font tag (fontTags.ts); or by its name, in the `pictures` attribute
+// of a tool block (toolBlocks.ts) or of a compaction tag (compaction.ts). A
+// text edit or a conversation delete leaves the file on disk.
 //
 // The rule here: a file is in use when a text holds its file name, in any
 // form (a reference, a tag, a path as plain text, with any route to the
-// folder). That is more than the recognizers of images.ts and mediaTags.ts
-// find, so the cleanup can keep a file that nothing shows, but it never
-// deletes a file that Dez shows or sends.
+// folder). That is more than the recognizers of images.ts, mediaTags.ts,
+// and fontTags.ts find, so the cleanup can keep a file that nothing shows,
+// but it never deletes a file that Dez shows or sends.
 //
 // The cleanup of the files also takes the files of Dez's cache folder that
 // nothing uses (`cacheEntryKind`): a temp copy of a clip that no text
@@ -64,6 +65,7 @@ export const STORED_FILE_FOLDERS: readonly string[] = [
   ...Object.values(IMAGE_FOLDERS),
   ...Object.values(MEDIA_FOLDERS).flatMap((folders) => Object.values(folders)),
   SHOWN_PICTURE_FOLDER,
+  STORED_FONT_FOLDER,
 ]
 
 /** A stored file that is younger than this is in use: a reply and a paste
@@ -122,10 +124,10 @@ interface ListedFile {
 
 /** The app-file path of `path` when it names a stored file: a file directly
  *  in a stored-file folder of the app folder `appDir`, with the name form
- *  of that folder's files (an image type that Dez stores; a clip of any
- *  file type). Null for any other path. */
+ *  of that folder's files (an image type that Dez stores; a clip or a font
+ *  of any file type). Null for any other path. */
 export function storedFilePath(path: string, appDir: string): string | null {
-  return storedImageFile(path, appDir) ?? savedMediaFile(path, appDir) ?? shownPictureFile(path, appDir)
+  return storedImageFile(path, appDir) ?? savedMediaFile(path, appDir) ?? shownPictureFile(path, appDir) ?? storedFontFile(path, appDir)
 }
 
 /** The files of the listing `entries` of `folder` (relative to the app
