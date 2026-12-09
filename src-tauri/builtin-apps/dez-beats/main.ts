@@ -36,7 +36,7 @@ const LOUDNESS_STEP = 0.5
 interface Dez {
   inputs: readonly {
     id: string
-    kind: 'image' | 'audio' | 'video'
+    kind: 'image' | 'audio' | 'video' | 'font'
     /** The decoded sound: absent when the decode asks for none, null for
      *  a clip with no sound. */
     audio?: { path: string, rate: number, count: number } | null

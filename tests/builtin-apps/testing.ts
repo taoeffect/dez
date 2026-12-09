@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 export interface TestInput {
   id: string
-  kind: 'image' | 'audio' | 'video'
+  kind: 'image' | 'audio' | 'video' | 'font'
   type: string
   path: string
   audio?: { path: string, rate: number, count: number } | null
@@ -64,7 +64,7 @@ export async function testRun(): Promise<TestRun> {
 
 /** An input of the kind `kind`, with the file that no built-in reads. */
 export function input(id: string, kind: TestInput['kind'], decoded: Pick<TestInput, 'audio' | 'frames'> = {}): TestInput {
-  const type = { image: 'image/png', audio: 'audio/wav', video: 'video/webm' }[kind]
+  const type = { image: 'image/png', audio: 'audio/wav', video: 'video/webm', font: 'font/ttf' }[kind]
   return { id, kind, type, path: `/nowhere/${id}`, ...decoded }
 }
 

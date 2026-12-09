@@ -36,7 +36,7 @@ const LISTED_CUTS = 20
 interface Dez {
   inputs: readonly {
     id: string
-    kind: 'image' | 'audio' | 'video'
+    kind: 'image' | 'audio' | 'video' | 'font'
     /** The decoded frames: absent when the decode asks for none, null for
      *  a clip with no picture. `fps` is null when Dez does not know it. */
     frames?: { path: string, width: number, height: number, fps: number | null, count: number } | null

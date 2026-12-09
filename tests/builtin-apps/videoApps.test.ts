@@ -41,6 +41,7 @@ describe('dez-cuts', () => {
 
   it('refuses an input that is no video, or has no picture', async () => {
     await expect(cuts({}, run.dez([input('a', 'audio')]))).rejects.toThrow('@a is no video (it is an audio clip)')
+    await expect(cuts({}, run.dez([input('f', 'font')]))).rejects.toThrow('@f is no video (it is a font), and dez-cuts takes only videos.')
     await expect(cuts({}, run.dez([input('a', 'video', { frames: null })]))).rejects.toThrow('@a has no picture')
     await expect(cuts({ threshold: 0 }, run.dez([input('a', 'video', { frames: null })]))).rejects.toThrow(/^threshold must be a number more than 0/)
   })

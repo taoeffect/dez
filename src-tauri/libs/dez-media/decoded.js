@@ -39,21 +39,25 @@ export function rgbFrames(bytes, width, height) {
   return { width, height, count: data.byteLength / frameBytes, data }
 }
 
+/** The kinds of the inputs of a run, as an error text names them.
+ *  @type {Record<string, string>} */
+const KIND_NAMES = { image: 'an image', audio: 'an audio clip', font: 'a font' }
+
 /**
  * The decoded sound of `input`, an input of a run of `app`, as Dez gives it
  * (`{ path, rate, count }`): read its samples with
  * `f32Samples(await readFile(path))`. For an app that takes only clips
  * with sound, and whose manifest decodes the sound of its inputs: only the
  * `decode` of a call can then leave it out. Throws a RangeError that tells
- * the caller what is wrong: for an image, for a run whose decode asked for
- * no sound, and for a clip with no sound.
+ * the caller what is wrong: for an image or a font, for a run whose decode
+ * asked for no sound, and for a clip with no sound.
  *
  * It reads no file: a UI page imports dez-media too, and has no node:fs.
  * @param {string} app  the name of the app, for the error texts
  * @param {{ id: string, kind: string, audio?: { path: string, rate: number, count: number } | null }} input
  */
 export function decodedSound(app, input) {
-  if (input.kind === 'image') throw new RangeError(`@${input.id} is an image, and ${app} takes only clips with sound.`)
+  if (input.kind === 'image' || input.kind === 'font') throw new RangeError(`@${input.id} is ${KIND_NAMES[input.kind]}, and ${app} takes only clips with sound.`)
   if (input.audio === undefined) {
     throw new RangeError(`The run has no decoded sound of @${input.id}: the \`decode\` of the call asked for none. Call ${app} without \`decode\`.`)
   }
@@ -75,7 +79,7 @@ export function decodedSound(app, input) {
  * @param {{ id: string, kind: string, frames?: { path: string, width: number, height: number, fps: number | null, count: number } | null }} input
  */
 export function decodedFrames(app, input) {
-  if (input.kind !== 'video') throw new RangeError(`@${input.id} is no video (it is an ${input.kind === 'image' ? 'image' : 'audio clip'}), and ${app} takes only videos.`)
+  if (input.kind !== 'video') throw new RangeError(`@${input.id} is no video (it is ${KIND_NAMES[input.kind] ?? 'no clip'}), and ${app} takes only videos.`)
   if (input.frames === undefined) {
     throw new RangeError(`The run has no decoded frames of @${input.id}: the \`decode\` of the call asked for none. Call ${app} without \`decode\`.`)
   }

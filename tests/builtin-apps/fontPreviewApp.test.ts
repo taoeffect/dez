@@ -1,0 +1,100 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import preview, { PREVIEW_SIZE, SPECIMEN_TEXTS, type FontPreviewFile, type PreviewLine } from '../../src-tauri/builtin-apps/dez-font-preview/main'
+import { input, testRun, type TestInput, type TestRun } from './testing'
+
+// The fonts that Dez ships: Bebas Neue has TrueType outlines, and
+// Montserrat CFF outlines.
+const shippedFont = (file: string) => fileURLToPath(new URL(`../../src-tauri/fonts/${file}`, import.meta.url))
+const BEBAS = shippedFont('BebasNeue-Regular.ttf')
+const MONTSERRAT = shippedFont('Montserrat-Black.otf')
+
+let run: TestRun
+beforeEach(async () => {
+  run = await testRun()
+})
+afterEach(async () => {
+  await run.remove()
+})
+
+const font = (id: string, path: string, type = 'font/ttf'): TestInput => ({ ...input(id, 'font'), type, path })
+const previewFile = async (id: string) => JSON.parse(await readFile(join(run.folder, 'output', `${id}.json`), 'utf8')) as FontPreviewFile
+
+const COMMAND_NUMBERS: Record<string, number> = { M: 2, L: 2, Q: 4, C: 6, Z: 0 }
+
+// The end point of each command of the path data `d`, which must have the
+// count of numbers of its command.
+function endPoints(d: string): [number, number][] {
+  const points: [number, number][] = []
+  for (const [, command, numbers] of d.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+    const values = numbers.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
+    expect(values.length, `${command}${numbers}`).toBe(COMMAND_NUMBERS[command])
+    if (command !== 'Z') points.push([values[values.length - 2], values[values.length - 1]])
+  }
+  return points
+}
+
+// A line whose glyphs are in its box, give or take the rounding.
+function expectGlyphsInBox(line: PreviewLine) {
+  const points = endPoints(line.d)
+  expect(points.length).toBeGreaterThan(0)
+  for (const [x, y] of points) {
+    expect(x).toBeGreaterThanOrEqual(line.x - 0.01)
+    expect(x).toBeLessThanOrEqual(line.x + line.width + 0.01)
+    expect(y).toBeGreaterThanOrEqual(line.y - 0.01)
+    expect(y).toBeLessThanOrEqual(line.y + line.height + 0.01)
+  }
+}
+
+describe('dez-font-preview', () => {
+  it('writes the sample and the specimen of each font as path data, each line in the box of its advance and of the line of the font', async () => {
+    const text = await preview({}, run.dez([font('f', BEBAS), font('g', MONTSERRAT, 'font/otf')]))
+    expect(text).toBe('@f: the sample and 4 specimen lines, in output/f.json.\n@g: the sample and 4 specimen lines, in output/g.json.')
+
+    const bebas = await previewFile('f')
+    const montserrat = await previewFile('g')
+    if ('error' in bebas || 'error' in montserrat) throw new Error('A shipped font has no preview.')
+    // Bebas Neue: 1000 units per em, ascender 900, descender -300, and the
+    // advance of the sample 907.5 at the em size 100.
+    expect(bebas.size).toBe(PREVIEW_SIZE)
+    expect(bebas.sample).toMatchObject({ x: 0, y: -90, width: 907.5, height: 120 })
+    // Montserrat Black: ascender 968, descender -251, and an "A" that
+    // starts 1.9 before the start of the line.
+    expect(montserrat.sample).toMatchObject({ x: -1.9, y: -96.8, width: 1536.9, height: 121.9 })
+    for (const { sample, specimen } of [bebas, montserrat]) {
+      expect(specimen).toHaveLength(SPECIMEN_TEXTS.length)
+      for (const line of [sample, ...specimen]) expectGlyphsInBox(line)
+    }
+    // The lowercase line and the uppercase line differ: each line is drawn
+    // from its own text.
+    expect(montserrat.specimen[0].d).not.toBe(montserrat.specimen[1].d)
+  })
+
+  it('gives a file that is no font an error, and goes on with the next font', async () => {
+    const notFont = join(run.folder, 'e.ttf')
+    await writeFile(notFont, 'not a font')
+    const text = await preview({}, run.dez([font('e', notFont), font('f', join(run.folder, 'gone.ttf')), font('g', BEBAS)]))
+
+    const [bad, gone, good] = [await previewFile('e'), await previewFile('f'), await previewFile('g')]
+    // The error of opentype.js holds the first bytes of the file, here
+    // "not ", with no control character.
+    expect(bad).toStrictEqual({ error: 'Unsupported OpenType signature not' })
+    expect(gone).toMatchObject({ error: expect.stringMatching(/^ENOENT: no such file or directory/) })
+    expect(good).toMatchObject({ size: PREVIEW_SIZE })
+    expect(text.split('\n')).toStrictEqual([
+      '@e: no preview (Unsupported OpenType signature not), in output/e.json.',
+      `@f: no preview (${'error' in gone ? gone.error : ''}), in output/f.json.`,
+      '@g: the sample and 4 specimen lines, in output/g.json.',
+    ])
+  })
+
+  it('refuses a parameter, a run with no input, and an input that is no font, with a text that tells the fix', async () => {
+    await expect(preview({ size: 50 }, run.dez([font('f', BEBAS)]))).rejects.toThrow('dez-font-preview takes no parameter: give only the ids of fonts in `inputs`, as in "@f".')
+    await expect(preview({}, run.dez([]))).rejects.toThrow('dez-font-preview needs one or more fonts: give their ids in `inputs`, as in "@f".')
+    await expect(preview({}, run.dez([font('f', BEBAS), input('a', 'image')]))).rejects.toThrow('dez-font-preview takes only fonts, and @a is no font: give only the ids of fonts in `inputs`.')
+    // A refused run writes no file.
+    await expect(readdir(join(run.folder, 'output'))).rejects.toThrow(/ENOENT/)
+  })
+})

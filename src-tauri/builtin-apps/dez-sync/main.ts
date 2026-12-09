@@ -56,7 +56,7 @@ const LISTED_CUTS = 20
 interface Dez {
   inputs: readonly {
     id: string
-    kind: 'image' | 'audio' | 'video'
+    kind: 'image' | 'audio' | 'video' | 'font'
     /** The decoded sound: absent when the decode asks for none, null for
      *  a clip with no sound. */
     audio?: { path: string, rate: number, count: number } | null
@@ -95,7 +95,7 @@ export default async function main(parameters: Record<string, unknown>, dez: Dez
   if (editInput.kind !== 'video') throw new RangeError(`The first input, @${editInput.id}, must be the edit, a video. Give the edit first, then its song, as in "@a @b".`)
   if (editInput.frames === null) throw new RangeError(`@${editInput.id} has no picture, so it has no cut. The first input must be the edit, a video.`)
   const editFrames = decodedFrames(APP, editInput)
-  if (songInput.kind === 'image') throw new RangeError(`The second input, @${songInput.id}, is an image: it must be the song, a clip with sound.`)
+  if (songInput.kind === 'image' || songInput.kind === 'font') throw new RangeError(`The second input, @${songInput.id}, is ${songInput.kind === 'image' ? 'an image' : 'a font'}: it must be the song, a clip with sound.`)
   if (songInput.audio === null) throw new RangeError(`The second input, @${songInput.id}, has no sound: it must be the song, a clip with sound.`)
   const songSound = decodedSound(APP, songInput)
   const song = f32Samples(await readFile(songSound.path))

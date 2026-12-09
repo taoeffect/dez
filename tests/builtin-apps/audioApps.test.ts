@@ -58,7 +58,8 @@ describe('dez-beats', () => {
     await expect(beats({ bpm: 120 }, run.dez([song]))).rejects.toThrow('dez-beats does not take the parameter "bpm". It takes only "save_to".')
     await expect(beats({ save_to: '/work/a.json' }, run.dez([song, input('b', 'audio', { audio: sound })]))).rejects.toThrow(/^save_to names one file/)
     await expect(beats({ save_to: '/apps/x/a.json' }, run.dez([song]))).rejects.toThrow(/is no file in \/work\//)
-    await expect(beats({}, run.dez([input('b', 'image')]))).rejects.toThrow('@b is an image')
+    await expect(beats({}, run.dez([input('b', 'image')]))).rejects.toThrow('@b is an image, and dez-beats takes only clips with sound.')
+    await expect(beats({}, run.dez([input('f', 'font')]))).rejects.toThrow('@f is a font, and dez-beats takes only clips with sound.')
     await expect(beats({}, run.dez([input('b', 'video', { audio: null })]))).rejects.toThrow('@b has no sound')
     // A call whose own decode asked for no sound.
     await expect(beats({}, run.dez([input('b', 'audio')]))).rejects.toThrow('The run has no decoded sound of @b')

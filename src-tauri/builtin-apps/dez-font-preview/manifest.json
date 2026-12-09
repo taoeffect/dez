@@ -1,0 +1,5 @@
+{
+  "name": "dez-font-preview",
+  "description": "Dez runs it to draw its font cards: the sample line and the specimen of each input font, as SVG path data in JSON files of the output folder. Of no use to a model.",
+  "kind": "script"
+}

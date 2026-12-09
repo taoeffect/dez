@@ -48,8 +48,8 @@ const frames = rgbFrames(await Deno.readFile(input.frames.path), input.frames.wi
 ```
 
 `decodedSound("my-app", input)` gives `input.audio`, and `decodedFrames("my-app", input)` gives `input.frames`. Each
-throws a RangeError that tells why a clip has none: an image (or no video), a `decode` of the call that left it out,
-or a clip with no such stream.
+throws a RangeError that tells why an input has none: an image or a font (or no video), a `decode` of the call that left
+it out, or a clip with no such stream.
 
 ## Measurements
 

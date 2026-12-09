@@ -19,7 +19,7 @@ const names = readdirSync(FOLDER)
 // /apps/ (`pathOf`, appsTool.ts), and refuses a run of a built-in app
 // whose manifest it cannot read.
 describe('the built-in apps that Dez ships', () => {
-  it.each(names)('%s has a name of a built-in app, a manifest of a script app, a main.ts, and a decode of its inputs or the native canvas', (name) => {
+  it.each(names)('%s has a name of a built-in app, a manifest of a script app, a main.ts, and no decode beside the native canvas', (name) => {
     expect(isAppName(name) && isBuiltInApp(name)).toBe(true)
     const manifest = parseAppManifest(readFileSync(new URL(`${name}/manifest.json`, FOLDER), 'utf8'))
     if (manifest === null) throw new Error(`${name}/manifest.json is not valid.`)
@@ -30,8 +30,9 @@ describe('the built-in apps that Dez ships', () => {
     const decode = manifestDecode(manifest, path('/manifest.json'))
     const draws = runNativeCanvas({ app: path(''), manifest: path('/manifest.json') }, manifest)
     // An app that measures clips gets them decoded; an app that draws
-    // takes no input, and loads skia-canvas.
-    expect(draws ? decode === null : decode !== null && asksForDecode(decode)).toBe(true)
+    // with the native canvas takes no clip. An app with neither (such as
+    // dez-font-preview) reads its inputs as they are.
+    expect(decode === null || (!draws && asksForDecode(decode))).toBe(true)
   })
 
   // A text for a model that names an app that the bundle lacks (after a
