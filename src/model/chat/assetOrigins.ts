@@ -94,8 +94,10 @@ function toolOrigin(id: string, marks: ToolMarks, blocks: readonly ToolBlock[], 
   return { kind: 'call', tool, label: call ? callLabel(call.name, call.arguments) : '' }
 }
 
-// The tool marks of `asset`; null for an asset that no Dez tool made.
+// The tool marks of `asset`; null for an asset that no Dez tool made. No
+// Dez tool makes a font.
 function toolMarks(asset: FoundAsset): ToolMarks | null {
+  if (asset.kind === 'font') return null
   const marked = asset.kind === 'image' ? asset.reference : asset.tag
   const tool = assetMark(marked, IMAGE_TOOL_KEY, MEDIA_TOOL_ATTRIBUTE)
   if (tool === null) return null

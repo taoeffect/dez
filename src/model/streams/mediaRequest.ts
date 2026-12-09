@@ -1,6 +1,6 @@
 import type { MessagePart, Section } from '../chat/types'
-import { partsImageReferences, partsMediaTags, sectionLinkedRuleParts } from '../chat/compaction'
-import { findFontTags } from '../chat/fontTags'
+import { partsFontTags, partsImageReferences, partsMediaTags, sectionLinkedRuleParts } from '../chat/compaction'
+import { findFontTags, type FontTag } from '../chat/fontTags'
 import { findAssetMentions } from '../chat/imageMentions'
 import { requestImageReferenceStart, type ImageReference, type LinkedPathRule } from '../chat/images'
 import { findMediaTags, sectionClipSource, type MediaTag, type MediaTagKind } from '../chat/mediaTags'
@@ -56,39 +56,43 @@ export interface MediaRequestInput extends ClipText {
   clipsLeftOut: Record<MediaTagKind, number>
 }
 
-/** The text that names an image or a clip of a conversation: its image
- *  reference or its media tag, in the plain text of the section
- *  `sections[section]`. */
+/** The text that names an image, a clip, or a font of a conversation: its
+ *  image reference, its media tag, or its font tag, in the plain text of
+ *  the section `sections[section]`. */
 export type FoundAsset =
   | { kind: 'image', id: string, section: number, reference: ImageReference }
   /** `clip` is the clip as `ConversationAssets.clips` holds it. */
   | { kind: 'clip', id: string, section: number, tag: MediaTag, clip: ClipAttachment }
+  | { kind: 'font', id: string, section: number, tag: FontTag }
 
 /** The offset of the text of `asset` in the plain text of its section. */
 export function foundAssetFrom(asset: FoundAsset): number {
   return asset.kind === 'image' ? asset.reference.from : asset.tag.from
 }
 
-/** The images and the clips that an `@id` mention can name. */
+/** The images and the clips that an `@id` mention can name, and the text
+ *  of each asset of the conversation. */
 export interface ConversationAssets {
   /** The path of each image id. */
   images: ReadonlyMap<string, string>
   /** The clip of each clip id that no image has. */
   clips: ReadonlyMap<string, ClipAttachment>
-  /** The text of each id of `images` and `clips`. */
+  /** The text of each id of `images` and `clips`, and of each font id
+   *  that no image and no clip has. */
   found: ReadonlyMap<string, FoundAsset>
 }
 
-/** The images and the clips of `sections` by their ids: the image
- *  references and the media tags of each section, user and agent, with the
- *  rule of their part of the section for a linked file
- *  (`sectionLinkedRuleParts`), and with offsets in the plain text of the
- *  section. Of two images or two clips with one id (a hand edit), the last
- *  one counts, and an id that an image and a clip both have names the
- *  image. */
+/** The images, the clips, and the fonts of `sections` by their ids: the
+ *  image references, the media tags, and the font tags of each section,
+ *  user and agent, with the rule of their part of the section for a
+ *  linked file (`sectionLinkedRuleParts`), and with offsets in the plain
+ *  text of the section. Of two assets of one kind with one id (a hand
+ *  edit), the last one counts. An id of two kinds names the image, else
+ *  the clip. */
 export function conversationAssets(sections: readonly Section[]): ConversationAssets {
   const images = new Map<string, Extract<FoundAsset, { kind: 'image' }>>()
   const clips = new Map<string, Extract<FoundAsset, { kind: 'clip' }>>()
+  const fonts = new Map<string, Extract<FoundAsset, { kind: 'font' }>>()
   sections.forEach((section, index) => {
     const parts = sectionLinkedRuleParts(section, index)
     for (const reference of partsImageReferences(parts)) {
@@ -98,12 +102,17 @@ export function conversationAssets(sections: readonly Section[]): ConversationAs
       const { kind, id, type, src, url, expires, fetchUrl, fetchExpires } = tag
       clips.set(id, { kind: 'clip', id, section: index, tag, clip: { kind, id, type, src: sectionClipSource(src, rule), url, expires, fetchUrl, fetchExpires } })
     }
+    for (const tag of partsFontTags(parts)) fonts.set(tag.id, { kind: 'font', id: tag.id, section: index, tag })
   })
-  for (const id of images.keys()) clips.delete(id)
+  for (const id of images.keys()) {
+    clips.delete(id)
+    fonts.delete(id)
+  }
+  for (const id of clips.keys()) fonts.delete(id)
   return {
     images: new Map(Array.from(images, ([id, { reference }]) => [id, reference.path])),
     clips: new Map(Array.from(clips, ([id, { clip }]) => [id, clip])),
-    found: new Map<string, FoundAsset>([...images, ...clips]),
+    found: new Map<string, FoundAsset>([...images, ...clips, ...fonts]),
   }
 }
 

@@ -7,6 +7,7 @@ import { sectionCompactionBlock, sectionTextParts } from '../model/chat/compacti
 import { notesAppLines, notesAssetLines, notesJobLines, notesLeftOutMessages, notesMessages } from '../model/chat/compactionNotes'
 import { sectionPlainText, textNode } from '../model/chat/content'
 import { withRequestCost, type ConversationCost } from '../model/chat/conversationCost'
+import { fontTagText, type StoredFontFacts } from '../model/chat/fontTags'
 import type { ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
 import { findMediaTags, isKeptClip, mediaTagText } from '../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER } from '../model/chat/shownPictures'
@@ -58,6 +59,10 @@ const SHEET_FILE = new RegExp(`^${SHOWN_PICTURE_FOLDER}/${FILE_ID.source}\\.jpg$
 let chatRequests: ProviderStreamChatInput[] = []
 let streamChat: (input: ProviderStreamChatInput) => Promise<Pick<ProviderStreamChatResult, 'cost' | 'usage'> | void>
 let readImages: string[] = []
+// The stub font store: one stored font of 1200 bytes, and one font whose
+// folder Dez cannot read. Any other font has no file.
+const STORED_FONT = `${APP_DIR}/assets/fonts/k3x9.ttf`
+const UNREAD_FONT = `${APP_DIR}/assets/fonts/m4p2.ttf`
 
 sbp('sbp/selectors/register', {
   async 'dez.provider/streamChat' (input: ProviderStreamChatInput): Promise<ProviderStreamChatResult> {
@@ -72,6 +77,10 @@ sbp('sbp/selectors/register', {
   async 'dez.controller/images/redraw' (_file: Blob, plan: (size: ImageSize) => ImageDrawing | null): Promise<null> {
     plan({ width: 1000, height: 500 })
     return null
+  },
+  async 'dez.controller/fonts/facts' (src: string): Promise<StoredFontFacts | null> {
+    if (src === UNREAD_FONT) throw new Error('Permission denied.')
+    return src === STORED_FONT ? { bytes: 1200 } : null
   },
 })
 
@@ -277,6 +286,21 @@ describe('compactConversation', () => {
 
     expect([...notesAssetLines(notesOf(compaction)).keys()]).toStrictEqual(['a', 'b', 'c'])
     expect(notesAssetLines(notesOf(compaction)).get('c')?.facts).not.toContain('854x480')
+  })
+
+  it('tells the model the format, the name, and the file size of a font, that the file of a font is gone, or that Dez could not read it', async () => {
+    const font = (id: string, src: string) => fontTagText({ id, type: 'font/ttf', src, name: 'Foco Bold', other: [] })
+    const fonts = [font('f', STORED_FONT), font('g', `${APP_DIR}/assets/fonts/gone.ttf`), font('h', UNREAD_FONT)].join('\n')
+    const sections = [user('u1', `${sectionPlainText(SECTIONS[0])}\n${fonts}`), ...SECTIONS.slice(1)]
+
+    const compaction = await compactConversation(compactionInput({ sections }))
+
+    const lines = instruction().split('\n')
+    expect(lines.find((line) => line.startsWith('@f '))).toContain('| font | TTF, Foco Bold, 1 KB |')
+    expect(lines.find((line) => line.startsWith('@g '))).toContain('| font | TTF, Foco Bold, gone: Dez does not have its file |')
+    expect(lines.find((line) => line.startsWith('@h '))).toContain('| font | Dez could not read its file |')
+    expect(consoleError).toHaveBeenCalledWith('Failed to read the facts of the font @h:', expect.any(Error))
+    expect([...notesAssetLines(notesOf(compaction)).values()].filter(({ kind }) => kind === 'font').map(({ id }) => id)).toStrictEqual(['f', 'g', 'h'])
   })
 
   describe('the apps of the conversation', () => {

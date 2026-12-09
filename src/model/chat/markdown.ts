@@ -1,5 +1,6 @@
 import { closesFence, fenceOpener, type Fence } from '../../utils/markdownFence'
 import { labelAppTags } from './appTags'
+import { labelFontTags } from './fontTags'
 import { mediaTagsAsLinks } from './mediaTags'
 import { withoutToolBlocks } from './toolBlocks'
 import type { Role } from './types'
@@ -12,12 +13,13 @@ export interface MarkdownMessage {
 }
 
 /** The text of a section for people to read (Save As Markdown, Copy
- *  Markdown): each clip is a Markdown link, each app that Dez shows is its
- *  label (`[app <name>]`), and the tool blocks of an agent section are
- *  left out, as the agent thinking is. A clip and an app tag in code stay
- *  as their text. */
+ *  Markdown): each clip is a Markdown link, each font is its label
+ *  (`[font <name>]`: Export of its menu gives its file), each app that
+ *  Dez shows is its label (`[app <name>]`), and the tool blocks of an
+ *  agent section are left out, as the agent thinking is. A clip, a font
+ *  tag, and an app tag in code stay as their text. */
 export function sectionTextAsMarkdown(role: Role, text: string): string {
-  return labelAppTags(mediaTagsAsLinks(role === 'agent' ? withoutToolBlocks(text) : text, role), role)
+  return labelAppTags(labelFontTags(mediaTagsAsLinks(role === 'agent' ? withoutToolBlocks(text) : text, role), role), role)
 }
 
 // CommonMark ends an unclosed fence only at the end of the document, so a

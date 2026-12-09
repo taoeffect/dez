@@ -68,6 +68,23 @@ describe('conversationAssets', () => {
     ])
   })
 
+  it('gives each font after the images and the clips, and an id of a font and an image or a clip to that image or clip', () => {
+    const font = (id: string) => fontTagText({ id, type: 'font/ttf', src: `/home/u/.config/dez/assets/fonts/${id}.ttf`, name: 'Foco Bold', other: [] })
+    const sections = [...CONVERSATION, user('u2', `${font('f')}\n${font('a')}\n${font('c')}`)]
+
+    const { found } = conversationAssets(sections)
+
+    expect(Array.from(found.values(), ({ id, kind, section }) => [id, kind, sections[section].id])).toStrictEqual([
+      ['b', 'image', 'u1'],
+      ['a', 'image', 'a1'],
+      ['c', 'clip', 'a1'],
+      ['d', 'clip', 'a1'],
+      ['e', 'clip', 'a1'],
+      ['f', 'font', 'u2'],
+    ])
+    expect(found.get('f')).toMatchObject({ kind: 'font', tag: { src: '/home/u/.config/dez/assets/fonts/f.ttf', name: 'Foco Bold' } })
+  })
+
   // A model's text must never make Dez read a file of the computer.
   it('takes a linked file only from a user section', () => {
     const linkedClip: MediaTagData = { ...SONG, id: 'h', src: '/home/u/Music/song.mp3' }

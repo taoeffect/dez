@@ -2,11 +2,13 @@ import { countOf } from '../../utils/countText'
 import { usdText } from '../providers/modelPrices'
 import { APP_KINDS, APP_NAME_SOURCE, UNKNOWN_APP_KIND, type ListedAppKind } from '../tools/appManifest'
 import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
-import { ASSET_NAME_SOURCE, ASSET_NAMES, jobResultLegend, jobResultState, type JobAssetKind, type JobInfo, type JobResultState, type JobStatus } from '../tools/jobs'
+import { ASSET_KIND_NAMES, jobResultLegend, jobResultState, type JobInfo, type JobResultState, type JobStatus } from '../tools/jobs'
+import type { AssetKind } from './assetMentions'
 import { labelAppTags } from './appTags'
 import { openFenceCloser } from './codeRanges'
 import { AGENT_MESSAGE_TAG_NAME, blockLinkedRule, COMPACTION_TAG_NAME, readCompactionBlock, USER_MESSAGE_TAG_NAME } from './compaction'
 import type { ConversationCost } from './conversationCost'
+import { labelFontTags, type FontTag } from './fontTags'
 import { IMAGE_ID_SOURCE, IMAGE_LABEL, labelImageReferences, type LinkedPathRule } from './images'
 import { labelMediaTags, type MediaTagKind } from './mediaTags'
 import { notesTableRows, notesTableText, templateStatement, textsStatement, type NotesRow, type NotesTable } from './notesTable'
@@ -120,7 +122,7 @@ import type { Role } from './types'
 //   text. A request sends a user part as a message of the user
 //   (streams/messages.ts), and a request and a text for people show each
 //   part in a code fence (`messageFence`) in place of its two tag lines.
-//   A text for people names each image and clip of a part by its id
+//   A text for people names each image, clip, and font of a part by its id
 //   (`ASSET_ID_LABELS`), as the requirements of the model do.
 //   A reader of the lines of Dez skips the parts, so a line of a message
 //   is never a line of Dez.
@@ -140,13 +142,13 @@ import type { Role } from './types'
 //   between the two) also reads which assets that reply made, and the
 //   inputs of its open jobs (streams/compactionAssets.ts): the tool blocks
 //   that told them are gone.
-// - Every image and clip that the compaction kept has one line. An asset
-//   in a message part has its reference or tag there. Any other asset has
-//   its reference or tag in this section, alone on the line before its
-//   line: an asset that a model or a tool made, and an asset of another
-//   message of the user (its origin is "from the user"). In a conversation
-//   of an older Dez, an asset of the user can have its reference or tag
-//   in a user section after this one.
+// - Every image, clip, and font that the compaction kept has one line. An
+//   asset in a message part has its reference or tag there. Any other
+//   asset has its reference or tag in this section, alone on the line
+//   before its line: an asset that a model or a tool made, and an asset of
+//   another message of the user (its origin is "from the user"). In a
+//   conversation of an older Dez, an asset of the user can have its
+//   reference or tag in a user section after this one.
 // - The apps (tools/appsTool.ts) that the text before the compaction
 //   named have a part of their own, one line for each. The compaction
 //   removes the calls and the tags that named them, so these lines are
@@ -219,7 +221,7 @@ const PART_FORMS: Readonly<Record<Role, { start: string, end: string, unescape: 
 
 // These texts are in the cached prefix of every request of the
 // conversation: never a date, a running count, or a random value.
-const NO_NOTES_ASSETS_TEXT = 'None: these notes keep no image and no clip.'
+const NO_NOTES_ASSETS_TEXT = 'None: these notes keep no image, no clip, and no font.'
 const NO_NOTES_JOBS_TEXT = 'None: no job of a reply ran at this compaction.'
 // The label lines of the two parts of the final message pair.
 const REPLY_LABEL = 'The last reply of the assistant before the final message of the user, with its tool calls left out:'
@@ -240,16 +242,16 @@ const LEFT_OUT_LINE = /^Dez left out ([\d,]+) other messages? of the user here:/
 const BY_REPLY = 'this reply'
 
 // The texts of a kind of asset that every asset has, by its name
-// (`ASSET_NAMES`): "Each asset is an image."
-const ASSET_KIND_TEXTS = Object.fromEntries(Object.values(ASSET_NAMES).map((name) => [name, `Each asset is ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}.`]))
+// (`ASSET_KIND_NAMES`): "Each asset is an image."
+const ASSET_KIND_TEXTS = Object.fromEntries(Object.values(ASSET_KIND_NAMES).map((name) => [name, `Each asset is ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}.`]))
 
 const ASSETS_TABLE: NotesTable = {
   noun: { one: 'Asset', many: 'Assets' },
-  intro: 'Every id still names its image or clip. An image or a clip that these notes do not show as a picture is kept as its line only.',
+  intro: 'Every id still names its asset. An asset that these notes do not show as a picture is kept as its line only.',
   rowGap: '\n\n',
   columns: [
     { name: '@id', pattern: `@${IMAGE_ID_SOURCE}` },
-    { name: 'kind', pattern: ASSET_NAME_SOURCE, shared: textsStatement(ASSET_KIND_TEXTS), groups: true },
+    { name: 'kind', pattern: Object.values(ASSET_KIND_NAMES).join('|'), shared: textsStatement(ASSET_KIND_TEXTS), groups: true },
     { name: 'facts', pattern: '.*', shared: templateStatement('The facts of each asset: ', '.') },
     // The kind statement comes first: an origin is never "an image".
     { name: 'who made it', pattern: '.*', shared: templateStatement('Each asset is ', '.') },
@@ -324,9 +326,9 @@ const APPS_TABLE: NotesTable = {
 /** The line of one asset in the notes. */
 export interface NotesAssetLine {
   id: string
-  kind: JobAssetKind
-  /** The facts of its file (`imageFactsText`, `clipFactsText`), with no
-   *  column mark. */
+  kind: AssetKind
+  /** The facts of its file (`imageFactsText`, `clipFactsText`,
+   *  `fontFactsText`), with no column mark. */
   facts: string
   /** Who made it (`assetOriginText`), with no column mark. */
   origin: string
@@ -419,7 +421,7 @@ export function notesCellText(text: string, last = false): string {
 
 function assetRow({ id, kind, facts, origin, sentence, byReply, text }: NotesAsset): NotesRow {
   return {
-    cells: [`@${id}`, ASSET_NAMES[kind], notesCellText(facts), escapedModelText(notesCellText(origin)), byReply ? BY_REPLY : '-', escapedModelText(notesCellText(sentence, true))],
+    cells: [`@${id}`, ASSET_KIND_NAMES[kind], notesCellText(facts), escapedModelText(notesCellText(origin)), byReply ? BY_REPLY : '-', escapedModelText(notesCellText(sentence, true))],
     before: text,
   }
 }
@@ -627,7 +629,7 @@ function partLines(text: string, heading: string, after?: string): string[] {
   return lines.slice(start + 1, end < 0 ? lines.length : end)
 }
 
-const KIND_BY_NAME = new Map(Object.entries(ASSET_NAMES).map(([kind, name]) => [name, kind as JobAssetKind]))
+const KIND_BY_NAME = new Map(Object.entries(ASSET_KIND_NAMES).map(([kind, name]) => [name, kind as AssetKind]))
 
 /** The asset lines of the notes `notes` (`CompactionBlock.notes`), by
  *  asset id. Of two lines with one id, the last one counts. */
@@ -636,7 +638,7 @@ export function notesAssetLines(notes: string): Map<string, NotesAssetLine> {
   for (const [id, kind, facts, origin, byReply, sentence] of notesTableRows(ASSETS_TABLE, partLines(notes, ASSETS_HEADING))) {
     found.set(id.slice(1), {
       id: id.slice(1),
-      kind: KIND_BY_NAME.get(kind) as JobAssetKind,
+      kind: KIND_BY_NAME.get(kind) as AssetKind,
       facts,
       origin: unescapedModelText(origin),
       sentence: unescapedModelText(sentence),
@@ -677,24 +679,27 @@ export function notesAppLines(notes: string): Map<string, NotesApp> {
 }
 
 /** The labels of `withAssetLabels`. A missing one is the label of its
- *  kind: `IMAGE_LABEL`, `MEDIA_TAG_LABELS`, `appTagLabel`. */
+ *  kind: `IMAGE_LABEL`, `MEDIA_TAG_LABELS`, `fontTagLabel`,
+ *  `appTagLabel`. */
 export interface AssetLabels {
   image?: (id: string | null) => string
   clip?: (kind: MediaTagKind, id: string) => string
+  font?: (tag: FontTag) => string
   app?: (name: string) => string
 }
 
 /** The labels of the notes for people (`compactionNotesForPeople`) and of
- *  the list of middle messages of a compaction instruction: each image and
- *  clip as its kind and its id, `[image @a]`, `[video @b]`, `[audio @c]`.
- *  The requirements of the model and the reply part of the notes name the
- *  assets by `@id`, and with these labels a reader can tie a kept message
- *  to them. An image reference with no id is `[image]`. The tab title,
- *  the History preview, and the search of other sections keep the short
- *  labels: there an id is only noise. */
+ *  the list of middle messages of a compaction instruction: each image,
+ *  clip, and font as its kind and its id, `[image @a]`, `[video @b]`,
+ *  `[audio @c]`, `[font @d]`. The requirements of the model and the reply
+ *  part of the notes name the assets by `@id`, and with these labels a
+ *  reader can tie a kept message to them. An image reference with no id
+ *  is `[image]`. The tab title, the History preview, and the search of
+ *  other sections keep the short labels: there an id is only noise. */
 export const ASSET_ID_LABELS: AssetLabels = {
   image: (id) => (id === null ? IMAGE_LABEL : `[image @${id}]`),
   clip: (kind, id) => `[${kind} @${id}]`,
+  font: (tag) => `[font @${tag.id}]`,
 }
 
 /** An id label of `ASSET_ID_LABELS` that a cut (`…`) ends between its `@`
@@ -703,31 +708,32 @@ export const ASSET_ID_LABELS: AssetLabels = {
  *  cannot tell a whole id with no `]` from a cut one. So a text cut to a
  *  length drops such a label (`middleMessageStarts`, the History preview
  *  of a compacted conversation). */
-export const CUT_ID_LABEL_AT_END = new RegExp(`\\s*\\[(?:image|video|audio) @(?:${IMAGE_ID_SOURCE})?…$`)
+export const CUT_ID_LABEL_AT_END = new RegExp(`\\s*\\[(?:image|video|audio|font) @(?:${IMAGE_ID_SOURCE})?…$`)
 
 /** `text`, whose linked paths count by `rule`, with a label in place of
- *  each image reference, clip tag, and app tag, for a text that people
- *  read: the notes for people, the list of messages of a compaction, the
- *  tab title, the History preview, and the search. A reference or a tag in
- *  code stays as its text.
+ *  each image reference, clip tag, font tag, and app tag, for a text that
+ *  people read: the notes for people, the list of messages of a
+ *  compaction, the tab title, the History preview, and the search. A
+ *  reference or a tag in code stays as its text.
  *
- *  The images go first: in a text that is not a user's, a clip tag and an
- *  app tag are lines of Dez, which end the code before them
- *  (codeRanges.ts). With their labels in first, an image after a fence
- *  that a reply left open would read as code, with its path. */
+ *  The images go first: in a text that is not a user's, a clip tag, a
+ *  font tag, and an app tag are lines of Dez, which end the code before
+ *  them (codeRanges.ts). With their labels in first, an image after a
+ *  fence that a reply left open would read as code, with its path. */
 export function withAssetLabels(text: string, rule: LinkedPathRule, labels: AssetLabels = {}): string {
-  return labelAppTags(labelMediaTags(labelImageReferences(text, rule, labels.image), rule, labels.clip), rule, labels.app)
+  const tagsLabeled = labelFontTags(labelMediaTags(labelImageReferences(text, rule, labels.image), rule, labels.clip), rule, labels.font)
+  return labelAppTags(tagsLabeled, rule, labels.app)
 }
 
 /** The notes `notes` (`CompactionBlock.notes`, or a part of them), whose
  *  linked paths count by `rule` (`blockLinkedRule`), as a text for people
- *  to read: each image reference, media tag, and app tag as its label
- *  (`ASSET_ID_LABELS`: `[image @a]`, `[video @b]`, `[app <name>]`), so no
- *  file path, the text of the model with its escape removed, and each
- *  message part as the text of its message in a code fence
- *  (`messageFence`). The chips of a compaction, Copy Markdown, Save As
- *  Markdown, the History preview, and the search show the notes in this
- *  form.
+ *  to read: each image reference, media tag, font tag, and app tag as its
+ *  label (`ASSET_ID_LABELS`: `[image @a]`, `[video @b]`, `[font @c]`,
+ *  `[app <name>]`), so no file path, the text of the model with its
+ *  escape removed, and each message part as the text of its message in a
+ *  code fence (`messageFence`). The chips of a compaction, Copy Markdown,
+ *  Save As Markdown, the History preview, and the search show the notes
+ *  in this form.
  *
  *  The labels go in first, while the text of the model still has its
  *  escape: with the escape removed first, a tag that a model wrote would

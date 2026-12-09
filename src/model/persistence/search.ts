@@ -1,4 +1,4 @@
-import { withAssetLabels } from '../chat/compactionNotes'
+import { withAssetLabels, type AssetLabels } from '../chat/compactionNotes'
 import { labelImageReferences } from '../chat/images'
 import { modelRefKey } from '../chat/modelRef'
 import { labelToolBlocks } from '../chat/toolBlocks'
@@ -38,6 +38,7 @@ export function clearConversationSearchCache(): void {
 }
 
 const SPACE_LABEL = () => ' '
+const SEARCH_LABELS: AssetLabels = { image: SPACE_LABEL, clip: SPACE_LABEL, font: (tag) => tag.name ?? ' ', app: (name) => name }
 
 // Search text for one node: prompt pills contribute their visible name plus
 // their body, both of which read as conversation content in the UI. Image
@@ -48,15 +49,16 @@ const SPACE_LABEL = () => ' '
 // Tool blocks in agent text are left out the same way: their markup (`dez`,
 // `tool`, call ids) and tool results are not reply text. So are the media
 // tags, in agent and in user text: their markup, path, and URL, and a label
-// too (`video` would match every conversation with a clip). An app tag
-// gives the name of its app, which its card shows, and no more. A
-// reference or a tag in Markdown code is text (codeRanges.ts), so it stays
-// as its text, path included. The notes of a compaction block are the
-// exception: they never come here (`readableTexts`), and go into the
-// search text as the chips show them, labels included.
+// too (`video` would match every conversation with a clip). A font tag
+// gives the name of its font, and an app tag the name of its app, which
+// their cards show, and no more. A reference or a tag in Markdown code is
+// text (codeRanges.ts), so it stays as its text, path included. The notes
+// of a compaction block are the exception: they never come here
+// (`readableTexts`), and go into the search text as the chips show them,
+// labels included.
 function nodeSearchText(node: ContentNodeData, role: Role): string {
   if (node.kind !== 'text') return `${node.name} ${labelImageReferences(node.body, role, SPACE_LABEL)}`
-  return withAssetLabels(role === 'agent' ? labelToolBlocks(node.text, ' ') : node.text, role, { image: SPACE_LABEL, clip: SPACE_LABEL, app: (name) => name })
+  return withAssetLabels(role === 'agent' ? labelToolBlocks(node.text, ' ') : node.text, role, SEARCH_LABELS)
 }
 
 // Flatten a conversation into one searchable line. Whitespace is collapsed

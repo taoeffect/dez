@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compactionBlockText, compactionTagText } from '../chat/compaction'
+import { fontTagText } from '../chat/fontTags'
 import { HIDDEN_IMAGE_PATH, idImage } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import { conversationPreview, messageCount } from './summaries'
@@ -64,6 +65,12 @@ describe('conversation summaries', () => {
     ]
 
     expect(conversationPreview(sections)).toBe('Why is it empty? [app notes] `<dez:app name="notes"/>` Here it is. [app unit-converter] Try it.')
+  })
+
+  it('shows a font tag as a label with the name of its font, and no path', () => {
+    const tag = fontTagText({ id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] })
+
+    expect(conversationPreview([section('user', [textNode(`Use this font:\n${tag}\nfor the title.`)])])).toBe('Use this font: [font Foco Bold] for the title.')
   })
 
   // In a later agent section and in a user section the tag is plain text,

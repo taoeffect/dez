@@ -3,6 +3,7 @@ import { assetPlaces } from '../chat/assetOrigins'
 import { blockLinkedRule, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
 import { notesAssetLines, notesFinalReply, notesLeftOutMessages, notesMessages } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
+import { fontTagText, fontTagTextWithKeptMark, type FontTagData } from '../chat/fontTags'
 import { findKeptAssets } from '../chat/hiddenAssets'
 import { findImageReferences, imageMarkdown, imageReferenceTextWithKeptMark, isKeptImage } from '../chat/images'
 import { findMediaTags, isKeptClip, mediaTagText, mediaTagTextWithKeptMark } from '../chat/mediaTags'
@@ -20,6 +21,7 @@ const APP = '/home/u/.config/dez'
 const pasted = (name: string) => `${APP}/assets/images/${name}.png`
 const made = (name: string) => `${APP}/assets/generated/images/${name}.png`
 const clip = (name: string, id: string) => mediaTagText({ kind: 'video', id, type: 'video/webm', src: `${APP}/assets/video/${name}.webm`, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
+const FONT: FontTagData = { id: 'f', type: 'font/ttf', src: `${APP}/assets/fonts/k3x9.ttf`, name: 'Foco Bold', other: [] }
 // `text`, one image reference or one media tag, with the kept mark.
 const kept = (text: string) => (text.startsWith('<')
   ? mediaTagTextWithKeptMark(findMediaTags(text, 'user')[0], true)
@@ -204,6 +206,27 @@ describe('compactedSections', () => {
     expect(sent(head)).toStrictEqual({ images: [pasted('two')], pictures: [] })
     expect(hidden(head)).toStrictEqual(['a', 'b', pasted('old')])
     expect([...notesAssetLines(notesText(result)).values()].map(({ id, origin }) => [id, origin])).toStrictEqual([['a', 'from the user'], ['b', 'from the user'], ['c', 'from the user']])
+  })
+
+  it('keeps a font of a middle message that the answer drops as text with the kept mark, also for a show line, and a font of a kept message as it is', () => {
+    const sections = [
+      user('u0', 'Start'),
+      reply('r1', 'ok'),
+      user('u1', `Use this font:\n${fontTagText(FONT)}`),
+      reply('r2', 'ok'),
+      user('u2', 'Go on'),
+      reply('r3', 'working'),
+    ]
+    const compactWith = (decision: string) => compact(sections, `${NOTES}\n## Middle messages\nm1: ${decision}\n## Assets\n@f: show - the title font`, 'r3')
+    const dropped = compactWith('drop')
+    const keptMessage = compactWith('keep')
+
+    expect(notesText(dropped)).toContain(`${fontTagTextWithKeptMark(FONT, true)}\n@f | `)
+    expect(dropped.pictures).toStrictEqual([])
+    expect(notesAssetLines(notesText(dropped)).get('f')).toMatchObject({ kind: 'font', origin: 'from the user', sentence: 'the title font' })
+    expect(messagesOf(keptMessage)).toContain(sectionPlainText(sections[2]))
+    expect(notesText(keptMessage)).not.toContain(fontTagTextWithKeptMark(FONT, true))
+    expect(notesAssetLines(notesText(keptMessage)).get('f')).toMatchObject({ kind: 'font', sentence: 'the title font' })
   })
 
   it('quotes a middle message that the answer keeps word for word as a message part, with its images at their places', () => {

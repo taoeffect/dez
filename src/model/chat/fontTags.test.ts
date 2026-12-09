@@ -5,6 +5,7 @@ import {
   fontTagRequestText,
   fontTagsForRequest,
   fontTagText,
+  fontTagTextWithKeptMark,
   isFontFileName,
   labelFontTags,
   splitFontTags,
@@ -42,6 +43,12 @@ describe('fontTagText and findFontTags', () => {
     expect(tag).toStrictEqual({ id: 'f', type: 'font/ttf', src: null, name: 'Foco', other: [{ name: 'kept', value: 'compaction' }, { name: 'x-y', value: '1' }] })
     expect(fontTagText(tag)).toBe('<dez:font id="f" type="font/ttf" name="Foco" kept="compaction" x-y="1"/>')
     expect(fontTagText({ ...FONT, other: [{ name: 'src', value: '/etc/x.ttf' }, { name: 'kept', value: 'compaction' }] })).toBe(TAG.replace('/>', ' kept="compaction"/>'))
+  })
+
+  it('sets or removes the kept mark, and keeps the other attributes in their order', () => {
+    const tag: FontTagData = { ...FONT, other: [{ name: 'kept', value: 'old' }, { name: 'x-y', value: '1' }] }
+    expect(fontTagTextWithKeptMark(tag, true)).toBe(TAG.replace('/>', ' x-y="1" kept="compaction"/>'))
+    expect(fontTagTextWithKeptMark(tag, false)).toBe(TAG.replace('/>', ' x-y="1"/>'))
   })
 
   it('escapes a name that holds quotes, an ampersand, and a line break, and reads it back', () => {

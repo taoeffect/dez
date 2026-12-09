@@ -1,17 +1,20 @@
 import { byteSizeText } from '../../utils/byteSize'
 import { formatName } from '../../utils/formatName'
+import { fontExtension, type FontType } from '../chat/fontTags'
 import { mediaFileExtension, type ClipReadProblem } from '../chat/mediaFiles'
 import type { MediaTagKind } from '../chat/mediaTags'
 import type { ClipAttachment } from '../providers/clipInputs'
 import { FFPROBE_FIXED_ARGS, parseProbeOutput, probeDuration, probeText, shownVideoSize, usableFrameRate } from './videoTool'
 
-// The facts of an image or a clip as a short text for a model, as in
-// `PNG | 1024x768 | 1.2 MB`: the format, the picture size, the length,
-// the frame rate, the sound, and the file size. The tools that tell a
-// model about the assets of its conversation share them. An image's facts
-// come from the webview (`dez.controller/images/redraw` decodes it), and a
-// clip's from one ffprobe run on a copy of its file (`assetProbeArgs`,
-// `clipProbeFacts`). Every fact that Dez does not know is left out.
+// The facts of an image, a clip, or a font as a short text for a model, as
+// in `PNG | 1024x768 | 1.2 MB`: the format, the picture size, the length,
+// the frame rate, the sound, the name of a font, and the file size. The
+// tools that tell a model about the assets of its conversation share them.
+// An image's facts come from the webview (`dez.controller/images/redraw`
+// decodes it), a clip's from one ffprobe run on a copy of its file
+// (`assetProbeArgs`, `clipProbeFacts`), and a font's from its tag and the
+// size of its stored file (`dez.controller/fonts/facts`). Every fact that
+// Dez does not know is left out.
 
 // What ffprobe tells of each stream and of the file. ffprobe writes the
 // side data of a stream (its rotation) only when an entry asks for it.
@@ -120,7 +123,19 @@ export function clipFactsText(kind: MediaTagKind, extension: string | null, fact
   ])
 }
 
-/** The facts text of an image or a clip whose file Dez could not read. */
+/** The facts of a font as a text, as in `TTF | Foco Bold | 105 KB`: the
+ *  format of the type `type` of its file, its name (null for a font that
+ *  tells none), and the size of its file in bytes; null for a font whose
+ *  file is gone, which the text then tells. */
+export function fontFactsText(type: FontType, name: string | null, bytes: number | null): string {
+  return factsText([formatName(fontExtension(type)), name, bytes === null ? FONT_GONE_FACTS : byteSizeText(bytes)])
+}
+
+// The facts text of a font whose file is not in the font folder of Dez.
+const FONT_GONE_FACTS = 'gone: Dez does not have its file'
+
+/** The facts text of an image, a clip, or a font whose file Dez could not
+ *  read. */
 export const FILE_NOT_READ_FACTS = 'Dez could not read its file'
 
 /** The facts text of an image whose picture the webview could not

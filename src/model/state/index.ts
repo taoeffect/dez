@@ -450,9 +450,10 @@ function tabTitle(sections: Section[], current: string): string {
 // message, which is its visible text.
 //
 // An image reference shows as `[image]`, a clip tag as `[audio]` or
-// `[video]`, and an app tag as `[app <name>]`, never as a path. A label is
-// not empty, so each message that is not empty has a title. The `[<name>]`
-// of the pill goes in front after the labels: it is not user text to scan.
+// `[video]`, a font tag as `[font <name>]`, and an app tag as
+// `[app <name>]`, never as a path. A label is not empty, so each message
+// that is not empty has a title. The `[<name>]` of the pill goes in front
+// after the labels: it is not user text to scan.
 function sectionTitleText(section: Section): string {
   const lead = section.content.find((node) => node.kind === 'prompt' || node.text.trim() !== '')
   if (lead?.kind !== 'prompt') return withAssetLabels(sectionVisibleText(section), section.role)

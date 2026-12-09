@@ -1,6 +1,7 @@
 import { countOf } from '../../utils/countText'
 import { longDuration } from '../../utils/durationText'
 import { oneLineCut } from '../../utils/oneLineCut'
+import type { AssetKind } from '../chat/assetMentions'
 import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
 import { tagEscape } from '../chat/tagEscape'
 import type { ToolBlockData } from '../chat/toolBlocks'
@@ -270,6 +271,10 @@ export const ASSET_NAMES: Readonly<Record<JobAssetKind, string>> = { image: 'ima
 /** The names of `ASSET_NAMES` as one regex alternation, with no group:
  *  the readers of the texts that name a kind of asset use it. */
 export const ASSET_NAME_SOURCE = Object.values(ASSET_NAMES).join('|')
+
+/** The name of each kind of asset of a conversation in a text for a
+ *  model: the names of `ASSET_NAMES`, and the font, which no job makes. */
+export const ASSET_KIND_NAMES: Readonly<Record<AssetKind, string>> = { ...ASSET_NAMES, font: 'font' }
 
 /** The start of the sentence with which a tool result names an image or a
  *  clip that its call made and that Dez put into the reply, as in "Made

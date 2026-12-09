@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportFileName } from './assetExport'
+import { exportFileName, fontExport } from './assetExport'
 
 const STORED_IMAGE = '/home/ann/.config/dez/assets/images/0c4e7a51-9b2d-4f6a-8e13-5d7c9a2b4f60.png'
 
@@ -28,5 +28,10 @@ describe('exportFileName', () => {
     expect(exportFileName({ id: 'e', kind: 'video', source: { kind: 'url', url: 'https://cdn.example/out?sig=1', type: 'video/mp4' } }, null)).toBe('video e.mp4')
     expect(exportFileName({ id: 'e', kind: 'video', source: { kind: 'url', url: 'https://cdn.example/out/v.webm?sig=1', type: null } }, null)).toBe('video e.webm')
     expect(exportFileName({ id: 'e', kind: 'audio', source: { kind: 'url', url: 'https://cdn.example/out?sig=1', type: 'application/octet-stream' } }, null)).toBe('audio e')
+  })
+
+  it('names a font after the conversation and the id, with the extension of its stored file', () => {
+    expect(exportFileName(fontExport('/home/ann/.config/dez/assets/fonts/k3x9.otf', 'f'), 'Titles')).toBe('Titles f.otf')
+    expect(exportFileName(fontExport('/home/ann/.config/dez/assets/fonts/k3x9.ttf', 'f'), null)).toBe('font f.ttf')
   })
 })

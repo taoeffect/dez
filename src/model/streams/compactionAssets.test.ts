@@ -3,6 +3,7 @@ import { appTagText } from '../chat/appTags'
 import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from '../chat/compaction'
 import { compactionNotesText, type CompactionNotes, type NotesAsset } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
+import { fontTagText } from '../chat/fontTags'
 import { IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown } from '../chat/images'
 import { mediaTagText } from '../chat/mediaTags'
 import { COMPACTION_TAG, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, notesData } from '../chat/testing'
@@ -319,6 +320,14 @@ describe('compactionAssets', () => {
     })
   })
 
+  it('tells a font of the user as a font that no call made, and gives it a row with its kind', () => {
+    const font = fontTagText({ id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] })
+    const assets = assetsOf([...PLAIN, user('u2', `Use this font:\n${font}`)], new Map([['f', 'TTF | Foco Bold | 105 KB']]))
+
+    expect(assets.find(({ asset }) => asset.id === 'f')).toMatchObject({ kind: 'font', fromUser: true, intermediate: false, facts: 'TTF, Foco Bold, 105 KB' })
+    expect(assetTableText(assets).split('\n').find((row) => row.startsWith('@f | '))).toMatch(/^@f \| font \| TTF, Foco Bold, 105 KB \| from the user \| user \| - \| - \| - \| -$/)
+  })
+
   it('counts an asset as made by the reply only when its text is in the section of the reply that runs', () => {
     expect(byId(assetsOf(PLAIN, FACTS, { replySectionId: 'r' }), 'byReply')).toStrictEqual({ a: false, b: false, c: true, d: true, e: true })
     expect(byId(assetsOf([...PLAIN, user('u2', 'Now make them jump.'), reply('r2', '')], FACTS, { replySectionId: 'r2' }), 'byReply'))
@@ -409,7 +418,7 @@ describe('assetTableText', () => {
     const table = assetTableText([])
 
     expect(table).not.toContain('\n')
-    expect(table).toContain('no image and no clip')
+    expect(table).toContain('no image, no clip, and no font')
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipFactsText, clipProbeFacts, imageFactsText, type ClipProbeFacts } from './assetFacts'
+import { clipFactsText, clipProbeFacts, fontFactsText, imageFactsText, type ClipProbeFacts } from './assetFacts'
 
 // Outputs of the ffprobe that Dez ships, with the arguments of
 // `assetProbeArgs`, for clips that its ffmpeg made.
@@ -91,5 +91,15 @@ describe('imageFactsText', () => {
 
   it('leaves out the facts that Dez does not know', () => {
     expect(imageFactsText(null, null, 500)).toBe('500 B')
+  })
+})
+
+describe('fontFactsText', () => {
+  it('tells the format, the name, and the file size', () => {
+    expect(fontFactsText('font/ttf', 'Foco Bold', 105_000)).toBe('TTF | Foco Bold | 103 KB')
+  })
+
+  it('leaves out a name that the font does not tell, and tells that its file is gone', () => {
+    expect(fontFactsText('font/otf', null, null)).toBe('OTF | gone: Dez does not have its file')
   })
 })

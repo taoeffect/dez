@@ -3,6 +3,7 @@ import { compactionBlockText, partsImageReferences, sectionCompactionBlock, sect
 import { compactionNotesText, notesLeftOutMessages, type NotesApp, type NotesAsset } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
 import type { ConversationCost } from '../chat/conversationCost'
+import { fontTagTextWithKeptMark } from '../chat/fontTags'
 import { findImageReferences, imageReferenceTextWithKeptMark, isKeptImage, linkedPathCounts, type ImageReference, type LinkedPathRule } from '../chat/images'
 import { compareMediaIds, highestConversationMediaId } from '../chat/mediaIds'
 import { findMediaTags, isLinkedMediaPath, mediaTagTextWithKeptMark } from '../chat/mediaTags'
@@ -38,9 +39,9 @@ import { budgetAfter, contextImageCost, type PictureBudget } from './pictureBudg
 // model can drop a middle one then. The reply right before the final
 // message goes with it (`CompactionScope.finalReply`), as the user saw it:
 // with mentions and labels in place of its assets, so it holds no asset,
-// no linked path, and no app tag. Every other image and clip that stays
-// has its reference or tag in the notes, with its line: also one of a
-// middle message that the model dropped. The user gave the linked files
+// no linked path, and no app tag. Every other image, clip, and font that
+// stays has its reference or tag in the notes, with its line: also one of
+// a middle message that the model dropped. The user gave the linked files
 // of these texts, so the tag lists them (`linked`), and they still count
 // in the block. No text of a model makes Dez read a file of the computer:
 // a path that the old texts did not count, the new block does not count.
@@ -48,7 +49,8 @@ import { budgetAfter, contextImageCost, type PictureBudget } from './pictureBudg
 // What a model sees of an asset follows its decision (`assetDecisions`):
 // a `show` asset goes as pixels (an image as it is, a clip as the picture
 // of the tag), and a `keep` asset as text only, which its kept mark tells
-// (`IMAGE_KEPT_KEY`, `MEDIA_KEPT_ATTRIBUTE`). The images of the kept
+// (`IMAGE_KEPT_KEY`, `MEDIA_KEPT_ATTRIBUTE`). A font has no picture, so it
+// always goes as text, with the kept mark. The images of the kept
 // messages are a part of the user's words, so they go as pixels by
 // themselves, within the limits of step 1 below, and a decision changes
 // nothing for them.
@@ -217,7 +219,9 @@ export function compactedSections(input: CompactedSectionsInput): CompactedSecti
       const keptMark = !shown.has(found.id)
       const text = inMessage(found.section, foundAssetFrom(found))
         ? null
-        : found.kind === 'image' ? imageReferenceTextWithKeptMark(found.reference, keptMark) : mediaTagTextWithKeptMark(found.tag, keptMark)
+        : found.kind === 'image'
+          ? imageReferenceTextWithKeptMark(found.reference, keptMark)
+          : found.kind === 'clip' ? mediaTagTextWithKeptMark(found.tag, keptMark) : fontTagTextWithKeptMark(found.tag, keptMark)
       return { id: found.id, kind: asset.kind, facts: asset.facts, origin: asset.origin, sentence, byReply: asset.byReply, text }
     })
     const pictures = staying.flatMap(({ asset }) => {
@@ -270,6 +274,7 @@ export function compactedSections(input: CompactedSectionsInput): CompactedSecti
     const wanted = choices.filter((choice) => choice.decision === 'show' && !isMessageImage(choice)).sort((a, b) => a.rank - b.rank)
     for (const { asset } of wanted) {
       const found = asset.asset
+      // A font has no picture: `clipPictures` holds only clips.
       if (found.kind === 'image' ? !imageBytes.has(found.reference.path) : !clipPictures.has(found.id)) continue
       if (fits({ shown: new Set([...shown, found.id]), asText })) shown.add(found.id)
     }

@@ -323,14 +323,15 @@ export default sbp('sbp/selectors/register', {
     return sbp('okTurtles.eventQueue/queueEvent', 'dez.controller/menu/accelerators', updateAccelerators)
   },
 
-  // The context menu of an image, a clip, or an app in the editor, at the
-  // pointer. Its "Reveal in File Manager" shows `file` in the system file
-  // manager; `file` is null for an asset with no file on this computer (a
-  // missing image, a clip that plays from its URL only), and the item is
-  // then disabled. An image or a clip also gives `export`, for its
-  // "Export…" item (`dez.controller/exportAsset`): null disables the item
-  // (an asset whose bytes are gone), and an app, which is no asset, gives
-  // none, so its menu has no such item.
+  // The context menu of an image, a clip, a font, or an app in the editor,
+  // at the pointer. Its "Reveal in File Manager" shows `file` in the
+  // system file manager; `file` is null for an asset with no file on this
+  // computer (a missing image, a clip that plays from its URL only, a font
+  // whose file is gone), and the item is then disabled. An image, a clip,
+  // or a font also gives `export`, for its "Export…" item
+  // (`dez.controller/exportAsset`): null disables the item (an asset whose
+  // bytes are gone), and an app, which is no asset, gives none, so its
+  // menu has no such item.
   // A native menu gives the platform's look and keys with no new UI. A new
   // menu for each popup is simpler than one shared menu whose item changes.
   // Without Tauri (`npm run dev`) there is no menu, and the webview's own

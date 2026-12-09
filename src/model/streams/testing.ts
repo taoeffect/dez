@@ -15,12 +15,12 @@ export const user = (id: string, text: string): Section => ({ id, role: 'user', 
 /** An agent section of `model` with one text. */
 export const reply = (id: string, text: string): Section => ({ id, role: 'agent', model, content: [{ kind: 'text', text }] })
 
-/** The compaction assets of every image and clip of `sections`, with the
- *  file facts of `facts`, by id, at a compaction in the reply whose
- *  section has the id `replySectionId` (none: no section is the reply's),
- *  with the inputs of the open jobs `jobInputs`, the ids that the files of
- *  the apps and of the work folder name `fileInputs`, and the sections of
- *  the cut replies that handed their jobs on `replySections`. */
+/** The compaction assets of every image, clip, and font of `sections`,
+ *  with the file facts of `facts`, by id, at a compaction in the reply
+ *  whose section has the id `replySectionId` (none: no section is the
+ *  reply's), with the inputs of the open jobs `jobInputs`, the ids that
+ *  the files of the apps and of the work folder name `fileInputs`, and the
+ *  sections of the cut replies that handed their jobs on `replySections`. */
 export function assetsOf(
   sections: readonly Section[],
   facts: ReadonlyMap<string, string> = new Map(),

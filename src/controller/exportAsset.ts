@@ -53,23 +53,26 @@ async function copyUrl (url: string, target: string): Promise<void> {
   }
 }
 
+// The noun of each kind of asset in the toasts of an Export.
+const EXPORT_NOUNS: Readonly<Record<AssetExport['kind'], string>> = { image: 'image', audio: 'clip', video: 'clip', font: 'font' }
+
 export default sbp('sbp/selectors/register', {
   // The Export… item of the asset menu (`dez.controller/menu/popupAsset`):
-  // a copy of an image or a clip into a file that the user picks in the
-  // native save dialog, which proposes a name (`exportFileName`). The
-  // asset stays as it is. A success toast names the new file, and a click
-  // on it shows the file in the file manager. A failure is logged, and
-  // shows an error toast.
+  // a copy of an image, a clip, or a font into a file that the user picks
+  // in the native save dialog, which proposes a name (`exportFileName`).
+  // The asset stays as it is. A success toast names the new file, and a
+  // click on it shows the file in the file manager. A failure is logged,
+  // and shows an error toast.
   async 'dez.controller/exportAsset' (asset: AssetExport): Promise<void> {
     if (exportDialogOpen) return
-    const noun = asset.kind === 'image' ? 'image' : 'clip'
+    const noun = EXPORT_NOUNS[asset.kind]
     try {
       const target = await pickTarget(asset)
       if (target === null) return
       if (asset.source.kind === 'file') await copyFile(asset.source.path, target)
       else await copyUrl(asset.source.url, target)
       sbp('dez.ui/toast', 'app-global', {
-        title: asset.kind === 'image' ? 'Image exported' : 'Clip exported',
+        title: `${noun[0].toUpperCase()}${noun.slice(1)} exported`,
         message: target,
         variant: 'success',
         duration: 5000,

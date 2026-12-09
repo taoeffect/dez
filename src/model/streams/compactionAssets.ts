@@ -1,6 +1,6 @@
 import { oneLineCut } from '../../utils/oneLineCut'
 import { appTagLabel } from '../chat/appTags'
-import { assetTextPieces } from '../chat/assetMentions'
+import { assetTextPieces, type AssetKind } from '../chat/assetMentions'
 import type { AssetPlace } from '../chat/assetOrigins'
 import { blockLinkedRule, compactionMessageEnd, isCarriedUserAssets, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
 import { ASSET_ID_LABELS, CUT_ID_LABEL_AT_END, notesAssetLines, notesCellText, notesFinalReply, notesMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
@@ -13,18 +13,18 @@ import { withoutStoredFilePaths } from '../chat/storedFilePaths'
 import { findToolBlocks, unescapedModelText, withoutToolBlocks } from '../chat/toolBlocks'
 import type { Section } from '../chat/types'
 import { assetOriginText } from '../tools/assetInfo'
-import { ASSET_NAMES, isOpenJob, type JobAssetKind, type JobInfo } from '../tools/jobs'
+import { ASSET_KIND_NAMES, isOpenJob, type JobInfo } from '../tools/jobs'
 import { MAX_ASSET_SENTENCE_LENGTH, type AssetDecision, type CompactionAnswer } from './compactionRequest'
 import { foundAssetFrom, type FoundAsset } from './mediaRequest'
 import { messageMentionIds, withoutAssetLines } from './messages'
 
-// The images and the clips of a conversation at a compaction: what Dez
-// tells the model about each one in the compaction request (the asset
-// table), and what the compaction does with each one. The model decides
-// (`show`, `keep`, `drop`; compactionRequest.ts) what the work at hand
-// needs, and the rest leaves the conversation. Dez holds only the rules
-// that keep work that is still in use: a fault of the model, or of the
-// reader of its answer, must never remove an asset of the user, or an
+// The images, the clips, and the fonts of a conversation at a compaction:
+// what Dez tells the model about each one in the compaction request (the
+// asset table), and what the compaction does with each one. The model
+// decides (`show`, `keep`, `drop`; compactionRequest.ts) what the work at
+// hand needs, and the rest leaves the conversation. Dez holds only the
+// rules that keep work that is still in use: a fault of the model, or of
+// the reader of its answer, must never remove an asset of the user, or an
 // asset that a later step needs. This module also tells which messages of
 // the user the notes keep word for word (`compactionScope`,
 // `keptMiddleMessages`), with the same rule for the words of the user, and
@@ -226,10 +226,10 @@ export function carriedAssetLines(sections: readonly Section[]): Map<string, Not
   return block ? notesAssetLines(block.notes) : new Map()
 }
 
-/** One image or clip of a conversation at a compaction. */
+/** One image, clip, or font of a conversation at a compaction. */
 export interface CompactionAsset {
   asset: FoundAsset
-  kind: JobAssetKind
+  kind: AssetKind
   /** The facts of its file, as the notes hold them (`notesCellText`). */
   facts: string
   /** Who made it, as the notes hold it: `assetOriginText`, as a cell of
@@ -258,10 +258,13 @@ export interface CompactionAsset {
   sentence: string
 }
 
+// Whether a call made `asset` as a part of its work. No call makes a font.
 function isIntermediate(asset: FoundAsset): boolean {
-  return asset.kind === 'image'
-    ? asset.reference.metadata.some((item) => item.key === IMAGE_HIDDEN_KEY)
-    : asset.tag.other.some((attribute) => attribute.name === MEDIA_HIDDEN_ATTRIBUTE)
+  switch (asset.kind) {
+    case 'image': return asset.reference.metadata.some((item) => item.key === IMAGE_HIDDEN_KEY)
+    case 'clip': return asset.tag.other.some((attribute) => attribute.name === MEDIA_HIDDEN_ATTRIBUTE)
+    case 'font': return false
+  }
 }
 
 // Whether one of the replies `replySections` (the reply that runs and the
@@ -284,9 +287,9 @@ export interface CompactionAssetsInput {
   /** The places of `found` (`assetPlaces`), in the same order. */
   places: readonly AssetPlace[]
   /** The facts text of the file of each asset by its id
-   *  (`imageFactsText`, `clipFactsText`, or the text of a file that Dez
-   *  could not read). An asset with a line in the notes of the compaction
-   *  before needs none: its line tells its facts. */
+   *  (`imageFactsText`, `clipFactsText`, `fontFactsText`, or the text of a
+   *  file that Dez could not read). An asset with a line in the notes of
+   *  the compaction before needs none: its line tells its facts. */
   facts: ReadonlyMap<string, string>
   /** The inputs of the open jobs of the reply (`openJobInputs`). */
   jobInputs: ReadonlyMap<string, readonly string[]>
@@ -320,7 +323,7 @@ export function compactionAssets({ sections, scope, found, places, facts, jobInp
     const from = replyFrom.get(asset.section)
     return {
       asset,
-      kind: asset.kind === 'image' ? 'image' : asset.clip.kind,
+      kind: asset.kind === 'clip' ? asset.clip.kind : asset.kind,
       facts: line?.facts ?? notesCellText(facts.get(asset.id) ?? ''),
       origin: notesCellText(assetOriginText(places[index].origin)),
       fromUser: places[index].origin.kind === 'user',
@@ -336,15 +339,15 @@ export function compactionAssets({ sections, scope, found, places, facts, jobInp
 /** The table of the assets in a compaction request: a first line that
  *  names the columns, then one line for each asset. */
 export function assetTableText(assets: readonly CompactionAsset[]): string {
-  if (assets.length === 0) return 'The conversation has no image and no clip, so your answer needs no line under the Assets heading.'
-  const head = 'The images and the clips of the conversation (id | kind | facts | who made it | from the user or made | intermediate or - | this reply or earlier | open job or - | file or -). '
+  if (assets.length === 0) return 'The conversation has no image, no clip, and no font, so your answer needs no line under the Assets heading.'
+  const head = 'The images, the clips, and the fonts of the conversation (id | kind | facts | who made it | from the user or made | intermediate or - | this reply or earlier | open job or - | file or -). '
     + 'intermediate: a call made it as a part of its work, and the user sees it only in the panel of that call. '
     + 'this reply: the reply that you work on now made it; earlier: an earlier reply made it; - for an asset of the user. '
     + 'open job: a job that still runs, or whose result you did not get yet, takes it as an input. '
     + 'file: a file of an app of the conversation, or of its work folder /work/, names it with @id.'
   const rows = assets.map(({ asset, kind, facts, origin, fromUser, intermediate, byReply, jobInput, fileInput }) => [
     `@${asset.id}`,
-    ASSET_NAMES[kind],
+    ASSET_KIND_NAMES[kind],
     facts,
     origin,
     fromUser ? 'user' : 'made',

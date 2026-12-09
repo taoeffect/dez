@@ -31,7 +31,8 @@ import { compactionScope, type CompactionAsset } from './compactionAssets'
  *  file one time. */
 export interface CompactionLeftFiles {
   /** The source of each dropped intermediate asset: the path of its image,
-   *  or the `src` of its clip (a saved file, a temp copy, or a URL). */
+   *  or the `src` of its clip (a saved file, a temp copy, or a URL). No
+   *  call makes a font, so no font is intermediate. */
   sources: string[]
   /** The name of each picture copy of the replaced text, in the views
    *  folder (`ShownPicture.file`). */
@@ -50,7 +51,7 @@ export function compactionLeftFiles({ sections, replySectionId, dropped, keptPic
 }): CompactionLeftFiles {
   const sources = dropped.flatMap(({ asset, intermediate, fromUser }) => {
     if (!intermediate || fromUser) return []
-    const source = asset.kind === 'image' ? asset.reference.path : asset.clip.src
+    const source = asset.kind === 'image' ? asset.reference.path : asset.kind === 'clip' ? asset.clip.src : asset.tag.src
     return source === null ? [] : [source]
   })
   const keptFiles = new Set(keptPictures.map((picture) => picture.file))

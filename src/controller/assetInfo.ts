@@ -163,9 +163,14 @@ export async function assetInfoResult(args: ToolArguments, sections: readonly Se
   const ids = assetIdsArgument(args, { max: MAX_ASSET_INFO_IDS, notDone: ASSET_INFO_WORDING.notDone })
   const checks = assetInfoChecks(args)
   const assets = conversationAssets(sections)
-  const named = ids.flatMap((id) => assets.found.get(id) ?? [])
+  // A font is no input of `asset_info`: its id names no image and no clip.
+  const known = (id: string) => {
+    const asset = assets.found.get(id)
+    return asset?.kind === 'font' ? undefined : asset
+  }
+  const named = ids.flatMap((id) => known(id) ?? [])
   if (named.length < ids.length) {
-    throw new ToolError(unknownAssetsText(ids.filter((id) => !assets.found.has(id)), assets, ASSET_INFO_WORDING))
+    throw new ToolError(unknownAssetsText(ids.filter((id) => known(id) === undefined), assets, ASSET_INFO_WORDING))
   }
 
   // The facts of each asset of `named`, and the check lines of each clip,

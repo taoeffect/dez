@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { assetPlaces } from '../model/chat/assetOrigins'
 import { partsImageReferences, sectionLinkedRuleParts } from '../model/chat/compaction'
 import type { ConversationCost } from '../model/chat/conversationCost'
+import type { FontTag, StoredFontFacts } from '../model/chat/fontTags'
 import type { NewPicture, ShownPicture } from '../model/chat/shownPictures'
 import type { ModelRef, Section } from '../model/chat/types'
 import { failedChatRequestCost, type ChatUsage } from '../model/providers/chatUsage'
@@ -26,7 +27,7 @@ import { answerHasNotes, compactionInstruction, readCompactionAnswer } from '../
 import { conversationAssets, type FoundAsset } from '../model/streams/mediaRequest'
 import { compactedPictureLimits, requestImageCount } from '../model/streams/pictureBudget'
 import type { StreamMessage } from '../model/streams/types'
-import { probedClipFacts, type ProbedClip } from '../model/tools/assetFacts'
+import { FILE_NOT_READ_FACTS, fontFactsText, probedClipFacts, type ProbedClip } from '../model/tools/assetFacts'
 import { ASSET_INFO_TOOL } from '../model/tools/assetInfo'
 import { assetViewCall } from '../model/tools/assetView'
 import type { JobInfo } from '../model/tools/jobs'
@@ -135,11 +136,24 @@ async function clipProbe(clip: ClipAttachment, folder: string, signal: AbortSign
   }
 }
 
+// The facts text of the font of `tag`: the type, the name, and the size of
+// its stored file. A font whose folder Dez cannot read gets the text of a
+// file that Dez could not read.
+async function fontFacts({ id, type, src, name }: FontTag): Promise<string> {
+  try {
+    const stored = src === null ? null : await sbp('dez.controller/fonts/facts', src) as StoredFontFacts | null
+    return fontFactsText(type, name, stored?.bytes ?? null)
+  } catch (error) {
+    console.error(`Failed to read the facts of the font @${id}:`, error)
+    return FILE_NOT_READ_FACTS
+  }
+}
+
 // What a compaction reads of the files of the assets `found`, the assets
 // of the sections of `sections` before `end`:
 // - `facts`: the facts text of each asset that has no line in the notes of
-//   the compaction before (`carriedAssetLines`), by its id. The line of an
-//   earlier asset tells its facts.
+//   the compaction before (`carriedAssetLines`), by its id: an image, a
+//   clip, or a font. The line of an earlier asset tells its facts.
 // - `imageBytes`: how many bytes a request sends for each image of those
 //   sections that a request can send (the file, or its smaller copy;
 //   `dez.provider/chatImageSizes`), by its path. An image that Dez cannot
@@ -180,6 +194,11 @@ async function readAssetFiles(
         facts.set(clip.id, probedClipFacts(clip, await clipProbe(clip, folder, signal)))
       }
     })
+  }
+  for (const asset of found) {
+    if (asset.kind !== 'font' || carried.has(asset.id)) continue
+    signal.throwIfAborted()
+    facts.set(asset.id, await fontFacts(asset.tag))
   }
   return { facts, imageBytes }
 }

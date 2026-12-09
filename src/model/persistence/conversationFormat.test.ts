@@ -1,6 +1,7 @@
 import { commonmarkLanguage } from '@codemirror/lang-markdown'
 import { describe, expect, it } from 'vitest'
 import { COMPACTION_END_LINE, compactionBlockText, compactionTagText } from '../chat/compaction'
+import { fontTagText } from '../chat/fontTags'
 import { escapedModelText, toolBlockText } from '../chat/toolBlocks'
 import type { ModelRef, SectionThinking, ThinkingReplay } from '../chat/types'
 import { parseConversation, serializeConversation, serializeConversationAsMarkdown } from './conversationFormat'
@@ -1142,5 +1143,18 @@ describe('conversation Markdown export', () => {
     expect(serializeConversationAsMarkdown(data)).toBe(
       '# Chat\n\n## User\n\nShow me the notes app.\n\n## Agent\n\nHere:\n\n[app notes]\n\nTry it.\n\n## User\n\nThis one is empty:\n[app notes]\n',
     )
+  })
+
+  it('writes each font as a label with its name, and no path', () => {
+    const src = '/home/u/.config/dez/assets/fonts/k3x9.ttf'
+    const data: ConversationData = {
+      id: 'conversation',
+      title: 'Chat',
+      sections: [section('user', [textNode(`Use this font:\n${fontTagText({ id: 'f', type: 'font/ttf', src, name: 'Foco Bold', other: [] })}\nand this one:\n${fontTagText({ id: 'g', type: 'font/otf', src, name: null, other: [] })}`)])],
+      activeModel: null,
+      created_at: 1000,
+    }
+
+    expect(serializeConversationAsMarkdown(data)).toBe('# Chat\n\n## User\n\nUse this font:\n[font Foco Bold]\nand this one:\n[font]\n')
   })
 })

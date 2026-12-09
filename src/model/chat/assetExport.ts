@@ -2,19 +2,20 @@ import { fileNameOf, safeFileName } from '../../utils/fileName'
 import { isImagePath } from './images'
 import { mediaFileExtension } from './mediaFiles'
 
-/** Where the Export of an image or a clip (`dez.controller/exportAsset`)
- *  takes its bytes: a file of this computer (`linked`: a linked file of
- *  the user, linkedFiles.ts), or the http or https URL that a clip plays
- *  from, with the clip's media type (null: not known). */
+/** Where the Export of an image, a clip, or a font
+ *  (`dez.controller/exportAsset`) takes its bytes: a file of this computer
+ *  (`linked`: a linked file of the user, linkedFiles.ts), or the http or
+ *  https URL that a clip plays from, with the clip's media type (null: not
+ *  known). */
 export type AssetExportSource =
   | { kind: 'file', path: string, linked: boolean }
   | { kind: 'url', url: string, type: string | null }
 
-/** An image or a clip to export. `id` is its id in its conversation; null
- *  for an old image reference with none. */
+/** An image, a clip, or a font to export. `id` is its id in its
+ *  conversation; null for an old image reference with none. */
 export interface AssetExport {
   id: string | null
-  kind: 'image' | 'audio' | 'video'
+  kind: 'image' | 'audio' | 'video' | 'font'
   source: AssetExportSource
 }
 
@@ -23,6 +24,13 @@ export interface AssetExport {
  *  references (`findImageReferences`). */
 export function imageExport(path: string, id: string | null): AssetExport {
   return { id, kind: 'image', source: { kind: 'file', path, linked: !isImagePath(path) } }
+}
+
+/** The Export of the stored font file at `path` (the `src` of its tag),
+ *  with the id `id`. Dez keeps a copy of each font, so it is never a
+ *  linked file. */
+export function fontExport(path: string, id: string): AssetExport {
+  return { id, kind: 'font', source: { kind: 'file', path, linked: false } }
 }
 
 /** The file name that the save dialog of an Export proposes. A linked file

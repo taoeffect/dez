@@ -3,8 +3,8 @@ import { MARKER_ATTRIBUTES, escapeMarkerAttribute, markerAttributes } from '../.
 import { seriesText } from '../../utils/seriesText'
 import { codeRanges, inCode } from './codeRanges'
 import { stripLiveSentinels } from './content'
-import { IMAGE_ID_SOURCE, type LinkedPathRule } from './images'
-import type { MediaTagAttribute } from './mediaTags'
+import { IMAGE_ID_SOURCE, KEPT_MARK_VALUE, type LinkedPathRule } from './images'
+import { MEDIA_KEPT_ATTRIBUTE, type MediaTagAttribute } from './mediaTags'
 
 // A font file that the user pasted or dropped is an asset, and plain text,
 // as a clip is: no content node kind and no sentinel. It is one
@@ -174,6 +174,14 @@ export function fontTagText(tag: FontTagData): string {
     if (!FIELD_ATTRIBUTES.includes(name)) attributes.set(name, value)
   }
   return tagText(attributes)
+}
+
+/** The text of `tag` with the kept mark of a compaction
+ *  (`MEDIA_KEPT_ATTRIBUTE`, as for a clip), or with none. Its other
+ *  attributes stay, in their order. */
+export function fontTagTextWithKeptMark(tag: FontTagData, kept: boolean): string {
+  const others = tag.other.filter((attribute) => attribute.name !== MEDIA_KEPT_ATTRIBUTE)
+  return fontTagText({ ...tag, other: kept ? [...others, { name: MEDIA_KEPT_ATTRIBUTE, value: KEPT_MARK_VALUE }] : others })
 }
 
 /** A tag as a provider gets it: only its `id`, its `type`, and its `name`.

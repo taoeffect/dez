@@ -97,9 +97,10 @@ export function newestReplyModel(sections: readonly Section[], replySectionId: s
   return newest?.model ?? null
 }
 
-/** What a compaction does with an image or a clip: `show` keeps it as a
- *  picture for the model, `keep` as one line of the notes, and `drop`
- *  takes it out of the conversation. */
+/** What a compaction does with an image, a clip, or a font: `show` keeps
+ *  it as a picture for the model (a font has none, so it stays as its
+ *  line), `keep` as one line of the notes, and `drop` takes it out of the
+ *  conversation. */
 export type AssetDecision = 'show' | 'keep' | 'drop'
 
 /** One asset line of an answer. */
@@ -200,7 +201,7 @@ What the work needs to know that the kept messages of the user do not tell word 
 End this part with one or two sentences that tell where the work on the newest message of the user stands: what is done, what is not, and the job ids of the jobs that it waits for.
 
 ## Middle messages
-Keep each message of the user whose words the work on the newest message still needs: an instruction, a requirement, a correction, or a choice that still counts, also when it is old. Drop a message that the work no longer needs, such as "ok", or a request whose work is done and changes nothing later, and put what still counts of it under Requirements and decisions. Dez quotes each kept message in the notes word for word, with its images and clips. A dropped message leaves the conversation, but its images and clips stay as assets. Dez keeps a message that your lines do not name.
+Keep each message of the user whose words the work on the newest message still needs: an instruction, a requirement, a correction, or a choice that still counts, also when it is old. Drop a message that the work no longer needs, such as "ok", or a request whose work is done and changes nothing later, and put what still counts of it under Requirements and decisions. Dez quotes each kept message in the notes word for word, with its images, clips, and fonts. A dropped message leaves the conversation, but its images, clips, and fonts stay as assets. Dez keeps a message that your lines do not name.
 
 One line for each message of the list below, in this form:
 m1: keep|drop
@@ -210,10 +211,10 @@ ${middleMessagesList(middleMessages)}
 ## Assets
 Keep only what the work at hand needs. Dez keeps every asset of the user by itself. Of the assets that a model or a tool made, keep only an asset that you still need to finish the request that you work on now (an input of something that you still have to make or finish, and a result of this reply that the user must get), and an asset that your notes name. Drop every other made asset: the inputs of work that is finished, the versions that a newer one replaced, the versions that the user rejected, and the assets of earlier replies that the work at hand does not use.
 
-One line for each image and clip of the table below, in this form:
+One line for each asset of the table below, in this form:
 @id: show|keep|drop - one sentence
 
-- show: you must see the asset itself to go on. Dez puts it into the notes as a picture (an image as it is, a video clip as a frame sheet, an audio clip as its wave). Pictures are costly, and Dez shows only as many as fit, in the order of your lines: put the most important one first.
+- show: you must see the asset itself to go on. Dez puts it into the notes as a picture (an image as it is, a video clip as a frame sheet, an audio clip as its wave). Pictures are costly, and Dez shows only as many as fit, in the order of your lines: put the most important one first. A font has no picture, so \`show\` keeps it as \`keep\` does.
 - keep: the work at hand needs the asset, but you do not need to see it now. Dez keeps one line about it in the notes, and its id still names it${tools ? ', so a call can use it, and `asset_view` shows it to you again' : ''}.
 - drop: the work at hand does not need the asset. Dez takes it out of the conversation, and its id names nothing any more.
 

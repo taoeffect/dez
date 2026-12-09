@@ -1,6 +1,6 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import type { AssetExport } from '../model/chat/assetExport'
+import { fontExport, type AssetExport } from '../model/chat/assetExport'
 import type { Tab } from '../model/chat/types'
 import type { NativeDownloadRule, NativeHttpDownload, NativeHttpRequest } from '../utils/protocol/nativeHttp'
 import type { AppFileRef } from './nativeTypes'
@@ -101,6 +101,16 @@ describe('dez.controller/exportAsset', () => {
     tabTitle = 'New Tab'
     await exportAsset(IMAGE_ASSET)
     expect(dialogs).toStrictEqual([{ defaultPath: 'image a.png' }])
+  })
+
+  it('copies the stored file of a font, and the toast names a font', async () => {
+    const font = '/home/ann/.config/dez/assets/fonts/k3x9.ttf'
+    pickTarget = async () => '/home/ann/Fonts/title.ttf'
+    await exportAsset(fontExport(font, 'f'))
+
+    expect(dialogs).toStrictEqual([{ defaultPath: 'A red fox f.ttf' }])
+    expect(copies).toStrictEqual([{ source: font, target: '/home/ann/Fonts/title.ttf' }])
+    expect(toasts).toMatchObject([{ title: 'Font exported', variant: 'success' }])
   })
 
   it('copies nothing when the user cancels the dialog', async () => {

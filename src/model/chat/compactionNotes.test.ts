@@ -22,6 +22,7 @@ import {
   type NotesAssetLine,
   type NotesJobLine,
 } from './compactionNotes'
+import { findFontTags, fontTagTextWithKeptMark } from './fontTags'
 import { findImageReferences, imageReferenceTextWithKeptMark } from './images'
 import { findMediaTags, mediaTagText } from './mediaTags'
 import { FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, replyPart } from './testing'
@@ -60,6 +61,16 @@ const THEME: NotesAsset = {
   sentence: 'The theme of the film.',
   byReply: false,
   text: hiddenClip('j-cd34', 'd'),
+}
+const FONT_PATH = '/home/u/.config/dez/assets/fonts/k3x9.ttf'
+const FONT: NotesAsset = {
+  id: 'f',
+  kind: 'font',
+  facts: 'TTF, Foco Bold, 105 KB',
+  origin: 'from the user',
+  sentence: 'The font of the titles.',
+  byReply: false,
+  text: fontTagTextWithKeptMark({ id: 'f', type: 'font/ttf', src: FONT_PATH, name: 'Foco Bold', other: [] }, true),
 }
 
 function headings(text: string): string[] {
@@ -142,6 +153,15 @@ describe('compactionNotesText', () => {
     expect(findMediaTags(text, 'agent').map((tag) => tag.id)).toStrictEqual([THEME.id])
   })
 
+  it('keeps the tag of a font on the line before its line, and reads its line back as a font', () => {
+    const text = compactionNotesText(notesData({ assets: [PHOTO, FONT] }))
+    const lines = text.split('\n')
+
+    expect(lines[lines.findIndex((line) => line.startsWith('@f | ')) - 1]).toBe(FONT.text)
+    expect(findFontTags(text, 'agent').map(({ id, src }) => ({ id, src }))).toStrictEqual([{ id: 'f', src: FONT_PATH }])
+    expect(notesAssetLines(text).get('f')).toStrictEqual(lineData(FONT))
+  })
+
   it.each<[string, NotesAssetLine, Partial<NotesAssetLine>]>([
     ['a sentence that holds the column mark', { ...lineData(FRAME), sentence: 'Scene 1 | left half | the fox' }, {}],
     ['a sentence with line breaks, which comes back on one line', { ...lineData(THEME), sentence: 'The theme.\n\nUsed  in\tscene 2.' }, { sentence: 'The theme. Used in scene 2.' }],
@@ -221,7 +241,7 @@ describe('notesAssetLines', () => {
     // The reply column stays in the rows: its line in the head would make
     // the text of three rows longer.
     expect(partText(text, ASSETS)).toBe([
-      'Every id still names its image or clip. An image or a clip that these notes do not show as a picture is kept as its line only. '
+      'Every id still names its asset. An asset that these notes do not show as a picture is kept as its line only. '
       + 'Each line: @id | facts | made by the reply that ran at this compaction | what it is, how it was made, and what a later step needs it for.',
       'Each asset is an image.',
       'Each asset is from the user.',
@@ -732,13 +752,14 @@ describe('the notes for people', () => {
   // A model wrote a whole media tag on a line of its own. The writer escapes
   // it; without that escape it would read as a tag of Dez, and get a label.
   const MODEL_TAG = '<dez:audio id="z" type="audio/wav"/>'
-  const text = compactionNotesText(notesData({ requirements: `Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`, assets: [FRAME, THEME] }))
+  const text = compactionNotesText(notesData({ requirements: `Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`, assets: [FRAME, THEME, FONT] }))
 
   it('gives a label with its id in place of each asset of Dez, and the text of the model as it wrote it', () => {
     const people = compactionNotesForPeople(text, 'agent')
 
     expect(people).not.toContain(HIDDEN_IMAGE_PATH)
-    expect(people.split('\n').filter((line) => /^\[(?:image|audio)\b/.test(line))).toStrictEqual(['[image @c]', '[audio @d]'])
+    expect(people).not.toContain(FONT_PATH)
+    expect(people.split('\n').filter((line) => /^\[(?:image|audio|font)\b/.test(line))).toStrictEqual(['[image @c]', '[audio @d]', '[font @f]'])
     expect(people).toContain(`Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`)
   })
 

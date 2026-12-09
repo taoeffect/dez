@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactionBlockText } from '../chat/compaction'
+import { fontTagText } from '../chat/fontTags'
 import { parseModelRefKey } from '../chat/modelRef'
 import { toolBlockText } from '../chat/toolBlocks'
 import { serializeConversation } from './conversationFormat'
@@ -83,6 +84,17 @@ describe('conversationPlainText', () => {
     ]
 
     expect(conversationPlainText(sections)).toBe('Why is it empty? notes Here it is. unit-converter Try it.')
+  })
+
+  // The card of a font shows its name; a search for `font` or `ttf` must
+  // not find every conversation with a font.
+  it('gives only the name of the font for a font tag, and nothing for a font with no name', () => {
+    const src = '/home/u/.config/dez/assets/fonts/k3x9.ttf'
+    const sections = [
+      section('user', [textNode(`Use this:\n${fontTagText({ id: 'f', type: 'font/ttf', src, name: 'Foco Bold', other: [] })}\nOr:\n${fontTagText({ id: 'g', type: 'font/otf', src, name: null, other: [] })}\nDone.`)]),
+    ]
+
+    expect(conversationPlainText(sections)).toBe('Use this: Foco Bold Or: Done.')
   })
 
   // A search for `compaction` or `count` must not find every compacted
