@@ -1081,16 +1081,15 @@ const veniceFormat: MediaFormat = {
           // https://docs.venice.ai/guides/media/reference-to-video
           // https://github.com/veniceai/skills/blob/HEAD/skills/venice-video/SKILL.md
           if (values.duration === undefined) throw new ExplainedError(NO_VIDEO_LENGTH_MESSAGE)
-          const { duration, ...fields } = values
+          const { duration, ...withoutLength } = values
           const urls = images.map(imageDataUrl)
           const source = clips.find((clip) => clip.use === 'source')
           const references = clips.filter((clip) => clip.use === 'reference').map(clipUrl)
-          const lengthOfSource = source !== undefined && typeof duration === 'string' && Number.isNaN(lengthSeconds(duration))
+          const sourceSetsLength = source !== undefined && typeof duration === 'string' && Number.isNaN(lengthSeconds(duration))
           return {
             url: `${base}/video/queue`,
             body: {
-              ...(!lengthOfSource && { duration }),
-              ...fields,
+              ...(sourceSetsLength ? withoutLength : values),
               model: modelId,
               ...(values.upscale_factor === undefined && { prompt }),
               ...(source && { video_url: clipUrl(source) }),
