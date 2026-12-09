@@ -20,12 +20,14 @@ import {
   NO_SCRIPT_RUN_CALLS,
   NO_SCRIPT_RUN_OUTPUTS,
   OUTPUTS_STORE_STATE,
+  pageInputs,
   runNativeCanvas,
   SaveCount,
   scriptOutputNotStoredText,
   scriptRunResult,
   type AppInput,
   type CheckedInvokeCall,
+  type CheckedPageCall,
   type InvokeCall,
   type KeptOutput,
   type ScriptRun,
@@ -51,7 +53,7 @@ import {
   withRunTime,
   type RunSubject,
 } from '../model/tools/jsEval'
-import { PROGRAM_READS_INPUTS, programNotStartedText, type ProgramEnd } from '../model/tools/programRuns'
+import { PROGRAM_READS_INPUTS, programNotStartedText, type ClipInput, type ProgramEnd } from '../model/tools/programRuns'
 import { APP_RUN_BRIDGE, JS_EVAL_BRIDGE } from '../model/tools/toolBridge'
 import { ToolError, type ToolArguments } from '../model/tools/types'
 import { FONT_FOLDER } from '../model/tools/videoFonts'
@@ -61,7 +63,7 @@ import { encodedSequence } from './frameSequences'
 import { decodeClips, type DecodeRun } from './inputDecode'
 import { discardMadeAssets, writeMadeAssets, type JobOutcome, type MadeAsset } from './jobs'
 import type { BundledToolInput, BundledToolRun, FileTree } from './nativeTypes'
-import { clipInputFile, conversationWorkForms, folderPathForms, imageInputAsIs, inWorkFolder, newGeneratedFile, runProgram } from './programRuns'
+import { clipInputFile, conversationWorkForms, folderPathForms, fontInputFile, imageInputAsIs, inWorkFolder, newGeneratedFile, runProgram } from './programRuns'
 import { ScriptRunBridge, type ScriptRunTools } from './toolBridge'
 import type { ToolRunContext } from './tools'
 
@@ -113,8 +115,9 @@ import type { ToolRunContext } from './tools'
  *  decode of the run, and whether it may load skia-canvas. Throws a
  *  `ToolError`, whose text tells the model how to fix the call, for an
  *  app that cannot run (`checkInvokeTarget`), for a decode that the app
- *  cannot have (`runDecode`), and for a field "native" of its manifest
- *  that is not valid (`runNativeCanvas`).
+ *  cannot have (`runDecode`), for a field "native" of its manifest that is
+ *  not valid (`runNativeCanvas`), and for a font input of a UI app
+ *  (`pageInputs`).
  *
  *  The manifest is parsed once, and each check reads its fields. Each
  *  fact is one exact read of its path, and not from a listing of the app:
@@ -123,22 +126,26 @@ export async function checkedAppRun(call: InvokeCall): Promise<CheckedInvokeCall
   const [app, manifest, main, index] = await Promise.all([call.app, call.manifest, call.main, call.index].map(factsOf))
   const manifestBytes = await readableManifestBytes(call.manifest, manifest)
   const appManifest = checkInvokeTarget(call, { app, manifest, manifestBytes, main, index })
-  return { ...call, kind: appManifest.kind, decode: runDecode(call, appManifest), nativeCanvas: runNativeCanvas(call, appManifest) }
+  const checked = { ...call, decode: runDecode(call, appManifest), nativeCanvas: runNativeCanvas(call, appManifest) }
+  return appManifest.kind === 'ui' ? { ...checked, kind: 'ui', inputs: pageInputs(call) } : { ...checked, kind: 'script' }
 }
 
 // Gets the inputs of a call of the tool `toolName` ready. It gives the
 // files that the run must copy into its run folder; a downloaded clip is
 // in the folder after this. An image goes as its own file, of any type:
-// the code reads what it can. With `decodesClips`, it gives no clip: the
-// decode copies each clip into the folder (`decodeClips`). Throws a
-// `ToolError` for an input that Dez cannot read, and the stop of
-// `signal`.
+// the code reads what it can. A font goes as its stored file. With
+// `decodesClips`, it gives no clip: the decode copies each clip into the
+// folder (`decodeClips`). Throws a `ToolError` for an input that Dez
+// cannot read, and the stop of `signal`.
 async function inputCopies(inputs: readonly AppInput[], decodesClips: boolean, folder: string, signal: AbortSignal, toolName: string): Promise<BundledToolInput[]> {
   const copies: BundledToolInput[] = []
   for (const input of inputs) {
     signal.throwIfAborted()
-    if (input.kind !== 'image' && decodesClips) continue
-    const copy = input.kind === 'image' ? await imageInputAsIs(input) : await clipInputFile(input, folder, signal, toolName)
+    let copy: BundledToolInput | null
+    if (input.kind === 'image') copy = await imageInputAsIs(input)
+    else if (input.kind === 'font') copy = await fontInputFile(input)
+    else if (decodesClips) continue
+    else copy = await clipInputFile(input, folder, signal, toolName)
     if (copy) copies.push(copy)
   }
   signal.throwIfAborted()
@@ -354,7 +361,10 @@ export function runScriptJob(
     let decoded = new Map<string, DecodedClip>()
     if (decodesClips) {
       report(APP_DECODES_STATE)
-      const clips = call.inputs.filter((input) => input.kind !== 'image')
+      // A filter of a union of array types loses its type guard, so the
+      // inputs are first one array type.
+      const allInputs: readonly AppInput[] = call.inputs
+      const clips = allInputs.filter((input): input is ClipInput => input.kind === 'audio' || input.kind === 'video')
       decoded = await decodeClips(clips, app.call.decode, folder, ffmpegRun, signal)
     }
     // The description holds the paths that Dez joined, not the real ones:
@@ -508,7 +518,7 @@ export async function runAliasCall(
  *  closes the frame and rejects, which `TabJobs` drops with the assets of
  *  the job: so this deletes the stored files itself. A save that ends
  *  after the frame closed keeps no file. */
-export async function runAppFrameJob(call: CheckedInvokeCall, signal: AbortSignal, report: (state: string) => void, keepAsset: (asset: MadeAsset) => void): Promise<JobOutcome> {
+export async function runAppFrameJob(call: CheckedPageCall, signal: AbortSignal, report: (state: string) => void, keepAsset: (asset: MadeAsset) => void): Promise<JobOutcome> {
   report(APP_PAGE_LOADS_STATE)
   const saves = new SaveCount()
   const stored: StoredSave[] = []

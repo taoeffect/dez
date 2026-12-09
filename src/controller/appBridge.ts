@@ -2,7 +2,7 @@ import sbp from '@sbp/sbp'
 import type { StoredFileType } from '../model/chat/fileSignatures'
 import { ClipReadError } from '../model/chat/mediaFiles'
 import { AppCallError, clipNotReadText, imageNotReadText, SaveNotStoredError } from '../model/tools/appBridge'
-import { checkSaveSize, savedFileType, type AppInput, type SaveCount } from '../model/tools/appInvoke'
+import { checkSaveSize, savedFileType, type PageInput, type SaveCount } from '../model/tools/appInvoke'
 import type { KeptFile } from '../model/tools/programRuns'
 import { newGeneratedFile, type GeneratedFile } from './programRuns'
 
@@ -32,7 +32,7 @@ export async function storeCheckedFile(appDir: string, bytes: Uint8Array, type: 
  *  (the read gives a `File` that has the name). Throws an `AppCallError`
  *  for an asset that Dez cannot read, and the stop of `signal`, which ends
  *  the download of a clip that is only at its provider's address. */
-export async function assetBlob(input: AppInput, signal?: AbortSignal): Promise<Blob> {
+export async function assetBlob(input: PageInput, signal?: AbortSignal): Promise<Blob> {
   try {
     if (input.kind === 'image') {
       return new Blob([await sbp('dez.controller/images/readFile', input.path) as File], { type: input.type })

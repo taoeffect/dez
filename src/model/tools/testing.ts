@@ -1,3 +1,4 @@
+import { fontTagText, type FontTagData } from '../chat/fontTags'
 import { mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import type { Section } from '../chat/types'
 import { reply, user } from '../streams/testing'
@@ -98,6 +99,13 @@ export const CONVERSATION = [
   reply('a1', `${mediaTagText(FILM)}\n${mediaTagText(LOOP)}`),
   user('u2', `![id=e](${SKY})\n![id=f](${PLAN})`),
 ]
+
+/** A stored TrueType font of the user, in the app folder `APP_DIR` of
+ *  controller/testing.ts. */
+export const FOCO: FontTagData = { id: 'g', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] }
+
+/** `CONVERSATION`, then a user section with the font `g` (FOCO). */
+export const FONT_CONVERSATION = [...CONVERSATION, user('u3', fontTagText(FOCO))]
 
 /** The context of a `video` call in the conversation of `sections`, whose
  *  id is `CONVERSATION_ID`. */

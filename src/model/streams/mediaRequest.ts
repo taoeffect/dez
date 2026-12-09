@@ -70,15 +70,16 @@ export function foundAssetFrom(asset: FoundAsset): number {
   return asset.kind === 'image' ? asset.reference.from : asset.tag.from
 }
 
-/** The images and the clips that an `@id` mention can name, and the text
- *  of each asset of the conversation. */
+/** The images, the clips, and the fonts that an `@id` mention can name,
+ *  and the text of each asset of the conversation. */
 export interface ConversationAssets {
   /** The path of each image id. */
   images: ReadonlyMap<string, string>
   /** The clip of each clip id that no image has. */
   clips: ReadonlyMap<string, ClipAttachment>
-  /** The text of each id of `images` and `clips`, and of each font id
-   *  that no image and no clip has. */
+  /** The font tag of each font id that no image and no clip has. */
+  fonts: ReadonlyMap<string, FontTag>
+  /** The text of each id of `images`, `clips`, and `fonts`. */
   found: ReadonlyMap<string, FoundAsset>
 }
 
@@ -112,6 +113,7 @@ export function conversationAssets(sections: readonly Section[]): ConversationAs
   return {
     images: new Map(Array.from(images, ([id, { reference }]) => [id, reference.path])),
     clips: new Map(Array.from(clips, ([id, { clip }]) => [id, clip])),
+    fonts: new Map(Array.from(fonts, ([id, { tag }]) => [id, tag])),
     found: new Map<string, FoundAsset>([...images, ...clips, ...fonts]),
   }
 }

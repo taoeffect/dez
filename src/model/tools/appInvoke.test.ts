@@ -23,6 +23,7 @@ import {
   listedOutputs,
   NO_SCRIPT_RUN_CALLS,
   NO_SCRIPT_RUN_OUTPUTS,
+  pageInputs,
   runNativeCanvas,
   SaveCount,
   savedFileType,
@@ -34,13 +35,13 @@ import {
 import { APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES } from './appsTool'
 import { jobStartedText } from './jobs'
 import { errorAdvice, JS_EVAL_OUTPUT_BYTES, textForModel, type RunOutcome } from './jsEval'
-import { aliasOf, appsArgs, CONVERSATION, fileTree, FOLDER_FACTS, folderTree, MISSING_TREE, notesAppManifest, notesManifest, PNG_BYTES, refusal, textBytes, WAV_BYTES } from './testing'
+import { aliasOf, appsArgs, CONVERSATION, fileTree, FOCO, FOLDER_FACTS, folderTree, FONT_CONVERSATION, MISSING_TREE, notesAppManifest, notesManifest, PNG_BYTES, refusal, textBytes, WAV_BYTES } from './testing'
 import { SHIPPED_FONTS } from './videoFonts'
 
 const NOT_STARTED = 'Dez started no job.'
 
-function invoke(parameters: Record<string, unknown>) {
-  return invokeCall(appsArgs('invoke', parameters), CONVERSATION)
+function invoke(parameters: Record<string, unknown>, sections = CONVERSATION) {
+  return invokeCall(appsArgs('invoke', parameters), sections)
 }
 
 describe('invokeCall', () => {
@@ -78,20 +79,28 @@ describe('invokeCall', () => {
     expect(invoke({ name: 'notes', inputs: '@d' }).inputs.map(({ id, name }) => [id, name])).toStrictEqual([['d', 'd.webm']])
   })
 
+  it('takes a font of the user, with its stored file and a copy name that holds only the id and the extension of its type', () => {
+    expect(invoke({ name: 'notes', inputs: '@g @a' }, FONT_CONVERSATION).inputs).toStrictEqual([
+      { kind: 'font', id: 'g', name: 'g.ttf', path: FOCO.src, type: 'font/ttf' },
+      { kind: 'image', id: 'a', name: 'a.jpg', path: '/home/u/.config/dez/assets/images/red.jpg', type: 'image/jpeg' },
+    ])
+  })
+
   it('refuses a name that is no name of an app', () => {
     for (const name of ['My App', '../notes', 'notes/main.ts', '']) {
       expect(refusal(() => invoke({ name, inputs: '@a' })), name).toContain('is no name for an app')
     }
   })
 
-  it('refuses a word of `inputs` that is no id, and an id of no image and no clip', () => {
+  it('refuses a word of `inputs` that is no id, and an id of no image, no clip, and no font, and names the fonts that it can name', () => {
     const noId = refusal(() => invoke({ name: 'notes', inputs: '@a red.jpg' }))
     expect(noId).toContain('"red.jpg"')
     expect(noId).toContain(NOT_STARTED)
 
-    const unknown = refusal(() => invoke({ name: 'notes', inputs: '@a @z @y' }))
-    expect(unknown).toContain('@z, @y name no image and no clip')
+    const unknown = refusal(() => invoke({ name: 'notes', inputs: '@a @z @y' }, FONT_CONVERSATION))
+    expect(unknown).toContain('@z, @y name no image, no clip, and no font of this conversation')
     expect(unknown).toContain(NOT_STARTED)
+    expect(unknown).toContain('the video clip @d, the font @g: call again with these ids')
   })
 
   it('refuses a time limit outside the range of a job', () => {
@@ -101,20 +110,20 @@ describe('invokeCall', () => {
 
 describe('codeRunCall', () => {
   it('gives the code and its time limit, with each input once, in the order of the call', () => {
-    const call = codeRunCall({ code: 'return 1', inputs: '@c @a, @c', timeout_seconds: 20 }, CONVERSATION)
+    const call = codeRunCall({ code: 'return 1', inputs: '@c @a, @c @g', timeout_seconds: 20 }, FONT_CONVERSATION)
 
     expect([call.code, call.timeoutMs]).toStrictEqual(['return 1', 20_000])
-    expect(call.inputs.map(({ id, name }) => [id, name])).toStrictEqual([['c', 'c.webm'], ['a', 'a.jpg']])
+    expect(call.inputs.map(({ id, name }) => [id, name])).toStrictEqual([['c', 'c.webm'], ['a', 'a.jpg'], ['g', 'g.ttf']])
     expect(codeRunCall({ code: 'return 1' }, CONVERSATION).inputs).toStrictEqual([])
   })
 
-  it('refuses a word of `inputs` that is no id, and an id of no image and no clip, and runs nothing', () => {
+  it('refuses a word of `inputs` that is no id, and an id of no image, no clip, and no font, and runs nothing', () => {
     const noId = refusal(() => codeRunCall({ code: 'return 1', inputs: '@a red.jpg' }, CONVERSATION))
     expect(noId).toContain('"red.jpg"')
     expect(noId).toContain('Dez ran nothing.')
 
     const unknown = refusal(() => codeRunCall({ code: 'return 1', inputs: '@z' }, CONVERSATION))
-    expect(unknown).toContain('@z names no image and no clip')
+    expect(unknown).toContain('@z names no image, no clip, and no font')
     expect(unknown).toContain('Dez ran nothing.')
   })
 
@@ -125,8 +134,8 @@ describe('codeRunCall', () => {
 
 // The run of a call of the alias `tool name` with `args`, in CONVERSATION:
 // the image @a, the audio clip @b, the video clips @c and @d.
-function aliasCall(tool: 'audio' | 'video', name: string, args: Record<string, string | number>): InvokeCall {
-  return aliasInvokeCall(aliasOf(tool, name), args, CONVERSATION)
+function aliasCall(tool: 'audio' | 'video', name: string, args: Record<string, string | number>, sections = CONVERSATION): InvokeCall {
+  return aliasInvokeCall(aliasOf(tool, name), args, sections)
 }
 
 const inputIds = (call: InvokeCall) => call.inputs.map(({ id }) => id)
@@ -173,8 +182,9 @@ describe('aliasInvokeCall', () => {
     expect(unknown).toContain('Dez did not run dez-cuts.')
   })
 
-  it('refuses an image, and an audio clip where the parameter takes only video clips', () => {
+  it('refuses an image, a font, and an audio clip where the parameter takes only video clips', () => {
     expect(refusal(() => aliasCall('audio', 'beats', { clips: '@b @a' }))).toContain('@a is an image, and `clips` of audio beats takes only clips with sound.')
+    expect(refusal(() => aliasCall('audio', 'beats', { clips: '@g' }, FONT_CONVERSATION))).toContain('@g is a font, and `clips` of audio beats takes only clips with sound.')
     expect(refusal(() => aliasCall('video', 'cuts', { clips: '@b' }))).toContain('@b is an audio clip, and `clips` of video cuts takes only video clips.')
     expect(refusal(() => aliasCall('video', 'sync', { edit: '@b', song: '@c' }))).toContain('@b is an audio clip, and `edit` of video sync takes only video clips.')
   })
@@ -375,9 +385,9 @@ describe('appRunDescription', () => {
   })
 
   it('holds no path of the file of an input', () => {
-    const text = appRunDescription(invoke({ name: 'notes', inputs: '@a @b @c @d @e @f' }), folders)
+    const text = appRunDescription(invoke({ name: 'notes', inputs: '@a @b @c @d @e @f @g' }, FONT_CONVERSATION), folders)
 
-    expect(['red.jpg', 'sky.png', 'plan.svg', 's1.wav', 'v1.webm', 'assets/', 'clips.example'].filter((part) => text.includes(part))).toStrictEqual([])
+    expect(['red.jpg', 'sky.png', 'plan.svg', 's1.wav', 'v1.webm', 'k3x9.ttf', 'assets/', 'clips.example'].filter((part) => text.includes(part))).toStrictEqual([])
   })
 
   it('gives a decoded clip the facts of its decoded files, with their paths in the run folder', () => {
@@ -395,13 +405,14 @@ describe('codeRunDescription', () => {
   const folders = { run: '/home/u/.cache/dez/work/w1', work: '/home/u/.config/dez/work/c1', fonts: '/usr/lib/dez/fonts' }
 
   it('tells the copy of each input, the output folder, the work folder, and the fonts, with no app', () => {
-    const call = codeRunCall({ code: 'return 1', inputs: '@c @a' }, CONVERSATION)
+    const call = codeRunCall({ code: 'return 1', inputs: '@c @a @g' }, FONT_CONVERSATION)
 
     expect(JSON.parse(codeRunDescription(call, folders))).toStrictEqual({
       kind: 'code',
       inputs: [
         { id: 'c', kind: 'video', type: 'video/webm', path: '/home/u/.cache/dez/work/w1/c.webm' },
         { id: 'a', kind: 'image', type: 'image/jpeg', path: '/home/u/.cache/dez/work/w1/a.jpg' },
+        { id: 'g', kind: 'font', type: 'font/ttf', path: '/home/u/.cache/dez/work/w1/g.ttf' },
       ],
       outputFolder: '/home/u/.cache/dez/work/w1/output',
       workFolder: '/home/u/.config/dez/work/c1',
@@ -412,10 +423,10 @@ describe('codeRunDescription', () => {
 
 describe('invokeInputsText', () => {
   it('names each input by its kind and its id, in the order of the call, and where the code of the kind of app finds them', () => {
-    const { inputs } = invoke({ name: 'notes', inputs: '@c @a @b' })
+    const { inputs } = invoke({ name: 'notes', inputs: '@c @a @b @g' }, FONT_CONVERSATION)
 
-    expect(invokeInputsText(inputs, 'script')).toBe('The inputs of the run, in the order of dez.inputs: the video clip @c, the image @a, the audio clip @b.')
-    expect(invokeInputsText(inputs, 'ui')).toBe('The inputs of the run, in the order of run.inputs: the video clip @c, the image @a, the audio clip @b.')
+    expect(invokeInputsText(inputs, 'script')).toBe('The inputs of the run, in the order of dez.inputs: the video clip @c, the image @a, the audio clip @b, the font @g.')
+    expect(invokeInputsText(inputs.slice(0, 3), 'ui')).toBe('The inputs of the run, in the order of run.inputs: the video clip @c, the image @a, the audio clip @b.')
   })
 
   it('tells of a run with no input', () => {
@@ -425,11 +436,20 @@ describe('invokeInputsText', () => {
 
 describe('frameInputs', () => {
   it('gives the handler of a page the id, the kind, and the type of each input, and nothing of its file', () => {
-    expect(frameInputs(invoke({ name: 'notes', inputs: '@c @a @d' }).inputs)).toStrictEqual([
+    expect(frameInputs(pageInputs(invoke({ name: 'notes', inputs: '@c @a @d' })))).toStrictEqual([
       { id: 'c', kind: 'video', type: 'video/webm' },
       { id: 'a', kind: 'image', type: 'image/jpeg' },
       { id: 'd', kind: 'video', type: 'video/webm' },
     ])
+  })
+})
+
+describe('pageInputs', () => {
+  it('refuses a font, as the page of an app gets no font', () => {
+    const font = refusal(() => pageInputs(invoke({ name: 'notes', inputs: '@a @g' }, FONT_CONVERSATION)))
+
+    expect(font).toContain('@g is a font, and /apps/notes is a UI app: the page of an app gets no font.')
+    expect(font).toContain(NOT_STARTED)
   })
 })
 

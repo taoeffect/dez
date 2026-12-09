@@ -4,11 +4,11 @@ import { ClipReadError } from '../model/chat/mediaFiles'
 import type { Section } from '../model/chat/types'
 import { conversationAssets } from '../model/streams/mediaRequest'
 import { user } from '../model/streams/testing'
-import { AppCallError, clipNotReadText, imageNotReadText, SaveNotStoredError, unknownAssetText, type SavedAppFile, type SavedAssetAnswer } from '../model/tools/appBridge'
+import { AppCallError, clipNotReadText, fontNotForPageText, imageNotReadText, SaveNotStoredError, unknownAssetText, type SavedAppFile, type SavedAssetAnswer } from '../model/tools/appBridge'
 import { SaveCount } from '../model/tools/appInvoke'
 import type { AppCardFacts } from '../model/tools/appShow'
 import { APP_RUN_MAX_OUTPUT_FILES, type AppListRow } from '../model/tools/appsTool'
-import { CONVERSATION, PNG_BYTES, SONG, textBytes, WAV_BYTES } from '../model/tools/testing'
+import { CONVERSATION, FONT_CONVERSATION, PNG_BYTES, SONG, textBytes, WAV_BYTES } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
 import { ExplainedError } from '../utils/errorText'
 import { APP_DIR, appFiles, builtInAppFiles, fakeAppFiles, failureOf, FILE_ID, native, resetNative, RESOURCE_DIR } from './testing'
@@ -303,6 +303,13 @@ describe('dez.controller/apps/readAsset', () => {
     expect((error as Error).message).toContain('the image @a')
     expect((error as Error).message).not.toContain('/home/u')
     expect(readImages).toStrictEqual([])
+  })
+
+  it('refuses a font, as the page of an app gets no font', async () => {
+    const error = await failureOf(readAsset('g', FONT_CONVERSATION))
+
+    expect(error).toBeInstanceOf(AppCallError)
+    expect((error as Error).message).toBe(fontNotForPageText('g'))
   })
 
   it('tells the page of a file that Dez could not read, with no path, and logs the read', async () => {

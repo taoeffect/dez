@@ -4,7 +4,6 @@ import { countOf, countText } from '../../utils/countText'
 import { longDuration } from '../../utils/durationText'
 import { regExpSource } from '../../utils/regExpSource'
 import { endOf, startOf } from '../../utils/textCut'
-import { FONT_FILE_ENDINGS_TEXT } from '../chat/fontTags'
 import { NATIVE_CANVAS_LIBRARY } from './appManifest'
 import { APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APPS_INVOKE, APPS_SHOW, APPS_TOOL, APPS_VIRTUAL_ROOT, LIBRARIES_TEXT, LIBS_VIRTUAL_ROOT, STORED_TYPES } from './appsTool'
 import { WORK_VIRTUAL_ROOT } from './conversationWork'
@@ -133,8 +132,9 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + '`code` is the body of an async function, so `await` works, and the value that it gives with `return` is the result: '
     + 'a string as it is, JSON data as JSON, and any other value as Deno shows it. What the code writes with `console.log` comes after the result. '
     + '`dez` has five members:\n'
-    + '- `dez.inputs`: one `{ id, kind, type, path }` for each id of `inputs`, in their order. `kind` is "image", "audio", or "video", `type` is the media type, '
-    + 'and `path` is the path of a copy of the file. A change of the copy changes nothing of the image or the clip.\n'
+    + '- `dez.inputs`: one `{ id, kind, type, path }` for each id of `inputs`, in their order. `kind` is "image", "audio", "video", or "font", '
+    + '`type` is the media type ("font/ttf" or "font/otf" for a font), '
+    + 'and `path` is the path of a copy of the file. A change of the copy changes nothing of the asset.\n'
     + '- `dez.outputFolder`: the path of an empty folder. After code that ends with no error, Dez keeps each file directly in it as a new image or clip of the conversation, '
     + `and the result gives their ids. Dez keeps only a file of a type that it stores, which it reads from the first bytes of the file and not from its name ${STORED_TYPES}, `
     + `at most ${APP_RUN_MAX_OUTPUT_FILES} files of one run, and at most ${byteSizeText(APP_RUN_MAX_OUTPUT_BYTES)} for one file. `
@@ -165,9 +165,9 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + `A canvas of ${NATIVE_CANVAS_LIBRARY} must draw with no GPU: \`new Canvas(1280, 720, { gpu: false })\`. The run sees no font of the computer, so a canvas draws text only after `
     + '`const families = useShippedFonts(dez.fonts)` (`useShippedFonts` of `dez-media/canvas`), with `ctx.font` as in ``ctx.font = `bold 48px ${families}` ``. '
     + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
-    + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a ${FONT_FILE_ENDINGS_TEXT} file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
-    + '``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first; '
-    + '`renderScene` takes its path in its `fonts` option. '
+    + 'A font that the user added is an asset with an id, as a picture is: give its id in `inputs`, '
+    + 'then ``FontLibrary.use("My Font", dez.inputs[0].path)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first, '
+    + 'and `renderScene` takes the path in its `fonts` option. '
     + 'In each text that the code gives a tool, Dez cuts a path of a file of the user\'s computer after its start, with the rest of its line '
     + '(`/home/…`, `/tmp/…`, `~/…`): name an image or a clip by its id or its handle, not by the path of its copy, and give a tool a text that needs such a path in a call of your own. '
     + 'The clock and the time zone are those of the user\'s computer. '
@@ -187,7 +187,7 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     {
       name: 'inputs',
       type: 'string',
-      description: 'The ids of the images and the clips that the code gets, as in "@a @c", in this order: the code finds a copy of each one in `dez.inputs`. '
+      description: 'The ids of the images, the clips, and the fonts that the code gets, as in "@a @c", in this order: the code finds a copy of each one in `dez.inputs`. '
         + 'Leave it out for code with no input.',
       required: false,
     },

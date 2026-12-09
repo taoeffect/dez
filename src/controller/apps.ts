@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import type { Section } from '../model/chat/types'
 import { conversationAssets } from '../model/streams/mediaRequest'
-import { AppCallError, SaveNotStoredError, unknownAssetText, type SavedAppFile, type SavedAssetAnswer } from '../model/tools/appBridge'
+import { AppCallError, fontNotForPageText, SaveNotStoredError, unknownAssetText, type SavedAppFile, type SavedAssetAnswer } from '../model/tools/appBridge'
 import { inputOf, type SaveCount } from '../model/tools/appInvoke'
 import { isBuiltInApp } from '../model/tools/appManifest'
 import { appCardFacts, showCall, type AppCardFacts } from '../model/tools/appShow'
@@ -113,11 +113,13 @@ export default sbp('sbp/selectors/register', {
    *  no file name and no path, also of a linked file. A shown app reads
    *  every image and clip of the conversation that shows it, as its user
    *  sees them all. Throws an `AppCallError`, whose text the page gets, for
-   *  an id of no image and no clip, and for a file that Dez cannot read. */
+   *  an id of no image and no clip, for a font (a page gets no font), and
+   *  for a file that Dez cannot read. */
   async 'dez.controller/apps/readAsset' (id: string, sections: readonly Section[]): Promise<Blob> {
     const assets = conversationAssets(sections)
     const input = inputOf(id, assets)
     if (input === null) throw new AppCallError(unknownAssetText(id, assets))
+    if (input.kind === 'font') throw new AppCallError(fontNotForPageText(id))
     return await assetBlob(input)
   },
 

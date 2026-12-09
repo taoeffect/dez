@@ -2,6 +2,7 @@ import { byteSizeText } from '../../utils/byteSize'
 import { isJsonObject, type JsonObject } from '../../utils/json'
 import { startOf } from '../../utils/textCut'
 import { storedTypeOfBytes, type StoredFileType } from '../chat/fileSignatures'
+import { fontExtension, type FontType } from '../chat/fontTags'
 import { imageExtension, imageMediaType } from '../chat/images'
 import type { Section } from '../chat/types'
 import { conversationAssets, type ConversationAssets } from '../streams/mediaRequest'
@@ -29,10 +30,10 @@ import { SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE } from './appTemp
 import { assetIdWords } from './arguments'
 import { FRAMES_FOLDER_ENDING, isFramesFolderName, sequenceText, type FrameSequence } from './frameSequences'
 import { callDecode, DECODED_TOO_LARGE_TEXT, decodedInputFacts, decodeFailedText, type DecodedClip, type InputDecode } from './inputDecode'
-import { ASSET_NAMES, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind } from './jobs'
+import { ASSET_KIND_NAMES, ASSET_NAMES, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind } from './jobs'
 import { codeTimedOutText, cutCallsParagraphs, endedOutcome, errorAdvice, failedOutcome, jsEvalCall, namesDenoFlag, openJobLines, returnedOutcome, runResultText, skiaCanvasRefused, textForModel, type JsEvalCall, type JsEvalEndLine, type RunClock, type RunOutcome, type RunSubject } from './jsEval'
 import { clipInput, tellUserConsole, type ClipInput, type KeptFile, type ProgramEnd } from './programRuns'
-import { assetText, unknownAssetsText } from './toolInputs'
+import { assetText, unknownAssetsText, type InputWording } from './toolInputs'
 import { ToolError, type SubcommandArguments, type ToolArguments } from './types'
 import { SHIPPED_FONTS } from './videoFonts'
 
@@ -124,12 +125,30 @@ export interface AppImageInput {
   type: string
 }
 
-export type AppInput = AppImageInput | ClipInput
+/** A font of a call, as the code of a script app gets it: a copy of the
+ *  stored font file, whose name holds only the id and the extension of the
+ *  type. `path` is the `src` of its tag; null for a tag with none, which
+ *  names no font file (the copy then fails, `fontInputFile`). */
+export interface AppFontInput {
+  kind: 'font'
+  id: string
+  /** The name of its copy in the run folder. */
+  name: string
+  path: string | null
+  type: FontType
+}
 
-/** The input that the id `id` names; null for an id of no image and no
- *  clip. The name of an image's copy is the id and the extension of the
- *  file's type, as for a clip (`clipInput`), so it tells nothing of the
- *  user's file name. */
+export type AppInput = AppImageInput | ClipInput | AppFontInput
+
+/** An input that the page of a UI app can read: an image or a clip. A
+ *  page gets no font: Dez never gives a font file of the user to its
+ *  webview, which would parse it. */
+export type PageInput = AppImageInput | ClipInput
+
+/** The input that the id `id` names; null for an id of no image, no
+ *  clip, and no font. The name of the copy of an image or a font is the id
+ *  and the extension of the file's type, as for a clip (`clipInput`), so it
+ *  tells nothing of the user's file name. */
 export function inputOf(id: string, assets: ConversationAssets): AppInput | null {
   const path = assets.images.get(id)
   if (path !== undefined) {
@@ -137,13 +156,31 @@ export function inputOf(id: string, assets: ConversationAssets): AppInput | null
     return { kind: 'image', id, name: `${id}.${type === null ? 'bin' : imageExtension(type)}`, path, type: type ?? 'application/octet-stream' }
   }
   const clip = assets.clips.get(id)
-  return clip ? clipInput(clip) : null
+  if (clip) return clipInput(clip)
+  const font = assets.fonts.get(id)
+  return font ? { kind: 'font', id, name: `${id}.${fontExtension(font.type)}`, path: font.src, type: font.type } : null
+}
+
+/** The media type of an input. */
+function inputType(input: AppInput): string {
+  return input.kind === 'image' || input.kind === 'font' ? input.type : input.clip.type
 }
 
 /** An input as the handler of a page gets it (`run.inputs`): no copy and
  *  no path, as the page reads the bytes over the frame bridge. */
-export function frameInputs(inputs: readonly AppInput[]): AppFrameInput[] {
-  return inputs.map((input) => ({ id: input.id, kind: input.kind, type: input.kind === 'image' ? input.type : input.clip.type }))
+export function frameInputs(inputs: readonly PageInput[]): AppFrameInput[] {
+  return inputs.map((input) => ({ id: input.id, kind: input.kind, type: inputType(input) }))
+}
+
+/** The inputs of a call of a UI app (`invokeCall`), which its page reads.
+ *  Throws a `ToolError`, whose text tells the model how to fix the call,
+ *  for a font. */
+export function pageInputs(call: Pick<InvokeCall, 'app' | 'inputs'>): PageInput[] {
+  return call.inputs.map((input) => {
+    if (input.kind !== 'font') return input
+    throw new ToolError(`@${input.id} is a font, and ${call.app.virtual} is a UI app: the page of an app gets no font. `
+      + `Give a font only to a script app or to js_eval, whose code gets a copy of the file. ${NOT_DONE}`)
+  })
 }
 
 /** The run of an app that an `invoke` call asks for. */
@@ -158,8 +195,8 @@ export interface InvokeCall {
   index: AppsPath
   /** The first argument of that function, as the call gave it. */
   parameters: JsonObject
-  /** The images and the clips of the call, each one once, in the order of
-   *  the call. */
+  /** The images, the clips, and the fonts of the call, each one once, in
+   *  the order of the call. */
   inputs: AppInput[]
   timeoutMs: number
   /** The call's own `decode` (`callDecode`); null for a call with
@@ -167,15 +204,31 @@ export interface InvokeCall {
   decode: InputDecode | null
 }
 
-/** A call whose app can run (`checkInvokeTarget`), with the kind of the
- *  app, which picks what runs it, the decode of the run (`runDecode`), and
- *  whether the run may load the native file of skia-canvas
- *  (`runNativeCanvas`). */
-export interface CheckedInvokeCall extends Omit<InvokeCall, 'decode'> {
-  kind: AppKind
+// What a checked call adds to the call: the decode of the run
+// (`runDecode`), and whether the run may load the native file of
+// skia-canvas (`runNativeCanvas`).
+interface CheckedRunFields extends Omit<InvokeCall, 'decode' | 'inputs'> {
   decode: InputDecode
   nativeCanvas: boolean
 }
+
+/** A checked call of a script app, whose code gets copies of every kind
+ *  of input. */
+export interface CheckedScriptCall extends CheckedRunFields {
+  kind: 'script'
+  inputs: AppInput[]
+}
+
+/** A checked call of a UI app, whose page reads only images and clips
+ *  (`pageInputs`). */
+export interface CheckedPageCall extends CheckedRunFields {
+  kind: 'ui'
+  inputs: PageInput[]
+}
+
+/** A call whose app can run (`checkInvokeTarget`), by the kind of the
+ *  app, which picks what runs it. */
+export type CheckedInvokeCall = CheckedScriptCall | CheckedPageCall
 
 /** The error texts of a script run that depend on the call that started
  *  it: an `apps invoke` call (`INVOKE_RUN_TEXTS`), a call of an alias
@@ -224,9 +277,8 @@ function appRunPaths(app: AppsPath): Pick<InvokeCall, 'app' | 'manifest' | 'main
 
 // The inputs of the ids `ids`, in their order, from the assets of the
 // conversation `assets`. Throws a `ToolError` for the ids that name no
-// image and no clip, whose text names the argument `argument` and ends
-// with `notDone`.
-function knownInputs(ids: Iterable<string>, assets: ConversationAssets, argument: string, notDone: string): AppInput[] {
+// input, whose text has the words `wording`.
+function knownInputs(ids: Iterable<string>, assets: ConversationAssets, wording: InputWording): AppInput[] {
   const inputs: AppInput[] = []
   const unknown: string[] = []
   for (const id of ids) {
@@ -234,25 +286,25 @@ function knownInputs(ids: Iterable<string>, assets: ConversationAssets, argument
     if (input) inputs.push(input)
     else unknown.push(id)
   }
-  if (unknown.length > 0) throw new ToolError(unknownAssetsText(unknown, assets, { argument, notDone }))
+  if (unknown.length > 0) throw new ToolError(unknownAssetsText(unknown, assets, wording))
   return inputs
 }
 
-// The images and the clips that the `inputs` of a call name, each one
-// once, in the order of the call, from the sections `sections` of its tab.
-// Throws a `ToolError` for a word that is no id and for an id that names
-// no image and no clip, whose text ends with `notDone`.
+// The images, the clips, and the fonts that the `inputs` of a call name,
+// each one once, in the order of the call, from the sections `sections` of
+// its tab. Throws a `ToolError` for a word that is no id and for an id
+// that names no input, whose text ends with `notDone`.
 function callInputs(args: SubcommandArguments, sections: readonly Section[], notDone: string): AppInput[] {
-  const ids = new Set(assetIdWords(args, 'inputs', 'an image or a clip', `Give the ids of the images and the clips, as in "@a @c". ${notDone}`))
-  return knownInputs(ids, conversationAssets(sections), '`inputs`', notDone)
+  const ids = new Set(assetIdWords(args, 'inputs', 'an image, a clip, or a font', `Give the ids of the images, the clips, and the fonts, as in "@a @c". ${notDone}`))
+  return knownInputs(ids, conversationAssets(sections), { argument: '`inputs`', notDone, fonts: true })
 }
 
 /** The run that an `apps invoke` call asks for, from its checked arguments
  *  and the sections of its tab. Throws a `ToolError`, whose text tells the
  *  model how to fix the call, for a text that is no name of an app, a bad
- *  time limit, an input that names no image and no clip, and a `decode`
- *  that is not valid. It reads no file: `checkInvokeTarget` tells whether
- *  the app can run. */
+ *  time limit, an input that names no image, no clip, and no font, and a
+ *  `decode` that is not valid. It reads no file: `checkInvokeTarget` tells
+ *  whether the app can run. */
 export function invokeCall(args: SubcommandArguments, sections: readonly Section[]): InvokeCall {
   const app = appNamed((typeof args.name === 'string' ? args.name : '').trim())
   const timeoutMs = jobTimeoutMs(args, APP_RUN_DEFAULT_SECONDS)
@@ -265,8 +317,8 @@ export function invokeCall(args: SubcommandArguments, sections: readonly Section
   }
 }
 
-/** A `js_eval` call that Dez can run, with the images and the clips of
- *  its `inputs`, each one once, in the order of the call. */
+/** A `js_eval` call that Dez can run, with the images, the clips, and the
+ *  fonts of its `inputs`, each one once, in the order of the call. */
 export interface CodeRunCall extends JsEvalCall {
   inputs: AppInput[]
 }
@@ -278,7 +330,7 @@ const CODE_NOT_DONE = 'Dez ran nothing.'
  *  sections of its tab (`jsEvalCall`, with the inputs as `invokeCall`
  *  checks them). Throws a `ToolError`, whose text tells the model how to
  *  fix the call, for no code, a bad time limit, and an input that names
- *  no image and no clip. */
+ *  no image, no clip, and no font. */
 export function codeRunCall(args: ToolArguments, sections: readonly Section[]): CodeRunCall {
   return { ...jsEvalCall(args), inputs: callInputs(args, sections, CODE_NOT_DONE) }
 }
@@ -314,11 +366,11 @@ export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: 
     const ids = [...new Set(assetIdWords(args, parameter, what.one, `${form} ${notDone}`))]
     if (ids.length === 0) throw new ToolError(`\`${parameter}\` names no clip. ${form} ${notDone}`)
     if (!many && ids.length > 1) throw new ToolError(`\`${parameter}\` names ${ids.length} clips, and it takes one. ${form} ${notDone}`)
-    for (const input of knownInputs(ids, assets, `\`${parameter}\``, notDone)) {
+    for (const input of knownInputs(ids, assets, { argument: `\`${parameter}\``, notDone })) {
       const { id } = input
-      if (input.kind === 'image' || !kinds.includes(input.kind)) {
-        const article = input.kind === 'video' ? 'a' : 'an'
-        throw new ToolError(`@${id} is ${article} ${ASSET_NAMES[input.kind]}, and \`${parameter}\` of ${call} takes only ${what.many}. ${form} ${notDone}`)
+      if (input.kind === 'image' || input.kind === 'font' || !kinds.includes(input.kind)) {
+        const name = ASSET_KIND_NAMES[input.kind]
+        throw new ToolError(`@${id} is ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}, and \`${parameter}\` of ${call} takes only ${what.many}. ${form} ${notDone}`)
       }
       const other = parameterOf.get(id)
       if (other !== undefined) throw new ToolError(`\`${other}\` and \`${parameter}\` name the same clip @${id}. Give each one a different clip. ${notDone}`)
@@ -456,7 +508,7 @@ function runDezFields(inputs: readonly AppInput[], folders: RunFolders, decoded:
       return {
         id: input.id,
         kind: input.kind,
-        type: input.kind === 'image' ? input.type : input.clip.type,
+        type: inputType(input),
         path: `${folders.run}/${input.name}`,
         ...(clip && decodedInputFacts(clip, folders.run)),
       }

@@ -1,17 +1,18 @@
+import type { AssetKind } from '../chat/assetMentions'
 import type { ClipReadProblem } from '../chat/mediaFiles'
 import type { MediaTagKind } from '../chat/mediaTags'
-import type { ConversationAssets, PromptInput } from '../streams/mediaRequest'
-import { ASSET_NAMES } from './jobs'
+import type { ConversationAssets } from '../streams/mediaRequest'
+import { ASSET_KIND_NAMES, ASSET_NAMES } from './jobs'
 
-// What the tools share about the images and the clips of a conversation
-// that a call takes as its inputs: the text of an `@id` word that names
-// nothing, and the text of a clip that Dez could not read. Each text is a
-// tool result, which goes to the chat provider: it names an image or a
-// clip by its id only.
+// What the tools share about the images, the clips, and the fonts of a
+// conversation that a call takes as its inputs: the text of an `@id` word
+// that names nothing, and the text of an input that Dez could not read.
+// Each text is a tool result, which goes to the chat provider: it names an
+// asset by its id only.
 
-/** An image or a clip in a text for a model, as in `the image @a`. */
-export function assetText({ id, kind }: PromptInput): string {
-  return `the ${ASSET_NAMES[kind]} @${id}`
+/** An asset in a text for a model, as in `the image @a`. */
+export function assetText({ id, kind }: { id: string, kind: AssetKind }): string {
+  return `the ${ASSET_KIND_NAMES[kind]} @${id}`
 }
 
 /** The words of the tool whose argument names its inputs with `@id`. */
@@ -20,22 +21,34 @@ export interface InputWording {
   argument: string
   /** What Dez did not do for the call, as a sentence. */
   notDone: string
+  /** Whether the argument takes fonts too: then the text names the fonts
+   *  of the conversation with its images and its clips. */
+  fonts?: boolean
 }
 
 /** The error text of a call whose argument names the assets `unknownIds`
- *  (ids, without the @), which no image and no clip of the conversation
- *  `assets` has: it tells what Dez did not do, and the ids that the call
- *  can name. */
-export function unknownAssetsText(unknownIds: readonly string[], assets: ConversationAssets, { argument, notDone }: InputWording): string {
+ *  (ids, without the @), which no input of the conversation `assets` has
+ *  (no image and no clip, nor a font when the argument takes fonts): it
+ *  tells what Dez did not do, and the ids that the call can name. */
+export function unknownAssetsText(unknownIds: readonly string[], assets: ConversationAssets, { argument, notDone, fonts = false }: InputWording): string {
   const unknown = unknownIds.map((id) => `@${id}`)
-  const lead = `${unknown.join(', ')} ${unknown.length === 1 ? 'names' : 'name'} no image and no clip of this conversation`
+  const what = fonts ? 'no image, no clip, and no font' : 'no image and no clip'
+  const lead = `${unknown.join(', ')} ${unknown.length === 1 ? 'names' : 'name'} ${what} of this conversation`
   const known = [
     ...Array.from(assets.images.keys(), (id) => assetText({ id, kind: 'image' })),
     ...Array.from(assets.clips.values(), assetText),
+    ...(fonts ? Array.from(assets.fonts.keys(), (id) => assetText({ id, kind: 'font' })) : []),
   ]
   return known.length === 0
     ? `${lead}: it has none, so ${argument} can name no input. ${notDone}`
     : `${lead}. ${notDone} The conversation has ${known.join(', ')}: call again with these ids.`
+}
+
+/** The error result of a call whose input font `id` Dez cannot read: its
+ *  tag names no stored font of this Dez folder, or the file is gone. */
+export function unreadableFontText(id: string): string {
+  return `Dez cannot read the file of the font @${id}: the file is gone or moved, or Dez may not read it. `
+    + 'This is not a fault of the call. Tell the user, who can paste or drop the font again (it then gets a new id).'
 }
 
 /** Why a call whose argument holds the `@id` words `unknownIds`, which

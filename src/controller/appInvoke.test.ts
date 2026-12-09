@@ -1,11 +1,12 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { fontTagText } from '../model/chat/fontTags'
 import type { DrawnImage, DrawnMediaType, ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
 import type { Section } from '../model/chat/types'
 import { user } from '../model/streams/testing'
 import { ALIAS_TIMEOUT_MS, aliasRunTexts } from '../model/tools/appAliases'
 import { APP_READ_ASSET, APP_SAVE_ASSET, APP_STOPPED_TEXT, AppCallError, notAnInputText, SaveNotStoredError, type AppFrameEnd, type AppFrameRun, type SavedAssetAnswer } from '../model/tools/appBridge'
-import { APP_PAGE_LOADS_STATE, APP_RUNS_STATE, scriptOutputNotStoredText, invokeCall, invokeInputsText, INVOKE_RUN_TEXTS, type CheckedInvokeCall } from '../model/tools/appInvoke'
+import { APP_PAGE_LOADS_STATE, APP_RUNS_STATE, scriptOutputNotStoredText, invokeCall, invokeInputsText, INVOKE_RUN_TEXTS, pageInputs, type CheckedInvokeCall, type CheckedPageCall } from '../model/tools/appInvoke'
 import { MANIFEST_MAX_BYTES } from '../model/tools/appManifest'
 import { APP_RUN_MAX_DECODED_BYTES, APP_RUN_MAX_OUTPUT_FILES, APPS_MAX_ENTRIES } from '../model/tools/appsTool'
 import { assetProbeArgs } from '../model/tools/assetFacts'
@@ -15,7 +16,8 @@ import { APP_DECODES_STATE, clipDecodeArgs, DECODE_NOT_PROBED_DETAILS, DECODED_T
 import { jobStartedText, jobTimedOutText } from '../model/tools/jobs'
 import { JS_EVAL_OUTPUT_BYTES, JS_EVAL_RUNNER, JS_EVAL_RUNNER_FILE, RUN_DESCRIPTION_FILE } from '../model/tools/jsEval'
 import { PROGRAM_READS_INPUTS, programNotStartedText } from '../model/tools/programRuns'
-import { aliasOf, appsArgs, CONVERSATION, CONVERSATION_ID, FILM, OPUS, PNG_BYTES, probeOutput, protocolLine, RED, SKY, SONG, textBytes, VP9, WAV_BYTES, withoutJobDurations } from '../model/tools/testing'
+import { aliasOf, appsArgs, CONVERSATION, CONVERSATION_ID, FILM, FOCO, FONT_CONVERSATION, OPUS, PNG_BYTES, probeOutput, protocolLine, RED, SKY, SONG, textBytes, VP9, WAV_BYTES, withoutJobDurations } from '../model/tools/testing'
+import { unreadableFontText } from '../model/tools/toolInputs'
 import type { ToolRunResult } from '../model/tools/types'
 import { FFPROBE_TIMEOUT_MS } from '../model/tools/videoTool'
 import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
@@ -47,8 +49,11 @@ import {
   STOP,
   writes,
 } from './testing'
-// Side-effect import: registers `dez.controller/tools/run`.
+// Side-effect imports: register `dez.controller/tools/run`, and
+// `dez.controller/fonts/facts`, which tells whether a font input has its
+// stored file.
 import './tools'
+import './fonts'
 
 // The run of an `apps invoke` call, from the checked call to the outcome
 // of its job, on the stub native side. The texts and the rules of a call,
@@ -185,8 +190,9 @@ function runJob(call = invoke(), signal: AbortSignal = running()) {
   return runScriptJob({ kind: 'app', call }, { toolName: 'apps', texts: INVOKE_RUN_TEXTS }, CONVERSATION_ID, signal, (state) => states.push(state), (asset) => keptAssets.push(asset))
 }
 
-function uiCall(parameters: Record<string, unknown> = {}, sections = CONVERSATION): CheckedInvokeCall {
-  return { ...invoke(parameters, sections), kind: 'ui' }
+function uiCall(parameters: Record<string, unknown> = {}, sections = CONVERSATION): CheckedPageCall {
+  const call = invokeCall(appsArgs('invoke', { name: 'notes', ...parameters }), sections)
+  return { ...call, kind: 'ui', inputs: pageInputs(call), decode: call.decode ?? NO_DECODE, nativeCanvas: false }
 }
 
 function runFrameJob(call = uiCall(), signal: AbortSignal = running()) {
@@ -234,6 +240,19 @@ describe('checkedAppRun', () => {
 
     expect(call.kind).toBe('ui')
     expect(call.index.virtual).toBe('/apps/notes/index.html')
+  })
+
+  it('refuses a font input of a UI app, and gives it to a script app', async () => {
+    const call = invokeCall(appsArgs('invoke', { name: 'notes', inputs: '@a @g' }), FONT_CONVERSATION)
+    fakeAppFiles(appFiles('notes', { 'index.html': '<!doctype html>\n' }, 'ui'))
+
+    const refusal = await refusalOf(checkedAppRun(call))
+
+    expect(refusal).toContain('@g is a font, and /apps/notes is a UI app')
+    expect(refusal).toContain('Dez started no job.')
+
+    fakeAppFiles(appFiles('notes', { 'main.ts': MAIN }))
+    expect((await checkedAppRun(call)).inputs.map(({ id, kind }) => [id, kind])).toStrictEqual([['a', 'image'], ['g', 'font']])
   })
 
   it('gives the decode of the manifest of a script app, or the decode of the call in its place', async () => {
@@ -461,6 +480,32 @@ describe('runScriptJob', () => {
     native.fileSize = () => null
 
     expect(await refusalOf(runJob(invoke({ inputs: '@a' })))).toBe(unreadableImageText('a'))
+    expect(native.runs).toStrictEqual([])
+    deletedWorkFolder()
+  })
+
+  it('gives a stored font of the user as a copy of its file, with its type and the path of its copy', async () => {
+    fakeAppFiles({ 'assets/fonts/k3x9.ttf': 'FONT' })
+    native.program = returns('done')
+
+    await runJob(invoke({ inputs: '@g' }, FONT_CONVERSATION))
+
+    const folder = deletedWorkFolder()
+    expect(native.runs[0].run.inputs).toStrictEqual([{ name: 'g.ttf', source: FOCO.src }])
+    expect(runDescription(folder).inputs).toStrictEqual([{ id: 'g', kind: 'font', type: 'font/ttf', path: `${CACHE_DIR}/${folder}/g.ttf` }])
+  })
+
+  // Dez reads no file through a font tag but a stored font of this Dez
+  // folder (`storedFontFile`).
+  it.each([
+    ['a font whose stored file is gone', {}, FONT_CONVERSATION],
+    ['a font tag that names the font folder of another home', { 'assets/fonts/k3x9.ttf': 'FONT' }, [user('u1', fontTagText({ ...FOCO, src: '/home/other/.config/dez/assets/fonts/k3x9.ttf' }))]],
+    ['a font tag that names a file of the computer', { 'assets/fonts/k3x9.ttf': 'FONT' }, [user('u1', fontTagText({ ...FOCO, src: '/home/u/Fonts/k3x9.ttf' }))]],
+    ['a font tag with no file', { 'assets/fonts/k3x9.ttf': 'FONT' }, [user('u1', fontTagText({ ...FOCO, src: null }))]],
+  ])('runs no program for %s', async (_, files, sections) => {
+    fakeAppFiles(files)
+
+    expect(await refusalOf(runJob(invoke({ inputs: '@g' }, sections)))).toBe(unreadableFontText('g'))
     expect(native.runs).toStrictEqual([])
     deletedWorkFolder()
   })

@@ -3,7 +3,6 @@ import { countOf, countText } from '../../utils/countText'
 import { oneLineCut } from '../../utils/oneLineCut'
 import { seriesText } from '../../utils/seriesText'
 import { startOf } from '../../utils/textCut'
-import { FONT_FILE_ENDINGS_TEXT } from '../chat/fontTags'
 import { searchTerms, textMatches } from '../textSearch'
 import { APP_HANDLER_EXAMPLE, APP_READ_ASSET, APP_RUN_FRAME_SIZE, APP_SAVE_ASSET } from './appBridge'
 import { APP_KINDS, BUILT_IN_APP_PREFIX, isAppName, isBuiltInApp, MANIFEST_FILE, MANIFEST_MAX_BYTES, MAX_DESCRIPTION_LENGTH, NATIVE_CANVAS_LIBRARY, NATIVE_FIELD_EXAMPLE, parseAppManifest, UNKNOWN_APP_KIND, type AppKind, type AppManifest, type ListedAppKind } from './appManifest'
@@ -225,7 +224,8 @@ const INVOKE_UI_HELP = `A UI app runs as its page (${UI_INDEX_FILE}), which Dez 
   + 'The value that the handler returns is the result of the job (a string as it is, any other value as JSON), '
   + 'and what the page writes to the console comes after it, with the errors that nothing caught. '
   + `Load each script file of the page with \`crossorigin\`, as in ${UI_OWN_SCRIPT_TAG}, or as a module: the result has no details of an error of a script file that the page loads in another way. `
-  + '`parameters` is the object of the call. `run.inputs` has one `{ id, kind, type }` for each id of `inputs`, in their order. The page has two calls of Dez:\n'
+  + '`parameters` is the object of the call. `run.inputs` has one `{ id, kind, type }` for each id of `inputs`, in their order: images and clips, as a page gets no font. '
+  + 'The page has two calls of Dez:\n'
   + `- \`await dez.sbp('${APP_READ_ASSET}', id)\` gives the bytes of an input as a Blob. A run reads only its inputs.\n`
   + `- \`await dez.sbp('${APP_SAVE_ASSET}', bytes)\` saves ${SAVE_BYTES} as a new image or clip of the conversation, by the rules of an output file of a script app `
   + `(the type from the first bytes, at most ${APP_RUN_MAX_OUTPUT_FILES} saves of one run, at most ${byteSizeText(APP_RUN_MAX_OUTPUT_BYTES)} for one). `
@@ -249,8 +249,9 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + `The run calls the default export of ${SCRIPT_MAIN} with two arguments, \`(parameters, dez)\`, and waits for its promise. `
   + 'The value that the function returns is the result of the job: a string as it is, JSON data as JSON, and any other value as Deno shows it. '
   + 'What the code writes with `console.log` comes after it. `parameters` is the object of the call. `dez` has six members:\n'
-  + '- `dez.inputs`: one `{ id, kind, type, path }` for each id of `inputs`, in their order. `kind` is "image", "audio", or "video", `type` is the media type, '
-  + 'and `path` is the path of a copy of the file. A change of the copy changes nothing of the image or the clip. '
+  + '- `dez.inputs`: one `{ id, kind, type, path }` for each id of `inputs`, in their order. `kind` is "image", "audio", "video", or "font", '
+  + '`type` is the media type ("font/ttf" or "font/otf" for a font), '
+  + 'and `path` is the path of a copy of the file. A change of the copy changes nothing of the asset. '
   + 'When the run decodes its clips (`decode`), each clip also has the facts of its decoded files, `audio` and `frames`.\n'
   + '- `dez.outputFolder`: the path of an empty folder. After a run that ends with no error, Dez keeps each file directly in it as a new image or clip of the conversation, '
   + `and the result gives their ids. Dez keeps only a file of a type that it stores, which it reads from the first bytes of the file and not from its name ${STORED_TYPES}, `
@@ -291,9 +292,9 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + '`const families = useShippedFonts(dez.fonts)` (`import { useShippedFonts } from "dez-media/canvas"`). It returns the shipped families as one list for `ctx.font`, '
   + 'which draws each script that the fonts cover, as in ``ctx.font = `bold 48px ${families}` ``; a family of `dez.fonts` alone draws only its own scripts. '
   + 'The list leaves out the poster fonts (`display: true`): a text draws with one only when it names it first, as in ``ctx.font = `96px "Bebas Neue", ${families}` ``. '
-  + `A font file of the user is in ${WORK_VIRTUAL_ROOT}/ (a ${FONT_FILE_ENDINGS_TEXT} file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): `
-  + '``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first; '
-  + '`renderScene` takes its path in its `fonts` option. '
+  + 'A font that the user added is an asset with an id, as a picture is: give its id in `inputs`, '
+  + 'then ``FontLibrary.use("My Font", dez.inputs[0].path)`` (`FontLibrary` of skia-canvas) gives it the family "My Font", which `ctx.font` then names first, '
+  + 'and `renderScene` takes the path in its `fonts` option. '
   + 'Some file calls fail in the sandbox: a rename or a hard link from one folder to another (copy the file, then delete the old one), '
   + '`Deno.chmod`, `Deno.utime`, `Deno.symlink`, and `Deno.watchFs`. '
   + 'In each text that the code gives a tool, Dez cuts a path of a file of the user\'s computer after its start, with the rest of its line: '
@@ -572,8 +573,9 @@ export const APPS_TOOL: SubcommandTool<SubcommandParameter> = {
         {
           name: 'inputs',
           type: 'string',
-          description: 'The ids of the images and the clips that the run gets, as in "@a @c", in this order: '
+          description: 'The ids of the images, the clips, and the fonts that the run gets, as in "@a @c", in this order: '
             + 'the code of a script app finds a copy of each one in `dez.inputs`, and the handler of a UI app finds each one in `run.inputs`. '
+            + 'A UI app takes no font. '
             + 'Leave it out for a run with no input.',
           required: false,
         },

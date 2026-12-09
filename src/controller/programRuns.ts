@@ -1,4 +1,5 @@
 import sbp from '@sbp/sbp'
+import type { StoredFontFacts } from '../model/chat/fontTags'
 import { IMAGE_FOLDERS } from '../model/chat/images'
 import { ClipReadError, MAX_SAVED_CLIP_BYTES } from '../model/chat/mediaFiles'
 import { MEDIA_FOLDERS, type MediaTagData } from '../model/chat/mediaTags'
@@ -15,7 +16,7 @@ import {
   type ProgramEnd,
   type ShippedProgram,
 } from '../model/tools/programRuns'
-import { clipReadProblemText } from '../model/tools/toolInputs'
+import { clipReadProblemText, unreadableFontText } from '../model/tools/toolInputs'
 import { ToolError } from '../model/tools/types'
 import { FFMPEG_OUTPUT_BYTES } from '../model/tools/videoTool'
 import { workFolderPath } from '../model/tools/workFolders'
@@ -132,6 +133,22 @@ export async function conversationWorkForms(conversationId: string, toolName: st
  *  `ToolError` for an image whose file Dez cannot read. */
 export async function imageInputAsIs({ id, name, path }: { id: string, name: string, path: string }): Promise<BundledToolInput> {
   if (await readableFileSize(path) === null) throw new ToolError(unreadableImageText(id))
+  return { name, source: path }
+}
+
+/** The file of an input font for the program: the stored font file of its
+ *  tag, which the run copies under `name`. Throws a `ToolError` for a font
+ *  whose tag names no stored font of this Dez folder, or whose file is
+ *  gone (`dez.controller/fonts/facts`): Dez reads no other file through a
+ *  font tag. */
+export async function fontInputFile({ id, name, path }: { id: string, name: string, path: string | null }): Promise<BundledToolInput> {
+  let facts: StoredFontFacts | null = null
+  try {
+    if (path !== null) facts = await sbp('dez.controller/fonts/facts', path) as StoredFontFacts | null
+  } catch (error) {
+    console.error('Failed to read the facts of an input font of a tool:', error)
+  }
+  if (path === null || facts === null) throw new ToolError(unreadableFontText(id))
   return { name, source: path }
 }
 

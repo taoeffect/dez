@@ -156,6 +156,12 @@ export function unknownAssetText(id: string, assets: ConversationAssets): string
     : `Dez gave no bytes for @${id}: it names no image and no clip of this conversation. The conversation has ${listed(known)}.`
 }
 
+/** The error of a read of the font `id` in a shown app: a page reads only
+ *  images and clips. */
+export function fontNotForPageText(id: string): string {
+  return `Dez gave no bytes for @${id}: it is a font, and Dez gives no font to the page of an app.`
+}
+
 /** The error of a read of an image whose file Dez could not read. */
 export function imageNotReadText(id: string): string {
   return `Dez cannot read the image @${id}: its file is gone or moved, or Dez may not read it.`
