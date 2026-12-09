@@ -501,8 +501,9 @@ function speedParameter(min: unknown, max: unknown, defaultValue?: unknown): Mod
 // it did not load at a model check and no earlier check knew the model
 // (`withKeptClipData` in keptClipData.ts). Only in the second case does a
 // new check help. A format that can tell the two apart refuses only the
-// second case (OpenRouter); one that cannot refuses both (Venice, whose
-// video entries each list a length, at least `Auto`).
+// second case (OpenRouter). Venice refuses every video request with no
+// length: each of its video entries lists one (at least `Auto`), so only
+// the second case leaves a request with none.
 export const NO_VIDEO_LENGTH_MESSAGE = 'Dez does not know which lengths this model takes: the provider\'s model list did not tell them. Check the provider again (Settings › Providers, "Check again").'
 
 // The readers of the fields of a Venice model entry: `spec` reads
