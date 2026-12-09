@@ -7,8 +7,7 @@ import type { MediaTagKind } from './mediaTags'
 // whose stated type Dez cannot trust: the answer of a provider, a file
 // that the code of a model wrote, and a font file that the user adds. Only
 // the types that Dez stores as assets are here (`isImageMediaType`,
-// images.ts; `knownMediaType`, mediaFiles.ts), and the font files that
-// Dez copies as data files (dataFiles.ts).
+// images.ts; `knownMediaType`, mediaFiles.ts; `FONT_TYPES`, fontTags.ts).
 //
 // The check tells what a file claims to be at its start. It does not
 // decode the file, so a file that starts as a PNG and holds no picture

@@ -1,5 +1,5 @@
 import fontsManifest from '../../../src-tauri/fonts/manifest.json'
-import { dataFileExtension, FONT_FILE_ENDINGS_TEXT, isFontFileExtension } from '../chat/dataFiles'
+import { FONT_FILE_ENDINGS_TEXT, isFontFileName } from '../chat/fontTags'
 import type { AppsPath } from './appsTool'
 import { argumentWords, unknownValuesText } from './arguments'
 import { isWorkVirtualPath, WORK_VIRTUAL_ROOT } from './conversationWork'
@@ -10,7 +10,8 @@ import { ToolError, type ToolArguments } from './types'
 // (videoTool.ts). The ffmpeg that Dez ships has no fontconfig, so a run
 // sees no font of the system: only the fonts that Dez ships
 // (src-tauri/fonts/, a resource of the bundle), and the font files of
-// `/work` (a font of the user is a data file, model/chat/dataFiles.ts). A
+// `/work`: a file that the code of a run wrote, or the copy of a font that
+// the user added when a font was a data file (model/chat/fontTags.ts). A
 // call names the fonts that it needs in its `fonts` parameter, and its run
 // gets a copy of each one in the subfolder `fonts` of its run folder
 // (controller/videoTool.ts).
@@ -91,8 +92,7 @@ function workFont(word: string, conversationId: string, notDone: string): RunFon
   if (file === undefined) {
     throw new ToolError(`\`fonts\` names ${path.virtual}, the work folder itself. Name a font file of it by its path, as in "${WORK_VIRTUAL_ROOT}/data-1.ttf". ${notDone}`)
   }
-  const extension = dataFileExtension(file)
-  if (extension === null || !isFontFileExtension(extension)) {
+  if (!isFontFileName(file)) {
     throw new ToolError(`\`fonts\` names ${path.virtual}, which is no font file: Dez gives a run a font file of ${WORK_VIRTUAL_ROOT} only when its name ends in ${FONT_FILE_ENDINGS_TEXT}. ${notDone}`)
   }
   const shipped = SHIPPED_FONTS.find((font) => font.file.toLowerCase() === file.toLowerCase())

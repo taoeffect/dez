@@ -4,11 +4,12 @@ import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { MAX_DATA_FILE_BYTES } from '../../model/chat/dataFiles'
+import { MAX_FONT_FILE_BYTES, fontExtension, fontTagText, type FontType } from '../../model/chat/fontTags'
 import type { DrawnImage, DrawnMediaType, ImageDrawing, ImageSize } from '../../model/chat/imageDrawing'
 import { imageMarkdown } from '../../model/chat/images'
 import { FileTooLargeError, MAX_SAVED_CLIP_BYTES } from '../../model/chat/mediaFiles'
 import { mediaTagText, type MediaTagData, type MediaTagKind } from '../../model/chat/mediaTags'
-import { fontHeader } from '../../model/chat/testing'
+import { fontFile, fontHeader } from '../../model/chat/testing'
 import type { Role } from '../../model/chat/types'
 import { SECTION_SEP, clipboardPasteTransaction, encodePrompt, pillsField, sectionsField } from '../thread/cmEditor'
 import { dropFilePaths, dropFiles, filePasteAndDrop, insertSavedFile, pasteFiles } from './imageInsert'
@@ -33,9 +34,10 @@ interface Toast {
 }
 
 const IMAGE_FOLDER = '/home/u/.config/dez/assets/images'
+const FONT_FOLDER = '/home/u/.config/dez/assets/fonts'
 const PNG_BYTES = new Uint8Array([137, 80, 78, 71])
-const UNSUPPORTED_DROP_MESSAGE = 'Only images, audio and video clips, and data files can be dropped into a conversation. '
-  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, and data files csv, tsv, json, txt, ttf, or otf files.'
+const UNSUPPORTED_DROP_MESSAGE = 'Only images, audio and video clips, fonts, and data files can be dropped into a conversation. '
+  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, fonts ttf or otf files, and data files csv, tsv, json, or txt files.'
 
 let saveCalls: SaveCall[] = []
 let holdSaves = false
@@ -53,6 +55,8 @@ let clipSaves: ClipSave[] = []
 let failingClipSaves = new Set<number>()
 /** The copies of data files, in the order of their saves. */
 let dataSaves: { tabId: string, text: string, extension: string }[] = []
+/** The stored fonts, in the order of their saves. */
+let fontSaves: { bytes: Uint8Array, type: FontType }[] = []
 let incognitoTabs = new Set<string>()
 /** The dropped paths that `dez.controller/images/linkPath` links; it gives
  *  null (copy) for any other path. */
@@ -95,6 +99,11 @@ sbp('sbp/selectors/register', {
   async 'dez.controller/dataFiles/save' (tabId: string, bytes: Uint8Array, extension: string): Promise<string> {
     dataSaves.push({ tabId, text: new TextDecoder().decode(bytes), extension })
     return `/work/data-${dataSaves.length}.${extension}`
+  },
+  // Numbers the stored fonts in the order of their saves.
+  async 'dez.controller/fonts/save' (bytes: Uint8Array, type: FontType): Promise<string> {
+    fontSaves.push({ bytes, type })
+    return storedFontPath(fontSaves.length, type)
   },
   'dez.controller/images/readFile' (path: string, options: { maxBytes?: number }): Promise<File> {
     reads.push([path, options])
@@ -146,6 +155,16 @@ function clipTag(kind: MediaTagKind, type: string, firstByte: number, id: string
   return mediaTagText({ kind, id, type, src: clipPath(kind, firstByte), url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 }
 
+function storedFontPath(number: number, type: FontType): string {
+  return `${FONT_FOLDER}/font${number}.${fontExtension(type)}`
+}
+
+/** The tag that an insert of the font stored as the `number`th puts in the
+ *  doc, with its id. */
+function fontTag(number: number, type: FontType, id: string, name: string | null = null): string {
+  return fontTagText({ id, type, src: storedFontPath(number, type), name, other: [] })
+}
+
 function saveCallOf(firstByte: number): SaveCall {
   const call = saveCalls.find((candidate) => candidate.bytes[0] === firstByte)
   if (!call) throw new Error(`No save of image ${firstByte}`)
@@ -178,7 +197,12 @@ function dataFile(name: string, text: string, type = ''): File {
   return new File([text], name, { type })
 }
 
-/** A file that is no image, no clip, and no data file. */
+/** A TrueType font file `name` whose full name is "Foco Bold". */
+function font(name: string): File {
+  return new File([fontFile([{ nameId: 4, text: 'Foco Bold' }])], name)
+}
+
+/** A file that is no image, no clip, no font, and no data file. */
 function pdf(): File {
   return new File(['%PDF-1.7'], 'report.pdf', { type: 'application/pdf' })
 }
@@ -255,6 +279,7 @@ beforeEach(() => {
   draggedPaths = new Map()
   draggedFileReads = []
   dataSaves = []
+  fontSaves = []
   incognitoTabs = new Set()
   redraw = () => Promise.reject(new Error('No image of another type in this test.'))
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -327,6 +352,21 @@ describe('pasteFiles', () => {
     await vi.waitFor(() => expect(editor.doc()).toBe(`Plot \n${text}\nthis`))
     expect(dataSaves).toStrictEqual([{ tabId: 'tab-2', text: 'a,b\n1,2\n', extension: 'csv' }])
     expect(editor.view.state.selection.main.head).toBe('Plot \n'.length + text.length)
+    expect(toasts).toStrictEqual([])
+  })
+
+  // The name of the user's file can hold private words, and it goes to no
+  // request: the tag has the name that the font itself tells.
+  it('stores a pasted font file and puts its tag on a line of its own, with an id and the name from its tables', async () => {
+    const editor = createEditor('Use this', 3)
+
+    expect(paste(editor.view, { files: [font('Draft for Acme.TTF')] })).toBe(true)
+
+    const tag = fontTag(1, 'font/ttf', 'a', 'Foco Bold')
+    await vi.waitFor(() => expect(editor.doc()).toBe(`Use\n${tag}\n this`))
+    expect(fontSaves.map((save) => save.type)).toStrictEqual(['font/ttf'])
+    expect(editor.doc()).not.toContain('Acme')
+    expect(editor.view.state.selection.main.head).toBe('Use\n'.length + tag.length)
     expect(toasts).toStrictEqual([])
   })
 })
@@ -544,12 +584,12 @@ describe('dropFiles', () => {
     holdSaves = true
     const editor = createEditor('first tab', 9)
 
-    drop(editor.view, 9, { files: [png(), clipFile('dance.mp4', 'video/mp4', 21), dataFile('a.csv', 'x')] })
+    drop(editor.view, 9, { files: [png(), clipFile('dance.mp4', 'video/mp4', 21), font('Foco.ttf'), dataFile('a.csv', 'x')] })
     await vi.waitFor(() => expect(saveCalls).toHaveLength(1))
     editor.replaceState(createState('first tab', 9))
     saveCalls[0].finish()
 
-    await vi.waitFor(() => expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Image, clip, and data file not inserted', variant: 'warning' })]))
+    await vi.waitFor(() => expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Image, clip, font, and data file not inserted', variant: 'warning' })]))
     expect(editor.doc()).toBe('first tab')
   })
 
@@ -577,17 +617,20 @@ describe('dropFiles', () => {
   })
 
   // The tools and the code of a model read a data file only in the work
-  // folder, so a drop that links its images and clips copies it.
-  it('copies a dropped data file where it could link, and gives the ids to the images and clips only', async () => {
-    draggedPaths = new Map([['a.png', '/Users/u/a.png'], ['sales.csv', '/Users/u/sales.csv']])
-    linkedPaths = new Set(['/Users/u/a.png', '/Users/u/sales.csv'])
+  // folder, and a font tag names only a stored font, so a drop that links
+  // its images and clips copies both.
+  it('copies a dropped data file and font where it could link, and gives the ids to the images, fonts, and clips only', async () => {
+    draggedPaths = new Map([['a.png', '/Users/u/a.png'], ['sales.csv', '/Users/u/sales.csv'], ['Foco.ttf', '/Users/u/Foco.ttf']])
+    linkedPaths = new Set(['/Users/u/a.png', '/Users/u/sales.csv', '/Users/u/Foco.ttf'])
     const editor = createEditor('one two', 0)
 
-    drop(editor.view, 4, { files: [png('a.png', 1), dataFile('sales.csv', 'a,b\n'), clipFile('dance.mp4', 'video/mp4', 21)] })
+    drop(editor.view, 4, { files: [png('a.png', 1), dataFile('sales.csv', 'a,b\n'), font('Foco.ttf'), clipFile('dance.mp4', 'video/mp4', 21)] })
 
     const linkedImage = imageMarkdown('/Users/u/a.png', [{ key: 'id', value: 'a' }])
-    await vi.waitFor(() => expect(editor.doc()).toBe(`one \n${linkedImage}\n/work/data-1.csv\n${clipTag('video', 'video/mp4', 21, 'b')}\ntwo`))
+    const text = `${linkedImage}\n/work/data-1.csv\n${fontTag(1, 'font/ttf', 'b', 'Foco Bold')}\n${clipTag('video', 'video/mp4', 21, 'c')}`
+    await vi.waitFor(() => expect(editor.doc()).toBe(`one \n${text}\ntwo`))
     expect(dataSaves).toStrictEqual([{ tabId: 'tab-1', text: 'a,b\n', extension: 'csv' }])
+    expect(fontSaves).toHaveLength(1)
     expect(toasts).toStrictEqual([])
   })
 
@@ -609,29 +652,33 @@ describe('dropFiles', () => {
     expect(toasts[0].message).toContain('50.0 MB')
   })
 
-  // A model cannot read a font file to see that it is broken, so Dez checks
-  // its bytes before the copy.
-  it('copies a font file whose bytes are a font, and leaves out one whose bytes are no font', async () => {
+  // The card and the tools need a font, and a model cannot read a font
+  // file to see that it is broken, so Dez checks the bytes before the save.
+  // The type of the stored font is that of its bytes, not of its ending.
+  it('stores a font file whose bytes are a font, as the type of its bytes, and leaves out one whose bytes are no font', async () => {
     const editor = createEditor('', 0)
 
-    drop(editor.view, 0, { files: [dataFile('Fake.ttf', 'a font, says its name'), new File([fontHeader('OTTO')], 'Title.otf')] })
+    drop(editor.view, 0, { files: [dataFile('Fake.ttf', 'a font, says its name'), new File([fontHeader('OTTO')], 'Title.ttf')] })
 
-    await vi.waitFor(() => expect(editor.doc()).toBe('/work/data-1.otf'))
-    expect(dataSaves.map((save) => save.extension)).toStrictEqual(['otf'])
-    expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Data file not added', variant: 'warning' })])
+    await vi.waitFor(() => expect(editor.doc()).toBe(fontTag(1, 'font/otf', 'a')))
+    expect(fontSaves.map((save) => save.type)).toStrictEqual(['font/otf'])
+    expect(dataSaves).toStrictEqual([])
+    expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Font not added', variant: 'warning' })])
     expect(toasts[0].message).toContain('Fake.ttf: the file is no TrueType or OpenType font')
   })
 
-  it('gives a font file that is too large the advice of a font', async () => {
-    const tooLarge = new File([fontHeader([0, 1, 0, 0])], 'Noto.ttf')
-    Object.defineProperty(tooLarge, 'size', { value: MAX_DATA_FILE_BYTES + 1 })
+  it('leaves out a font file that is larger than the font limit without reading it, with the advice of a font', async () => {
+    const largeRead = vi.fn(() => Promise.resolve(new ArrayBuffer(1)))
+    const tooLarge = font('Noto.ttf')
+    Object.defineProperties(tooLarge, { size: { value: MAX_FONT_FILE_BYTES + 1 }, arrayBuffer: { value: largeRead } })
     const editor = createEditor('', 0)
 
     drop(editor.view, 0, { files: [tooLarge] })
 
-    await vi.waitFor(() => expect(toasts).toHaveLength(1))
+    await vi.waitFor(() => expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Font not added', variant: 'warning' })]))
     expect(toasts[0].message).toContain('Use a smaller font file')
-    expect(dataSaves).toStrictEqual([])
+    expect(largeRead).not.toHaveBeenCalled()
+    expect(fontSaves).toStrictEqual([])
     expect(editor.doc()).toBe('')
   })
 
@@ -679,6 +726,20 @@ describe('dropFilePaths', () => {
     expect(dataSaves).toStrictEqual([{ tabId: 'tab-1', text: 'a\tb\n', extension: 'tsv' }])
     expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Data file not added', variant: 'warning' })])
     expect(toasts[0].message).toContain('big.json')
+  })
+
+  it('reads a dropped font by path up to the font limit, and stores it where it could link', async () => {
+    localFiles = new Map([['/home/u/Fonts/Foco.TTF', font('Foco.TTF')]])
+    largeFiles = new Map([['/home/u/Fonts/Big.otf', MAX_FONT_FILE_BYTES + 1]])
+    linkedPaths = new Set(['/home/u/Fonts/Foco.TTF'])
+    const editor = createEditor('one two', 0)
+
+    dropFilePaths(editor.view, ['/home/u/Fonts/Big.otf', '/home/u/Fonts/Foco.TTF'], { x: 4, y: 0 })
+
+    await vi.waitFor(() => expect(editor.doc()).toBe(`one \n${fontTag(1, 'font/ttf', 'a', 'Foco Bold')}\ntwo`))
+    expect(reads).toStrictEqual([['/home/u/Fonts/Big.otf', { maxBytes: MAX_FONT_FILE_BYTES }], ['/home/u/Fonts/Foco.TTF', { maxBytes: MAX_FONT_FILE_BYTES }]])
+    expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Font not added', variant: 'warning' })])
+    expect(toasts[0].message).toContain('Use a smaller font file')
   })
 
   it('reads the dropped clip files by path, up to the size of the clips that Dez stores, and puts their tags at the drop point', async () => {
@@ -814,7 +875,7 @@ describe('dropFilePaths', () => {
 })
 
 // An incognito request offers no Dez tools, so no model could read a data
-// file (`requestParts`).
+// file (`requestParts`). A font is an asset, as a clip is: the tab takes it.
 describe('data files in an incognito tab', () => {
   it('leaves out the data files of a paste or a drop unread, with one toast, and adds the other files', async () => {
     incognitoTabs = new Set(['tab-1'])
@@ -824,10 +885,10 @@ describe('data files in an incognito tab', () => {
     const editor = createEditor('', 0)
 
     expect(paste(editor.view, { files: [notes, dataFile('b.json', '{}')] })).toBe(true)
-    expect(drop(editor.view, 0, { files: [dataFile('a.csv', 'x'), png()] })).toBe(true)
+    expect(drop(editor.view, 0, { files: [dataFile('a.csv', 'x'), png(), font('Foco.ttf')] })).toBe(true)
     dropFilePaths(editor.view, ['/home/u/a.csv', '/home/u/report.pdf'], { x: 0, y: 0 })
 
-    await vi.waitFor(() => expect(editor.doc()).toBe(reference()))
+    await vi.waitFor(() => expect(editor.doc()).toBe(`${reference()}\n${fontTag(1, 'font/ttf', 'b', 'Foco Bold')}`))
     expect(read).not.toHaveBeenCalled()
     expect(reads).toStrictEqual([])
     expect(dataSaves).toStrictEqual([])

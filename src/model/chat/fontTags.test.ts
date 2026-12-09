@@ -5,6 +5,7 @@ import {
   fontTagRequestText,
   fontTagsForRequest,
   fontTagText,
+  isFontFileName,
   labelFontTags,
   splitFontTags,
   storedFontFile,
@@ -173,5 +174,12 @@ describe('storedFontFile', () => {
     ]) {
       expect(storedFontFile(path, APP_DIR), path).toBeNull()
     }
+  })
+})
+
+describe('isFontFileName', () => {
+  it('takes the font endings in any case, and nothing else', () => {
+    expect(['a.ttf', 'Inter.TTF', 'b.Otf'].map(isFontFileName)).toStrictEqual([true, true, true])
+    expect(['a.ttc', 'b.woff', 'c.woff2', 'ttf', 'a.ttf.zip'].map(isFontFileName)).toStrictEqual([false, false, false, false, false])
   })
 })

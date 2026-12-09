@@ -1,25 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { dataFileExtension, fitsDataFileBytes, nextDataFileName } from './dataFiles'
-import { fontHeader } from './testing'
+import { dataFileExtension, nextDataFileName } from './dataFiles'
 
 describe('dataFileExtension', () => {
-  it('takes the data and font endings in any case, and nothing else', () => {
-    expect(['a.csv', 'b.TSV', 'c.Json', 'notes.txt', 'Inter.TTF', 'b.otf'].map(dataFileExtension)).toStrictEqual(['csv', 'tsv', 'json', 'txt', 'ttf', 'otf'])
-    expect(['report.pdf', 'csv', 'data.csv.gz', 'table.xlsx', 'a.jsonl', 'a.ttc', 'b.woff2'].map(dataFileExtension)).toStrictEqual([null, null, null, null, null, null, null])
-  })
-})
-
-describe('fitsDataFileBytes', () => {
-  it('takes any bytes for a text ending', () => {
-    expect(fitsDataFileBytes(new TextEncoder().encode('a,b\n1,2\n'), 'csv')).toBe(true)
-    expect(fitsDataFileBytes(fontHeader('wOFF'), 'txt')).toBe(true)
+  it('takes the data endings in any case, and nothing else', () => {
+    expect(['a.csv', 'b.TSV', 'c.Json', 'notes.txt'].map(dataFileExtension)).toStrictEqual(['csv', 'tsv', 'json', 'txt'])
+    expect(['report.pdf', 'csv', 'data.csv.gz', 'table.xlsx', 'a.jsonl'].map(dataFileExtension)).toStrictEqual([null, null, null, null, null])
   })
 
-  it('takes either kind of font for either font ending, and nothing else', () => {
-    expect(fitsDataFileBytes(fontHeader('OTTO'), 'ttf')).toBe(true)
-    expect(fitsDataFileBytes(fontHeader([0, 1, 0, 0]), 'otf')).toBe(true)
-    expect(fitsDataFileBytes(new TextEncoder().encode('no font'), 'ttf')).toBe(false)
-    expect(fitsDataFileBytes(fontHeader('wOF2'), 'otf')).toBe(false)
+  // A font is an asset with a tag (fontTags.ts).
+  it('takes no font ending', () => {
+    expect(['Inter.TTF', 'b.otf', 'a.ttc', 'b.woff2'].map(dataFileExtension)).toStrictEqual([null, null, null, null])
   })
 })
 

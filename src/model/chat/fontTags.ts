@@ -1,5 +1,6 @@
 import { fileNameOf } from '../../utils/fileName'
 import { MARKER_ATTRIBUTES, escapeMarkerAttribute, markerAttributes } from '../../utils/markerAttribute'
+import { seriesText } from '../../utils/seriesText'
 import { codeRanges, inCode } from './codeRanges'
 import { stripLiveSentinels } from './content'
 import { IMAGE_ID_SOURCE, type LinkedPathRule } from './images'
@@ -45,6 +46,11 @@ import type { MediaTagAttribute } from './mediaTags'
 //   message keeps its bytes (prompt cache). A tag in code goes in its
 //   request form too: it is text, but its whole text holds the path of the
 //   file.
+// - Before fonts were assets, a dropped font was a data file of the work
+//   folder (dataFiles.ts), and the text held the path of its copy, as
+//   `/work/data-2.ttf`. Such a path stays plain text: no tag, no id, and
+//   no card. `video ffmpeg` still takes it in `fonts` (videoFonts.ts), as
+//   it takes a font file that the code of a run wrote.
 
 /** The name of the tag, for the escape of model text. */
 export const FONT_TAG_NAME = 'dez:font'
@@ -58,6 +64,26 @@ export type FontType = typeof FONT_TYPES[number]
 /** The folder of the stored fonts, relative to the app folder. The path
  *  regex below is built from this name, so nothing else spells it. */
 export const STORED_FONT_FOLDER = 'assets/fonts'
+
+/** The endings of the font files that a paste or a drop stores as fonts.
+ *  Either ending takes either kind of font: the stored copy gets the
+ *  ending of the type of its bytes (`fontExtension`). */
+export const FONT_FILE_EXTENSIONS = ['ttf', 'otf'] as const
+
+export type FontFileExtension = typeof FONT_FILE_EXTENSIONS[number]
+
+/** The endings of the font files, for a text: ".ttf or .otf". */
+export const FONT_FILE_ENDINGS_TEXT = seriesText(FONT_FILE_EXTENSIONS.map((extension) => `.${extension}`), 'or')
+
+/** The largest font file that a paste or a drop stores. A larger file is
+ *  left out without being read. */
+export const MAX_FONT_FILE_BYTES = 50 * 1024 ** 2
+
+/** Whether the name `fileName` ends as a font file, in any case. */
+export function isFontFileName(fileName: string): boolean {
+  const extension = /\.([A-Za-z0-9]+)$/.exec(fileName)?.[1].toLowerCase()
+  return FONT_FILE_EXTENSIONS.some((known) => known === extension)
+}
 
 /** Regex source of the end of every stored font's path: the font folder
  *  and a stored file name with any extension. No capture groups. The
@@ -80,7 +106,7 @@ export function storedFontFile(path: string, appDir: string): string | null {
 }
 
 /** The extension of the stored file of a font of the type `type`. */
-export function fontExtension(type: FontType): 'ttf' | 'otf' {
+export function fontExtension(type: FontType): FontFileExtension {
   return type === 'font/otf' ? 'otf' : 'ttf'
 }
 

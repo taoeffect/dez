@@ -2,8 +2,10 @@ import sbp from '@sbp/sbp'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, dropCursor } from '@codemirror/view'
 import { SENTINEL_CHAR } from '../../model/chat/content'
-import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileExtension, fitsDataFileBytes, isFontFileExtension, type DataFileExtension } from '../../model/chat/dataFiles'
-import { FONT_TAG_NAME } from '../../model/chat/fontTags'
+import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileExtension, type DataFileExtension } from '../../model/chat/dataFiles'
+import { fontTypeOfBytes } from '../../model/chat/fileSignatures'
+import { fontNameFacts } from '../../model/chat/fontNames'
+import { FONT_FILE_EXTENSIONS, FONT_TAG_NAME, MAX_FONT_FILE_BYTES, fontTagText, isFontFileName, type FontType } from '../../model/chat/fontTags'
 import { wholeImageDrawing, type DrawnImage } from '../../model/chat/imageDrawing'
 import { requestParts } from '../../model/chat/incognito'
 import { imageMarkdown, isImageMediaType, isLinkedImagePath, type ImageMediaType } from '../../model/chat/images'
@@ -31,12 +33,15 @@ interface StorableClip {
 }
 
 /** A pasted or dropped file that Dez added: the absolute path of a stored
- *  or linked image or clip (with the kind and media type of a clip), or the
- *  text of the copy of a data file in the work folder of the conversation
- *  (`/work/data-1.csv`, `dez.controller/dataFiles/save`). */
+ *  or linked image or clip (with the kind and media type of a clip), the
+ *  absolute path of a stored font (with its type and its name:
+ *  `dez.controller/fonts/save`), or the text of the copy of a data file in
+ *  the work folder of the conversation (`/work/data-1.csv`,
+ *  `dez.controller/dataFiles/save`). */
 type AddedFile =
   | { kind: 'image', path: string }
   | { kind: 'clip', path: string, clip: StorableClip }
+  | { kind: 'font', path: string, type: FontType, name: string | null }
   | { kind: 'data', path: string }
 
 /** What a pasted or dropped file is to Dez. */
@@ -46,14 +51,16 @@ type FileKind = AddedFile['kind']
 type AddPlan =
   | { kind: 'image' }
   | { kind: 'clip', clip: StorableClip }
+  | { kind: 'font' }
   | { kind: 'data', extension: DataFileExtension }
 
 /** The name of each kind of file in the texts for the user. */
-const KIND_NAMES: Readonly<Record<FileKind, string>> = { image: 'image', clip: 'clip', data: 'data file' }
+const KIND_NAMES: Readonly<Record<FileKind, string>> = { image: 'image', clip: 'clip', font: 'font', data: 'data file' }
 
 /** The dropped files, by path, that are read as images. A dropped file can
- *  be large, so a file that is no image, no clip (`storableClip`), and no
- *  data file (`dataFileExtension`) is left out without being read. */
+ *  be large, so a file that is no image, no clip (`storableClip`), no font
+ *  (`isFontFileName`), and no data file (`dataFileExtension`) is left out
+ *  without being read. */
 const IMAGE_FILE_PATH = /\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|avif|svg|ico|heic|heif|jxl)$/i
 
 /** The start of every text that has an id of the one id sequence: an image
@@ -112,27 +119,29 @@ function showClipTooLargeToast(name: string, size: number): void {
     + 'Make the clip smaller with another app (shorter, or at a lower quality), and add it again.')
 }
 
-/** The warning for a data file that is larger than `MAX_DATA_FILE_BYTES`;
- *  its advice follows the ending of `name`. */
+/** The warning for a font file that is larger than `MAX_FONT_FILE_BYTES`. */
+function showFontTooLargeToast(name: string, size: number): void {
+  showNotAddedToast('font', `Dez cannot add ${name || 'the font'}: the file is ${byteSizeText(size)}, and Dez adds font files of up to ${byteSizeText(MAX_FONT_FILE_BYTES)}. `
+    + 'Use a smaller font file (one face, with fewer scripts), and add it again.')
+}
+
+/** The warning for a data file that is larger than `MAX_DATA_FILE_BYTES`. */
 function showDataTooLargeToast(name: string, size: number): void {
-  const extension = dataFileExtension(name)
-  const advice = extension !== null && isFontFileExtension(extension)
-    ? 'Use a smaller font file (one face, with fewer scripts), and add it again.'
-    : 'Leave out the rows or the fields that the model does not need, or split the file, and add it again.'
-  showNotAddedToast('data', `Dez cannot add ${name || 'the data file'}: the file is ${byteSizeText(size)}, and Dez adds data files of up to ${byteSizeText(MAX_DATA_FILE_BYTES)}. ${advice}`)
+  showNotAddedToast('data', `Dez cannot add ${name || 'the data file'}: the file is ${byteSizeText(size)}, and Dez adds data files of up to ${byteSizeText(MAX_DATA_FILE_BYTES)}. `
+    + 'Leave out the rows or the fields that the model does not need, or split the file, and add it again.')
 }
 
 /** The warning for a font file whose bytes are no font that Dez can use
- *  (`fitsDataFileBytes`). */
+ *  (`fontTypeOfBytes`). */
 function showNotAFontToast(name: string): void {
-  showNotAddedToast('data', `Dez cannot add ${name || 'the font file'}: the file is no TrueType or OpenType font. `
+  showNotAddedToast('font', `Dez cannot add ${name || 'the font file'}: the file is no TrueType or OpenType font. `
     + 'Dez takes one font in a ttf or otf file, not a font collection (ttc) or a web font (woff, woff2). '
     + 'Save the font as a ttf or otf file with a font app, and add it again.')
 }
 
-/** The bytes of a pasted or dropped clip or data file. Null, after a
- *  warning toast, when it cannot be read. */
-async function fileBytes(file: File, kind: 'clip' | 'data'): Promise<Uint8Array | null> {
+/** The bytes of a pasted or dropped clip, font, or data file. Null, after
+ *  a warning toast, when it cannot be read. */
+async function fileBytes(file: File, kind: Exclude<FileKind, 'image'>): Promise<Uint8Array | null> {
   try {
     return new Uint8Array(await file.arrayBuffer())
   } catch (error) {
@@ -203,12 +212,42 @@ async function storeClip(source: File | Promise<File | null>, clip: StorableClip
   }
 }
 
+/** Stores one font file, or the file that `source` gives, in the font
+ *  folder (`dez.controller/fonts/save`), with the type of its bytes and the
+ *  name from its own tables (`fontNameFacts`), never the name of the file.
+ *  A file that is larger than `MAX_FONT_FILE_BYTES` is not read, and one
+ *  whose bytes are no single font (`fontTypeOfBytes`) is not stored: no
+ *  tool and no card could use it, and a model cannot read a font file to
+ *  see that it is broken. Null when it was not stored; the user has seen a
+ *  toast. */
+async function storeFont(source: File | Promise<File | null>): Promise<AddedFile | null> {
+  const file = await source
+  if (!file) return null
+  if (file.size > MAX_FONT_FILE_BYTES) {
+    showFontTooLargeToast(file.name, file.size)
+    return null
+  }
+  const bytes = await fileBytes(file, 'font')
+  if (!bytes) return null
+  const type = fontTypeOfBytes(bytes)
+  if (type === null) {
+    showNotAFontToast(file.name)
+    return null
+  }
+  const { name } = fontNameFacts(bytes)
+  try {
+    return { kind: 'font', path: await sbp('dez.controller/fonts/save', bytes, type) as string, type, name }
+  } catch {
+    // The save selector has logged the error and shown a toast.
+    return null
+  }
+}
+
 /** Copies one data file, or the file that `source` gives, into the work
  *  folder of the conversation of the tab `tabId`
  *  (`dez.controller/dataFiles/save`). A file that is larger than
- *  `MAX_DATA_FILE_BYTES` is not read, and a font file whose bytes are no
- *  font is not copied. Null when it was not copied; the user has seen a
- *  toast. */
+ *  `MAX_DATA_FILE_BYTES` is not read. Null when it was not copied; the user
+ *  has seen a toast. */
 async function storeData(source: File | Promise<File | null>, extension: DataFileExtension, tabId: string): Promise<AddedFile | null> {
   const file = await source
   if (!file) return null
@@ -218,10 +257,6 @@ async function storeData(source: File | Promise<File | null>, extension: DataFil
   }
   const bytes = await fileBytes(file, 'data')
   if (!bytes) return null
-  if (!fitsDataFileBytes(bytes, extension)) {
-    showNotAFontToast(file.name)
-    return null
-  }
   try {
     return { kind: 'data', path: await sbp('dez.controller/dataFiles/save', tabId, bytes, extension) as string }
   } catch {
@@ -231,23 +266,28 @@ async function storeData(source: File | Promise<File | null>, extension: DataFil
 }
 
 /** What Dez adds a pasted file or a file of an HTML5 drop as: an image
- *  (any `image/` type), a clip (`storableClip`), or a data file
- *  (`dataFileExtension`). Null for any other file, which Dez leaves out. */
+ *  (any `image/` type), a clip (`storableClip`), a font (`isFontFileName`),
+ *  or a data file (`dataFileExtension`). Null for any other file, which Dez
+ *  leaves out. */
 function filePlan(file: File): AddPlan | null {
   if (file.type.startsWith('image/')) return { kind: 'image' }
-  return clipOrDataPlan(file.type, file.name)
+  return nonImagePlan(file.type, file.name)
 }
 
 /** What Dez adds a file of a native drop as, by its path: an image by its
- *  extension (`IMAGE_FILE_PATH`), a clip, or a data file, as `filePlan`. */
+ *  extension (`IMAGE_FILE_PATH`), or a clip, a font, or a data file, as
+ *  `filePlan`. */
 function pathPlan(path: string): AddPlan | null {
   if (IMAGE_FILE_PATH.test(path)) return { kind: 'image' }
-  return clipOrDataPlan('', path)
+  return nonImagePlan('', path)
 }
 
-function clipOrDataPlan(type: string, name: string): AddPlan | null {
+// What Dez adds a file that is no image as, by its media type `type` (empty
+// when not known) and its name `name`: a clip, a font, or a data file.
+function nonImagePlan(type: string, name: string): AddPlan | null {
   const clip = storableClip(type, name)
   if (clip) return { kind: 'clip', clip }
+  if (isFontFileName(name)) return { kind: 'font' }
   const extension = dataFileExtension(name)
   return extension && { kind: 'data', extension }
 }
@@ -257,6 +297,7 @@ function clipOrDataPlan(type: string, name: string): AddPlan | null {
 function storeFile(file: File, plan: AddPlan, tabId: string): Promise<AddedFile | null> {
   if (plan.kind === 'image') return storeImage(file)
   if (plan.kind === 'clip') return storeClip(file, plan.clip)
+  if (plan.kind === 'font') return storeFont(file)
   return storeData(file, plan.extension, tabId)
 }
 
@@ -295,10 +336,12 @@ async function linkOrStore(path: string | null | Promise<string | null>, clip: S
 /** Starts to add a file of an HTML5 drop (macOS), as `storeFile` does,
  *  but links an image or a clip when `pathOf` gives its path
  *  (`linkOrStore`). A clip's size is `file.size`: `pairDroppedFiles` gave
- *  only a path with that size. A data file is always copied: the tools and
- *  the code of a model read it in the work folder only. */
+ *  only a path with that size. A font and a data file are always copied: a
+ *  font tag names only a stored font (fontTags.ts), and the tools and the
+ *  code of a model read a data file in the work folder only. */
 function dropFile(file: File, plan: AddPlan, tabId: string, pathOf: () => Promise<string | null>): Promise<AddedFile | null> {
   if (plan.kind === 'image') return linkOrStore(pathOf(), null, () => storeImage(file))
+  if (plan.kind === 'font') return storeFont(file)
   if (plan.kind === 'data') return storeData(file, plan.extension, tabId)
   const { clip } = plan
   return linkOrStore(pathOf(), clip, () => storeClip(file, clip), file.size)
@@ -315,18 +358,20 @@ function dropMayLink(state: EditorState, pos: number): boolean {
   return state.field(sectionsField, false)?.[index]?.role === 'user'
 }
 
-/** Reads a dropped file by its path; a clip or a data file only when it is
- *  not larger than Dez takes (`MAX_SAVED_CLIP_BYTES`,
- *  `MAX_DATA_FILE_BYTES`). Null, after a warning toast, when it cannot be
- *  read or is too large. */
+/** Reads a dropped file by its path; a clip, a font, or a data file only
+ *  when it is not larger than Dez takes (`MAX_SAVED_CLIP_BYTES`,
+ *  `MAX_FONT_FILE_BYTES`, `MAX_DATA_FILE_BYTES`). Null, after a warning
+ *  toast, when it cannot be read or is too large. */
 async function readDroppedFile(path: string, kind: FileKind): Promise<File | null> {
-  const maxBytes = { image: undefined, clip: MAX_SAVED_CLIP_BYTES, data: MAX_DATA_FILE_BYTES }[kind]
+  const maxBytes = { image: undefined, clip: MAX_SAVED_CLIP_BYTES, font: MAX_FONT_FILE_BYTES, data: MAX_DATA_FILE_BYTES }[kind]
   try {
     return await sbp('dez.controller/images/readFile', path, maxBytes === undefined ? {} : { maxBytes }) as File
   } catch (error) {
     console.error(`Failed to read the dropped ${KIND_NAMES[kind]}:`, error)
     if (error instanceof FileTooLargeError && kind === 'data') {
       showDataTooLargeToast(fileNameOf(path), error.size)
+    } else if (error instanceof FileTooLargeError && kind === 'font') {
+      showFontTooLargeToast(fileNameOf(path), error.size)
     } else if (error instanceof FileTooLargeError) {
       showClipTooLargeToast(fileNameOf(path), error.size)
     } else {
@@ -340,33 +385,36 @@ async function readDroppedFile(path: string, kind: FileKind): Promise<File | nul
 }
 
 /** Starts to add a dropped file by its path, as `plan` tells: an image or
- *  a clip linked (when `mayLink`) or stored (`linkOrStore`), or a data file
- *  copied into the work folder of the conversation of the tab `tabId`. */
+ *  a clip linked (when `mayLink`) or stored (`linkOrStore`), a font stored,
+ *  or a data file copied into the work folder of the conversation of the
+ *  tab `tabId`. */
 function dropPath(path: string, plan: AddPlan, tabId: string, mayLink: boolean): Promise<AddedFile | null> {
   const linkPath = mayLink ? path : null
   if (plan.kind === 'image') return linkOrStore(linkPath, null, () => storeImage(readDroppedFile(path, 'image')))
+  if (plan.kind === 'font') return storeFont(readDroppedFile(path, 'font'))
   if (plan.kind === 'data') return storeData(readDroppedFile(path, 'data'), plan.extension, tabId)
   const { clip } = plan
   return linkOrStore(linkPath, clip, () => storeClip(readDroppedFile(path, 'clip'), clip))
 }
 
-/** The text of an added image or clip in the doc, with the id `id`: an
- *  image reference, or a media tag. */
+/** The text of an added image, clip, or font in the doc, with the id `id`:
+ *  an image reference, a media tag, or a font tag. */
 function assetText(file: Exclude<AddedFile, { kind: 'data' }>, id: string): string {
   if (file.kind === 'image') return imageMarkdown(file.path, [{ key: 'id', value: id }])
+  if (file.kind === 'font') return fontTagText({ id, type: file.type, src: file.path, name: file.name, other: [] })
   const { clip, path } = file
   return mediaTagText({ kind: clip.kind, id, type: clip.type, src: path, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
 }
 
-/** The text that puts `text` (image references, media tags, and the paths
- *  of data files, or dropped links) in place of `from`..`to`, and the caret
- *  offset in it. With `ownLines` (a text that holds a media tag, which is a
- *  tag only as a whole line: mediaTags.ts, or the path of a data file,
- *  which the text around it must not lengthen), the text gets lines of its
- *  own. So does it on a line with a sentinel (a section separator, a prompt
- *  pill), which shows no image (`findRenderedImages` in images.ts). This
- *  also keeps a drop on a role pill out of the separator line, which must
- *  hold only the separator. */
+/** The text that puts `text` (image references, media tags, font tags, and
+ *  the paths of data files, or dropped links) in place of `from`..`to`, and
+ *  the caret offset in it. With `ownLines` (a text that holds a media tag
+ *  or a font tag, which is a tag only as a whole line: mediaTags.ts,
+ *  fontTags.ts; or the path of a data file, which the text around it must
+ *  not lengthen), the text gets lines of its own. So does it on a line with
+ *  a sentinel (a section separator, a prompt pill), which shows no image
+ *  (`findRenderedImages` in images.ts). This also keeps a drop on a role
+ *  pill out of the separator line, which must hold only the separator. */
 function insertionText(state: EditorState, { from, to }: DocRange, text: string, ownLines = false): { insert: string, caret: number } {
   const before = state.sliceDoc(state.doc.lineAt(from).from, from)
   const after = state.sliceDoc(to, state.doc.lineAt(to).to)
@@ -377,9 +425,9 @@ function insertionText(state: EditorState, { from, to }: DocRange, text: string,
 }
 
 // The kinds of files counted in a text, as a list in a sentence: `images`,
-// `images and clip`, `image, clips, and data file`.
+// `images and clip`, `image, clips, font, and data file`.
 function kindsText(files: readonly AddedFile[]): string {
-  const words = (['image', 'clip', 'data'] as const).flatMap((kind) => {
+  const words = (['image', 'clip', 'font', 'data'] as const).flatMap((kind) => {
     const count = files.filter((file) => file.kind === kind).length
     return count === 0 ? [] : [count === 1 ? KIND_NAMES[kind] : `${KIND_NAMES[kind]}s`]
   })
@@ -402,16 +450,17 @@ function showNotInsertedToast(stored: readonly AddedFile[], userEvent: 'input.pa
 
 /** Waits for the stores and links of the files of a paste or a drop
  *  (`storeFile`, `dropFile`, `dropPath`), then puts the image references,
- *  the media tags, and the data file paths of the added files (one per
- *  line, in file order) in place of `range` in one transaction, with the
- *  caret after them. The stores are async: the range follows the edits
- *  made meanwhile (`addPendingRange`), and when its text changed, the files
- *  go after it and the new text stays. When the view no longer shows the
- *  doc of the paste or drop (another tab, or a rebuilt state), the stored
- *  files stay stored (and linked files where they are) but are not
- *  inserted, and a toast says so. Each image and clip gets its id at the
- *  dispatch (`newMediaIds`, from the doc as it is then), as a tag with no
- *  id is no tag; so two inserts in flight never take the same id. */
+ *  the media tags, the font tags, and the data file paths of the added
+ *  files (one per line, in file order) in place of `range` in one
+ *  transaction, with the caret after them. The stores are async: the range
+ *  follows the edits made meanwhile (`addPendingRange`), and when its text
+ *  changed, the files go after it and the new text stays. When the view no
+ *  longer shows the doc of the paste or drop (another tab, or a rebuilt
+ *  state), the stored files stay stored (and linked files where they are)
+ *  but are not inserted, and a toast says so. Each image, clip, and font
+ *  gets its id at the dispatch (`newMediaIds`, from the doc as it is then),
+ *  as a tag with no id is no tag; so two inserts in flight never take the
+ *  same id. */
 async function insertFiles(view: EditorView, stores: ReadonlyArray<Promise<AddedFile | null>>, range: DocRange, userEvent: 'input.paste' | 'input.drop'): Promise<void> {
   const replacedText = view.state.sliceDoc(range.from, range.to)
   const id = addPendingRange(view, range)
@@ -488,9 +537,9 @@ function filesToAdd<T>(items: readonly T[], planOf: (item: T) => AddPlan | null)
   return { adds, tabId, unsupported: plans.includes(null), refused }
 }
 
-/** A paste with no plain text and with image, clip, or data files puts
- *  them in place of the main selection; other files are left out. Plain
- *  text wins, so that an app that copies text and a picture of it (an
+/** A paste with no plain text and with image, clip, font, or data files
+ *  puts them in place of the main selection; other files are left out.
+ *  Plain text wins, so that an app that copies text and a picture of it (an
  *  office app) pastes text: the text paste (ThreadEditor.vue, or
  *  CodeMirror's own) takes it. Other paste data is left to CodeMirror. With
  *  many selections only the main one gets the files. */
@@ -505,22 +554,23 @@ export function pasteFiles(event: ClipboardEvent, view: EditorView): boolean {
 }
 
 const CLIP_EXTENSIONS_TEXT = seriesText(CLIP_FILE_EXTENSIONS, 'or')
+const FONT_EXTENSIONS_TEXT = seriesText(FONT_FILE_EXTENSIONS, 'or')
 const DATA_EXTENSIONS_TEXT = seriesText(DATA_FILE_EXTENSIONS, 'or')
 
 function showUnsupportedDropToast(): void {
   sbp('dez.ui/toast', 'app-global', {
-    message: 'Only images, audio and video clips, and data files can be dropped into a conversation. '
-      + `Clips must be ${CLIP_EXTENSIONS_TEXT} files, and data files ${DATA_EXTENSIONS_TEXT} files.`,
+    message: 'Only images, audio and video clips, fonts, and data files can be dropped into a conversation. '
+      + `Clips must be ${CLIP_EXTENSIONS_TEXT} files, fonts ${FONT_EXTENSIONS_TEXT} files, and data files ${DATA_EXTENSIONS_TEXT} files.`,
     duration: 8000,
   })
 }
 
-/** A drop of files puts the image, clip, and data files at the drop point,
- *  and leaves out every other file with a toast. CodeMirror's own drop
- *  would insert each file as text, so a file drop never reaches it. A drag
- *  with no files (text dragged in the editor) is CodeMirror's. The drop
- *  event gives no paths, so they are read once per drop, and only when the
- *  drop has an image or a clip and may link it (`dropMayLink`,
+/** A drop of files puts the image, clip, font, and data files at the drop
+ *  point, and leaves out every other file with a toast. CodeMirror's own
+ *  drop would insert each file as text, so a file drop never reaches it. A
+ *  drag with no files (text dragged in the editor) is CodeMirror's. The
+ *  drop event gives no paths, so they are read once per drop, and only
+ *  when the drop has an image or a clip and may link it (`dropMayLink`,
  *  `dez.controller/images/droppedFilePaths`). */
 export function dropFiles(event: DragEvent, view: EditorView): boolean {
   const data = event.dataTransfer
@@ -545,8 +595,8 @@ export function dropFiles(event: DragEvent, view: EditorView): boolean {
 
 /** A drop from Tauri's native file drop (Linux only: tauri.linux.conf.json,
  *  see run() in src-tauri/src/lib.rs), at `point` in the page. As in
- *  `dropFiles`, the image, clip, and data files go to the drop point and
- *  every other file is left out with a toast; the images and clips are
+ *  `dropFiles`, the image, clip, font, and data files go to the drop point
+ *  and every other file is left out with a toast; the images and clips are
  *  linked (in a user section only: `dropMayLink`), or read by path
  *  (`dropPath`). wry passes a URI that is not a `file://` URI as it is: a
  *  drop with no local path (a link dragged from a browser) goes in as
@@ -568,10 +618,10 @@ export function dropFilePaths(view: EditorView, paths: readonly string[], point:
   if (stores.length > 0) void insertFiles(view, stores, { from: pos, to: pos }, 'input.drop')
 }
 
-/** Paste and drop of images, clips, and data files for the thread editor
- *  (`buildState()` in `ThreadEditor.vue`), and the ids of the images and
- *  clips that a paste or a drop brings in. The window refuses file drops
- *  outside the editor (AppLayout.vue). */
+/** Paste and drop of images, clips, fonts, and data files for the thread
+ *  editor (`buildState()` in `ThreadEditor.vue`), and the ids of the
+ *  images, clips, and fonts that a paste or a drop brings in. The window
+ *  refuses file drops outside the editor (AppLayout.vue). */
 export function filePasteAndDrop(): Extension {
   return [
     pendingRanges(),

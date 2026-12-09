@@ -2,8 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
-import { DATA_FILE_EXTENSIONS, FONT_FILE_ENDINGS_TEXT, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
-import { STORED_FONT_FOLDER } from '../../model/chat/fontTags'
+import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
+import { FONT_FILE_ENDINGS_TEXT, STORED_FONT_FOLDER } from '../../model/chat/fontTags'
 import { IMAGE_FOLDERS } from '../../model/chat/images'
 import { MEDIA_TEMP_LIFETIME_MS } from '../../model/chat/mediaFiles'
 import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from '../../model/chat/mediaTags'
@@ -82,7 +82,7 @@ const NANOGPT_LIMITS = {
 const CHAT_IMAGE_SIDE_TEXT = countText(CHAT_IMAGE_SIDE)
 
 // The data files of the Assets page: the endings that a paste or a drop
-// copies (".csv, .tsv, .json, .txt, .ttf, or .otf"), the largest size, and
+// copies (".csv, .tsv, .json, or .txt"), the largest size, and
 // the name of the first copy in a work folder.
 const DATA_FILE_DOT_ENDINGS = DATA_FILE_EXTENSIONS.map((extension) => `.${extension}`)
 const DATA_FILE_ENDINGS = `${DATA_FILE_DOT_ENDINGS.slice(0, -1).join(', ')}, or ${DATA_FILE_DOT_ENDINGS.at(-1)}`
