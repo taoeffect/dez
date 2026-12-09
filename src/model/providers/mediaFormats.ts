@@ -305,14 +305,36 @@ export interface QuoteNeeds {
   needs: string[]
 }
 
+// The inputs of one request that set its price for an API that prices
+// them (`ClipQuoteFormat.request`): the prompt, and the kind, the use, and
+// the length in seconds (null: Dez cannot tell it) of each input clip, in
+// the order of the request. No clip itself: a price request sends no file.
+export interface QuoteInputs {
+  prompt: string
+  clips: ReadonlyArray<{ kind: MediaTagKind, use: ClipUse, seconds: number | null }>
+}
+
+// A price request that reads the inputs of the request (`QuoteInputs`).
+// Its price is the price of those inputs only, so no cache keeps it.
+export interface InputsQuoteRequest {
+  withInputs: MediaWireRequest
+}
+
 // What a media API tells about the price of one clip before the request.
 export interface ClipQuoteFormat {
   // The request that asks for the price of the clip that
   // `ClipFormat.request` with the same values asks for. `entry` is the
-  // model's entry in the provider's model list. Null: the API has no such
-  // request for the kind or the model; its prices are in its entries then.
-  // `QuoteNeeds`: the API prices the request only with other values.
-  request(kind: ClipKind, baseUrl: string, modelId: string, values: ParameterValues, entry: unknown): MediaWireRequest | QuoteNeeds | null
+  // model's entry in the provider's model list. `inputs`: the inputs of
+  // the request, which only the money gate of a request has
+  // (dez.provider/generateMedia). Null: the API has no such request for
+  // the kind or the model, or for these inputs; its prices are in its
+  // entries then. `QuoteNeeds`: the API prices the request only with
+  // other values. `InputsQuoteRequest`: the request reads `inputs`. For a
+  // model that gets one, a call with no inputs must give no
+  // `MediaWireRequest`: the quote cache keeps the price of a
+  // `MediaWireRequest` by the values alone, and the money gate reads that
+  // cache first.
+  request(kind: ClipKind, baseUrl: string, modelId: string, values: ParameterValues, entry: unknown, inputs?: QuoteInputs): MediaWireRequest | InputsQuoteRequest | QuoteNeeds | null
   // The price in USD in the JSON of a 2xx response to `request` with
   // `values`, for a price that the answer does not count in full. Throws
   // when it holds none.
@@ -1253,11 +1275,19 @@ const veniceFormat: MediaFormat = {
     },
     // The quote endpoints are free and answer `{ quote }`, a price in USD.
     // A Venice video entry holds no price, so the quote is the only source
-    // of it. The schemas allow no field that they do not name.
+    // of it. The schemas allow no field that they do not name. Some prices
+    // are by the inputs of the request (`QuoteInputs`), which only the
+    // money gate has: a music model with a price by the text's length by
+    // the characters of its prompt, the voice changer by the length of its
+    // source clip, and a video-to-video model by its source clip ("Models
+    // priced by source charge by the video you send, so quote them with
+    // your input").
+    // https://docs.venice.ai/pricing
     // https://docs.venice.ai/api-reference/endpoint/video/quote
     // https://docs.venice.ai/api-reference/endpoint/audio/quote
+    // https://docs.venice.ai/api-reference/endpoint/audio/voice-changer/quote
     quote: {
-      request: (kind, baseUrl, modelId, values, entry) => {
+      request: (kind, baseUrl, modelId, values, entry, inputs) => {
         const base = trimTrailingSlashes(baseUrl)
         switch (kind) {
           case 'tts':
@@ -1265,27 +1295,49 @@ const veniceFormat: MediaFormat = {
             return null
           case 'music':
             // A model with a price by the text's length gets a quote only
-            // with the count of the characters, which no one knows before
-            // the request has its text.
-            if (valueAtPath(entry, 'model_spec.pricing.per_thousand_characters') !== undefined) return null
+            // with `character_count`: the characters of the prompt (the
+            // field of the queue body), counted as `textLengthCost` counts
+            // them. The quote rounds the price (250 characters: $0.04, and
+            // $0.029 by the list price; checked live, 2026-12-08), so Dez
+            // asks for it. With no inputs, the list price stays.
+            if (valueAtPath(entry, 'model_spec.pricing.per_thousand_characters') !== undefined) {
+              return inputs ? { withInputs: { url: `${base}/audio/quote`, body: { model: modelId, character_count: Array.from(inputs.prompt).length } } } : null
+            }
             return {
               url: `${base}/audio/quote`,
               body: { model: modelId, ...(values.duration_seconds !== undefined && { duration_seconds: values.duration_seconds }) },
             }
           case 'video':
           case 'imageToVideo':
-            // The price does not depend on the input images, and the
-            // schema has no field for them.
+            // The schema has `image_url` (for `aspect_ratio` auto), but an
+            // input image changes no price (the same quote with no image
+            // and with images of three sizes; checked live, 2026-12-08),
+            // so the quote sends none.
             return { url: `${base}/video/quote`, body: { ...values, model: modelId } }
-          case 'videoToVideo':
-          case 'voiceChange':
-            // The price is by the length of the source clip ("Edit,
-            // motion-control and upscale modes bill by the length of your
-            // source video"; the voice changer by its started minutes). A
-            // quote of an upscale needs the clip itself ("video_url is
-            // required for quotes on this model"), and a price request
-            // sends no clip.
-            return null
+          case 'videoToVideo': {
+            // A model that takes its clip as a reference (Seedance 2.5 Edit,
+            // `clipRules`) is priced by the length of the clip in seconds
+            // (`reference_video_total_duration`, more than 0; a fraction is
+            // fine). A source clip has no quote: the quote needs the clip
+            // itself as `video_url` ("Required to auto-detect duration for
+            // pricing"), and a price request uploads no file.
+            const references = inputs?.clips.filter((clip) => clip.kind === 'video' && clip.use === 'reference') ?? []
+            if (references.length === 0) return null
+            let seconds = 0
+            for (const reference of references) {
+              if (reference.seconds === null) return null
+              seconds += reference.seconds
+            }
+            return { withInputs: { url: `${base}/video/quote`, body: { ...values, model: modelId, reference_video_total_duration: seconds } } }
+          }
+          case 'voiceChange': {
+            // The quote takes whole seconds (a fraction gets a 400), and
+            // Venice bills started minutes of the length that it measures.
+            // With no inputs, the list price (the cheapest tier) stays.
+            const seconds = inputs?.clips.find((clip) => clip.use === 'source')?.seconds
+            if (seconds == null) return null
+            return { withInputs: { url: `${base}/audio/voice-changer/quote`, body: { model: modelId, duration_seconds: Math.ceil(seconds) } } }
+          }
         }
       },
       usd: (data) => {
@@ -1425,6 +1477,16 @@ const veniceFormat: MediaFormat = {
     parseResponse: (_kind, data) => {
       const times = transcriptTimes(data, { words: 'timestamps.word', segments: 'timestamps.segment' })
       return { text: transcriptText(data), ...(times && { times }) }
+    },
+    // A price per second of the clip (`per_audio_second`, the one price of
+    // the entry): "Billed per second of audio". The docs tell no rounding,
+    // so the step of 1 s is a guess.
+    // https://docs.venice.ai/pricing
+    entryPrice: (kind, _values, entry) => {
+      const pricing = valueAtPath(entry, 'model_spec.pricing')
+      if (kind !== 'transcription' || !isRecord(pricing) || Object.keys(pricing).length !== 1) return undefined
+      const usdPerSecond = veniceUsd(pricing.per_audio_second)
+      return usdPerSecond === undefined ? undefined : { byInputLength: { clipKind: 'audio', usdPerSecond: roundedPrice(usdPerSecond), stepSeconds: 1 } }
     },
   },
   listPrice: (kind, values, entry) => {

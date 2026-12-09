@@ -98,12 +98,12 @@ type ClipSource =
 // decode, and the length of a video from its MP4 header; a clip whose
 // length Dez cannot tell gets no length check. An audio clip is decoded
 // only for its WAV copy, a length rule of the model, or a price by its
-// length (`measureAudio`): a decode holds all its samples in memory, and
-// a transcription of a long recording has none of these. A stop of
-// `signal` ends the download of a clip from its URL, and rejects with the
-// stop. Gives the parts, and the length of each clip, in the order of
-// `clips`, for a price by the length of an input clip
-// (`inputLengthCost`).
+// length (`measureAudio`): a decode holds all its samples in memory, so a
+// long recording that a model writes down is decoded only for its price.
+// A stop of `signal` ends the download of a clip from its URL, and
+// rejects with the stop. Gives the parts, and the length of each clip, in
+// the order of `clips`, for a price by the length of an input clip
+// (`inputLengthCost`) or by the inputs (`QuoteInputs`).
 async function inputClipParts(
   modelName: string,
   rules: InputClipRules | undefined,
@@ -581,24 +581,42 @@ function quoteNeedsText(provider: Provider, needs: readonly string[], values: Pa
     + `and these values have ${has.join(', and ')}. Give ${needs.length === 1 ? 'a value' : 'values'} in \`parameters\` to get the price.`
 }
 
+// The input clips of one media request, and the length of each in the
+// same order (`inputClipParts`).
+interface RequestClips {
+  parts: readonly InputClipPart[]
+  lengths: readonly ClipLength[]
+}
+
 // The price in USD of one media request before it goes, as far as
 // Dez can tell it at no cost: a fresh quote of the quote cache, else the
 // answer to the provider's free price request (dez.provider/mediaQuote,
-// which fills that cache), else, for a price by the length of an input
-// clip, that price for the lengths of the input clips of the request
-// (`lengths`), else, for speech with a list price per character, that
-// price for the characters of the prompt. Undefined when no price is
-// known. A price request that fails is only logged: the media request
-// goes all the same. A stop of `input.signal` rejects.
-async function mediaRequestQuote(provider: Provider, input: ProviderGenerateMediaInput, values: ParameterValues, model: ModelInfo | null, lengths: readonly ClipLength[] = []): Promise<number | undefined> {
+// which fills that cache), which gets the prompt and the kind, the use,
+// and the length of each input clip of the request (`clips`) for a
+// provider that prices them, else, for a price by the length of an input
+// clip, that price for the lengths of the input clips, else, for speech
+// with a list price per character, that price for the characters of the
+// prompt. Undefined when no price is known. A price request that fails is
+// only logged: the media request goes all the same. A stop of
+// `input.signal` rejects. The cache holds no price that read the inputs
+// (`ClipQuoteFormat`), so its price is right for any inputs.
+async function mediaRequestQuote(provider: Provider, input: ProviderGenerateMediaInput, values: ParameterValues, model: ModelInfo | null, clips?: RequestClips): Promise<number | undefined> {
   const { kind, modelId, signal } = input
   const cached = sbp('dez.model/modelCache/quote', { providerId: provider.id, modelId, kind, values }) as PriceQuote | null
   if (cached) return cached.usd
   try {
-    const request = () => sbp('dez.provider/mediaQuote', { providerId: provider.id, modelId, kind, parameters: input.parameters }) as Promise<ProviderMediaQuote | null>
+    const request = () => sbp('dez.provider/mediaQuote', {
+      providerId: provider.id,
+      modelId,
+      kind,
+      parameters: input.parameters,
+      ...(clips && {
+        inputs: { prompt: input.prompt, clips: clips.parts.map((part, index) => ({ kind: part.kind, use: part.use, seconds: clips.lengths[index]?.seconds ?? null })) },
+      }),
+    } satisfies ProviderMediaQuoteInput) as Promise<ProviderMediaQuote | null>
     const quote = await (signal ? untilAborted(request, signal) : request())
     if (quote?.usd !== undefined) return quote.usd
-    if (quote?.byInputLength) return inputLengthCost(quote.byInputLength, lengths)
+    if (quote?.byInputLength) return inputLengthCost(quote.byInputLength, clips?.lengths ?? [])
   } catch (error) {
     if (signal?.aborted) throw error
     console.error(`Failed to get the price of a request to ${modelId} of ${provider.name}; the request goes with no known price:`, error)
@@ -980,8 +998,10 @@ export default sbp('sbp/selectors/register', {
   //   gives.
   //
   // Before a request goes, Dez gets its price at no cost
-  // (`mediaRequestQuote`): `beforeSend` and the `sent` step tell it, and
-  // the result's `cost` is the price that the answer tells, else that one.
+  // (`mediaRequestQuote`), by the prompt and the lengths of the input clips
+  // when the provider prices them (a price request sends no file):
+  // `beforeSend` and the `sent` step tell it, and the result's `cost` is
+  // the price that the answer tells, else that one.
   //
   // A provider whose API takes the input files of a request only at a web
   // address (`Provider.inputUpload`) gets each one in an upload first: the
@@ -1124,7 +1144,7 @@ export default sbp('sbp/selectors/register', {
       // limit of `run`.
       if (isTextKind(kind)) {
         const request = provider.textRequest(kind, modelId, { prompt: input.prompt, images, clips: clipParts, values, ...(input.wordTimes && { wordTimes: true }) }, secret)
-        const quote = await mediaRequestQuote(provider, input, values, cachedModel, clipLengths)
+        const quote = await mediaRequestQuote(provider, input, values, cachedModel, { parts: clipParts, lengths: clipLengths })
         signal?.throwIfAborted()
         send(quote)
         const { response, chunks } = await sbp('dez.http/stream', request, requestId) as NativeHttpStreamResult
@@ -1210,7 +1230,7 @@ export default sbp('sbp/selectors/register', {
       // field value that the model needs: the request goes once more with
       // it (`Provider.clipRequestAfterRefusal`).
       const firstRequest = provider.clipRequest(kind, modelId, clipInput)
-      const quote = await mediaRequestQuote(provider, input, values, cachedModel, clipLengths)
+      const quote = await mediaRequestQuote(provider, input, values, cachedModel, { parts: clipParts, lengths: clipLengths })
       signal?.throwIfAborted()
       send(quote)
       const sentAt = Date.now()
@@ -1254,29 +1274,33 @@ export default sbp('sbp/selectors/register', {
   // dez.provider/generateMedia with the same `parameters` asks for, as far
   // as its data tells one, and the model's price records for a provider
   // whose model lists hold no prices. A clip's price comes from a price
-  // request, else from the model's entries; a text's price comes from the
-  // model's entries. When they hold prices that tell no one price, or the
-  // price request needs other values (`QuoteNeeds`; no request goes),
-  // `error` says why. Null when the provider tells none of these: its
-  // model entries hold the prices then.
-  // The requests cost nothing. Rejects when one fails.
+  // request, which also reads `inputs` when the provider prices them, else
+  // from the model's entries; a text's price comes from the model's
+  // entries. When they hold prices that tell no one price, or the price
+  // request needs other values (`QuoteNeeds`; no request goes), `error`
+  // says why. Null when the provider tells none of these: its model
+  // entries hold the prices then. The requests cost nothing. Rejects when
+  // one fails.
   //
   // A price goes into the quote cache (dez.model/modelCache/keepQuote)
   // with the values that the request sends, so every caller fills it. The
   // records and the errors do not: model_cache.json holds no provider data.
+  // Nor does a price that read `inputs`: it is no price of the values alone.
   async 'dez.provider/mediaQuote' (input: ProviderMediaQuoteInput): Promise<ProviderMediaQuote | null> {
     const provider = requireProvider(input.providerId)
     const { kind, modelId } = input
     const values = parameterValues(provider.id, modelId, input.parameters)
     const entry = sbp('dez.model/modelCache/rawModel', provider.id, modelId) as unknown
     let quote: ProviderMediaQuote | null
+    let readsInputs = false
     if (isTextKind(kind)) {
       quote = modelEntryPrice(provider, kind, modelId, values) ?? null
     } else if (isClipKind(kind)) {
-      const priceRequest = provider.clipQuote(kind, modelId, values, entry, await requestSecret(provider))
+      const priceRequest = provider.clipQuote(kind, modelId, values, entry, await requestSecret(provider), input.inputs)
       if (priceRequest && 'needs' in priceRequest) {
         quote = { error: quoteNeedsText(provider, priceRequest.needs, values) }
       } else if (priceRequest) {
+        readsInputs = priceRequest.readsInputs
         quote = { usd: priceRequest.usd(await jsonResponse(provider, priceRequest.request)) }
       } else {
         quote = modelEntryPrice(provider, kind, modelId, values) ?? null
@@ -1293,7 +1317,7 @@ export default sbp('sbp/selectors/register', {
       if (usd === undefined && records === undefined) return null
       quote = { ...(usd !== undefined && { usd }), ...(records !== undefined && { records }) }
     }
-    if (quote?.usd !== undefined) {
+    if (quote?.usd !== undefined && !readsInputs) {
       sbp('dez.model/modelCache/keepQuote', {
         providerId: provider.id,
         modelId,

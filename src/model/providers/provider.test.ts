@@ -2414,7 +2414,21 @@ describe('media model data', () => {
       body: JSON.stringify({ duration: '5s', aspect_ratio: '16:9', model: 'wan' }),
       timeoutMs: 20_000,
     })
-    expect(priceRequest?.usd({ quote: 0.07 })).toBe(0.07)
+    expect([priceRequest?.readsInputs, priceRequest?.usd({ quote: 0.07 })]).toStrictEqual([false, 0.07])
+  })
+
+  // Its price is the price of those inputs only, so no cache may keep it.
+  it('marks a price request that reads the inputs of the request', () => {
+    const quote = veniceLike.clipQuote('voiceChange', 'changer', {}, undefined, key, { prompt: '', clips: [{ kind: 'audio', use: 'source', seconds: 12 }] })
+    const priceRequest = quote && 'request' in quote ? quote : null
+
+    expect([priceRequest?.readsInputs, priceRequest?.request]).toStrictEqual([true, {
+      method: 'POST',
+      url: 'http://localhost:8080/v1/audio/voice-changer/quote',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sk-test' },
+      body: JSON.stringify({ model: 'changer', duration_seconds: 12 }),
+      timeoutMs: 20_000,
+    }])
   })
 
   it('has no price request for a kind or a provider whose media API gives none', () => {

@@ -3,6 +3,7 @@ import type { MessagePart, RequestMessage, ThinkingReplay } from '../chat/types'
 import type { StreamedToolCall } from '../tools/types'
 import type { ChatUsage } from './chatUsage'
 import type { ClipAttachment } from './clipInputs'
+import type { QuoteInputs } from './mediaFormats'
 import type { ParameterValues } from './modelParameters'
 import type { InputLengthPrice } from './modelPrices'
 import type { RequestReader } from './requestReader'
@@ -202,13 +203,18 @@ export interface ProviderGenerateMediaResult {
 }
 
 // The input of dez.provider/mediaQuote: the fields of the
-// dez.provider/generateMedia input that set the price.
-export type ProviderMediaQuoteInput = Pick<ProviderGenerateMediaInput, 'providerId' | 'modelId' | 'kind' | 'parameters'>
+// dez.provider/generateMedia input that set the price, and the inputs of
+// the request for a provider that prices them (`QuoteInputs`; only the
+// money gate of dez.provider/generateMedia has them).
+export interface ProviderMediaQuoteInput extends Pick<ProviderGenerateMediaInput, 'providerId' | 'modelId' | 'kind' | 'parameters'> {
+  inputs?: QuoteInputs
+}
 
 // What dez.provider/mediaQuote tells about the price of one request.
 export interface ProviderMediaQuote {
-  // The price in USD of one request with the input's parameter values.
-  // Absent when the provider's data tells no one price for it.
+  // The price in USD of one request with the input's parameter values, or
+  // with its `inputs` when the provider prices them. Absent when the
+  // provider's data tells no one price for it.
   usd?: number
   // With `usd` or `byInputLength`: what else changes the price, or that it
   // is an estimate.

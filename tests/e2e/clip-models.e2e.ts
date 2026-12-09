@@ -99,7 +99,11 @@ describe('models that change or write down a clip', () => {
       },
     }, {
       heldPaths: [TRANSCRIBE_PATH, VOICE_QUEUE_PATH, VOICE_RETRIEVE_PATH, VIDEO_QUEUE_PATH, VIDEO_RETRIEVE_PATH],
-      jsonAnswers: { [`/${CLIPS.id}/v1/models`]: MODEL_LIST },
+      jsonAnswers: {
+        [`/${CLIPS.id}/v1/models`]: MODEL_LIST,
+        // The free price request before each voice change.
+        [`/${CLIPS.id}/v1/audio/voice-changer/quote`]: { quote: 0.35 },
+      },
     })
     browser = setup.browser
   })

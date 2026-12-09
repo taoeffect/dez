@@ -91,6 +91,30 @@ let audioSeconds: number | Error
 let audioDecodes = 0
 const WAV_COPY = new TextEncoder().encode('RIFF\x08\x00\x00\x00WAVEfmt ')
 
+// A clip of the conversation, with a stored file and a link, whose bytes
+// are `clipFiles[id]`.
+const clip = (kind: 'audio' | 'video', id: string, type: string): ClipAttachment =>
+  ({ kind, id, type, src: `${APP_DIR}/assets/generated/${kind}/${id}.bin`, url: `https://files.example.com/${id}.bin`, expires: null, fetchUrl: null, fetchExpires: null })
+
+// An MP4 file of `seconds`: an `ftyp` box, then a `moov` box that holds
+// only its movie header (`mvhd` version 0, with 1000 units in one second),
+// which is all that mp4Duration.ts reads.
+function mp4Video(seconds: number): Uint8Array {
+  const bytes = new Uint8Array(52)
+  const view = new DataView(bytes.buffer)
+  const box = (offset: number, size: number, type: string) => {
+    view.setUint32(offset, size)
+    bytes.set(new TextEncoder().encode(type), offset + 4)
+  }
+  box(0, 16, 'ftyp')
+  bytes.set(new TextEncoder().encode('isom'), 8)
+  box(16, 36, 'moov')
+  box(24, 28, 'mvhd')
+  view.setUint32(44, 1000)
+  view.setUint32(48, seconds * 1000)
+  return bytes
+}
+
 // Requests to this base URL get HTTP 404; every other server answers.
 const FAILING_BASE_URL = 'http://localhost:9090/v1'
 // No server listens at this base URL, so the native layer gets no answer.
@@ -2054,9 +2078,6 @@ describe('media requests', () => {
     const MP3_AUDIO = new TextEncoder().encode('ID3\x04')
     const BACKGROUND_AUDIO: InputClipRules = { audio: { use: 'background', maxClips: 1, types: ['audio/wav', 'audio/mpeg'] } }
 
-    const clip = (kind: 'audio' | 'video', id: string, type: string): ClipAttachment =>
-      ({ kind, id, type, src: `${APP_DIR}/assets/generated/${kind}/${id}.bin`, url: `https://files.example.com/${id}.bin`, expires: null, fetchUrl: null, fetchExpires: null })
-
     // Puts the video model `modelId` in the model cache with the clip
     // rules `clips`, as a model of the request kind `request`. The video
     // request needs a length.
@@ -2065,25 +2086,6 @@ describe('media requests', () => {
         ok: true,
         models: [{ id: modelId, name: 'M', provider: 'media', outputs: ['video'], request, parameters: VIDEO_LENGTH, clips }],
       })
-    }
-
-    // An MP4 file of `seconds`: an `ftyp` box, then a `moov` box that holds
-    // only its movie header (`mvhd` version 0, with 1000 units in one
-    // second), which is all that mp4Duration.ts reads.
-    function mp4Video(seconds: number): Uint8Array {
-      const bytes = new Uint8Array(52)
-      const view = new DataView(bytes.buffer)
-      const box = (offset: number, size: number, type: string) => {
-        view.setUint32(offset, size)
-        bytes.set(new TextEncoder().encode(type), offset + 4)
-      }
-      box(0, 16, 'ftyp')
-      bytes.set(new TextEncoder().encode('isom'), 8)
-      box(16, 36, 'moov')
-      box(24, 28, 'mvhd')
-      view.setUint32(44, 1000)
-      view.setUint32(48, seconds * 1000)
-      return bytes
     }
 
     // The model needs an image, and the video clip is its reference. The
@@ -2546,6 +2548,96 @@ describe('the price of a clip', () => {
     await expect(generate()).rejects.toBe(refusal)
 
     expect([checks, audioDecodes, httpRequests, downloadRequests]).toStrictEqual([[0.13, 0.03], 2, [], []])
+  })
+
+  // A media request to the custom provider whose last check keeps the
+  // price that it gets, then refuses the request, so that no paid request
+  // goes. Gives the prices of the checks.
+  async function checkedPrices(input: Record<string, unknown>): Promise<Array<number | undefined>> {
+    const refusal = new ExplainedError('Over the money limit.')
+    const checks: Array<number | undefined> = []
+    const beforeSend = (usd: number | undefined) => {
+      checks.push(usd)
+      throw refusal
+    }
+    await expect(sbp('dez.provider/generateMedia', { providerId: 'media', prompt: 'Paint it', ...input, beforeSend })).rejects.toBe(refusal)
+    return checks
+  }
+
+  // Puts the video-to-video model `edit` in the model cache, which takes
+  // its clip with the use `use`.
+  function useEditModel(use: 'source' | 'reference'): void {
+    sbp('dez.model/modelCache/applyProviderResult', 'media', {
+      ok: true,
+      models: [{
+        id: 'edit',
+        name: 'Edit',
+        provider: 'media',
+        outputs: ['video'],
+        request: 'videoToVideo',
+        parameters: [{ name: 'duration', label: 'Length', options: ['Auto'], default: 'Auto' }],
+        clips: { video: { use, maxClips: 1, types: ['video/mp4'] } },
+      }],
+    })
+  }
+
+  // Venice prices Seedance 2.5 Edit by the length of its reference clip.
+  it('gives the price request of a video-to-video request the length of its reference clip, and no clip, and keeps its price in no cache', async () => {
+    useEditModel('reference')
+    clipFiles = { v1: mp4Video(5) }
+
+    const checks = await checkedPrices({ modelId: 'edit', kind: 'videoToVideo', clips: [clip('video', 'v1', 'video/mp4')] })
+    const kept = sbp('dez.model/modelCache/quote', { providerId: 'media', modelId: 'edit', kind: 'videoToVideo', values: { duration: 'Auto' } })
+
+    expect([checks, httpRequests, downloadRequests, kept]).toStrictEqual([[0.07], [{
+      method: 'POST',
+      url: QUOTE_URL,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ duration: 'Auto', model: 'edit', reference_video_total_duration: 5 }),
+      timeoutMs: 20_000,
+    }], [], null])
+  })
+
+  // Venice's quote of a source clip needs the clip itself.
+  it('sends no price request with a source clip, which only an upload of the clip would price', async () => {
+    useEditModel('source')
+    clipFiles = { v1: mp4Video(5) }
+
+    const checks = await checkedPrices({ modelId: 'edit', kind: 'videoToVideo', clips: [clip('video', 'v1', 'video/mp4')] })
+
+    expect([checks, httpRequests, downloadRequests]).toStrictEqual([[undefined], [], []])
+  })
+
+  // Venice bills the started minutes of the source clip, and its price
+  // request takes whole seconds.
+  it('gives the price request of a voice change the started seconds of the source clip, from its decode', async () => {
+    sbp('dez.model/modelCache/applyProviderResult', 'media', {
+      ok: true,
+      models: [{ id: 'changer', name: 'Changer', provider: 'media', outputs: ['audio'], request: 'voiceChange', clips: { audio: { use: 'source', maxClips: 1, maxSeconds: 300, types: ['audio/mpeg'] } } }],
+    })
+    httpAnswers.set(`${MEDIA_BASE_URL}/audio/voice-changer/quote`, { status: 200, json: { quote: 0.35 } })
+    clipFiles = { a1: new TextEncoder().encode('ID3\x04') }
+    audioSeconds = 30.2
+
+    const checks = await checkedPrices({ modelId: 'changer', kind: 'voiceChange', clips: [clip('audio', 'a1', 'audio/mpeg')] })
+
+    expect([checks, audioDecodes, httpRequests.map(jsonBody), downloadRequests]).toStrictEqual([[0.35], 1, [{ model: 'changer', duration_seconds: 31 }], []])
+  })
+
+  // The entry of a Venice transcription model tells a price per second of
+  // the clip, so the clip is decoded for its length.
+  it('gives the check the price of a transcription by the length of its audio clip, from its decode', async () => {
+    sbp('dez.model/modelCache/applyProviderResult', 'media', {
+      ok: true,
+      models: [{ id: 'whisper', name: 'Whisper', provider: 'media', outputs: ['text'], request: 'transcription', clips: { audio: { use: 'source', maxClips: 1, types: ['audio/mpeg'] } } }],
+      entries: new Map([['whisper', { id: 'whisper', model_spec: { pricing: { per_audio_second: { usd: 0.0001, diem: 0.0001 } } } }]]),
+    })
+    clipFiles = { a1: new TextEncoder().encode('ID3\x04') }
+    audioSeconds = 12.3
+
+    const checks = await checkedPrices({ modelId: 'whisper', kind: 'transcription', clips: [clip('audio', 'a1', 'audio/mpeg')] })
+
+    expect([checks, audioDecodes, httpRequests, streamRequests]).toStrictEqual([[0.0013], 1, [], []])
   })
 })
 

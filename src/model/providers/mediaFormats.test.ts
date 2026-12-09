@@ -1001,6 +1001,8 @@ describe('venice clip requests', () => {
 
 describe('venice clip quotes', () => {
   const quote = veniceClips.quote as ClipQuoteFormat
+  // The entry of a music model with a price by the length of the text.
+  const pricedByText = { id: 'm', model_spec: { pricing: { per_thousand_characters: { usd: 0.1 } } } }
 
   it.each(['video', 'imageToVideo'] as const)('asks the video quote endpoint with the fields of the %s request, and no prompt', (kind) => {
     const values = { duration: '5s', resolution: '480p', aspect_ratio: '16:9' }
@@ -1021,13 +1023,55 @@ describe('venice clip quotes', () => {
     ])
   })
 
-  it('has no quote for speech, and none for music with a price by the length of the text', () => {
-    const pricedByText = { id: 'm', model_spec: { pricing: { per_thousand_characters: { usd: 0.1 } } } }
-
+  it('has no quote for speech, and none with no inputs for music with a price by the length of the text or for a voice change', () => {
     expect([
       quote.request('tts', VENICE_URL, 'tts-kokoro', { voice: 'af_bella' }, undefined),
       quote.request('music', VENICE_URL, 'm', {}, pricedByText),
-    ]).toStrictEqual([null, null])
+      quote.request('voiceChange', VENICE_URL, 'elevenlabs-voice-changer', { voice: 'Aria' }, undefined),
+    ]).toStrictEqual([null, null, null])
+  })
+
+  // A person counts the emoji as one character, and UTF-16 as two.
+  it('asks the audio quote endpoint with the characters of the prompt for music with a price by the length of the text, and marks that it read them', () => {
+    expect(quote.request('music', VENICE_URL, 'm', { voice: 'Aria' }, pricedByText, { prompt: 'Hi 👋', clips: [] })).toStrictEqual({
+      withInputs: { url: `${VENICE_URL}/audio/quote`, body: { model: 'm', character_count: 4 } },
+    })
+  })
+
+  // Seedance 2.5 Edit takes its clip as a reference, and its quote takes
+  // only the length.
+  it('asks the video quote endpoint with the length of the reference clips of a video-to-video request, and no clip', () => {
+    const inputs = { prompt: 'Paint it', clips: [{ kind: 'video', use: 'reference', seconds: 5.04 }, { kind: 'video', use: 'reference', seconds: 2 }] } as const
+
+    expect(quote.request('videoToVideo', VENICE_URL, 'seedance-2-5-edit-video-basic', { duration: 'Auto' }, undefined, inputs)).toStrictEqual({
+      withInputs: { url: `${VENICE_URL}/video/quote`, body: { duration: 'Auto', model: 'seedance-2-5-edit-video-basic', reference_video_total_duration: 7.04 } },
+    })
+  })
+
+  // The quote of a source clip needs the clip itself, and a price request
+  // uploads no file.
+  it('has no quote for a video-to-video request with a source clip, with no inputs, or with a reference clip of an unknown length', () => {
+    const source = { prompt: 'Paint it', clips: [{ kind: 'video', use: 'source', seconds: 5 }] } as const
+    const unknownLength = { prompt: 'Paint it', clips: [{ kind: 'video', use: 'reference', seconds: null }] } as const
+
+    expect([
+      quote.request('videoToVideo', VENICE_URL, 'happywan-video-to-video', { duration: 'Auto' }, undefined, source),
+      quote.request('videoToVideo', VENICE_URL, 'happywan-video-to-video', { duration: 'Auto' }, undefined),
+      quote.request('videoToVideo', VENICE_URL, 'seedance-2-5-edit-video-basic', { duration: 'Auto' }, undefined, unknownLength),
+    ]).toStrictEqual([null, null, null])
+  })
+
+  // The quote takes only whole seconds.
+  it('asks the voice changer quote endpoint with the started seconds of the source clip, and has no quote for a clip of an unknown length', () => {
+    const inputs = (seconds: number | null) => ({ prompt: '', clips: [{ kind: 'audio', use: 'source', seconds }] } as const)
+
+    expect([
+      quote.request('voiceChange', VENICE_URL, 'elevenlabs-voice-changer', { voice: 'Aria' }, undefined, inputs(30.2)),
+      quote.request('voiceChange', VENICE_URL, 'elevenlabs-voice-changer', { voice: 'Aria' }, undefined, inputs(null)),
+    ]).toStrictEqual([
+      { withInputs: { url: `${VENICE_URL}/audio/voice-changer/quote`, body: { model: 'elevenlabs-voice-changer', duration_seconds: 31 } } },
+      null,
+    ])
   })
 
   it('reads the price in USD', () => {
@@ -1145,6 +1189,24 @@ describe('venice list prices', () => {
     ['a video model', 'video', {}],
   ] as const)('gives no clip price for %s', (_name, kind, pricing) => {
     expect(listPrice(kind, pricing)).toBeUndefined()
+  })
+})
+
+describe('venice transcription prices', () => {
+  const entryPrice = (pricing: Record<string, unknown>) =>
+    MEDIA_FORMATS.venice.texts?.entryPrice?.('transcription', {}, { id: 'm', model_spec: { pricing } }, undefined, {})
+
+  // The price of `stt-xai-v1` in the live list (2026-12-08).
+  it('prices a transcription by the whole seconds of its audio clip', () => {
+    expect(entryPrice({ per_audio_second: venicePrice(0.000031480000000000004) }))
+      .toStrictEqual({ byInputLength: { clipKind: 'audio', usdPerSecond: 0.00003148, stepSeconds: 1 } })
+  })
+
+  it.each([
+    ['a table with two prices', { per_audio_second: venicePrice(0.0001), generation: venicePrice(0.01) }],
+    ['a price of another kind', { generation: venicePrice(0.01) }],
+  ])('has no price for %s', (_name, pricing) => {
+    expect(entryPrice(pricing)).toBeUndefined()
   })
 })
 
