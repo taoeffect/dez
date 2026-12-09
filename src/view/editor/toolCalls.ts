@@ -4,6 +4,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 import { createApp, h, shallowRef, type App, type ShallowRef } from 'vue'
 import type { BridgedCalls, BridgedCallStatus } from '../../model/chat/bridgedCalls'
 import { findJobResults, type ChipSection, type HiddenAsset } from '../../model/chat/hiddenAssets'
+import type { FontTagData } from '../../model/chat/fontTags'
 import type { MediaTagData } from '../../model/chat/mediaTags'
 import { parseModelRefKey } from '../../model/chat/modelRef'
 import type { ShownPicture } from '../../model/chat/shownPictures'
@@ -29,6 +30,7 @@ import AssetList from './AssetList.vue'
 import { compactionBlockEnd } from './compactionBlock'
 import type { AssetPlace } from './drawnAssets'
 import { chipSections, eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineStarts, type HiddenDocAsset } from './hiddenAssets'
+import { createFontCard, fontTagData, sameFontFacts } from './fonts'
 import { createImage, updateImageModel } from './images'
 import { assetModelsChanged, lineBlocks, sectionRolesChanged } from './lineBlocks'
 import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
@@ -77,19 +79,23 @@ function toolCallState(block: ToolBlock, streaming: boolean): ToolCallState {
 }
 
 /** A hidden asset as the panel of its chip draws it, with no doc offsets:
- *  what `createImage` or `createPlayer` takes. A clip has `linkedSrc`,
- *  which tells its player whether a linked file counts where its tag is
- *  (an image's `linked` tells that already). `model` is the facts of the
- *  model that made the asset (`assetModelLabel`). */
+ *  what `createImage`, `createPlayer`, or `createFontCard` takes. A clip
+ *  has `linkedSrc`, which tells its player whether a linked file counts
+ *  where its tag is (an image's `linked` tells that already). `model` is
+ *  the facts of the model that made the asset (`assetModelLabel`); a font
+ *  has none, as the user gives every font. Only the assets chip of a
+ *  compaction shows a font: no job makes one. */
 export type PanelAsset =
   | { kind: 'image', path: string, id: string | null, linked: boolean, model: ModelFacts | null }
   | { kind: 'clip', tag: MediaTagData, linkedSrc: boolean, model: ModelFacts | null }
+  | { kind: 'font', tag: FontTagData }
 
 /** The hidden asset `asset` as a panel draws it; `linkedSrc` tells whether
  *  a linked `src` of a clip counts where its tag is, and `names` are the
  *  names of the models. Without the offsets, which every token before it
  *  changes. */
 export function panelAsset(asset: HiddenDocAsset, linkedSrc: boolean, names: ModelDisplayNames): PanelAsset {
+  if (asset.kind === 'font') return { kind: 'font', tag: fontTagData(asset.tag) }
   const model = assetModelLabel(asset.model, names)
   if (asset.kind === 'image') return { kind: 'image', path: asset.image.path, id: asset.image.id, linked: asset.image.linked, model }
   const { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other } = asset.tag
@@ -97,12 +103,14 @@ export function panelAsset(asset: HiddenDocAsset, linkedSrc: boolean, names: Mod
 }
 
 /** Whether a panel draws `a` and `b` as the same asset in the same way:
- *  every field of an image (`ImageWidget.eq`), and for a clip what its
- *  player shows (`samePlayerFacts`, the rule of a player in the text). The
- *  `other` attributes of a clip tag are not compared: no part of the view
- *  reads them, and the model mark among them is in `model`. */
+ *  every field of an image (`ImageWidget.eq`), for a clip what its player
+ *  shows (`samePlayerFacts`, the rule of a player in the text), and for a
+ *  font what its card shows (`sameFontFacts`). The `other` attributes of a
+ *  clip tag are not compared: no part of the view reads them, and the
+ *  model mark among them is in `model`. */
 export function samePanelAsset(a: PanelAsset, b: PanelAsset): boolean {
   if (a.kind === 'image') return b.kind === 'image' && a.path === b.path && a.id === b.id && a.linked === b.linked && sameModelFacts(a.model, b.model)
+  if (a.kind === 'font') return b.kind === 'font' && sameFontFacts(a.tag, b.tag)
   return b.kind === 'clip' && samePlayerFacts(a, b)
 }
 
@@ -673,7 +681,9 @@ export function intermediateLabel({ assets, text }: IntermediateCall, open: bool
  *  ended with nothing to hide has no symbol: it made nothing of a type. */
 export function intermediateSymbols({ assets, text, status }: IntermediateCall, outputs: readonly ModelOutput[] | null): ModelOutput[] {
   if (assets.length > 0) {
-    const kinds = new Set<ModelOutput>(assets.map((asset) => asset.kind === 'image' ? 'image' : asset.tag.kind))
+    const kinds = new Set<ModelOutput>()
+    // No job makes a font, so a call hides none.
+    for (const asset of assets) if (asset.kind !== 'font') kinds.add(asset.kind === 'image' ? 'image' : asset.tag.kind)
     return MODEL_OUTPUT_IDS.filter((id) => kinds.has(id))
   }
   if (text !== '') return ['text']
@@ -828,9 +838,13 @@ export function cancelChipPress(event: MouseEvent): void {
 
 /** The key of a hidden asset among the assets of one chip: an image's path
  *  and id tell its file, and a clip's kind and id never change (a Save or
- *  a Delete changes only its `src`). */
-function assetKey(asset: { kind: 'image', path: string, id: string | null, linked: boolean } | { kind: 'clip', tag: Pick<MediaTagData, 'kind' | 'id'> }): string {
-  return JSON.stringify(asset.kind === 'image' ? ['image', asset.path, asset.id, asset.linked] : [asset.tag.kind, asset.tag.id])
+ *  a Delete changes only its `src`). A font has no Save: every field of its
+ *  tag that its card shows is in its key, so a changed tag gets a new
+ *  card. */
+function assetKey(asset: { kind: 'image', path: string, id: string | null, linked: boolean } | { kind: 'clip', tag: Pick<MediaTagData, 'kind' | 'id'> } | { kind: 'font', tag: FontTagData }): string {
+  if (asset.kind === 'image') return JSON.stringify(['image', asset.path, asset.id, asset.linked])
+  if (asset.kind === 'font') return JSON.stringify(['font', asset.tag.id, asset.tag.type, asset.tag.src, asset.tag.name])
+  return JSON.stringify([asset.tag.kind, asset.tag.id])
 }
 
 /** The key of a drawn asset: `assetKey`, and `linkedSrc` for a clip (the
@@ -866,11 +880,13 @@ export interface PanelAssetRow {
    *  panel. A drawn row whose key stays keeps its element. */
   key: string
   asset: PanelAsset
-  /** Makes the element of the asset (`createImage`, `createPlayer`). */
+  /** Makes the element of the asset (`createImage`, `createPlayer`,
+   *  `createFontCard`). */
   create: () => HTMLElement
   /** Gives the drawn element of the row, which `create` made for a row of
    *  the same key, the asset of this row: a clip's new tag
-   *  (`updatePlayer`), and the new model label (`updateImageModel`). */
+   *  (`updatePlayer`), and the new model label (`updateImageModel`). A font
+   *  card has nothing to change: its key holds all that it shows. */
   update: (element: HTMLElement) => void
 }
 
@@ -892,10 +908,14 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
     return {
       key: `${count}:${drawnAssetKey(asset)}`,
       asset,
-      create: () => asset.kind === 'image' ? createImage(view, asset, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, scroller, place),
+      create: () => {
+        if (asset.kind === 'image') return createImage(view, asset, place)
+        if (asset.kind === 'font') return createFontCard(view, asset.tag, place)
+        return createPlayer(view, asset.tag, asset.linkedSrc, asset.model, scroller, place)
+      },
       update: (element) => {
         if (asset.kind === 'image') updateImageModel(element, asset.model)
-        else updatePlayer(element, asset.tag, asset.model)
+        else if (asset.kind === 'clip') updatePlayer(element, asset.tag, asset.model)
       },
     }
   })
@@ -903,7 +923,8 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
 
 /** Draws `assets`, the hidden assets of `chip`, in `list`,
  *  each as it shows at its own place when it is not hidden: an image with
- *  its toolbar, a clip in its player (`createImage`, `createPlayer`).
+ *  its toolbar, a clip in its player, a font in its card (`createImage`,
+ *  `createPlayer`, `createFontCard`).
  *
  *  A drawn asset that is still there keeps its element, and a kept element
  *  moves only when the order changed: a player that leaves the document

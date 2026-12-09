@@ -1,19 +1,18 @@
 import sbp from '@sbp/sbp'
-import { StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, WidgetType, showTooltip, type DecorationSet, type PluginValue, type Rect, type Tooltip, type ViewUpdate } from '@codemirror/view'
+import { StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type PluginValue, type ViewUpdate } from '@codemirror/view'
 import { imageExport } from '../../model/chat/assetExport'
 import { assetModel } from '../../model/chat/assetModels'
 import { SENTINEL_CHAR, plainLiveText } from '../../model/chat/content'
 import { findImageReferences, imageExtension, imageMediaType, type ImageReference, type LinkedPathRule } from '../../model/chat/images'
 import { fileNameOf } from '../../utils/fileName'
-import { isMacPlatform } from '../../utils/platform'
 import { assetFactsText } from '../assetFacts'
-import { assetIcon } from '../assetIcons'
 import { assetModelLabel, assetModelTexts, modelIcon } from '../assetModelLabel'
 import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, editorSizePx, sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
+import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type OverlayAssetKey } from './assetOverlay'
 import { selectedAssetLook } from './assetSelection'
 import { syncDomSelection } from './focus'
 import { compactionBlockEnd } from './compactionBlock'
@@ -24,7 +23,7 @@ import { closeImageZoom, hideIfZoomed, openImageZoom, placeImageZoom, zoomedImag
 import { assetModelsChanged, sectionRolesChanged } from './lineBlocks'
 import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
 import { endsOnSeparatorLine, sectionMemo, sectionSpans, sectionSpansField, startsOnSeparatorLine } from './sectionSpans'
-import { ROUND_STROKE, svgIcon, trashIcon } from './svgIcon'
+import { trashIcon } from './svgIcon'
 import { tableRowStarts, type TableRowStarts } from './tables'
 
 interface ImageDecorations {
@@ -58,17 +57,6 @@ function setBoxSize(img: HTMLImageElement, size: ImageSize): void {
   img.style.setProperty('--dez-image-height', String(size.height))
 }
 
-/** The badge with an image's id (`.dez-image__id` in `dezTheme`). Its text
- *  is only the id. */
-function idBadge(id: string): HTMLElement {
-  const badge = document.createElement('span')
-  badge.className = 'dez-image__id'
-  badge.setAttribute('role', 'img')
-  badge.setAttribute('aria-label', `Image id: ${id}`)
-  badge.append(assetIcon('image'), id)
-  return badge
-}
-
 /** The facts of the image at `path` in its overlay (`assetFactsText`): its
  *  pixels and its file size once they are known, and its format from its
  *  extension. */
@@ -97,36 +85,12 @@ async function showFileSize(path: string, facts: HTMLElement): Promise<void> {
 }
 
 /** The button that deletes the image whose reference is at `place`
- *  (`deleteImage`). Its press keeps the focus and the caret where they are
- *  (as the Submit button's does), and `ImageWidget.ignoreEvent` keeps its
- *  events from CodeMirror. It is out of the Tab order, so Tab in the editor
- *  never lands on it while it is hidden. It has no native `title`: its
- *  tooltip is Dez's own (`trashTooltip`). */
+ *  (`deleteImage`; `overlayButton`). Its tooltip is `trashTooltip`. */
 function trashButton(view: EditorView, place: AssetPlace, path: string, linked: boolean): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'dez-image__trash'
-  button.setAttribute('aria-label', linked ? 'Remove image' : 'Delete image')
-  button.tabIndex = -1
-  button.appendChild(trashIcon())
-  button.addEventListener('mousedown', (event) => {
-    event.preventDefault()
-    // The click opens the prompt, which the tooltip must not outlive.
-    view.plugin(imageTooltipHover)?.hide()
-  })
-  button.addEventListener('click', () => {
+  return overlayButton(view, 'dez-image__trash', linked ? 'Remove image' : 'Delete image', trashIcon(), () => {
     const from = place()
     if (from !== null) void deleteImage(view, from, path)
   })
-  return button
-}
-
-/** A magnifier with a plus, for the zoom button. */
-function zoomIcon(): SVGSVGElement {
-  return svgIcon('0 0 16 16', [
-    ['circle', { cx: '7', cy: '7', r: '4.75', ...ROUND_STROKE, 'stroke-width': '1.4' }],
-    ['path', { d: 'M10.5 10.5l3.25 3.25M7 5v4M5 7h4', ...ROUND_STROKE, 'stroke-width': '1.4' }],
-  ])
 }
 
 /** The drawn image of the reference with `path` and `id` in `view`; null
@@ -137,24 +101,11 @@ function drawnImageOf(view: EditorView, path: string, id: string | null): HTMLIm
   return root?.querySelector<HTMLImageElement>('img.dez-image__img') ?? null
 }
 
-/** The magnifier: shows the drawn image `img` as large as the conversation
- *  view (imageZoom.ts). Its press keeps the focus where it is, as the
- *  trash's does, and the zoom gives the keyboard back to the editor on
- *  close. Like the trash, it is out of the Tab order, and its tooltip is
- *  Dez's own (`zoomTooltip`). */
+/** The magnifier (`overlayButton`): shows the drawn image `img` as large as
+ *  the conversation view (imageZoom.ts). The zoom gives the keyboard back
+ *  to the editor on close. Its tooltip is `zoomTooltip`. */
 function zoomButton(view: EditorView, img: HTMLImageElement, path: string, id: string | null): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'dez-image__zoom'
-  button.setAttribute('aria-label', 'Zoom image')
-  button.tabIndex = -1
-  button.appendChild(zoomIcon())
-  button.addEventListener('mousedown', (event) => {
-    event.preventDefault()
-    // The zoom covers the item of the tooltip.
-    view.plugin(imageTooltipHover)?.hide()
-  })
-  button.addEventListener('click', () => openImageZoom(view, {
+  return overlayButton(view, 'dez-image__zoom', 'Zoom image', zoomIcon(), () => openImageZoom(view, {
     tabId: sbp('dez.model/tabs/activeId') as string,
     path,
     id,
@@ -163,32 +114,6 @@ function zoomButton(view: EditorView, img: HTMLImageElement, path: string, id: s
     // CodeMirror draws the image again after a rebuild of the tab.
     findSource: () => img.isConnected ? img : drawnImageOf(view, path, id),
   }))
-  return button
-}
-
-/** The content of a tooltip with a title (`.dez-image-tooltip` in
- *  `dezTheme`): what the item is, then what it is for. The items of an
- *  image overlay use it. */
-function tooltipContent(title: string, ...text: Array<string | Node>): HTMLElement {
-  const dom = document.createElement('div')
-  dom.className = 'dez-image-tooltip'
-  dom.setAttribute('role', 'tooltip')
-  const titleLine = document.createElement('div')
-  titleLine.className = 'dez-image-tooltip__title'
-  titleLine.textContent = title
-  const textLine = document.createElement('div')
-  textLine.className = 'dez-image-tooltip__text'
-  textLine.append(...text)
-  dom.append(titleLine, textLine)
-  return dom
-}
-
-/** The id badge's tooltip. Models get the id in the image's text
- *  (`withoutStoredFilePaths`), so a message can name the image by it. */
-function idTooltip(id: string): HTMLElement {
-  const source = document.createElement('code')
-  source.textContent = `image @${id}`
-  return tooltipContent(`Image id: ${id}`, 'Refer to this image in a message as ', source, '.')
 }
 
 /** The model label of an image (`.dez-image__model` in `dezTheme`): the
@@ -240,42 +165,11 @@ function trashTooltip(missing: boolean, linked: boolean): HTMLElement {
   )
 }
 
-/** Shows the tooltip `content` while the pointer rests on `item`, an
- *  overlay item of the image whose reference is at `place`
- *  (`imageTooltipHover`). */
-function addTooltip(view: EditorView, place: AssetPlace, item: HTMLElement, content: () => HTMLElement): void {
-  item.addEventListener('mouseenter', () => view.plugin(imageTooltipHover)?.enter(place, item, content))
-  item.addEventListener('mouseleave', () => view.plugin(imageTooltipHover)?.leave())
-}
-
-/** Gives the image widget `wrapper` the asset menu: a context click on the
- *  image (or on its "Image not found" box) pops up the native menu with
- *  "Reveal in File Manager" and "Export…" (`dez.controller/menu/popupAsset`),
- *  in place of the webview's own menu. The items are disabled while the box
- *  shows, as the file is not there. The click leaves the caret, the
- *  selection, and the focus where they are. */
-function addAssetMenu(view: EditorView, wrapper: HTMLElement, path: string, id: string | null): void {
-  // A context press (the right button, or on macOS the main button with
-  // Ctrl) is canceled: CodeMirror skips a canceled press, so the caret does
-  // not move, and the focus does not change. The overlay's tooltip closes,
-  // as the menu shows over it.
-  wrapper.addEventListener('mousedown', (event) => {
-    if (event.button !== 2 && !(isMacPlatform && event.button === 0 && event.ctrlKey)) return
-    event.preventDefault()
-    view.plugin(imageTooltipHover)?.hide()
-  })
-  // On macOS a context click selects the word next to the pointer before
-  // its `contextmenu` event, also after a canceled press, when the editor
-  // has the focus or the target is text (`sendContextMenuEvent` in WebKit's
-  // EventHandler.cpp). That selection starts with `selectstart`, and is
-  // canceled with it. No other selection starts in the image: CodeMirror
-  // takes the presses of the main button itself.
-  wrapper.addEventListener('selectstart', (event) => event.preventDefault())
-  wrapper.addEventListener('contextmenu', (event) => {
-    event.preventDefault()
-    const missing = wrapper.querySelector('.dez-image-missing') !== null
-    void sbp('dez.controller/menu/popupAsset', missing ? { file: null, export: null } : { file: path, export: imageExport(path, id) })
-  })
+/** The key of the image whose reference starts at `from` in `state`
+ *  (`OverlayAssetKey`): its path and its id. */
+export const imageTooltipKey: OverlayAssetKey = (state, from) => {
+  const image = renderedImages(state).find((image) => image.from === from)
+  return image ? JSON.stringify([image.path, image.id]) : null
 }
 
 /** The function that shows a new model label in the overlay of each drawn
@@ -321,8 +215,8 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   const info = document.createElement('span')
   info.className = 'dez-image__overlay dez-image__info'
   if (id !== null) {
-    const badge = idBadge(id)
-    addTooltip(view, placeNow, badge, () => idTooltip(id))
+    const badge = idBadge('image', id)
+    addTooltip(view, imageTooltipKey, placeNow, badge, () => idTooltip('image', id))
     info.appendChild(badge)
   }
   // The pixels and the file size come in after the load.
@@ -333,9 +227,9 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   const actions = document.createElement('span')
   actions.className = 'dez-image__overlay dez-image__actions'
   const zoom = zoomButton(view, img, path, id)
-  addTooltip(view, placeNow, zoom, zoomTooltip)
+  addTooltip(view, imageTooltipKey, placeNow, zoom, zoomTooltip)
   const trash = trashButton(view, placeNow, path, linked)
-  addTooltip(view, placeNow, trash, () => trashTooltip(trash.closest('.dez-image-missing') !== null, linked))
+  addTooltip(view, imageTooltipKey, placeNow, trash, () => trashTooltip(trash.closest('.dez-image-missing') !== null, linked))
   actions.append(zoom, trash)
   // The names of the models can come in after the draw: the label changes
   // in place (`updateImageModel`), so the image does not load again.
@@ -344,7 +238,7 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
     let next: HTMLElement | null = null
     if (label) {
       next = modelItem(label)
-      addTooltip(view, placeNow, next, () => modelTooltip(label))
+      addTooltip(view, imageTooltipKey, placeNow, next, () => modelTooltip(label))
     }
     if (modelElement && next) modelElement.replaceWith(next)
     else if (modelElement) modelElement.remove()
@@ -390,7 +284,12 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   row.className = 'dez-image__overlay-row'
   row.append(slot, actions)
   wrapper.append(img, row)
-  addAssetMenu(view, wrapper, path, id)
+  // A context click on the image (or on its "Image not found" box) pops up
+  // the asset menu. Its items are disabled while the box shows, as the
+  // file is not there.
+  addAssetMenu(view, wrapper, () => wrapper.querySelector('.dez-image-missing') !== null
+    ? { file: null, export: null }
+    : { file: path, export: imageExport(path, id) })
   return wrapper
 }
 
@@ -713,140 +612,6 @@ export async function deleteImage(view: EditorView, from: number, path: string):
   if (range) syncDomSelection(view)
 }
 
-/** The tooltip of an overlay item (the id badge, the model label, the
- *  magnifier, or the trash) of the image whose reference starts at `from`. */
-export interface ImageTooltip {
-  from: number
-  /** The image's path and id, so that the tooltip goes when they change. */
-  path: string
-  id: string | null
-  tooltip: Tooltip
-}
-
-/** Shows an overlay item's tooltip (its `from` is in the doc before the
- *  transaction's changes), or hides it (null). */
-export const setImageTooltip = StateEffect.define<ImageTooltip | null>()
-
-/** The overlay item tooltip, if one shows. CM's `hoverTooltip` (the link
- *  tooltip) finds a tooltip from a doc position only, and all the items are
- *  in one widget at one position, so the items show and hide theirs
- *  (`imageTooltipHover`). It never outlives its image: it follows the image
- *  through edits around it (a stream in another section), and goes when the
- *  image's reference changes or goes, as its widget is drawn again then, and
- *  with the state (a tab switch, `setState`). While it follows, its view
- *  and DOM stay (CM keeps a tooltip view while its `create` is the same). */
-const imageTooltipField = StateField.define<ImageTooltip | null>({
-  create: () => null,
-  update(value, tr) {
-    let next = value
-    for (const effect of tr.effects) if (effect.is(setImageTooltip)) next = effect.value
-    if (!next || (next === value && !tr.docChanged)) return next
-    const from = tr.changes.mapPos(next.from, 1)
-    if (from !== next.from) next = { ...next, from, tooltip: { ...next.tooltip, pos: from } }
-    const { path, id } = next
-    return renderedImages(tr.state).some((image) => image.from === from && image.path === path && image.id === id) ? next : null
-  },
-  provide: (field) => showTooltip.from(field, (value) => value?.tooltip ?? null),
-})
-
-/** The overlay item tooltip that shows in `state`, if any. */
-export function imageTooltip(state: EditorState): ImageTooltip | null {
-  return state.field(imageTooltipField, false) ?? null
-}
-
-/** How long the pointer rests on an overlay item before its tooltip shows:
- *  the hover time of CM's `hoverTooltip`, as for the link URL tooltip. */
-const IMAGE_TOOLTIP_DELAY_MS = 300
-
-/** The wait before an overlay item's tooltip shows when the pointer comes
- *  onto the item at `now`. There is none for a short time after the
- *  pointer left an item whose tooltip showed (`lastHiddenAt`), so that a
- *  move from the id badge to the trash shows the next tooltip at once. */
-export function imageTooltipDelay(now: number, lastHiddenAt: number): number {
-  return now - lastHiddenAt < IMAGE_TOOLTIP_DELAY_MS ? 0 : IMAGE_TOOLTIP_DELAY_MS
-}
-
-/** The gap between a tooltip and the toolbar of its item. */
-const IMAGE_TOOLTIP_GAP_PX = 6
-
-/** A rect outside of every editor: CM hides a tooltip anchored there
- *  (`Tooltip.clip`). */
-const OFF_SCREEN: Rect = { left: -1e5, right: -1e5, top: -1e5, bottom: -1e5 }
-
-/** The rect that CM places the tooltip `dom` of `item` against (above, or
- *  below when there is no room above): the top and the bottom of the row
- *  of the toolbar's pills (in the "Image not found" box, of the item's
- *  pill), so that the tooltip never covers an item, and the tooltip's
- *  width centered on the item. CM keeps it inside the window. An item that
- *  is no longer in the editor (its widget was drawn again, or scrolled out
- *  of the viewport) hides the tooltip. */
-function tooltipAnchor(item: HTMLElement, dom: HTMLElement): Rect {
-  if (!item.isConnected) return OFF_SCREEN
-  const { left, right } = item.getBoundingClientRect()
-  const toolbar = item.closest('.dez-image__overlay-row') ?? item.closest('.dez-image__overlay') ?? item
-  const { top, bottom } = toolbar.getBoundingClientRect()
-  const halfWidth = dom.getBoundingClientRect().width / 2
-  const center = (left + right) / 2
-  return { left: center - halfWidth, right: center + halfWidth, top, bottom }
-}
-
-/** Shows and hides the overlay item tooltips (`imageTooltipField`) as the
- *  pointer comes onto an item and leaves it (`addTooltip`), and hides them
- *  when the trash or the magnifier is pressed (`trashButton`,
- *  `zoomButton`), and on a context press of the image (`addAssetMenu`). */
-class ImageTooltipHover implements PluginValue {
-  // `number`, the browser's timer id type (see `closeTimer` in
-  // ToastCard.vue).
-  private timer: number | null = null
-  private lastHiddenAt = -Infinity
-
-  constructor(private readonly view: EditorView) {}
-
-  enter(place: AssetPlace, item: HTMLElement, content: () => HTMLElement): void {
-    this.cancel()
-    const show = (): void => {
-      this.timer = null
-      const from = place()
-      const image = from === null ? undefined : renderedImages(this.view.state).find((image) => image.from === from)
-      if (from === null || !image) return
-      // A new `create` each time, so CM makes a new tooltip view.
-      const tooltip: Tooltip = {
-        pos: from,
-        above: true,
-        create: () => {
-          const dom = content()
-          return { dom, offset: { x: 0, y: IMAGE_TOOLTIP_GAP_PX }, getCoords: () => tooltipAnchor(item, dom) }
-        },
-      }
-      this.view.dispatch({ effects: setImageTooltip.of({ from, path: image.path, id: image.id, tooltip }) })
-    }
-    const delay = imageTooltipDelay(Date.now(), this.lastHiddenAt)
-    if (delay === 0) show()
-    else this.timer = window.setTimeout(show, delay)
-  }
-
-  leave(): void {
-    if (imageTooltip(this.view.state)) this.lastHiddenAt = Date.now()
-    this.hide()
-  }
-
-  hide(): void {
-    this.cancel()
-    if (imageTooltip(this.view.state)) this.view.dispatch({ effects: setImageTooltip.of(null) })
-  }
-
-  destroy(): void {
-    this.cancel()
-  }
-
-  private cancel(): void {
-    if (this.timer !== null) window.clearTimeout(this.timer)
-    this.timer = null
-  }
-}
-
-const imageTooltipHover = ViewPlugin.fromClass(ImageTooltipHover)
-
 /** Keeps the zoom of an image (imageZoom.ts) on its image. It closes when
  *  the editor shows another tab, and when the editor state has no
  *  reference with the path and the id of its image (a delete, an undo, an
@@ -901,5 +666,5 @@ const imageZoomFollow = ViewPlugin.fromClass(ImageZoomFollow)
  *  selected (`assetSelection.ts`). The zoom of an image follows its
  *  reference (`ImageZoomFollow`). The CSS is in `dezTheme`. */
 export function markdownImages(): Extension {
-  return [sectionSpansField, imageDecorationsField, pendingRanges(), imageTooltipField, imageTooltipHover, imageZoomFollow, selectedAssetLook('dez-image', renderedImages)]
+  return [sectionSpansField, imageDecorationsField, pendingRanges(), assetOverlay(), imageZoomFollow, selectedAssetLook('dez-image', renderedImages)]
 }

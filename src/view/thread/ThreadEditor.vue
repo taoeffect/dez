@@ -53,6 +53,7 @@ import { deleteImageBang, deleteImageParen, markdownImages } from '../editor/ima
 import { markdownToolCalls, openToolCalls } from '../editor/toolCalls'
 import { liveTimesSource } from '../editor/liveTimes'
 import { markdownMedia } from '../editor/media'
+import { markdownFonts } from '../editor/fonts'
 import { carriedAppRuns, markdownApps, syncAppFrames, type CarriedAppRun } from '../editor/apps'
 import { removeAppFrames } from '../apps/appFrameHost'
 import { caretAfterCompactionBlock, compactionBlockRules } from '../editor/compaction'
@@ -908,6 +909,7 @@ function buildState(carried?: CarriedState): EditorState {
       markdownImages(),
       markdownToolCalls(carried?.toolCalls),
       markdownMedia(),
+      markdownFonts(),
       markdownApps(carried?.appRuns),
       compactionBlockRules(),
       compactionChip(carried?.compaction),

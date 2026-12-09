@@ -239,7 +239,7 @@ describe('the intermediate data of a call (RenderedToolCall.intermediate)', () =
     const call = intermediate([INVOKE, '', hiddenClip('j-aaaa'), '', hiddenImage('j-aaaa'), '', 'Done.'])
 
     expect(call).toMatchObject({ jobIds: ['j-aaaa'], text: '', status: null })
-    expect(call?.assets.map((asset) => asset.kind === 'image' ? ['image', asset.id, asset.path] : [asset.tag.kind, asset.tag.id, asset.tag.src])).toStrictEqual([
+    expect(call?.assets.map((asset) => asset.kind === 'image' ? ['image', asset.id, asset.path] : [asset.kind === 'clip' ? asset.tag.kind : 'font', asset.tag.id, asset.tag.src])).toStrictEqual([
       ['audio', 'c', HIDDEN_CLIP_PATH],
       ['image', 'b', HIDDEN_IMAGE_PATH],
     ])
@@ -284,7 +284,7 @@ describe('the intermediate data of a call (RenderedToolCall.intermediate)', () =
     const [chip, wait] = renderedToolCalls(turns(['ask', [INVOKE, '', 'Working.'].join('\n'), 'Go on.', [waited('finished', 'Made the image @b.'), '', hiddenClip('j-aaaa'), '', hiddenImage('j-aaaa')].join('\n')]))
 
     expect(chip.intermediate).toMatchObject({ jobIds: ['j-aaaa'], text: '', status: 'finished' })
-    expect(chip.intermediate?.assets.map((asset) => asset.kind === 'image' ? ['image', asset.id] : [asset.tag.kind, asset.tag.id])).toStrictEqual([['audio', 'c'], ['image', 'b']])
+    expect(chip.intermediate?.assets.map((asset) => asset.kind === 'image' ? ['image', asset.id] : [asset.kind === 'clip' ? asset.tag.kind : 'font', asset.tag.id])).toStrictEqual([['audio', 'c'], ['image', 'b']])
     expect(wait.intermediate).toBeNull()
   })
 
@@ -346,7 +346,7 @@ describe('the intermediate data of a call (RenderedToolCall.intermediate)', () =
     const call = intermediate([code, '', hiddenClip('j-bbbb'), '', hiddenImage('j-aaaa')])
 
     expect(call).toMatchObject({ jobIds: ['j-aaaa', 'j-bbbb'], text: '' })
-    expect(call?.assets.map((asset) => asset.kind === 'image' ? ['image', asset.id] : [asset.tag.kind, asset.tag.id])).toStrictEqual([['audio', 'c'], ['image', 'b']])
+    expect(call?.assets.map((asset) => asset.kind === 'image' ? ['image', asset.id] : [asset.kind === 'clip' ? asset.tag.kind : 'font', asset.tag.id])).toStrictEqual([['audio', 'c'], ['image', 'b']])
   })
 
   it('is null for a js_eval call that hides nothing: its jobs made no asset yet, or only text', () => {
@@ -362,7 +362,7 @@ describe('the intermediate data of a call (RenderedToolCall.intermediate)', () =
     const doc = [INVOKE, '', hiddenImage('j-aaaa', 'b', { providerId: 'studio', modelId: 'paint' }), '', hiddenImage('j-aaaa', 'c')].join('\n')
     const state = withSectionModels(createThreadState(['ask', doc], ['user', 'agent']), [undefined, { providerId: 'mock', modelId: 'alpha' }])
     const named = state.update({ effects: setModelDisplayNamesEffect.of(displayNames({ 'studio/paint': 'Paint Pro', 'mock/alpha': 'Alpha One' })) }).state
-    const labels = (each: EditorState) => renderedToolCalls(each)[0].intermediate?.assets.map((asset) => asset.model?.name ?? null)
+    const labels = (each: EditorState) => renderedToolCalls(each)[0].intermediate?.assets.map((asset) => asset.kind === 'font' ? null : asset.model?.name ?? null)
 
     expect(labels(state)).toStrictEqual(['paint', null])
     expect(labels(named)).toStrictEqual(['Paint Pro', null])

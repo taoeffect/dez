@@ -17,6 +17,7 @@ import { SENTINEL_CHAR } from '../../model/chat/content'
 import { SECTION_SEP, pillsField, scanPills, type PillMetadata } from '../thread/cmEditor'
 import { renderedApps } from './apps'
 import { compactionBlockRange } from './compactionBlock'
+import { renderedFonts } from './fonts'
 import { renderedImages } from './images'
 import { renderedMedia } from './media'
 import { renderedToolCalls } from './toolCalls'
@@ -98,6 +99,7 @@ interface ProtectedRangesCacheEntry {
   images: readonly DocRange[]
   toolCalls: readonly DocRange[]
   media: readonly DocRange[]
+  fonts: readonly DocRange[]
   apps: readonly DocRange[]
   ranges: DocRange[]
 }
@@ -117,28 +119,29 @@ const protectedRangesCache = new WeakMap<Text, ProtectedRangesCacheEntry>()
  *    a compaction keeps) is one of them, with a placeholder as its widget;
  *  - the line blocks (`lineBlocks.ts`) that the editor shows: tool call
  *    chips (`renderedToolCalls`), media players (`renderedMedia`, a
- *    hidden clip too), and app cards (`renderedApps`), plus the line
- *    breaks on both sides. Their source is hidden, and a replace in one
- *    could break it. Replacing a framing `\n` with nothing puts text on
- *    the block's first or last line, and the block then shows as its
- *    source; `keepTextOffLineBlocks` (lineBlocks.ts) adds a line break
- *    back only for a non-empty insert;
+ *    hidden clip too), font cards (`renderedFonts`), and app cards
+ *    (`renderedApps`), plus the line breaks on both sides. Their source is
+ *    hidden, and a replace in one could break it. Replacing a framing `\n`
+ *    with nothing puts text on the block's first or last line, and the
+ *    block then shows as its source; `keepTextOffLineBlocks`
+ *    (lineBlocks.ts) adds a line break back only for a non-empty insert;
  *  - the compaction block (`compactionBlockRange`), plus its line break:
  *    the pill of the section and the compaction chips (compactionChip.ts)
  *    are in its place, and a replace in its tag line would make the
  *    section a user section.
  *  Pills without metadata (or a state without `pillsField`) count as
  *  collapsed, matching `decodeSectionContent`. Cached per doc + pill map
- *  + images + tool calls + media + apps because the highlighter asks on
- *  every viewport change (the block comes from the doc alone). */
+ *  + images + tool calls + media + fonts + apps because the highlighter
+ *  asks on every viewport change (the block comes from the doc alone). */
 function protectedRanges(state: EditorState): DocRange[] {
   const pills = state.field(pillsField, false)
   const images = renderedImages(state)
   const toolCalls = renderedToolCalls(state)
   const media = renderedMedia(state)
+  const fonts = renderedFonts(state)
   const apps = renderedApps(state)
   const cached = protectedRangesCache.get(state.doc)
-  if (cached && cached.pills === pills && cached.images === images && cached.toolCalls === toolCalls && cached.media === media && cached.apps === apps) return cached.ranges
+  if (cached && cached.pills === pills && cached.images === images && cached.toolCalls === toolCalls && cached.media === media && cached.fonts === fonts && cached.apps === apps) return cached.ranges
 
   const doc = state.doc.toString()
   const raw: DocRange[] = []
@@ -154,7 +157,7 @@ function protectedRanges(state: EditorState): DocRange[] {
     }
   }
   for (const { from, to } of images) raw.push({ from, to })
-  for (const blocks of [toolCalls, media, apps, compactionBlockRange(state.doc)]) {
+  for (const blocks of [toolCalls, media, fonts, apps, compactionBlockRange(state.doc)]) {
     for (const { from, to } of blocks) raw.push({ from: Math.max(0, from - 1), to: Math.min(doc.length, to + 1) })
   }
   raw.sort((a, b) => a.from - b.from)
@@ -165,7 +168,7 @@ function protectedRanges(state: EditorState): DocRange[] {
     if (last && range.from <= last.to) last.to = Math.max(last.to, range.to)
     else ranges.push({ ...range })
   }
-  protectedRangesCache.set(state.doc, { pills, images, toolCalls, media, apps, ranges })
+  protectedRangesCache.set(state.doc, { pills, images, toolCalls, media, fonts, apps, ranges })
   return ranges
 }
 

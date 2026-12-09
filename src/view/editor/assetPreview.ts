@@ -11,6 +11,7 @@ import type { AssetPlace } from './drawnAssets'
 import { focusKeepingScroll } from './focus'
 import { isImageZoomOpen } from './imageZoom'
 import { createImage, shownImageAt, updateImageModel } from './images'
+import { createFontCard } from './fonts'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, shownClipAt, updatePlayer } from './media'
 import { mentionAt, type ShownMention } from './mentions'
 import { drawnAssetKey, renderedToolCalls, type PanelAsset } from './toolCalls'
@@ -326,7 +327,9 @@ class AssetPreview implements PluginValue {
     const place: AssetPlace = () => shown !== null && this.shown === shown ? mentionPreviewAsset(view.state, shown.mention)?.target.from ?? null : null
     // The box holds one player, in the view: its clip loads at once (no
     // scroll box).
-    const root = asset.kind === 'image' ? createImage(view, asset, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, null, place)
+    const root = asset.kind === 'image'
+      ? createImage(view, asset, place)
+      : asset.kind === 'font' ? createFontCard(view, asset.tag, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, null, place)
     box.append(root)
     const caps = this.writeCaps(box, editorSizePx(ASSET_MAX_WIDTH_PX), editorSizePx(ASSET_MAX_HEIGHT_PX))
     const record: Shown = {
@@ -336,9 +339,9 @@ class AssetPreview implements PluginValue {
       box,
       root,
       // An image whose size the editor knew gets it at once (`setBoxSize`
-      // in images.ts); another one gets it at its load. A player has its
-      // size at once.
-      ready: asset.kind === 'clip' || root.querySelector<HTMLElement>('.dez-image__img')?.style.getPropertyValue('--dez-image-width') !== '',
+      // in images.ts); another one gets it at its load. A player and a
+      // font card have their size at once.
+      ready: asset.kind !== 'image' || root.querySelector<HTMLElement>('.dez-image__img')?.style.getPropertyValue('--dez-image-width') !== '',
       revealed: false,
       side: null,
       chip: null,
@@ -495,7 +498,8 @@ class AssetPreview implements PluginValue {
   // mention is gone or names another asset now. Only a changed fact goes
   // to the drawn asset, as the widgets do (`ImageWidget.eq`,
   // `samePlayerFacts`): each stream token and each key comes here, and a
-  // new model label would end the tooltip that shows on the old one.
+  // new model label would end the tooltip that shows on the old one. A
+  // font card has no fact to change: its key holds all that it shows.
   private follow(shown: Shown, update: ViewUpdate): boolean {
     const mention = mentionAt(update.state, update.changes.mapPos(shown.mention.from, 1), 1)
     const found = mention && mention.id === shown.mention.id && mention.kind === shown.mention.kind ? mentionPreviewAsset(update.state, mention) : null
@@ -508,8 +512,8 @@ class AssetPreview implements PluginValue {
     shown.mention = mention
     shown.asset = after
     if (after.kind === 'image') {
-      if (!sameModelFacts(before.model, after.model)) updateImageModel(shown.root, after.model)
-    } else if (before.kind !== 'clip' || !samePlayerFacts(before, after)) {
+      if (before.kind !== 'image' || !sameModelFacts(before.model, after.model)) updateImageModel(shown.root, after.model)
+    } else if (after.kind === 'clip' && (before.kind !== 'clip' || !samePlayerFacts(before, after))) {
       updatePlayer(shown.root, after.tag, after.model)
     }
     return true

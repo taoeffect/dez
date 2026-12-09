@@ -217,7 +217,7 @@ function buildZoom(view: EditorView, request: ZoomRequest): OpenZoom {
     closeButton.focus({ preventScroll: true })
   })
   // A context click on the image pops up its asset menu, as on the drawn
-  // image (`addAssetMenu` in images.ts), in place of the webview's own
+  // image (`addAssetMenu`, assetOverlay.ts), in place of the webview's own
   // menu; the backdrop has none.
   layer.addEventListener('contextmenu', (event) => {
     event.preventDefault()

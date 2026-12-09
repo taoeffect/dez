@@ -1,5 +1,6 @@
 import { blockJobStarts, JOBS_WAIT_TOOL, jobsWaitResults, type JobResult } from '../tools/jobs'
 import { blockLinkedRule, isCarriedUserAssets, readCompactionBlock } from './compaction'
+import { findFontTags, type FontTag } from './fontTags'
 import { findImageReferences, IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, isKeptImage, type ImageReference, type LinkedPathRule } from './images'
 import { findMediaTags, isKeptClip, MEDIA_HIDDEN_ATTRIBUTE, type MediaTag } from './mediaTags'
 import type { ToolBlock } from './toolBlocks'
@@ -37,7 +38,8 @@ import type { Role } from './types'
 // the kept mark (`IMAGE_KEPT_KEY`, `MEDIA_KEPT_ATTRIBUTE`), and, in the
 // oldest layout, the kept assets of the user that an older Dez carried in
 // a user section after the block. The editor shows them in the panel of
-// the assets chip of the compaction (`findKeptAssets`).
+// the assets chip of the compaction (`findKeptAssets`). Only a compaction
+// hides a font: no job makes one.
 //
 // This module is the one place that tells which assets are hidden.
 
@@ -48,11 +50,12 @@ export type HiddenAssetOwner =
   | { kind: 'job', jobId: string, callId: string }
   | { kind: 'compaction' }
 
-// The text of an image or a clip in a section: `from` and `to` are the
-// offsets of its reference or tag in the section text.
+// The text of an image, a clip, or a font in a section: `from` and `to`
+// are the offsets of its reference or tag in the section text.
 type AssetText = { from: number, to: number } & (
   | { kind: 'image', image: ImageReference }
   | { kind: 'clip', tag: MediaTag }
+  | { kind: 'font', tag: FontTag }
 )
 
 /** One hidden asset of a section. `from` and `to` are the offsets of its
@@ -272,8 +275,10 @@ const keptUserAssetsOf = bySection(({ text }: TextSection): readonly HiddenAsset
 function blockAssetsOf(text: string, to: number, rule: LinkedPathRule): HiddenAsset[] {
   const owner: HiddenAssetOwner = { kind: 'compaction' }
   const assets: HiddenAsset[] = []
-  for (const image of findImageReferences(text.slice(0, to), rule)) assets.push({ kind: 'image', owner, from: image.from, to: image.to, image })
-  for (const tag of findMediaTags(text.slice(0, to), rule)) assets.push({ kind: 'clip', owner, from: tag.from, to: tag.to, tag })
+  const blockText = text.slice(0, to)
+  for (const image of findImageReferences(blockText, rule)) assets.push({ kind: 'image', owner, from: image.from, to: image.to, image })
+  for (const tag of findMediaTags(blockText, rule)) assets.push({ kind: 'clip', owner, from: tag.from, to: tag.to, tag })
+  for (const tag of findFontTags(blockText, rule)) assets.push({ kind: 'font', owner, from: tag.from, to: tag.to, tag })
   return assets.sort((a, b) => a.from - b.from)
 }
 

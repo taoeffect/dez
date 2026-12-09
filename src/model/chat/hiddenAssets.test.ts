@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { jobsWaitText } from '../tools/jobs'
 import { CARRIED_USER_ASSETS_LABEL, compactionBlockText, compactionTagText } from './compaction'
+import { fontTagTextWithKeptMark } from './fontTags'
 import { endsKeptAssets, findHiddenAssets, findJobResults, findKeptAssets, type ChipSection, type HiddenAssetOwner } from './hiddenAssets'
 import { findImageReferences, imageIdChange, imageMarkdown, IMAGE_TOOL_KEY } from './images'
 import { findMediaTags, mediaTagText, mediaTagTextWithKeptMark, savedMediaTag, unsavedMediaTag } from './mediaTags'
@@ -184,6 +185,17 @@ describe('findKeptAssets', () => {
 
     expect(kept(sections)).toStrictEqual([[keptClip, keptImage], [], [linked], [], []])
     expect(findKeptAssets(sections).flat().every((asset) => asset.owner.kind === 'compaction')).toBe(true)
+  })
+
+  it('finds a font of the compaction block among its other assets, in order, but no font after the block', () => {
+    const font = fontTagTextWithKeptMark({ id: 'd', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] }, true)
+    const sections = [
+      { role: 'agent' as const, text: `${compactionBlockText(DATA, `## Summary\n\nDone.\n\n${keptClip}\n@c | audio clip\n\n${font}\n@d | font\n\n${keptImage}\n@b | image`)}\n\n${font}` },
+      { role: 'user' as const, text: `${CARRIED_USER_ASSETS_LABEL}\n${font}` },
+    ]
+
+    expect(kept(sections)).toStrictEqual([[keptClip, font, keptImage], []])
+    expect(findKeptAssets(sections)[0].map((asset) => asset.kind)).toStrictEqual(['clip', 'font', 'image'])
   })
 
   it('hides nothing in a conversation with no compaction section', () => {

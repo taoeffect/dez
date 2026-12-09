@@ -1744,6 +1744,16 @@ export const IMAGE_MAX_HEIGHT_PX = 320
 export const APP_BOX_HEIGHT_PX = 400
 export const APP_CARD_PADDING_PX = 6
 
+/** The height of a font card (`src/view/editor/fonts.ts`) with its
+ *  border, and the space above and below the card, in px at the default
+ *  font size. */
+export const FONT_CARD_HEIGHT_PX = 64
+export const FONT_CARD_PADDING_PX = 6
+
+/** The height of the sample line of a font card: the line box of the font,
+ *  in px at the default font size. */
+const FONT_SAMPLE_HEIGHT_PX = 36
+
 /** The parts of the height of a media player (`src/view/editor/media.ts`)
  *  that do not come from its clip, for the height that the editor takes
  *  for a player that it has not drawn (`fallbackPlayerHeight`). Each is a
@@ -2240,12 +2250,13 @@ export const dezTheme = EditorView.theme({
     },
     // The pills of the image toolbar (`.dez-image__overlay` below) drop
     // into place from their top-right corners as they fade in, and the
-    // magnifier and the trash get a little smaller while pressed.
+    // magnifier and the trash get a little smaller while pressed. A font
+    // card has the same toolbar.
     '.dez-image__overlay': {
       transform: `translateY(${editorSize(-4)}) scale(0.97)`,
       transformOrigin: 'top right',
     },
-    '.dez-image:hover .dez-image__overlay': {
+    '.dez-image:hover .dez-image__overlay, .dez-font__card:hover .dez-image__overlay': {
       transform: 'none',
     },
     '.dez-image__zoom:active, .dez-image__trash:active': {
@@ -2253,6 +2264,13 @@ export const dezTheme = EditorView.theme({
     },
     '.dez-image[data-flash]::after, .dez-media[data-flash] .media-player__card:not(:fullscreen)::after': {
       animation: `dez-asset-flash ${ASSET_FLASH_MS}ms ease-in-out forwards`,
+    },
+    // The bar of a font card that waits for its sample: a light sweeps
+    // across it, as across the name of a pill that streams.
+    '.dez-font__card[data-state="pending"] .dez-font__sample::before': {
+      backgroundImage: 'linear-gradient(90deg, transparent 25%, color-mix(in srgb, var(--color-text) 10%, transparent) 50%, transparent 75%)',
+      backgroundSize: '200% 100%',
+      animation: 'dez-role-pill-shimmer 1.6s linear infinite',
     },
   },
   '@keyframes dez-role-pill-glow': {
@@ -2454,16 +2472,16 @@ export const dezTheme = EditorView.theme({
   '.dez-image__info:empty': {
     display: 'none',
   },
-  '.dez-image:hover .dez-image__overlay': {
+  '.dez-image:hover .dez-image__overlay, .dez-font__card:hover .dez-image__overlay': {
     opacity: '1',
     visibility: 'visible',
     transitionDelay: '0s',
   },
   // The info pill of a small image hangs over the line below, where the
   // toolbar of a player is at the same z and later in the doc, so it would
-  // take the pointer from the pill. The toolbar of the image under the
-  // pointer is on top.
-  '.dez-image:hover .dez-image__overlay-row': {
+  // take the pointer from the pill. The toolbar of the image (or the font
+  // card) under the pointer is on top.
+  '.dez-image:hover .dez-image__overlay-row, .dez-font__card:hover .dez-image__overlay-row': {
     zIndex: '3',
   },
   // In the "Image not found" box, the pills follow the text and keep their
@@ -2531,11 +2549,23 @@ export const dezTheme = EditorView.theme({
   },
   // The line height keeps `overflow` from cutting the letters that go
   // below the line.
-  '.dez-image__model-name': {
+  '.dez-image__model-name, .dez-image__name-text': {
     minWidth: '0',
     overflow: 'hidden',
     lineHeight: '1.4',
     textOverflow: 'ellipsis',
+  },
+  // The name of a font (fonts.ts), in the white of the id, which the facts
+  // are not. A long name ends in an ellipsis.
+  '.dez-image__name': {
+    position: 'relative',
+    display: 'inline-flex',
+    alignItems: 'center',
+    boxSizing: 'border-box',
+    maxWidth: editorSize(200),
+    height: editorSize(24),
+    padding: editorSize(0, 8),
+    fontWeight: '500',
   },
   // The divider in the middle of the gap after each item of the info but
   // its last.
@@ -3100,7 +3130,7 @@ export const dezTheme = EditorView.theme({
   '.dez-tool-call__assets:empty': {
     display: 'none',
   },
-  '.dez-tool-call__assets .dez-media': {
+  '.dez-tool-call__assets .dez-media, .dez-tool-call__assets .dez-font': {
     padding: '0',
   },
   // A long list of hidden assets (`AssetList.vue`): a scroll box of its
@@ -3171,6 +3201,113 @@ export const dezTheme = EditorView.theme({
     cursor: 'default',
     userSelect: 'none',
     WebkitUserSelect: 'none',
+  },
+  // Font cards (src/view/editor/fonts.ts). The widget is the only thing on
+  // its line, as an app card is: a column as wide as the line, with the
+  // card in it. The card has one height, so the editor knows the height of
+  // a card that it has not drawn, and the border and the fill of an app
+  // card. In it: the font symbol, then a sample line in the font, or a
+  // short text when Dez cannot show one. Its toolbar is the one of an
+  // image (`.dez-image__overlay` above), in the middle of its height.
+  '.dez-font': {
+    display: 'inline-flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    boxSizing: 'border-box',
+    width: '100%',
+    padding: editorSize(FONT_CARD_PADDING_PX, 0),
+    verticalAlign: 'top',
+    fontFamily: UI_FONT_FAMILY,
+    lineHeight: '1.5',
+    letterSpacing: 'normal',
+    whiteSpace: 'normal',
+    cursor: 'default',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
+  },
+  '.dez-font__card': {
+    position: 'relative',
+    display: 'flex',
+    alignItems: 'center',
+    gap: editorSize(12),
+    boxSizing: 'border-box',
+    width: '100%',
+    maxWidth: editorSize(560),
+    height: editorSize(FONT_CARD_HEIGHT_PX),
+    padding: editorSize(0, 12),
+    border: '1px solid var(--color-border, #d0d0d0)',
+    borderRadius: editorSize(8),
+    background: 'color-mix(in srgb, var(--color-text) 5%, var(--color-bg))',
+  },
+  '.dez-font__card > .dez-image__overlay-row': {
+    top: '50%',
+    transform: 'translateY(-50%)',
+  },
+  '.dez-font__icon': {
+    display: 'inline-flex',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: editorSize(40),
+    height: editorSize(40),
+    borderRadius: editorSize(6),
+    background: 'color-mix(in srgb, var(--color-text) 7%, var(--color-bg))',
+    color: 'var(--color-muted, #888)',
+  },
+  '.dez-font__icon svg': {
+    display: 'block',
+    width: editorSize(20),
+    height: editorSize(20),
+  },
+  '.dez-font__sample': {
+    display: 'flex',
+    flex: '1 1 auto',
+    alignItems: 'center',
+    minWidth: '0',
+    height: editorSize(FONT_SAMPLE_HEIGHT_PX),
+    overflow: 'hidden',
+  },
+  // A sample wider than the card fades out at its right end.
+  '.dez-font__card[data-state="ready"] .dez-font__sample': {
+    WebkitMaskImage: `linear-gradient(to right, #000 calc(100% - ${editorSize(32)}), transparent)`,
+    maskImage: `linear-gradient(to right, #000 calc(100% - ${editorSize(32)}), transparent)`,
+  },
+  // The sample is a picture of the glyphs of the font (fonts.ts), black
+  // on nothing: it is the mask of a box in the color of the text, so it
+  // follows the theme. Its height is that of the sample line, and its width
+  // follows from the size of the picture.
+  '.dez-font__glyphs': {
+    flex: 'none',
+    height: '100%',
+    width: `calc(${editorSize(FONT_SAMPLE_HEIGHT_PX)} * var(--dez-font-sample-width) / var(--dez-font-sample-height))`,
+    backgroundColor: 'var(--color-text)',
+    WebkitMaskImage: 'var(--dez-font-sample)',
+    maskImage: 'var(--dez-font-sample)',
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskSize: '100% 100%',
+    maskSize: '100% 100%',
+  },
+  // The text of a card with no sample: a font that is not found, or whose
+  // sample Dez could not make. It is not an error color: the card works
+  // for the rest.
+  '.dez-font__note': {
+    minWidth: '0',
+    overflow: 'hidden',
+    color: 'var(--color-muted, #888)',
+    fontSize: editorSize(13),
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  // The bar in place of the sample while it is made. It moves only in the
+  // `prefers-reduced-motion: no-preference` block above.
+  '.dez-font__card[data-state="pending"] .dez-font__sample::before': {
+    content: '""',
+    display: 'block',
+    width: '60%',
+    height: editorSize(14),
+    borderRadius: editorSize(4),
+    backgroundColor: 'color-mix(in srgb, var(--color-text) 8%, transparent)',
   },
   // App cards (src/view/editor/apps.ts). The widget is the only thing on
   // its line, as a media player is: a column as wide as the line, with the

@@ -197,10 +197,16 @@ function findHiddenAssetsInDoc(state: EditorState): HiddenAssetsInDoc {
       const to = offset + asset.to
       const line = state.doc.lineAt(from)
       if (SENTINEL_CHAR.test(line.text) || (asset.kind === 'image' && rowStarts.has(line.from))) continue
-      const model = assetModel(asset.kind === 'image' ? asset.image : asset.tag, section, from < blockEnd)
-      assets.push(asset.kind === 'image'
-        ? { ...asset, from, to, image: { ...asset.image, from, to }, model }
-        : { ...asset, from, to, tag: { ...asset.tag, from, to }, model })
+      if (asset.kind === 'image') {
+        const model = assetModel(asset.image, section, from < blockEnd)
+        assets.push({ ...asset, from, to, image: { ...asset.image, from, to }, model })
+      } else if (asset.kind === 'clip') {
+        const model = assetModel(asset.tag, section, from < blockEnd)
+        assets.push({ ...asset, from, to, tag: { ...asset.tag, from, to }, model })
+      } else {
+        // The user gives every font: no model made one.
+        assets.push({ ...asset, from, to, tag: { ...asset.tag, from, to }, model: null })
+      }
     }
   })
   assets.sort((a, b) => a.from - b.from)

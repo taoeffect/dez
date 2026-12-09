@@ -21,6 +21,7 @@ import { thinkingExpandedField } from '../thread/thinkingPill'
 import { markdownApps } from './apps'
 import { compactionBlockRules } from './compaction'
 import { compactionChip } from './compactionChip'
+import { markdownFonts } from './fonts'
 import { markdownImages } from './images'
 import { markdownMedia } from './media'
 import { mentionChips } from './mentions'
@@ -251,6 +252,7 @@ function threadState({ doc, selection, sections, streaming, names, pills, more =
       promptAtomicRanges,
       markdownToolCalls(),
       markdownMedia(),
+      markdownFonts(),
       markdownApps(),
       compactionBlockRules(),
       compactionChip(),

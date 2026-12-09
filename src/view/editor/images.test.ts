@@ -9,7 +9,8 @@ import { displayNames } from '../../model/providers/testing'
 import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, encodePrompt, sectionsField } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
-import { deleteImage, deleteImageBang, deleteImageParen, imageRemovalRange, imageTooltip, imageTooltipDelay, markdownImages, renderedImages, setImageTooltip } from './images'
+import { assetTooltip, assetTooltipDelay, setAssetTooltip } from './assetOverlay'
+import { deleteImage, deleteImageBang, deleteImageParen, imageRemovalRange, imageTooltipKey, markdownImages, renderedImages } from './images'
 import { applyEdits, conversationEdits, createState as createThreadState, drawnAssetHeights, drawnAssetModels, joinSections, longConversation, placeOf, runCommand, sameAsNewState, stubEditorFontSize, withSectionModels } from './testing'
 
 interface ConfirmCall {
@@ -480,9 +481,9 @@ describe('image overlay tooltips', () => {
   /** The state with the tooltip of an overlay item of the shown image
    *  `index`, as the hover shows it. */
   function hover(state: EditorState, index: number): EditorState {
-    const { from, path, id } = renderedImages(state)[index]
+    const { from } = renderedImages(state)[index]
     const tooltip = { pos: from, create: () => ({ dom: {} as HTMLElement }) }
-    return state.update({ effects: setImageTooltip.of({ from, path, id, tooltip }) }).state
+    return state.update({ effects: setAssetTooltip.of({ from, key: imageTooltipKey(state, from)!, keyAt: imageTooltipKey, tooltip }) }).state
   }
 
   function edit(state: EditorState, spec: TransactionSpec): EditorState {
@@ -492,13 +493,13 @@ describe('image overlay tooltips', () => {
   it('follows its image through edits around it, and keeps its tooltip view', () => {
     const doc = `x ${redA}\n${blueB}`
     const state = hover(createState(doc), 1)
-    const shownTooltip = imageTooltip(state)?.tooltip
+    const shownTooltip = assetTooltip(state)?.tooltip
     // Text before the image (also right at its start), and a stream after it.
     const next = edit(state, { changes: [{ from: 0, insert: 'new ' }, { from: doc.indexOf(blueB), insert: 'y' }, { from: doc.length, insert: ' streamed' }] })
     const from = next.doc.toString().indexOf(blueB)
-    expect(imageTooltip(next)).toMatchObject({ from, path: BLUE, id: 'b', tooltip: { pos: from } })
-    expect(imageTooltip(next)?.tooltip.create).toBe(shownTooltip?.create)
-    expect(imageTooltip(edit(next, { selection: { anchor: 0 } }))).toBe(imageTooltip(next))
+    expect(assetTooltip(next)).toMatchObject({ from, key: JSON.stringify([BLUE, 'b']), tooltip: { pos: from } })
+    expect(assetTooltip(next)?.tooltip.create).toBe(shownTooltip?.create)
+    expect(assetTooltip(edit(next, { selection: { anchor: 0 } }))).toBe(assetTooltip(next))
   })
 
   it('goes when its image changes or goes', () => {
@@ -514,22 +515,22 @@ describe('image overlay tooltips', () => {
       edit(state, { changes: { from, to, insert: `![id=a](${BLUE})` } }),
       edit(state, { changes: { from, to } }),
     ]
-    for (const next of changed) expect(imageTooltip(next)).toBeNull()
+    for (const next of changed) expect(assetTooltip(next)).toBeNull()
   })
 
   it('hides on the hide effect, and never shows away from its image', () => {
     const state = hover(createState(redA), 0)
-    expect(imageTooltip(state)).not.toBeNull()
-    expect(imageTooltip(edit(state, { effects: setImageTooltip.of(null) }))).toBeNull()
+    expect(assetTooltip(state)).not.toBeNull()
+    expect(assetTooltip(edit(state, { effects: setAssetTooltip.of(null) }))).toBeNull()
     const tooltip = { pos: 1, create: () => ({ dom: {} as HTMLElement }) }
-    const wrongPlace = edit(createState(` ${redA}`), { effects: setImageTooltip.of({ from: 0, path: RED, id: 'a', tooltip }) })
-    expect(imageTooltip(wrongPlace)).toBeNull()
+    const wrongPlace = edit(createState(` ${redA}`), { effects: setAssetTooltip.of({ from: 0, key: JSON.stringify([RED, 'a']), keyAt: imageTooltipKey, tooltip }) })
+    expect(assetTooltip(wrongPlace)).toBeNull()
   })
 
   it('waits the hover time, except right after the pointer left a shown tooltip', () => {
-    expect(imageTooltipDelay(1000, -Infinity)).toBe(300)
-    expect(imageTooltipDelay(1000, 800)).toBe(0)
-    expect(imageTooltipDelay(1000, 700)).toBe(300)
+    expect(assetTooltipDelay(1000, -Infinity)).toBe(300)
+    expect(assetTooltipDelay(1000, 800)).toBe(0)
+    expect(assetTooltipDelay(1000, 700)).toBe(300)
   })
 })
 

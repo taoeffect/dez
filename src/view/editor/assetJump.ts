@@ -86,7 +86,9 @@ function hiddenTargets(state: EditorState, hidden: readonly HiddenAsset[], menti
     if (call) callRows.set(call, callRow + 1)
     const named = asset.kind === 'image'
       ? mention.kind === 'image' && asset.image.id === mention.id
-      : asset.tag.kind === mention.kind && asset.tag.id === mention.id
+      : asset.kind === 'font'
+        ? mention.kind === 'font' && asset.tag.id === mention.id
+        : asset.tag.kind === mention.kind && asset.tag.id === mention.id
     if (!named) return []
     if (owner.kind === 'compaction') return [{ from: asset.from, holder: { kind: 'compaction', row } }]
     return call ? [{ from: asset.from, holder: { kind: 'call', id: call.id, from: call.from, row: callRow } }] : []

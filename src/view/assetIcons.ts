@@ -2,14 +2,18 @@ import type { MediaTagKind } from '../model/chat/mediaTags'
 import { ROUND_STROKE, svgIcon, type IconShapes } from './editor/svgIcon'
 
 // The symbol of each kind of asset: in the id badge of an image
-// (editor/images.ts) and of a player (media/MediaPlayer.vue), and on the
-// chip of a call that hides an asset (editor/toolCalls.ts). A kind has one
-// symbol in the whole editor. The shapes fill a 16 by 16 view box and carry
-// their own stroke, so that each place draws them the same.
+// (editor/images.ts), of a font card (editor/fonts.ts), and of a player
+// (media/MediaPlayer.vue), and on the chip of a call that hides an asset
+// (editor/toolCalls.ts). A kind has one symbol in the whole editor. The
+// shapes fill a 16 by 16 view box and carry their own stroke, so that each
+// place draws them the same.
 
 const LINE = { ...ROUND_STROKE, 'stroke-width': '1.3' }
 
-export const ASSET_ICON_SHAPES: Readonly<Record<'image' | MediaTagKind, IconShapes>> = {
+/** The kinds of assets that have a symbol. */
+export type AssetIconKind = 'image' | MediaTagKind | 'font'
+
+export const ASSET_ICON_SHAPES: Readonly<Record<AssetIconKind, IconShapes>> = {
   // A picture frame with a sun and hills, so that the id badge reads as the
   // label of the image.
   image: [
@@ -24,9 +28,16 @@ export const ASSET_ICON_SHAPES: Readonly<Record<'image' | MediaTagKind, IconShap
   ],
   // Sound bars.
   audio: [['path', { d: 'M3 6.5v3M5.5 4.4v7.2M8 2.8v10.4M10.5 5v6M13 6.7v2.6', ...LINE }]],
+  // "Aa": a capital A, and a small a (a bowl and its stem), as type
+  // samples show a font.
+  font: [
+    ['path', { d: 'M1.6 12.6L5 3.4l3.4 9.2M2.8 9.4h4.4', ...LINE }],
+    ['circle', { cx: '11.6', cy: '10.2', r: '2.3', ...LINE }],
+    ['path', { d: 'M13.9 7.6v5', ...LINE }],
+  ],
 }
 
 /** The symbol of an asset kind, as an inline SVG element. */
-export function assetIcon(kind: keyof typeof ASSET_ICON_SHAPES): SVGSVGElement {
+export function assetIcon(kind: AssetIconKind): SVGSVGElement {
   return svgIcon('0 0 16 16', ASSET_ICON_SHAPES[kind])
 }

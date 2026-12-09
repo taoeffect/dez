@@ -58,7 +58,11 @@ function chipSet(state: EditorState): DecorationSet | null {
 /** Each asset of the chip as its kind, its id, and, for a clip, whether a
  *  linked file counts for its player (`linkedSrc`). */
 function assetSummaries(assets: readonly PanelAsset[]): string[] {
-  return assets.map((asset) => asset.kind === 'image' ? `image ${asset.id}` : `${asset.tag.kind} ${asset.tag.id} ${asset.linkedSrc ? 'linked' : 'unlinked'}`)
+  return assets.map((asset) => {
+    if (asset.kind === 'image') return `image ${asset.id}`
+    if (asset.kind === 'font') return `font ${asset.tag.id}`
+    return `${asset.tag.kind} ${asset.tag.id} ${asset.linkedSrc ? 'linked' : 'unlinked'}`
+  })
 }
 
 /** The decorations of the state that are not drawn by a view plugin and
@@ -161,7 +165,7 @@ describe('the compaction chips', () => {
     const state = withSectionModels(compactedState(notes, []), [{ providerId: 'mock', modelId: 'alpha' }])
     const named = state.update({ effects: setModelDisplayNamesEffect.of(displayNames({ 'studio/paint': 'Paint Pro', 'mock/alpha': 'Alpha One' })) }).state
     // The labels of the assets of the drawn chips.
-    const labels = (each: EditorState) => chipsWidget(each)?.data.assets.map((asset) => asset.model?.name ?? null) ?? []
+    const labels = (each: EditorState) => chipsWidget(each)?.data.assets.map((asset) => asset.kind === 'font' ? null : asset.model?.name ?? null) ?? []
 
     expect(labels(state)).toStrictEqual(['paint', null])
     expect(labels(named)).toStrictEqual(['Paint Pro', null])
