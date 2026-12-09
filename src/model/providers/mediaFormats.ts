@@ -1279,9 +1279,9 @@ const veniceFormat: MediaFormat = {
     // are by the inputs of the request (`QuoteInputs`), which only the
     // money gate has: a music model with a price by the text's length by
     // the characters of its prompt, the voice changer by the length of its
-    // source clip, and a video-to-video model by its source clip ("Models
-    // priced by source charge by the video you send, so quote them with
-    // your input").
+    // source clip, and a video-to-video model with a reference clip by the
+    // length of that clip. A model priced by its source clip gets no quote:
+    // its quote needs the clip itself, and a price request sends no file.
     // https://docs.venice.ai/pricing
     // https://docs.venice.ai/api-reference/endpoint/video/quote
     // https://docs.venice.ai/api-reference/endpoint/audio/quote
