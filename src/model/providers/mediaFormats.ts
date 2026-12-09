@@ -1153,7 +1153,14 @@ const veniceFormat: MediaFormat = {
     // would lose a paid clip. The URL ends 24 hours after the queue answer,
     // so 24 hours after the send of the request (`sentAt`) is a safe end;
     // after a resume with no saved time, the end is not known, and the
-    // clip keeps no fetch link.
+    // clip keeps no fetch link. A non-2xx answer to a poll ends the job
+    // (`sendClipRequest`), and that is right for Venice too: two HappyWan
+    // video jobs answered their polls for more than 30 minutes with a 400
+    // ("The request could not be processed. Check your inputs and try
+    // again.", with no `credits_refunded`) mixed with out-of-date
+    // `PROCESSING` answers, while the balance headers showed that Venice
+    // gave back their money about 30 seconds after the queue: the jobs had
+    // failed (seen 2026-12-08). Jobs of other models answered no 400.
     // https://docs.venice.ai/api-reference/endpoint/audio/retrieve
     // https://docs.venice.ai/api-reference/endpoint/video/retrieve
     // https://docs.venice.ai/guides/media/voice-changer
