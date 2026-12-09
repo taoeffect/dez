@@ -4,6 +4,7 @@ import { APPS_ROOT, appSize, pathIn, type AppsTree, type AppsTreeEntry } from '.
 import { CONVERSATION_WORK_ROOT, conversationWorkFolder } from '../tools/conversationWork'
 import { WORK_ROOT } from '../tools/workFolders'
 import { namedApps } from './appNames'
+import { FONT_PREVIEW_CACHE_FOLDER, fontPreviewCacheFont } from './fontPreviews'
 import { STORED_FONT_FOLDER, storedFontFile } from './fontTags'
 import { IMAGE_FOLDERS, storedImageFile } from './images'
 import { savedMediaFile, tempMediaFile } from './mediaFiles'
@@ -29,14 +30,16 @@ import { SHOWN_PICTURE_FOLDER, shownPictureFile } from './shownPictures'
 //
 // The cleanup of the files also takes the files of Dez's cache folder that
 // nothing uses (`cacheEntryKind`): a temp copy of a clip that no text
-// names, and what work of Dez left there (a download or a work folder whose
-// app stopped before its end). The hourly cleanup (controller/media.ts)
-// deletes them too, but only at the end of their lifetime
-// (`MEDIA_TEMP_LIFETIME_MS`, `WORK_FOLDER_LIFETIME_MS`). It also takes the
-// work folder of a conversation that is gone (`goneConversationWorkFolders`):
-// the folder goes with its conversation (controller/tabs.ts), and a delete
-// that failed, or a conversation file that the user deleted by hand, leaves
-// it.
+// names, a preview of a font (fontPreviews.ts) whose font no text names or
+// that is of an old version, and what work of Dez left there (a download or
+// a work folder whose app stopped before its end). The hourly cleanup
+// (controller/media.ts, controller/workFolders.ts) deletes the entries of
+// the media folder and the work folders too, but only at the end of their
+// lifetime (`MEDIA_TEMP_LIFETIME_MS`, `WORK_FOLDER_LIFETIME_MS`). It also
+// takes the work folder of a conversation that is gone
+// (`goneConversationWorkFolders`): the folder goes with its conversation
+// (controller/tabs.ts), and a delete that failed, or a conversation file
+// that the user deleted by hand, leaves it.
 //
 // The cleanup of the apps takes the apps that no text names
 // (`oldAppFolder`): an app is a folder of `apps/` in the app folder, which
@@ -150,6 +153,9 @@ export function oldStoredFiles(folder: string, entries: readonly ListedFile[], a
  *  (relative to the cache folder):
  *  - `copy`: a temp copy of a clip (`tempMediaFile`). It is in use while a
  *    text names it.
+ *  - `preview`: the kept preview of a stored font (`fontPreviewCachePath`,
+ *    fontPreviews.ts). It is in use while a text names the file of its
+ *    font, and only when it is of the version of this Dez.
  *  - `download`: the part file of a clip download (`<name>.part`), which
  *    Dez moves or deletes when the download ends, or the temp file of a
  *    write (`<name>.<process id>.<count>.tmp`, `PrivateFileWriter` in
@@ -157,7 +163,7 @@ export function oldStoredFiles(folder: string, entries: readonly ListedFile[], a
  *    ends. No text names it.
  *  - `work`: a work folder of a bundled tool (model/tools/workFolders.ts),
  *    which its owner deletes when the work ends. No text names it. */
-export type CacheEntryKind = 'copy' | 'download' | 'work'
+export type CacheEntryKind = 'copy' | 'preview' | 'download' | 'work'
 
 // The end that `PrivateFileWriter` adds to the name of the file that it
 // writes, until the write ends.
@@ -169,13 +175,18 @@ const MEDIA_FILE_NAME = /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/
 const WORK_FOLDER_NAME = /^[A-Za-z0-9_-]+$/
 
 /** The kind of the cache entry `path` (relative to the cache folder
- *  `cacheDir`): a file directly in the media folder, or a folder directly
- *  in the work root. Null for any other path, which the cleanup never
- *  deletes. */
+ *  `cacheDir`): a file directly in the media folder or in the folder of the
+ *  font previews, or a folder directly in the work root. Null for any other
+ *  path, which the cleanup never deletes. */
 export function cacheEntryKind(path: string, cacheDir: string): CacheEntryKind | null {
   const [folder, name, ...below] = path.split('/')
   if (name === undefined || below.length > 0) return null
   if (folder === WORK_ROOT) return WORK_FOLDER_NAME.test(name) ? 'work' : null
+  if (folder === FONT_PREVIEW_CACHE_FOLDER) {
+    const written = name.replace(WRITE_TEMP_END, '')
+    if (fontPreviewCacheFont(written) === null) return null
+    return written === name ? 'preview' : 'download'
+  }
   if (folder !== MEDIA_CACHE_FOLDER) return null
   const written = name.replace(WRITE_TEMP_END, '')
   if (!MEDIA_FILE_NAME.test(written)) return null
@@ -191,24 +202,32 @@ export function isHeldCacheEntry(path: string, held: ReadonlySet<string>): boole
   return held.has(path.replace(WRITE_TEMP_END, ''))
 }
 
-// Whether a text can name the file `file` of the cleanup by its file name,
-// and so keep it (`removeNamedFiles`): a stored file, or a temp copy of a
-// clip in the cache folder `cacheDir`. A download and a work folder have no
-// name that a text holds: only live work keeps a work folder of the cache
-// and a download (`isHeldCacheEntry`), and only its conversation keeps the
-// work folder of a conversation (`cleanupWorkFolderId`). An app is not for
-// this rule: a text names it by the rule of appNames.ts (`cleanupAppName`).
-function textCanName(file: FileRef, cacheDir: string): boolean {
-  if (file.root === 'app') return cleanupWorkFolderId(file) === null
-  return cacheEntryKind(file.path, cacheDir) === 'copy'
+// The name by which a text keeps the file `file` of the cleanup
+// (`removeNamedFiles`): the file name of a stored file, and of a temp copy
+// of a clip in the cache folder `cacheDir`; and for a preview of a font of
+// the version of this Dez, the file name of its font, so that the preview
+// stays while its font stays. Null for a file that no text keeps: a
+// preview of an old version, a download, and a work folder. Only live work
+// keeps a work folder of the cache and a download (`isHeldCacheEntry`), and
+// only its conversation keeps the work folder of a conversation
+// (`cleanupWorkFolderId`). An app is not for this rule: a text names it by
+// the rule of appNames.ts (`cleanupAppName`).
+function keepingName(file: FileRef, cacheDir: string): string | null {
+  if (file.root === 'app') return cleanupWorkFolderId(file) === null ? fileNameOf(file.path) : null
+  const kind = cacheEntryKind(file.path, cacheDir)
+  if (kind === 'copy') return fileNameOf(file.path)
+  if (kind !== 'preview') return null
+  const font = fontPreviewCacheFont(fileNameOf(file.path))
+  return font?.current ? font.fontFileName : null
 }
 
 /** The entries of the listing `entries` of `folder` (relative to the cache
  *  folder `cacheDir`) that the cleanup can delete: each one of a
  *  `CacheEntryKind`, at least `UNUSED_FILE_MIN_AGE_MS` old at the time
  *  `now`, that no live work holds (`held`). A temp copy among them is
- *  still in use when a text names it. A work folder has the size 0: a
- *  listing of folders gives no size. */
+ *  still in use when a text names it, and a preview of a font when a text
+ *  names its font (`keepingName`). A work folder has the size 0: a listing
+ *  of folders gives no size. */
 export function oldCacheEntries(folder: string, entries: readonly ListedFile[], cacheDir: string, held: ReadonlySet<string>, now: number): StoredFile[] {
   return entries.flatMap(({ name, updatedAt, size }) => {
     const path = `${folder}/${name}`
@@ -315,14 +334,15 @@ export interface UnnamedFiles {
 }
 
 /** The names by which a text can keep one of `files` (in the cache folder
- *  `cacheDir` or in the app folder). A file that no text can name, such as
+ *  `cacheDir` or in the app folder). A file that no text can keep, such as
  *  a work folder, adds nothing. */
 export function unnamedFiles(files: readonly FileRef[], cacheDir: string): UnnamedFiles {
   const unnamed: UnnamedFiles = { fileNames: new Set(), apps: new Set() }
   for (const file of files) {
     const app = cleanupAppName(file)
+    const name = app === null ? keepingName(file, cacheDir) : null
     if (app !== null) unnamed.apps.add(app)
-    else if (textCanName(file, cacheDir)) unnamed.fileNames.add(fileNameOf(file.path))
+    else if (name !== null) unnamed.fileNames.add(name)
   }
   return unnamed
 }
@@ -341,9 +361,10 @@ export function removeNamed(unnamed: UnnamedFiles, text: string): void {
 }
 
 /** Whether a text named the file `file` since `unnamed` was made from it
- *  (`unnamedFiles`). False for a file that no text can name. */
+ *  (`unnamedFiles`). False for a file that no text can keep. */
 export function isNamed(file: FileRef, unnamed: UnnamedFiles, cacheDir: string): boolean {
   const app = cleanupAppName(file)
   if (app !== null) return !unnamed.apps.has(app)
-  return textCanName(file, cacheDir) && !unnamed.fileNames.has(fileNameOf(file.path))
+  const name = keepingName(file, cacheDir)
+  return name !== null && !unnamed.fileNames.has(name)
 }

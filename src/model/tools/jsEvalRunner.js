@@ -237,15 +237,16 @@ function sbp(selector, args) {
 // `audio` and `frames`, when the run decodes its clips), the folder for
 // the files that the run gives back (`outputFolder`), the folder of the
 // app of a run of an app (`appFolder`), the work folder of the
-// conversation (`workFolder`), the fonts that Dez ships (`fonts`, each
-// with the path of its file), and the calls of the Dez tools (`sbp`).
+// conversation (`workFolder`; a run of Dez's own has no conversation), the
+// fonts that Dez ships (`fonts`, each with the path of its file), and the
+// calls of the Dez tools (`sbp`).
 function runDez({ inputs, outputFolder, appFolder, workFolder, fonts }) {
   return freeze({
     sbp,
     inputs: freeze(inputs.map(frozenInput)),
     outputFolder,
     ...(appFolder === undefined ? {} : { appFolder }),
-    workFolder,
+    ...(workFolder === undefined ? {} : { workFolder }),
     fonts: freeze(fonts.map((font) => freeze({ ...font }))),
   })
 }

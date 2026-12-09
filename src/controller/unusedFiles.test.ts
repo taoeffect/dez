@@ -231,6 +231,33 @@ describe('dez.controller/unusedFiles/find', () => {
     })
   })
 
+  it('gives the old previews of fonts that no text names the font of, and those of an old version', async () => {
+    folders = {
+      'cache:font-previews': [
+        file('font-used.ttf.v1.json', 1),
+        file('font-free.otf.v1.json', 20),
+        file('font-used.ttf.v0.json', 300),
+        file('font-new.ttf.v1.json', 4, OLD + 1),
+        file('font-used.ttf.v1.json.4012.7.tmp', 5000),
+        file('notes.json', 6),
+      ],
+    }
+    conversations = [`<dez:font id="f" type="font/ttf" src="${APP_DIR}/assets/fonts/font-used.ttf" name="Foco Bold"/>\n`]
+
+    const { unused } = await find()
+
+    expect(unused).toStrictEqual({
+      kind: 'files',
+      files: [
+        { root: 'cache', path: 'font-previews/font-free.otf.v1.json', size: 20 },
+        { root: 'cache', path: 'font-previews/font-used.ttf.v0.json', size: 300 },
+        { root: 'cache', path: 'font-previews/font-used.ttf.v1.json.4012.7.tmp', size: 5000 },
+      ],
+      bytes: 5320,
+    })
+    expect(conversationReads).toBe(1)
+  })
+
   // The folder goes with its conversation, so it has no age rule. No text
   // keeps it: a text that names a file of it is of its own conversation.
   it('gives the work folder of each conversation that is gone, whatever its age, with the size of its files, and reads no conversation for it', async () => {
@@ -448,6 +475,18 @@ describe('dez.controller/unusedFiles/delete', () => {
     expect(deletedFiles).toEqual(['app:assets/images/a.png', 'app:assets/generated/images/b.webp', 'app:assets/generated/video/c.mp4', 'cache:media/d.mp4'])
   })
 
+  it('deletes a preview of a font as a file, and keeps one whose font a text in memory names since the scan', async () => {
+    heldTexts = [`<dez:font id="f" type="font/ttf" src="${APP_DIR}/assets/fonts/k1.ttf"/>`]
+    const previews: UnusedFiles = {
+      kind: 'files',
+      files: [{ root: 'cache', path: 'font-previews/k1.ttf.v1.json', size: 1 }, { root: 'cache', path: 'font-previews/k2.otf.v1.json', size: 20 }],
+      bytes: 21,
+    }
+
+    expect(await deleteUnused(previews)).toStrictEqual({ deleted: 1, bytes: 20, inUse: 1, failed: 0 })
+    expect(deletedFiles).toEqual(['cache:font-previews/k2.otf.v1.json'])
+  })
+
   it('counts a file that cannot be deleted, and still deletes the others', async () => {
     deleteAppFile = async (path) => {
       if (path === 'assets/images/a.png') throw 'Failed to delete assets/images/a.png: Permission denied (os error 13)'
@@ -513,6 +552,8 @@ describe('dez.controller/unusedFiles/delete', () => {
       { root: 'cache', path: 'assets/images/a.png', size: 7 },
       { root: 'cache', path: 'media/sub/a.mp4', size: 8 },
       { root: 'cache', path: 'work/w1/a.mp4', size: 9 },
+      { root: 'cache', path: 'font-previews/sub/a.ttf.v1.json', size: 21 },
+      { root: 'app', path: 'font-previews/a.ttf.v1.json', size: 22 },
       { root: 'cache', path: 'work/..', size: 10 },
       { root: 'app', path: 'apps', size: 12 },
       { root: 'app', path: 'apps/notes/main.js', size: 13 },
@@ -527,13 +568,13 @@ describe('dez.controller/unusedFiles/delete', () => {
     ]
 
     it('deletes in a cleanup of the files only a stored file, the work folder of a conversation, or a cache entry, and never an app', async () => {
-      expect(await deleteUnused({ kind: 'files', files, bytes: 210 })).toStrictEqual({ deleted: 2, bytes: 17, inUse: 0, failed: 18 })
+      expect(await deleteUnused({ kind: 'files', files, bytes: 210 })).toStrictEqual({ deleted: 2, bytes: 17, inUse: 0, failed: 20 })
       expect(deletedFiles).toEqual(['app:work/w1 (folder)', 'app:assets/images/a.png'])
       expect(goneApps).toEqual([])
     })
 
     it('deletes in a cleanup of the apps only the folder of an app', async () => {
-      expect(await deleteUnused({ kind: 'apps', files, bytes: 210 })).toStrictEqual({ deleted: 1, bytes: 17, inUse: 0, failed: 19 })
+      expect(await deleteUnused({ kind: 'apps', files, bytes: 210 })).toStrictEqual({ deleted: 1, bytes: 17, inUse: 0, failed: 21 })
       expect(deletedFiles).toEqual(['app:apps/notes (folder)'])
       expect(goneApps).toEqual(['notes'])
     })

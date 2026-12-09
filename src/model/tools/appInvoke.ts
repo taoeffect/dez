@@ -482,8 +482,9 @@ export interface RunFolders {
   /** The run folder. */
   run: string
   /** The work folder of the conversation of the call
-   *  (conversationWork.ts). */
-  work: string
+   *  (conversationWork.ts). A run of Dez's own, with no conversation (the
+   *  previews of the fonts, controller/fontPreviews.ts), has none. */
+  work?: string
   /** The folder of the fonts that Dez ships, which every script run
    *  reads. */
   fonts: string
@@ -498,9 +499,9 @@ export interface AppRunFolders extends RunFolders {
 // jsEvalRunner.js), as the description of the run has it: each input of
 // `inputs` with the path of its copy and the facts of its decoded files
 // (`decoded`, by id; `decodedInputFacts`), the output folder, the work
-// folder of the conversation, and each font that Dez ships with the path
-// of its file (and its `display` mark), for `useShippedFonts` of
-// `dez-media/canvas`.
+// folder of the conversation when the run has one, and each font that Dez
+// ships with the path of its file (and its `display` mark), for
+// `useShippedFonts` of `dez-media/canvas`.
 function runDezFields(inputs: readonly AppInput[], folders: RunFolders, decoded: ReadonlyMap<string, DecodedClip>) {
   return {
     inputs: inputs.map((input) => {
@@ -514,7 +515,7 @@ function runDezFields(inputs: readonly AppInput[], folders: RunFolders, decoded:
       }
     }),
     outputFolder: `${folders.run}/${APP_OUTPUT_FOLDER}`,
-    workFolder: folders.work,
+    ...(folders.work === undefined ? {} : { workFolder: folders.work }),
     fonts: SHIPPED_FONTS.map((font) => ({ ...font, path: `${folders.fonts}/${font.file}` })),
   }
 }

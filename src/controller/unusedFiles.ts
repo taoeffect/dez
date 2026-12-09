@@ -1,4 +1,5 @@
 import sbp from '@sbp/sbp'
+import { FONT_PREVIEW_CACHE_FOLDER } from '../model/chat/fontPreviews'
 import { tempMediaFile } from '../model/chat/mediaFiles'
 import { MEDIA_CACHE_FOLDER } from '../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER } from '../model/chat/shownPictures'
@@ -39,8 +40,8 @@ import type { AppFileEntry, FileTree } from './nativeTypes'
 // images and clips, pasted and dropped fonts, and the copies of the
 // pictures that tools showed their model) that no text uses any more, the
 // entries of Dez's cache folder that nothing uses (temp copies of clips,
-// left-over downloads, and work folders), and the work folders of the
-// conversations that are gone.
+// previews of fonts, left-over downloads, and work folders), and the work
+// folders of the conversations that are gone.
 // Delete Unreferenced Apps takes the apps that no text names. The rules
 // are in src/model/chat/unusedFiles.ts. A compaction deletes some of its
 // files at once, by the same rules
@@ -89,7 +90,7 @@ async function deleteCleanupFile(file: FileRef, kind: CleanupKind, appDir: strin
     return
   }
   const entry = cacheEntryKind(file.path, cacheDir)
-  if (entry === null) throw new Error('Not a temp copy, a download, or a work folder of the cache folder')
+  if (entry === null) throw new Error('Not a temp copy, a font preview, a download, or a work folder of the cache folder')
   await sbp('dez.native/deleteAppFile', file.path, 'cache', { folder: entry === 'work' })
 }
 
@@ -132,6 +133,8 @@ async function oldFiles(appDir: string, cacheDir: string, now: number): Promise<
   }
   const media = await sbp('dez.native/listAppFiles', MEDIA_CACHE_FOLDER, 'cache') as AppFileEntry[]
   files.push(...oldCacheEntries(MEDIA_CACHE_FOLDER, media, cacheDir, held, now))
+  const previews = await sbp('dez.native/listAppFiles', FONT_PREVIEW_CACHE_FOLDER, 'cache') as AppFileEntry[]
+  files.push(...oldCacheEntries(FONT_PREVIEW_CACHE_FOLDER, previews, cacheDir, held, now))
   const workFolders = await sbp('dez.native/listAppFiles', WORK_ROOT, 'cache', { folders: true }) as AppFileEntry[]
   for (const folder of oldCacheEntries(WORK_ROOT, workFolders, cacheDir, held, now)) {
     // A listing of folders gives no size: the size of a work folder is the

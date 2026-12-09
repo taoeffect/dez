@@ -259,8 +259,9 @@ async function keptOutputs(
  *  `folder`: the module, the description of the run (the text
  *  `description`), and `more`. Throws a `ToolError` for a write that
  *  fails (the run of the tool `toolName` does not start), and the stop of
- *  `signal`. */
-async function writeRunFiles(
+ *  `signal`. The previews of the fonts write theirs so too
+ *  (controller/fontPreviews.ts). */
+export async function writeRunFiles(
   folder: string,
   description: string,
   more: readonly { name: string, text: string }[],
@@ -282,7 +283,7 @@ async function writeRunFiles(
 /** The run of Dez's module in the run folder `folder`, with no input
  *  file. The code gets the time zone of the user, so that its local time
  *  is the user's: Rust gives a program no other fact of the computer. */
-function moduleRun(folder: string, timeoutMs: number): Omit<BundledToolRun, 'tool'> {
+export function moduleRun(folder: string, timeoutMs: number): Omit<BundledToolRun, 'tool'> {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
   return { args: [JS_EVAL_RUNNER_FILE], folder, inputs: [], timeoutMs, maxOutputBytes: JS_EVAL_OUTPUT_BYTES, ...(timeZone ? { timeZone } : {}) }
 }

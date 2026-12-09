@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { STORED_FONT_FOLDER, fontExtension, storedFontFile, type FontType, type StoredFontFacts } from '../model/chat/fontTags'
 import { newStoredFilePath } from '../model/chat/storedFilePaths'
 import { ExplainedError, errorText, rawErrorText } from '../utils/errorText'
+import { deleteFontPreview } from './fontPreviews'
 import type { FileTree } from './nativeTypes'
 
 // The stored fonts (src/model/chat/fontTags.ts): the copies of the font
@@ -36,15 +37,17 @@ export default sbp('sbp/selectors/register', {
     }
   },
 
-  // Deletes the file of a font tag's `src`. Only a stored font of this Dez
-  // folder is deleted (`storedFontFile`); any other path (a tag copied from
-  // another home, a hand edit) deletes no file, as the file of that name
-  // here belongs to another font. A missing file is not an error. A failure
-  // is logged, shows an error toast, and rejects, so the caller keeps the
-  // tag.
+  // Deletes the file of a font tag's `src`, and its preview
+  // (`deleteFontPreview`). Only a stored font of this Dez folder is deleted
+  // (`storedFontFile`); any other path (a tag copied from another home, a
+  // hand edit) deletes no file, as the file of that name here belongs to
+  // another font. A missing file is not an error. A failure of the font
+  // delete is logged, shows an error toast, and rejects, so the caller
+  // keeps the tag.
   async 'dez.controller/fonts/delete' (src: string): Promise<void> {
+    let file: string | null
     try {
-      const file = storedFontFile(src, await sbp('dez.native/getAppDir') as string)
+      file = storedFontFile(src, await sbp('dez.native/getAppDir') as string)
       if (file) await sbp('dez.native/deleteAppFile', file)
     } catch (error) {
       console.error(`Failed to delete the font ${src}:`, error)
@@ -55,6 +58,7 @@ export default sbp('sbp/selectors/register', {
       })
       throw error
     }
+    if (file) await deleteFontPreview(file)
   },
 
   // What the card of a font shows of the stored file of a font tag's `src`

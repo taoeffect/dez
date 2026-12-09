@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { fontPreviewCachePath } from './fontPreviews'
+import { fontTagText } from './fontTags'
 import { imageMarkdown } from './images'
 import { mediaTagText } from './mediaTags'
 import { toolBlockText } from './toolBlocks'
-import { STORED_FILE_FOLDERS, UNUSED_FILE_MIN_AGE_MS, cacheEntryKind, isHeldCacheEntry, oldCacheEntries, oldStoredFiles, removeNamedFiles, storedFilePath } from './unusedFiles'
+import { STORED_FILE_FOLDERS, UNUSED_FILE_MIN_AGE_MS, cacheEntryKind, isHeldCacheEntry, isNamed, oldCacheEntries, oldStoredFiles, removeNamed, removeNamedFiles, storedFilePath, unnamedFiles, type FileRef } from './unusedFiles'
 
 const APP_DIR = '/home/ann/.config/dez'
 const CACHE_DIR = '/home/ann/.cache/dez'
@@ -126,6 +128,11 @@ describe('cacheEntryKind', () => {
     ['media/0c4e7a51-9b2d.part.4012.7.tmp', 'download'],
     [`media/${MP4}.4012.7.tmp`, 'download'],
     ['work/5f1c2a9e-0b7d-4c3e-9a51-2d8f6e4b7c10', 'work'],
+    // The kept preview of a font, of this version and of an old one.
+    ['font-previews/k3x9-Q_1.ttf.v1.json', 'preview'],
+    ['font-previews/k3x9.otf.v0.json', 'preview'],
+    // The temp file of the write of a preview.
+    ['font-previews/k3x9.ttf.v1.json.4012.7.tmp', 'download'],
   ])('gives the kind of %s', (path, kind) => {
     expect(cacheEntryKind(path, CACHE_DIR)).toBe(kind)
   })
@@ -140,6 +147,12 @@ describe('cacheEntryKind', () => {
     'work',
     'work/a.b',
     'work/a/b.mp4',
+    'font-previews',
+    'font-previews/k3x9.ttf',
+    'font-previews/k3x9.ttf.json',
+    'font-previews/a.b.ttf.v1.json',
+    'font-previews/notes.4012.7.tmp',
+    'font-previews/sub/k3x9.ttf.v1.json',
     `other/${MP4}`,
     `assets/audio/${MP4}`,
   ])('gives null for %s', (path) => {
@@ -189,6 +202,41 @@ describe('oldCacheEntries', () => {
       { root: 'cache', path: 'media/d2.part.4012.7.tmp', size: 30 },
       { root: 'cache', path: 'work/w1', size: 0 },
     ])
+  })
+
+  it('gives the old previews of fonts that no live work holds', () => {
+    const previews = oldCacheEntries('font-previews', [
+      { name: 'k1.ttf.v1.json', updatedAt: OLD, size: 10 },
+      { name: 'k2.ttf.v0.json', updatedAt: 0, size: 20 },
+      { name: 'k3.ttf.v1.json', updatedAt: OLD + 1, size: 1 },
+      { name: 'notes.json', updatedAt: 0, size: 1 },
+    ], CACHE_DIR, new Set(), NOW)
+
+    expect(previews).toStrictEqual([
+      { root: 'cache', path: 'font-previews/k1.ttf.v1.json', size: 10 },
+      { root: 'cache', path: 'font-previews/k2.ttf.v0.json', size: 20 },
+    ])
+  })
+})
+
+describe('unnamedFiles and isNamed', () => {
+  const FONT = 'assets/fonts/k3x9.ttf'
+  const files: FileRef[] = [
+    { root: 'app', path: FONT },
+    { root: 'cache', path: fontPreviewCachePath(FONT) },
+    // The preview of an old version, and the temp file of a write: no
+    // text keeps them.
+    { root: 'cache', path: 'font-previews/k3x9.ttf.v0.json' },
+    { root: 'cache', path: `${fontPreviewCachePath(FONT)}.4012.7.tmp` },
+    { root: 'cache', path: fontPreviewCachePath('assets/fonts/other.otf') },
+  ]
+
+  it('keeps a preview of a font of this version while a text names its font', () => {
+    const unnamed = unnamedFiles(files, CACHE_DIR)
+    removeNamed(unnamed, fontTagText({ id: 'f', type: 'font/ttf', src: `${APP_DIR}/${FONT}`, name: 'Foco Bold', other: [] }))
+
+    expect([...unnamed.fileNames]).toStrictEqual(['other.otf'])
+    expect(files.map((file) => isNamed(file, unnamed, CACHE_DIR))).toStrictEqual([true, true, false, false, false])
   })
 })
 

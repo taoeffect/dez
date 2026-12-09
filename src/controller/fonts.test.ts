@@ -1,5 +1,6 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { fontPreviewCachePath } from '../model/chat/fontPreviews'
 import { storedFontFile, type FontType, type StoredFontFacts } from '../model/chat/fontTags'
 import { APP_DIR, fakeAppFiles, native, resetNative } from './testing'
 // Side-effect import: registers the selectors under test.
@@ -91,7 +92,7 @@ describe('dez.controller/fonts/save', () => {
 })
 
 describe('dez.controller/fonts/delete', () => {
-  it('deletes the stored font of the src, and passes for one that is gone', async () => {
+  it('deletes the stored font of the src and its kept preview, and passes for one that is gone', async () => {
     const files = fakeAppFiles({ 'assets/fonts/k3x9.ttf': 'font', 'assets/fonts/other.otf': 'other' })
 
     await deleteFont(`${APP_DIR}/assets/fonts/k3x9.ttf`)
@@ -99,6 +100,12 @@ describe('dez.controller/fonts/delete', () => {
 
     expect(files.has('assets/fonts/k3x9.ttf')).toBe(false)
     expect(files.has('assets/fonts/other.otf')).toBe(true)
+    expect(native.deletedFiles).toStrictEqual([
+      { root: 'app', path: 'assets/fonts/k3x9.ttf', folder: false },
+      { root: 'cache', path: fontPreviewCachePath('assets/fonts/k3x9.ttf'), folder: false },
+      { root: 'app', path: 'assets/fonts/gone.ttf', folder: false },
+      { root: 'cache', path: fontPreviewCachePath('assets/fonts/gone.ttf'), folder: false },
+    ])
     expect(toasts).toStrictEqual([])
   })
 
@@ -110,14 +117,17 @@ describe('dez.controller/fonts/delete', () => {
     expect(native.deletedFiles).toStrictEqual([])
   })
 
-  it('rejects with an error toast when the file cannot be deleted', async () => {
+  it('rejects with an error toast when the file cannot be deleted, and keeps the preview of the font that stays', async () => {
     const failure = 'Failed to delete assets/fonts/k3x9.ttf: Permission denied (os error 13)'
-    native.deleteAppFile = async () => {
+    const asked: string[] = []
+    native.deleteAppFile = async (file) => {
+      asked.push(`${file.root}:${file.path}`)
       throw failure
     }
 
     await expect(deleteFont(`${APP_DIR}/assets/fonts/k3x9.ttf`)).rejects.toBe(failure)
 
+    expect(asked).toStrictEqual(['app:assets/fonts/k3x9.ttf'])
     expect(toasts).toStrictEqual([expect.objectContaining({ title: 'Could not delete the font', variant: 'error' })])
     expect(consoleError).toHaveBeenCalled()
   })

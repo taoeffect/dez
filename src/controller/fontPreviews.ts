@@ -1,0 +1,306 @@
+import sbp from '@sbp/sbp'
+import { debounce } from 'turtledash'
+import {
+  FONT_PREVIEW_MAX_BYTES,
+  checkedFontPreview,
+  fontPreviewCachePath,
+  type FontPreview,
+  type FontPreviewResult,
+} from '../model/chat/fontPreviews'
+import { FONT_TYPES, fontExtension, storedFontFile, type FontType } from '../model/chat/fontTags'
+import { APP_OUTPUT_FOLDER, appRunDescription, type AppFontInput } from '../model/tools/appInvoke'
+import { BUILT_IN_APPS_FOLDER } from '../model/tools/appsTool'
+import { endedRun, JsEvalOutput } from '../model/tools/jsEval'
+import type { ProgramEnd } from '../model/tools/programRuns'
+import { ToolError } from '../model/tools/types'
+import { FONT_FOLDER } from '../model/tools/videoFonts'
+import { longDuration } from '../utils/durationText'
+import { REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
+import { endOf } from '../utils/textCut'
+import { moduleRun, writeRunFiles } from './appInvoke'
+import type { BundledToolInput, FileTree } from './nativeTypes'
+import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, runProgram } from './programRuns'
+
+// The previews of the stored fonts (src/model/chat/fontPreviews.ts), for
+// the font cards and the zoom: `dez.controller/fonts/preview`. A preview
+// comes from the memory of this session, else from the kept preview in
+// Dez's cache folder, else from a run of the built-in app dez-font-preview
+// in the bundled Deno. The run gets copies of the font files (Rust copies
+// them: the bytes never come into the webview), and has no conversation,
+// no tab job, no model, and no money limit: it is local and free.
+//
+// One run takes all the fonts that wait, at most `FONT_PREVIEW_BATCH`: a
+// start of Deno costs more than the preview of one font. The runs take
+// turns on an event queue, and the requests that come during a run go into
+// the next one.
+//
+// A run that fails shows no toast: the card tells it, with the reason in
+// its tooltip, and the log has the rest. The result stays for the session,
+// also a failure, so a card that CodeMirror draws again runs nothing; a
+// later start of Dez tries again.
+
+const QUEUE = 'dez.controller/fontPreviews'
+
+/** The most fonts of one run. */
+export const FONT_PREVIEW_BATCH = 16
+
+/** The time limit of one run: a large font (a CJK font of 24 MB) takes
+ *  less than a second. */
+export const FONT_PREVIEW_TIMEOUT_MS = 60_000
+
+// The name of the work for the texts of the run helpers
+// (`programNotStartedText`); the user sees the texts here instead.
+const TOOL_NAME = 'font preview'
+const PREVIEW_APP = 'dez-font-preview'
+// The most characters of the details of a reason: the end of a log, which
+// tells the last error.
+const DETAILS_LENGTH = 600
+// A run of the previews has no stop: the quit of Dez stops its program.
+const NO_STOP = new AbortController().signal
+
+const RESTART_ADVICE = 'Restart Dez to try again.'
+const NOT_CONFINED = 'Dez shows no preview of this font: the system of this computer cannot keep a program inside its own folders, '
+  + 'and Dez reads a font only in a program with that guard. This is not a fault of the font. Help › Developer Console shows why.'
+const NOT_STARTED = `Dez could not start the program that draws the previews of fonts. ${RESTART_ADVICE} ${REPORT_ADVICE}`
+const RUN_FAILED = `The program that draws the previews of fonts failed. ${RESTART_ADVICE} ${REPORT_ADVICE}`
+const TIMED_OUT = `The program that draws the previews of fonts ran longer than ${longDuration(FONT_PREVIEW_TIMEOUT_MS)}, so Dez stopped it. ${RESTART_ADVICE}`
+const BAD_PREVIEW = `Dez did not accept the preview that its program drew for this font. ${RESTART_ADVICE} ${REPORT_ADVICE}`
+const NOT_A_FONT = 'Dez cannot draw this font: its file is damaged, or it holds a kind of font that Dez cannot read. Try another copy of the font.'
+
+const MISSING: FontPreviewResult = { kind: 'missing' }
+
+// One font that waits for its preview.
+interface Request {
+  // The stored font file, from the app folder (`storedFontFile`).
+  file: string
+  // The `src` of its tag.
+  src: string
+  type: FontType
+  // The promise that the memory holds while the request is current.
+  result: Promise<FontPreviewResult>
+  resolve: (result: FontPreviewResult) => void
+}
+
+// The previews of this session by font file: a promise while the preview
+// is on its way, and also a failure. A missing font is not kept: Dez reads
+// it again at the next request.
+const previews = new Map<string, Promise<FontPreviewResult>>()
+// The fonts for the next run, in the order of their requests.
+const waiting = new Map<string, Request>()
+
+function failed(explanation: string, details: string): FontPreviewResult {
+  return { kind: 'failed', reason: errorText(explanation, endOf(details.trim(), DETAILS_LENGTH)) }
+}
+
+// Gives `request` its result, and keeps in the memory only what is for
+// the session: a missing font goes out of it. A preview of a run goes into
+// the cache folder, unless the trash of the font came during the run.
+function settle(request: Request, result: FontPreviewResult, fromRun: boolean): void {
+  const current = previews.get(request.file) === request.result
+  if (result.kind === 'missing' && current) previews.delete(request.file)
+  if (result.kind === 'ready' && fromRun && current) {
+    sbp('dez.native/saveAppFile', fontPreviewCachePath(request.file), JSON.stringify(result.preview), 'cache').catch((error: unknown) => {
+      console.error('Failed to keep the preview of a font:', error)
+    })
+  }
+  request.resolve(result)
+}
+
+// The bytes of the preview file at `path` in the cache folder; null when
+// nothing is there. Throws for an entry that is no file or that is too
+// large, before a read.
+async function previewFileBytes(path: string): Promise<Uint8Array | null> {
+  const tree = await sbp('dez.native/listFileTree', path, 0, 'cache') as FileTree
+  if (tree.kind === 'missing') return null
+  if (tree.kind !== 'file') throw new Error(`The preview is no file but a ${tree.kind}.`)
+  if (tree.size > FONT_PREVIEW_MAX_BYTES) throw new Error(`The preview file has ${tree.size} bytes; the most is ${FONT_PREVIEW_MAX_BYTES}.`)
+  return await sbp('dez.native/loadAppFileBytes', path, 'cache') as Uint8Array
+}
+
+// The kept preview of the font file `file`; null for none. A kept preview
+// that Dez cannot read or that does not pass the check is logged, and a
+// run makes it again.
+async function keptPreview(file: string): Promise<FontPreview | null> {
+  try {
+    const bytes = await previewFileBytes(fontPreviewCachePath(file))
+    if (bytes === null) return null
+    const kept = checkedFontPreview(bytes)
+    if ('error' in kept) throw new Error('A kept preview holds an error.')
+    return kept
+  } catch (error) {
+    console.error('Dez does not use the kept preview of a font, and makes it again:', error)
+    return null
+  }
+}
+
+// The preview of the run at the output file `path`.
+async function outputPreview(path: string): Promise<FontPreviewResult> {
+  try {
+    const bytes = await previewFileBytes(path)
+    if (bytes === null) throw new Error('The program wrote no preview file for the font.')
+    const output = checkedFontPreview(bytes)
+    if (!('error' in output)) return { kind: 'ready', preview: output }
+    console.error('A font of a preview did not parse:', output.error)
+    return failed(NOT_A_FONT, output.error)
+  } catch (error) {
+    console.error('Dez did not accept the preview of a font:', error)
+    return failed(BAD_PREVIEW, rawErrorText(error))
+  }
+}
+
+// The result of every font of a run that ended with `end` and wrote
+// `output`; null for a run whose app ended with its result, whose output
+// files tell the result of each font. The details are the error of the
+// app, or how the program ended, then the console output.
+function runEndFailure(end: ProgramEnd, output: JsEvalOutput): FontPreviewResult | null {
+  if (end.kind === 'timedOut') {
+    console.error(`The run of the previews of fonts ran longer than ${FONT_PREVIEW_TIMEOUT_MS} ms.`)
+    return failed(TIMED_OUT, '')
+  }
+  const { line, log } = endedRun(end, output)
+  if (line?.type === 'result') return null
+  const what = line?.text ?? (end.kind === 'outputTooLarge' ? 'The program wrote too much output.' : `The program ended with the code ${end.code ?? 'none'}.`)
+  console.error('The run of the previews of fonts failed:', what, log)
+  return failed(RUN_FAILED, log.trim() === '' ? what : `${what}\n${log}`)
+}
+
+// The type of a stored font file by its extension (`fontExtension`); null
+// for an extension that Dez gives no stored font, which only a hand edit
+// of a tag can name.
+function storedFontType(file: string): FontType | null {
+  return FONT_TYPES.find((type) => file.endsWith(`.${fontExtension(type)}`)) ?? null
+}
+
+// One run of dez-font-preview for the fonts of `batch`: the result of
+// each font. A font whose file is gone gets `missing`, and the run goes
+// without it. Throws for a run that did not start (`ToolError`).
+function previewRun(batch: readonly Request[]): Promise<Map<Request, FontPreviewResult>> {
+  return inWorkFolder(async (folder) => {
+    const results = new Map<Request, FontPreviewResult>()
+    const sent: { request: Request, id: string }[] = []
+    const inputs: AppFontInput[] = []
+    const files: BundledToolInput[] = []
+    for (const request of batch) {
+      // An id of the run only: the app names its output file by it.
+      const id = `f${sent.length + 1}`
+      const input: AppFontInput = { kind: 'font', id, name: `${id}.${fontExtension(request.type)}`, path: request.src, type: request.type }
+      try {
+        files.push(await fontInputFile(input))
+      } catch (error) {
+        console.error('A font of a preview is gone:', error)
+        results.set(request, MISSING)
+        continue
+      }
+      inputs.push(input)
+      sent.push({ request, id })
+    }
+    if (sent.length === 0) return results
+
+    // The first write of the run: it makes the run folder too, so the
+    // folder is there when Dez asks for its real path.
+    try {
+      await sbp('dez.native/createFolder', `${folder}/${APP_OUTPUT_FOLDER}`, 'cache')
+    } catch (error) {
+      throw new ToolError(NOT_STARTED, '', { cause: error })
+    }
+    const runFolder = await folderPathForms(folder, 'cache', TOOL_NAME)
+    const apps = await folderPathForms(BUILT_IN_APPS_FOLDER, 'resource', TOOL_NAME)
+    const fonts = await folderPathForms(FONT_FOLDER, 'resource', TOOL_NAME)
+    const description = appRunDescription({ parameters: {}, inputs }, { run: runFolder.joined, fonts: fonts.joined, app: `${apps.joined}/${PREVIEW_APP}` })
+    await writeRunFiles(folder, description, [], NO_STOP, TOOL_NAME)
+
+    const output = new JsEvalOutput()
+    const program = { ...moduleRun(folder, FONT_PREVIEW_TIMEOUT_MS), inputs: files, builtInApp: PREVIEW_APP }
+    const end = await runProgram('deno', TOOL_NAME, program, NO_STOP, ({ stream, text }) => {
+      output.add(stream, text)
+    })
+    const failure = runEndFailure(end, output)
+    for (const { request, id } of sent) {
+      results.set(request, failure ?? await outputPreview(`${folder}/${APP_OUTPUT_FOLDER}/${id}.json`))
+    }
+    return results
+  })
+}
+
+// The result of every font of a run that did not start (`previewRun`).
+function startFailure(error: unknown): FontPreviewResult {
+  console.error('Failed to start the previews of fonts:', error)
+  const cause = error instanceof ToolError && error.cause !== undefined ? error.cause : error
+  return isNotConfined(cause) ? failed(NOT_CONFINED, rawErrorText(cause)) : failed(NOT_STARTED, rawErrorText(cause))
+}
+
+// Runs the fonts that wait, in batches, until none waits.
+async function runWaiting(): Promise<void> {
+  while (waiting.size > 0) {
+    const batch = [...waiting.values()].slice(0, FONT_PREVIEW_BATCH)
+    for (const request of batch) waiting.delete(request.file)
+    let results: Map<Request, FontPreviewResult>
+    try {
+      results = await previewRun(batch)
+    } catch (error) {
+      const failure = startFailure(error)
+      results = new Map(batch.map((request) => [request, failure]))
+    }
+    for (const request of batch) settle(request, results.get(request) ?? MISSING, true)
+  }
+}
+
+// Starts a run a moment after the last request: the cards of a
+// conversation that opens ask one at a time, as CodeMirror draws them, and
+// this puts them into one run.
+const runWaitingSoon = debounce(() => {
+  sbp('okTurtles.eventQueue/queueEvent', QUEUE, runWaiting).catch((error: unknown) => {
+    console.error('The previews of fonts failed:', error)
+  })
+}, 40)
+
+// A new request for the preview of the font file `file` of the type
+// `type` (the `src` of its tag is `src`): the kept preview, else a place
+// in the next run.
+function newRequest(file: string, src: string, type: FontType): Promise<FontPreviewResult> {
+  let resolve!: (result: FontPreviewResult) => void
+  const result = new Promise<FontPreviewResult>((settled) => {
+    resolve = settled
+  })
+  const request: Request = { file, src, type, result, resolve }
+  previews.set(file, result)
+  void keptPreview(file).then((kept) => {
+    if (kept !== null) settle(request, { kind: 'ready', preview: kept }, false)
+    else if (previews.get(file) !== result) settle(request, MISSING, false)
+    else {
+      waiting.set(file, request)
+      runWaitingSoon()
+    }
+  })
+  return result
+}
+
+/** Forgets the preview of the stored font file `file` (from the app
+ *  folder, `storedFontFile`), and deletes its kept preview: the trash of
+ *  its font (`dez.controller/fonts/delete`). A request that waits for a
+ *  run gets `missing`. A delete that fails is only logged: Delete
+ *  Unreferenced Files takes the file later, as no text names its font. */
+export async function deleteFontPreview(file: string): Promise<void> {
+  previews.delete(file)
+  const request = waiting.get(file)
+  if (request) {
+    waiting.delete(file)
+    request.resolve(MISSING)
+  }
+  try {
+    await sbp('dez.native/deleteAppFile', fontPreviewCachePath(file), 'cache')
+  } catch (error) {
+    console.error('Failed to delete the kept preview of a font:', error)
+  }
+}
+
+export default sbp('sbp/selectors/register', {
+  // The preview of the font of a font tag's `src` (`FontPreviewResult`).
+  // It never rejects for a run that failed: the result tells why.
+  async 'dez.controller/fonts/preview' (src: string): Promise<FontPreviewResult> {
+    const file = storedFontFile(src, await sbp('dez.native/getAppDir') as string)
+    const type = file === null ? null : storedFontType(file)
+    if (file === null || type === null) return MISSING
+    return previews.get(file) ?? newRequest(file, src, type)
+  },
+})

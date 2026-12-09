@@ -59,6 +59,13 @@ const PROGRAM_FILES: Readonly<Record<ShippedProgram, BundledTool>> = { ffmpeg: '
 // it: Deno.
 const NO_CONFINEMENT = 'No confinement: '
 
+/** Whether the native error `error` of a run (the `cause` of the
+ *  `ToolError` of `runProgram`) tells that Rust refused the run because
+ *  the system of this computer cannot confine the program. */
+export function isNotConfined(error: unknown): boolean {
+  return rawErrorText(error).startsWith(NO_CONFINEMENT)
+}
+
 /** Runs `work` with the path of a new work folder, and deletes the folder
  *  with all that it holds when the work ends, also after an error or a
  *  stop. The folder is not made here: the first write into it makes it. A
@@ -238,7 +245,7 @@ export async function runProgram(
     // The native error text can hold the path of the work folder or of an
     // input file, so the model gets none of it.
     console.error(`Failed to run ${program}:`, error)
-    const text = rawErrorText(error).startsWith(NO_CONFINEMENT) ? programNotConfinedText(program) : programNotStartedText(program, toolName)
+    const text = isNotConfined(error) ? programNotConfinedText(program) : programNotStartedText(program, toolName)
     throw new ToolError(text, '', { cause: error })
   } finally {
     signal.removeEventListener('abort', cancel)

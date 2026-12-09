@@ -6,7 +6,8 @@
 // of its notes, and an origin of its notes; the start of a JPEG file with
 // no picture data, which the model tests and the controller tests share;
 // and the start of a font file, and a font file with names, which the
-// model tests and the editor tests share.
+// model tests and the editor tests share; and the preview of a font, which
+// the model tests and the controller tests share.
 import type { PromptInput } from '../streams/mediaRequest'
 import { jobStartedText } from '../tools/jobs'
 import { invocationInputsText } from '../tools/modelInvoke'
@@ -14,6 +15,7 @@ import { imageModelMark } from './assetModels'
 import type { BridgedCall } from './bridgedCalls'
 import { AGENT_MESSAGE_TAG_NAME, compactionTagText, USER_MESSAGE_TAG_NAME } from './compaction'
 import type { CompactionNotes } from './compactionNotes'
+import type { FontPreview, FontPreviewLine } from './fontPreviews'
 import { IMAGE_HIDDEN_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
 import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText, type MediaTagKind } from './mediaTags'
 import { toolBlockText } from './toolBlocks'
@@ -218,4 +220,17 @@ export function fontFile(names: readonly FontNameRecord[], glyphCount: number | 
     tableOffset += table.length
   })
   return bytes
+}
+
+/** A line of a preview (fontPreviews.ts) with one square glyph of the side
+ *  `side` at the start of its box, which starts at `x`, `y`. */
+export function previewLine(side: number, x = 0, y = -80): FontPreviewLine {
+  return { d: `M0 0L${side} 0L${side} -${side}L0 -${side}Z`, x, y, width: side, height: 100 }
+}
+
+/** A preview (fontPreviews.ts) of the em size 100: its sample line has a
+ *  square of the side 50, and each specimen line one of a side of 10 more
+ *  than the line before, from 10. */
+export function fontPreview(): FontPreview {
+  return { size: 100, sample: previewLine(50), specimen: [10, 20, 30, 40].map((side) => previewLine(side)) }
 }
