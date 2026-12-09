@@ -6,6 +6,7 @@ import { expect, vi } from 'vitest'
 import { appTagText } from '../../model/chat/appTags'
 import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from '../../model/chat/compaction'
 import { nextMediaId } from '../../model/chat/mediaIds'
+import { fontTagText, fontTagTextWithKeptMark } from '../../model/chat/fontTags'
 import { mediaTagText, mediaTagTextWithKeptMark } from '../../model/chat/mediaTags'
 import { HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, waitBlock } from '../../model/chat/testing'
 import { toolBlockText } from '../../model/chat/toolBlocks'
@@ -55,6 +56,20 @@ export function keptImage(id = 'b', model?: ModelRef): string {
  *  compaction keeps out of view. */
 export function keptClip(id = 'c', src = HIDDEN_CLIP_PATH): string {
   return mediaTagTextWithKeptMark({ kind: 'audio', id, type: 'audio/wav', src, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }, true)
+}
+
+/** The `src` of a stored TrueType font. */
+export const FONT_SRC = '/home/u/.config/dez/assets/fonts/k3x9.ttf'
+
+/** The tag of the TrueType font "Foco Bold" with the id `id`: a card in a
+ *  section of either role, stored at `src`. */
+export function fontTag(id: string, src: string | null = FONT_SRC): string {
+  return fontTagText({ id, type: 'font/ttf', src, name: 'Foco Bold', other: [] })
+}
+
+/** The tag of a font that a compaction keeps out of view. */
+export function keptFont(id: string): string {
+  return fontTagTextWithKeptMark({ id, type: 'font/ttf', src: FONT_SRC, name: 'Foco Bold', other: [] }, true)
 }
 
 /** The doc of `texts`, one section each. */

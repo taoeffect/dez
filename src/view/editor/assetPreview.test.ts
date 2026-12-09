@@ -8,7 +8,7 @@ import { displayNames } from '../../model/providers/testing'
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { mentionPreviewAsset, previewPlace } from './assetPreview'
 import { shownMentions } from './mentions'
-import { createState, joinSections, keptClip, RED, SONG } from './testing'
+import { createState, FONT_SRC, fontTag, joinSections, keptClip, RED, SONG } from './testing'
 
 const PAINT = { providerId: 'studio', modelId: 'paint' }
 
@@ -29,6 +29,15 @@ describe('mentionPreviewAsset', () => {
     expect(previews(createState(texts, ['user', 'user']))).toStrictEqual([{
       target: { from: 0, holder: null },
       asset: { kind: 'image', path: '/home/u/.config/dez/assets/images/red.png', id: 'a', linked: false, model: null },
+    }])
+  })
+
+  it('gives a font at its own place as the editor draws it there', () => {
+    const texts = [`${RED}\n${fontTag('d')}`, 'Set it in @d']
+
+    expect(previews(createState(texts, ['user', 'user']))).toStrictEqual([{
+      target: { from: joinSections(texts).indexOf(fontTag('d')), holder: null },
+      asset: { kind: 'font', tag: { id: 'd', type: 'font/ttf', src: FONT_SRC, name: 'Foco Bold', other: [] } },
     }])
   })
 

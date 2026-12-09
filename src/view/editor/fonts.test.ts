@@ -4,11 +4,10 @@ import type { EditorState, Transaction, TransactionSpec } from '@codemirror/stat
 import type { EditorView } from '@codemirror/view'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactionBlockText } from '../../model/chat/compaction'
-import { fontTagText, fontTagTextWithKeptMark } from '../../model/chat/fontTags'
 import type { Role } from '../../model/chat/types'
 import { compactionChipData } from './compactionChip'
 import { deleteFont, renderedFonts, shownFontAt } from './fonts'
-import { applyEdits, conversationEdits, createState, joinSections, longConversation, placeOf, runCommand, sameAsNewState } from './testing'
+import { applyEdits, conversationEdits, createState, FONT_SRC, fontTag, joinSections, keptFont, longConversation, placeOf, runCommand, sameAsNewState } from './testing'
 
 interface ConfirmCall {
   message: string
@@ -27,18 +26,7 @@ interface Toast {
   variant?: string
 }
 
-const SRC = '/home/u/.config/dez/assets/fonts/k3x9.ttf'
 const COMPACTION = { count: 1, lastId: 'b', pictures: [] }
-
-/** The tag of a TrueType font with the id `id`. */
-function font(id: string, src: string | null = SRC): string {
-  return fontTagText({ id, type: 'font/ttf', src, name: 'Foco Bold', other: [] })
-}
-
-/** The tag of a font that a compaction keeps out of view. */
-function keptFont(id: string): string {
-  return fontTagTextWithKeptMark({ id, type: 'font/ttf', src: SRC, name: 'Foco Bold', other: [] }, true)
-}
 
 let confirmCalls: ConfirmCall[] = []
 let deleteCalls: DeleteCall[] = []
@@ -74,20 +62,20 @@ beforeEach(() => {
 
 describe('renderedFonts', () => {
   it('shows a tag on a line of its own as a card, but not a tag in code or in a line of text', () => {
-    const state = createState([[font('a'), '```', font('b'), '```', `Text ${font('c')}`].join('\n'), font('d')], ['user', 'agent'])
+    const state = createState([[fontTag('a'), '```', fontTag('b'), '```', `Text ${fontTag('c')}`].join('\n'), fontTag('d')], ['user', 'agent'])
 
     expect(renderedFonts(state).map((tag) => tag.id)).toEqual(['a', 'd'])
-    expect(shownFontAt(state, placeOf(state, font('d')))).toEqual({ id: 'd', type: 'font/ttf', src: SRC, name: 'Foco Bold', other: [] })
+    expect(shownFontAt(state, placeOf(state, fontTag('d')))).toEqual({ id: 'd', type: 'font/ttf', src: FONT_SRC, name: 'Foco Bold', other: [] })
   })
 
   it('draws no card for a font of the compaction block: the assets chip of the compaction shows it', () => {
     const block = compactionBlockText(COMPACTION, ['Notes.', '', keptFont('a')].join('\n'))
-    const state = createState([`${block}\n${font('b')}`], ['agent'])
+    const state = createState([`${block}\n${fontTag('b')}`], ['agent'])
 
     expect(renderedFonts(state).map((tag) => tag.id)).toEqual(['a', 'b'])
     expect(shownFontAt(state, placeOf(state, keptFont('a')))).toBeNull()
-    expect(shownFontAt(state, placeOf(state, font('b')))?.id).toBe('b')
-    expect(compactionChipData(state)?.assets.map((asset) => asset.kind === 'font' ? [asset.kind, asset.tag.id, asset.tag.src] : [asset.kind])).toEqual([['font', 'a', SRC]])
+    expect(shownFontAt(state, placeOf(state, fontTag('b')))?.id).toBe('b')
+    expect(compactionChipData(state)?.assets.map((asset) => asset.kind === 'font' ? [asset.kind, asset.tag.id, asset.tag.src] : [asset.kind])).toEqual([['font', 'a', FONT_SRC]])
   })
 
   // The texts of `longConversation` with fonts: a kept font in the notes of
@@ -100,8 +88,8 @@ describe('renderedFonts', () => {
       texts: texts.map((text, index) => {
         if (text.includes('Notes of the compaction.')) return text.replace('Notes of the compaction.', `Notes of the compaction.\n${keptFont(nextId())}`)
         const lineEnd = text.indexOf('\n')
-        const withFont = lineEnd < 0 ? `${text}\n${font(nextId())}` : `${text.slice(0, lineEnd)}\n${font(nextId())}${text.slice(lineEnd)}`
-        return roles[index] === 'user' ? `${withFont}\n\`\`\`\n${font(nextId())}\n\`\`\`` : withFont
+        const withFont = lineEnd < 0 ? `${text}\n${fontTag(nextId())}` : `${text.slice(0, lineEnd)}\n${fontTag(nextId())}${text.slice(lineEnd)}`
+        return roles[index] === 'user' ? `${withFont}\n\`\`\`\n${fontTag(nextId())}\n\`\`\`` : withFont
       }),
       roles,
     }
@@ -158,14 +146,14 @@ describe('deleteFont (the font trash)', () => {
   }
 
   it('asks first; on "Yes" deletes the file, and then the tag with its line, in a step that undo skips', async () => {
-    const editor = createEditor(userState(['before', font('a'), 'after'].join('\n')))
+    const editor = createEditor(userState(['before', fontTag('a'), 'after'].join('\n')))
     editor.edit({ changes: { from: editor.doc().length, insert: '!' }, userEvent: 'input.type' })
-    const done = deleteFont(editor.view, 'before\n'.length, SRC)
+    const done = deleteFont(editor.view, 'before\n'.length, FONT_SRC)
     expect(confirmCalls.map((call) => call.message)).toEqual(['Are you sure you want to delete this font?'])
     confirmCalls[0].answer(true)
     const fileDelete = await nextDeleteCall()
-    expect(fileDelete.src).toBe(SRC)
-    expect(editor.doc()).toBe(['before', font('a'), 'after!'].join('\n'))
+    expect(fileDelete.src).toBe(FONT_SRC)
+    expect(editor.doc()).toBe(['before', fontTag('a'), 'after!'].join('\n'))
     fileDelete.finish()
     await done
     expect(editor.doc()).toBe('before\nafter!')
@@ -175,7 +163,7 @@ describe('deleteFont (the font trash)', () => {
   })
 
   it('removes a font with no file (no `src`) with no file delete', async () => {
-    const editor = createEditor(userState(['before', font('a', null), 'after'].join('\n')))
+    const editor = createEditor(userState(['before', fontTag('a', null), 'after'].join('\n')))
     const done = deleteFont(editor.view, 'before\n'.length, null)
     confirmCalls[0].answer(true)
     await done
@@ -186,7 +174,7 @@ describe('deleteFont (the font trash)', () => {
   it('takes a font of the compaction block out with the blank line that went with it', async () => {
     const notes = ['Notes.', '', keptFont('a'), '', 'More notes.']
     const editor = createEditor(createState([compactionBlockText(COMPACTION, notes.join('\n')), 'Next.'], ['agent', 'user']))
-    const done = deleteFont(editor.view, editor.doc().indexOf(keptFont('a')), SRC)
+    const done = deleteFont(editor.view, editor.doc().indexOf(keptFont('a')), FONT_SRC)
     confirmCalls[0].answer(true)
     ;(await nextDeleteCall()).finish()
     await done
@@ -194,15 +182,15 @@ describe('deleteFont (the font trash)', () => {
   })
 
   it('changes nothing on "No", or when the file delete fails', async () => {
-    const doc = ['before', font('a'), 'after'].join('\n')
+    const doc = ['before', fontTag('a'), 'after'].join('\n')
     const editor = createEditor(userState(doc))
-    const refused = deleteFont(editor.view, 'before\n'.length, SRC)
+    const refused = deleteFont(editor.view, 'before\n'.length, FONT_SRC)
     confirmCalls[0].answer(false)
     await refused
     expect(deleteCalls).toEqual([])
     expect(editor.doc()).toBe(doc)
 
-    const failed = deleteFont(editor.view, 'before\n'.length, SRC)
+    const failed = deleteFont(editor.view, 'before\n'.length, FONT_SRC)
     confirmCalls[1].answer(true)
     ;(await nextDeleteCall()).fail()
     await failed
@@ -211,8 +199,8 @@ describe('deleteFont (the font trash)', () => {
   })
 
   it('follows the tag through the edits made while the prompt is open', async () => {
-    const editor = createEditor(userState(['before', font('a'), 'after'].join('\n')))
-    const done = deleteFont(editor.view, 'before\n'.length, SRC)
+    const editor = createEditor(userState(['before', fontTag('a'), 'after'].join('\n')))
+    const done = deleteFont(editor.view, 'before\n'.length, FONT_SRC)
     editor.edit({ changes: [{ from: 0, insert: 'new\n' }, { from: editor.doc().length, insert: ' typed' }] })
     confirmCalls[0].answer(true)
     ;(await nextDeleteCall()).finish()
@@ -221,7 +209,7 @@ describe('deleteFont (the font trash)', () => {
   })
 
   it('deletes no file, and says so, when the tag is gone before the answer', async () => {
-    const doc = ['before', font('a')].join('\n')
+    const doc = ['before', fontTag('a')].join('\n')
     const changes: Array<(editor: FakeEditor) => void> = [
       // Its text shows: the `>` was deleted.
       (editor) => editor.edit({ changes: { from: doc.length - 1, to: doc.length } }),
@@ -230,12 +218,12 @@ describe('deleteFont (the font trash)', () => {
       // A new state with no tag of the font.
       (editor) => editor.replaceState(userState('before')),
       // A new state in which two tags have the id and the file.
-      (editor) => editor.replaceState(userState(`${doc}\n${font('a')}`)),
+      (editor) => editor.replaceState(userState(`${doc}\n${fontTag('a')}`)),
     ]
     for (const change of changes) {
       toasts = []
       const editor = createEditor(userState(doc))
-      const done = deleteFont(editor.view, 'before\n'.length, SRC)
+      const done = deleteFont(editor.view, 'before\n'.length, FONT_SRC)
       change(editor)
       const docBeforeAnswer = editor.doc()
       confirmCalls.at(-1)?.answer(true)

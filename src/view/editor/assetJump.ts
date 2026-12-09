@@ -5,6 +5,7 @@ import { compactionBlockEnd } from './compactionBlock'
 import { openCompactionChips, showKeptAssetRow, toggleCompactionChipEffect } from './compactionChip'
 import { ASSET_FLASH_MS, drawnAssetAt, flashDrawnAsset } from './drawnAssets'
 import { hiddenAssets } from './hiddenAssets'
+import { renderedFonts } from './fonts'
 import { renderedImages } from './images'
 import { sectionTexts } from './lineBlocks'
 import { renderedMedia } from './media'
@@ -57,14 +58,21 @@ export function mentionTarget(state: EditorState, mention: Pick<ShownMention, 'f
   const hidden = hiddenAssets(state)
   const hiddenStarts = new Set(hidden.map(({ from }) => from))
   const blockEnd = compactionBlockEnd(state.doc)
-  const shown = mention.kind === 'image' ? renderedImages(state) : renderedMedia(state).filter(({ kind }) => kind === mention.kind)
-  const atOwnPlace = shown
+  const atOwnPlace = drawnOfKind(state, mention.kind)
     .filter(({ id, from }) => id === mention.id && from >= blockEnd && !hiddenStarts.has(from))
     .map(({ from }): AssetTarget => ({ from, holder: null }))
   const inPanels = hiddenTargets(state, hidden, mention)
   return [...atOwnPlace, ...inPanels]
     .filter(({ from }) => from < sectionEnd)
     .reduce<AssetTarget | null>((first, target) => first && first.from <= target.from ? first : target, null)
+}
+
+/** The assets of `kind` that the editor shows in `state`, in doc order,
+ *  with the ones of the compaction block. */
+function drawnOfKind(state: EditorState, kind: ShownMention['kind']): ReadonlyArray<{ id: string | null, from: number }> {
+  if (kind === 'image') return renderedImages(state)
+  if (kind === 'font') return renderedFonts(state)
+  return renderedMedia(state).filter((media) => media.kind === kind)
 }
 
 /** The targets of the hidden assets that `mention` names, each in the

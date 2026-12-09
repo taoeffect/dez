@@ -9,16 +9,16 @@ import { sectionRolesChanged, sectionTexts } from './lineBlocks'
 import { pressClicks } from './pressClicks'
 import { sectionMemo, sectionSpansField } from './sectionSpans'
 
-// An `@id` mention (src/model/chat/imageMentions.ts) that names an image or
-// a clip of the conversation shows as a chip: a small rounded fill behind
-// the text, in the mention color. The chip tells the user that Dez read the
-// word as a mention, and which asset it names; a word with no chip (`@zz`,
-// an e-mail address) is plain text for a request too. The one exception is
-// a line that the path scrub of a request changes (a bare path of a stored
-// file, a broken reference or tag): it can hold a mention that a request
-// takes and that has no chip (`namedMentions`). The mention stays doc text,
-// so the caret, the selection, find, and copy work as on any text: the chip
-// is a mark decoration, never a widget.
+// An `@id` mention (src/model/chat/imageMentions.ts) that names an image, a
+// clip, or a font of the conversation shows as a chip: a small rounded fill
+// behind the text, in the mention color. The chip tells the user that Dez
+// read the word as a mention, and which asset it names; a word with no chip
+// (`@zz`, an e-mail address) is plain text for a request too. The one
+// exception is a line that the path scrub of a request changes (a bare path
+// of a stored file, a broken reference or tag): it can hold a mention that a
+// request takes and that has no chip (`namedMentions`). The mention stays
+// doc text, so the caret, the selection, find, and copy work as on any
+// text: the chip is a mark decoration, never a widget.
 //
 // The chips come from `namedMentions` (assetMentions.ts), the rule that a
 // test ties to the request builder. Sections of both roles get them: a
@@ -27,7 +27,8 @@ import { sectionMemo, sectionSpansField } from './sectionSpans'
 // A rest of the pointer on a chip shows the asset that it names in a box
 // next to the chip (assetPreview.ts), where the asset works as at its
 // place. A click on a chip goes to the asset: the editor scrolls to the
-// image or the player, and opens the chip that hides it (assetJump.ts).
+// image, the player, or the font card, and opens the chip that hides it
+// (assetJump.ts).
 
 /** A mention that the editor shows as a chip: its doc range, its id, and
  *  what the id names. */

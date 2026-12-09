@@ -1876,9 +1876,10 @@ export const dezTheme = EditorView.theme({
   '&.cm-focused .dez-image[data-selected]:has(> .dez-image__img)::after, &.cm-focused .dez-media[data-selected] .media-player__card:not(:fullscreen)::after': {
     background: 'var(--color-selection-tint, rgba(184, 178, 234, 0.5))',
   },
-  // An app card that a selection holds. The corner tools of a poster are
-  // over this tint (their z-index).
-  '.dez-app[data-selected] .dez-app__box::after': {
+  // An app card or a font card that a selection holds. The corner tools of
+  // a poster and the toolbar of a font card are over this tint (their
+  // z-index).
+  '.dez-app[data-selected] .dez-app__box::after, .dez-font[data-selected] .dez-font__card::after': {
     content: '""',
     position: 'absolute',
     inset: '0',
@@ -1886,7 +1887,7 @@ export const dezTheme = EditorView.theme({
     background: 'var(--color-selection-tint-inactive, rgba(100, 149, 237, 0.35))',
     pointerEvents: 'none',
   },
-  '&.cm-focused .dez-app[data-selected] .dez-app__box::after': {
+  '&.cm-focused .dez-app[data-selected] .dez-app__box::after, &.cm-focused .dez-font[data-selected] .dez-font__card::after': {
     background: 'var(--color-selection-tint, rgba(184, 178, 234, 0.5))',
   },
   // While its app runs, the frame host (`.dez-app-frame`, z-index 5)
@@ -1906,7 +1907,7 @@ export const dezTheme = EditorView.theme({
   // under the positioned parts of a player. Not a ring outside the box:
   // the scroll box of the kept assets list cuts it. The ring is still
   // here; it fades in and out in the reduced-motion block below.
-  '.dez-image[data-flash]::after, .dez-media[data-flash] .media-player__card:not(:fullscreen)::after': {
+  '.dez-image[data-flash]::after, .dez-media[data-flash] .media-player__card:not(:fullscreen)::after, .dez-font[data-flash] .dez-font__card::after': {
     content: '""',
     position: 'absolute',
     inset: '0',
@@ -1916,8 +1917,9 @@ export const dezTheme = EditorView.theme({
   '.dez-image[data-flash]::after': {
     borderRadius: editorSize(6),
   },
-  // The card clips its children to its corners, which would cut the ring.
-  '.dez-media[data-flash] .media-player__card:not(:fullscreen)::after': {
+  // The card of a player clips its children to its corners, which would
+  // cut the ring; a font card has the same corners.
+  '.dez-media[data-flash] .media-player__card:not(:fullscreen)::after, .dez-font[data-flash] .dez-font__card::after': {
     borderRadius: 'inherit',
   },
   '.cm-gutters': { display: 'none' },
@@ -2263,7 +2265,7 @@ export const dezTheme = EditorView.theme({
     '.dez-image__zoom:active, .dez-image__trash:active': {
       transform: 'scale(0.92)',
     },
-    '.dez-image[data-flash]::after, .dez-media[data-flash] .media-player__card:not(:fullscreen)::after': {
+    '.dez-image[data-flash]::after, .dez-media[data-flash] .media-player__card:not(:fullscreen)::after, .dez-font[data-flash] .dez-font__card::after': {
       animation: `dez-asset-flash ${ASSET_FLASH_MS}ms ease-in-out forwards`,
     },
     // The bar of a font card that waits for its sample: a light sweeps
@@ -2807,6 +2809,16 @@ export const dezTheme = EditorView.theme({
   '.dez-asset-preview .media-player[data-kind="audio"] > .media-player__overlay': {
     opacity: '1',
     transform: 'none',
+  },
+  // A font card is as wide as at its place, up to the max width: its
+  // sample is cut with a fade, as in a narrow line. A width from its
+  // content would change when the sample comes.
+  '.dez-asset-preview .dez-font': {
+    width: 'auto',
+    padding: '0',
+  },
+  '.dez-asset-preview .dez-font__card': {
+    width: 'var(--dez-preview-max-width)',
   },
   // Tool call chips (src/view/editor/toolCalls.ts). The widget is the only
   // thing on its line: a column as wide as the line, with the chip, and

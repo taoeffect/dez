@@ -8,6 +8,7 @@ import { assetFactsText } from '../assetFacts'
 import { assetIcon } from '../assetIcons'
 import { FONT_CARD_HEIGHT_PX, FONT_CARD_PADDING_PX, editorSizePx } from '../thread/cmEditor'
 import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type OverlayAssetKey } from './assetOverlay'
+import { selectedAssetLook } from './assetSelection'
 import { compactionBlockEnd } from './compactionBlock'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
 import { syncDomSelection } from './focus'
@@ -396,8 +397,8 @@ export async function deleteFont(view: EditorView, from: number, src: string | n
 
 /** Fonts for the thread editor (`buildState()` in `ThreadEditor.vue`): the
  *  cards, the edit rules of whole-line blocks (`lineBlocks`), the tooltips
- *  of the toolbar, and the zoom that follows its font (`zoomFollow`). The
- *  CSS is in `dezTheme`. */
+ *  of the toolbar, the zoom that follows its font (`zoomFollow`), and the
+ *  selected look of a card in a selection. The CSS is in `dezTheme`. */
 export function markdownFonts(): Extension {
-  return [sectionSpansField, fontDecorationsField, lineBlocks(fontBlocks), pendingRanges(), assetOverlay(), zoomFollow]
+  return [sectionSpansField, fontDecorationsField, lineBlocks(fontBlocks), pendingRanges(), assetOverlay(), zoomFollow, selectedAssetLook('dez-font', fontBlocks)]
 }

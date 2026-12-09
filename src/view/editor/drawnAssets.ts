@@ -1,13 +1,14 @@
 import type { EditorView } from '@codemirror/view'
 
-// The images and the players that the editor draws (`createImage` in
-// images.ts, `createPlayer` in media.ts), at their own place or in the
-// panel of a chip (toolCalls.ts, compactionChip.ts, AssetList.vue), and
-// where the text of each one is in the doc. A mention chip (mentions.ts)
-// finds the drawn asset that it names by that place, and flashes it.
+// The images, the players, and the font cards that the editor draws
+// (`createImage` in images.ts, `createPlayer` in media.ts, `createFontCard`
+// in fonts.ts), at their own place or in the panel of a chip (toolCalls.ts,
+// compactionChip.ts, AssetList.vue), and where the text of each one is in
+// the doc. A mention chip (mentions.ts) finds the drawn asset that it names
+// by that place, and flashes it.
 //
-// images.ts, media.ts, and toolCalls.ts read this module. It must import
-// none of them.
+// images.ts, media.ts, fonts.ts, and toolCalls.ts read this module. It must
+// import none of them.
 
 /** Tells where the text of a drawn image or player starts in the doc now;
  *  null when it is not in the doc any more. The trash, the Save, and the

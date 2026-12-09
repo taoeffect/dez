@@ -4,7 +4,7 @@ import { compactionBlockText } from '../../model/chat/compaction'
 import { hiddenClip, hiddenImage, invokeBlock } from '../../model/chat/testing'
 import { mentionTarget } from './assetJump'
 import { shownMentions } from './mentions'
-import { createState, joinSections, keptClip, keptImage, RED, SONG } from './testing'
+import { createState, fontTag, joinSections, keptClip, keptFont, keptImage, RED, SONG } from './testing'
 
 const INVOKE = invokeBlock('j-aaaa')
 const IMAGE = hiddenImage('j-aaaa')
@@ -24,6 +24,12 @@ describe('mentionTarget', () => {
       { from: doc.indexOf(RED), holder: null },
       { from: doc.indexOf(SONG), holder: null },
     ])
+  })
+
+  it('gives a font at its own place', () => {
+    const texts = [`${SONG}\n${fontTag('d')}`, 'Set the title in @d']
+
+    expect(targets(createState(texts, ['user', 'user']))).toStrictEqual([{ from: joinSections(texts).indexOf(fontTag('d')), holder: null }])
   })
 
   it('gives the first of two references with the id', () => {
@@ -82,6 +88,18 @@ describe('mentionTarget', () => {
       { from: doc.indexOf(keptClip('m')), holder: { kind: 'compaction', row: 2 } },
       { from: doc.indexOf(keptClip('l')), holder: { kind: 'compaction', row: 1 } },
       { from: doc.indexOf(keptImage('k')), holder: { kind: 'compaction', row: 0 } },
+    ])
+  })
+
+  it('counts a kept font of the compaction block in the rows of the kept assets', () => {
+    const notes = ['Notes.', '', keptImage('k'), '', keptFont('f'), '', keptClip('l')].join('\n')
+    const block = compactionBlockText({ count: 1, lastId: 'z', pictures: [] }, notes)
+    const texts = [block, 'Set @f over @l']
+    const doc = joinSections(texts)
+
+    expect(targets(createState(texts, ['agent', 'user']))).toStrictEqual([
+      { from: doc.indexOf(keptFont('f')), holder: { kind: 'compaction', row: 1 } },
+      { from: doc.indexOf(keptClip('l')), holder: { kind: 'compaction', row: 2 } },
     ])
   })
 })

@@ -11,16 +11,16 @@ import type { AssetPlace } from './drawnAssets'
 import { focusKeepingScroll } from './focus'
 import { isImageZoomOpen } from './imageZoom'
 import { createImage, shownImageAt, updateImageModel } from './images'
-import { createFontCard } from './fonts'
+import { createFontCard, shownFontAt } from './fonts'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, shownClipAt, updatePlayer } from './media'
 import { mentionAt, type ShownMention } from './mentions'
 import { drawnAssetKey, renderedToolCalls, type PanelAsset } from './toolCalls'
 
 // When the pointer rests on a mention chip (mentions.ts), a box shows the
-// asset that the chip names, next to the chip: the same image or player
-// that the editor draws at the asset's place or in the panel of its chip,
-// with its toolbar, its menu, its zoom, and its trash, and a clip plays in
-// it. A click on the chip still goes to the asset (assetJump.ts).
+// asset that the chip names, next to the chip: the same image, player, or
+// font card that the editor draws at the asset's place or in the panel of
+// its chip, with its toolbar, its menu, its zoom, and its trash, and a clip
+// plays in it. A click on the chip still goes to the asset (assetJump.ts).
 //
 // The box is Dez's own layer, not a CodeMirror tooltip: CM hides a hover
 // tooltip as soon as the pointer is off its rect, and its tooltips draw
@@ -64,6 +64,10 @@ function targetAsset(state: EditorState, { from, holder }: AssetTarget, kind: As
   if (kind === 'image') {
     const image = shownImageAt(state, from)
     return image && { kind: 'image', ...image }
+  }
+  if (kind === 'font') {
+    const tag = shownFontAt(state, from)
+    return tag && { kind: 'font', tag }
   }
   const clip = shownClipAt(state, from)
   return clip && { kind: 'clip', ...clip }
