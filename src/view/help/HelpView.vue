@@ -279,8 +279,10 @@ function onOverlayClick(event: MouseEvent) {
               too, and then keeps the time that the call took. Dez tells the model how long such a
               call took. While the model waits for its jobs, the chip of the wait names the jobs
               that still run, for example <code>waiting on ffmpeg</code>. An image or a clip that a
-              job makes shows in the reply when that job ends, also while the model still waits
-              for other jobs.
+              job makes shows in a reply when that reply waits for the job: when the model waits
+              for it, or at the end of the reply, where Dez waits for all the jobs that still run.
+              During such a wait, it shows as soon as its job ends, also while other jobs still
+              run.
             </p>
             <p>
               The two numbers in the middle of the bottom bar are the size and the cost of the
