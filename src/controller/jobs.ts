@@ -845,9 +845,10 @@ export class TabJobs implements ToolJobs {
    *  (`EndedJob.written`). A job whose assets `write` did not take (null:
    *  the reply takes no asset now) goes to it again at each later pass,
    *  and its result has no record when the wait ends with none. The writes
-   *  go in the order of the ends, as the results do, so the assets get the
-   *  same ids as with one write after the wait. A job whose result the
-   *  wait does not give gets no write: a request drops the text of an
+   *  go in the order of the ends, as the results do. Only a job that the
+   *  code of a script run started, and that ended before that run, gets
+   *  its write later: when that run ends (`modelView`). A job whose result
+   *  the wait does not give gets no write: a request drops the text of an
    *  asset only when a result of its group names it (`roundRequestText`,
    *  streams/messages.ts).
    *
