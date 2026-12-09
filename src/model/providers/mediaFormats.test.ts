@@ -520,8 +520,8 @@ describe('venice clip parameters', () => {
     expect(parameters(veniceClips, 'video', videoModel(constraints))).toStrictEqual([])
   })
 
-  // `duration` is required, and most video-to-video models list only
-  // `Auto`, the length of the source clip.
+  // Most video-to-video models list only `Auto`, the length of the source
+  // clip. The request leaves it out where the queue refuses it.
   it('gives a video-to-video model its one length as the default when no length has seconds', () => {
     const model = videoModel({ model_type: 'video', durations: ['Auto'], resolutions: ['1080p', '720p'], video_input: true })
 
@@ -936,16 +936,26 @@ describe('venice clip requests', () => {
   })
 
   // https://docs.venice.ai/guides/media/video-upscaling
-  it('queues the source clip of a video-to-video model as `video_url`, with its one image as `image_url`', () => {
+  // The queue refuses `duration: "Auto"` with a source clip, and measures
+  // the clip when the body has no `duration`.
+  it('queues the source clip of a video-to-video model as `video_url`, with its one image as `image_url`, and no length for `Auto`', () => {
     const input = { prompt: 'Make it rain', images: [IMAGES[0]], clips: [clip('video', 'source', VIDEOS[0])], values: { duration: 'Auto', resolution: '720p' } }
 
     expect(veniceClips.request('videoToVideo', `${VENICE_URL}/`, 'kling-v3-pro-motion-control', input)).toStrictEqual({
       url: `${VENICE_URL}/video/queue`,
-      body: { duration: 'Auto', resolution: '720p', model: 'kling-v3-pro-motion-control', prompt: 'Make it rain', video_url: VIDEO_URLS[0], image_url: PNG_URL },
+      body: { resolution: '720p', model: 'kling-v3-pro-motion-control', prompt: 'Make it rain', video_url: VIDEO_URLS[0], image_url: PNG_URL },
     })
   })
 
-  it('queues the images of a video-to-video model that takes references as `reference_image_urls`, and a reference video as `reference_video_urls`', () => {
+  it('queues the length in seconds of a video-to-video model with a source clip', () => {
+    const input = { prompt: 'It goes on', images: [], clips: [clip('video', 'source', VIDEOS[0])], values: { duration: '5s', resolution: '720p' } }
+
+    expect(veniceClips.request('videoToVideo', VENICE_URL, 'happywan-extend-video', input).body).toStrictEqual({
+      duration: '5s', resolution: '720p', model: 'happywan-extend-video', prompt: 'It goes on', video_url: VIDEO_URLS[0],
+    })
+  })
+
+  it('queues the images of a video-to-video model that takes references as `reference_image_urls`, and a reference video as `reference_video_urls` with the length `Auto`', () => {
     const input = { prompt: '<Video 1> like <Image 1>', images: IMAGES, imagesAsReferences: true as const, clips: [clip('video', 'reference', VIDEOS[0])], values: { duration: 'Auto' } }
 
     expect(veniceClips.request('videoToVideo', VENICE_URL, 'seedance-2-5-edit-video-basic', input).body).toStrictEqual({
@@ -958,12 +968,13 @@ describe('venice clip requests', () => {
   })
 
   // "Upscaling does not use text prompts … will return an error if
-  // provided".
-  it('queues a video upscale with its factor and no prompt', () => {
+  // provided". "The `duration` parameter is also ignored", but the queue
+  // still refuses `Auto`.
+  it('queues a video upscale with its factor, and no prompt and no length', () => {
     const input = { prompt: 'Sharper', images: [], clips: [clip('video', 'source', VIDEOS[0])], values: { duration: 'Auto', upscale_factor: 2 } }
 
     expect(veniceClips.request('videoToVideo', VENICE_URL, 'topaz-video-upscale', input).body).toStrictEqual({
-      duration: 'Auto', upscale_factor: 2, model: 'topaz-video-upscale', video_url: VIDEO_URLS[0],
+      upscale_factor: 2, model: 'topaz-video-upscale', video_url: VIDEO_URLS[0],
     })
   })
 

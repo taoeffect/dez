@@ -502,7 +502,7 @@ function speedParameter(min: unknown, max: unknown, defaultValue?: unknown): Mod
 // (`withKeptClipData` in keptClipData.ts). Only in the second case does a
 // new check help. A format that can tell the two apart refuses only the
 // second case (OpenRouter); one that cannot refuses both (Venice, whose
-// video request needs a length).
+// video entries each list a length, at least `Auto`).
 export const NO_VIDEO_LENGTH_MESSAGE = 'Dez does not know which lengths this model takes: the provider\'s model list did not tell them. Check the provider again (Settings › Providers, "Check again").'
 
 // The readers of the fields of a Venice model entry: `spec` reads
@@ -956,10 +956,14 @@ const veniceFormat: MediaFormat = {
           const aspectRatios = listedValues(spec('constraints.aspect_ratios'))
           const factors = kind === 'videoToVideo' ? veniceUpscaleFactors(entry) : []
           return [
-            // `duration` is required, and most video-to-video models list
-            // only `Auto` (the length of the source clip), which no
-            // length in seconds puts first. So a list with no length in
-            // seconds gets its first entry as the default.
+            // Text-to-video and image-to-video need a length: a request
+            // with none gets a 400. Most video-to-video models list only
+            // `Auto` (the length of the source clip), which no length in
+            // seconds puts first, so a list with no length in seconds gets
+            // its first entry as the default. The row stays for them: it
+            // tells that the length follows the clip, and a model with no
+            // row shows that its list did not load (the request leaves
+            // `Auto` out where the queue refuses it).
             ...lowestFirstParameter('duration', 'Length', spec('constraints.durations'), lengthSeconds)
               .map((length) => ('options' in length ? { default: length.options[0], ...length } : length)),
             // The entry's first factor stays the default (2, as the
@@ -1063,16 +1067,29 @@ const veniceFormat: MediaFormat = {
           // person or the thing of a motion control model. An upscale
           // model (`upscale_factor`) refuses a prompt
           // (`veniceUpscaleFactors`).
+          // `Auto` is the length of the source clip. For a source clip
+          // (`video_url`), the queue refuses the text "Auto" ("duration
+          // must be a positive number (input video duration in seconds)")
+          // and measures the clip when the body has no `duration`
+          // (checked live, 2026-12-08), so `Auto` goes as no field there.
+          // A reference clip (Seedance 2.5 Edit) takes `Auto`, and with
+          // no field the model could take a length of its own, so the
+          // value goes as it is; so does a length in seconds (an extend
+          // model).
           // https://docs.venice.ai/guides/media/video-upscaling
           // https://docs.venice.ai/guides/media/reference-to-video
+          // https://github.com/veniceai/skills/blob/HEAD/skills/venice-video/SKILL.md
           if (values.duration === undefined) throw new ExplainedError(NO_VIDEO_LENGTH_MESSAGE)
+          const { duration, ...fields } = values
           const urls = images.map(imageDataUrl)
           const source = clips.find((clip) => clip.use === 'source')
           const references = clips.filter((clip) => clip.use === 'reference').map(clipUrl)
+          const lengthOfSource = source !== undefined && typeof duration === 'string' && Number.isNaN(lengthSeconds(duration))
           return {
             url: `${base}/video/queue`,
             body: {
-              ...values,
+              ...(!lengthOfSource && { duration }),
+              ...fields,
               model: modelId,
               ...(values.upscale_factor === undefined && { prompt }),
               ...(source && { video_url: clipUrl(source) }),
