@@ -76,7 +76,7 @@ import {
 } from '../model/state/streams'
 import { compactConversation, type Compaction } from './compaction'
 import { logRequest } from './diagnostics/requestLog'
-import { discardMadeAssets, generatedClipAsset, TabJobs, writeJobAssets, type EndedJob, type MadeAsset } from './jobs'
+import { discardMadeAssets, generatedClipAsset, TabJobs, writeJobAssets, type EndedJob, type JobAssets, type MadeAsset } from './jobs'
 import { resumeModelInvocation } from './modelInvoke'
 import { discardShownPictures } from './shownPictures'
 import type { ToolRunCall, ToolRunContext } from './tools'
@@ -663,6 +663,7 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
       model,
       sections: () => (sbp('dez.model/tab', tabId) as Tab | null)?.sections ?? [],
       jobs,
+      takesAssets: () => takesAssets() && streamingReply(tabId, reply.sectionId) !== null,
       ...toolAssetWriters(tabId, reply, call.name, takesAssets),
       showApp: (name) => takesAssets() && writeOwnParagraph(tabId, reply, () => appTagText(name)),
       showAwaitedJobs: (awaited) => setStreamCallAwaited(tabId, reply.sectionId, call.id, awaited),
@@ -822,8 +823,15 @@ async function settleJobs(tabId: string, reply: ReplyRuntime, { tabJobs, lease }
   if (!streamingReply(tabId, reply.sectionId)) tabJobs.stopAll()
   // When the reply ended in another way meanwhile, the writers give null,
   // which deletes the files.
-  const ended = await tabJobs.settle(lease, (job) => writeJobAssets(job, toolAssetWriters(tabId, reply, job.tool, () => replyIsCurrent(tabId, reply))))
+  const write = (job: JobAssets) => writeJobAssets(job, toolAssetWriters(tabId, reply, job.tool, () => replyIsCurrent(tabId, reply)))
+  // While the user has merged the section into the one before, a job keeps
+  // its assets: a stop then hands them on to the next reply, which writes
+  // them.
+  const ended = await tabJobs.settle(lease, (job) => (streamingReply(tabId, reply.sectionId) === null ? null : write(job)))
   if (ended === null) return null
+  // The assets that the section did not take: it is gone, so the writes
+  // delete their files.
+  for (const job of ended) if (job.written === undefined) write(job)
   return replyIsCurrent(tabId, reply) ? ended.filter((job) => job.status !== 'finished') : null
 }
 

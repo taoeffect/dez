@@ -360,6 +360,7 @@ export function callContext(more: Partial<ToolRunContext> = {}): ToolRunContext 
     model: { providerId: 'venice', modelId: 'venice-glm-5' },
     sections: () => (sbp('dez.model/tab', context.tabId) as Tab | null)?.sections ?? [],
     jobs: new TabJobs(),
+    takesAssets: () => false,
     writeImage: () => null,
     writeClip: () => null,
     showApp: () => false,

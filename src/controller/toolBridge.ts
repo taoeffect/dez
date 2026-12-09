@@ -326,6 +326,7 @@ export class ScriptRunBridge {
       model: context.model,
       sections: () => this.sections(),
       jobs: this.callJobs,
+      takesAssets: () => !this.ended,
       writeImage: (path, options) => this.keep({ kind: 'image', path }, tool, options),
       writeClip: (clip, options) => this.keep({ kind: 'clip', clip, ...(options?.jobId !== undefined && { jobId: options.jobId }) }, tool, options),
       showApp: () => false,

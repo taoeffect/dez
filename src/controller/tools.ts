@@ -75,6 +75,13 @@ export interface ToolRunContext {
    *  can take long starts it as a job and returns `jobStartedText` with
    *  the job's id. */
   jobs: ToolJobs
+  /** The reply takes an image, a clip, or an app now: `writeImage`,
+   *  `writeClip`, and `showApp` write it. False after a stop ended the
+   *  tool round, and while the reply's section is gone (the user merged
+   *  it into the one before). A `jobs_wait` call puts the assets of a job
+   *  into the reply before its wait ends only while this is true
+   *  (`JobAssetWriter`, jobs.ts). */
+  takesAssets(): boolean
   /** Writes the reference of a stored image that the tool made into the
    *  reply, with a new image id, and returns that id. The reference names
    *  the tool of the call, or `tool` (the `jobs_wait` runner writes what
@@ -429,18 +436,22 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // this call's group: a job writes nothing itself. The wait of the model
   // writes the assets of each job when it ends, also while it still waits
   // for other jobs, so the reply shows them at once; the result names
-  // what it wrote (`EndedJob.written`). The wait of the code of a script
-  // run writes them only after it (`TabJobs.scoped`). Its result is never
-  // an error result: each part tells in words whether its job failed, and
-  // a named job that `job_cancel` cancelled is named as one with no
-  // result. Each part tells how long its job ran, from its start to its
-  // end, also for a call long after that end.
+  // what it wrote (`EndedJob.written`). While the reply takes no asset
+  // (`takesAssets`: its section is gone), such a write waits: the write
+  // after the wait then deletes the files, or the next reply writes them
+  // after a stop. The wait of the code of a script run writes them only
+  // after it (`TabJobs.scoped`). Its result is never an error result: each
+  // part tells in words whether its job failed, and a named job that
+  // `job_cancel` cancelled is named as one with no result. Each part tells
+  // how long its job ran, from its start to its end, also for a call long
+  // after that end.
   // Its chip names the jobs that it waits on (`showAwaitedJobs`).
   async jobs_wait (args, signal, context) {
     const ids = waitedJobIds(args, context.jobs.list().map((job) => job.id)) ?? undefined
     const write = (job: JobAssets) => writeJobAssets(job, context)
+    const writeEarly = (job: JobAssets) => (context.takesAssets() ? write(job) : null)
     const results: JobResult[] = []
-    for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs, write })) {
+    for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs, write: writeEarly })) {
       results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, job.written ?? write(job)), call: job.call, durationMs: job.durationMs })
     }
     const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && ids?.includes(job.id)).map((job) => job.id)

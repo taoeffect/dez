@@ -240,6 +240,34 @@ describe('TabJobs', () => {
       expect([cut.written, next.written]).toStrictEqual([[firstId], [secondId]])
     })
 
+    // The reply's section is gone while the model waits (the user merged it
+    // into the one before), and a stop then cuts the wait: the next reply
+    // must still get the assets.
+    it('keeps no record of a job whose assets the writer did not take (null), so a later wait writes them', async () => {
+      const first = heldWork()
+      const second = heldWork()
+      const { id: firstId } = jobs.start('model_invoke', first.work, LONG)
+      const { id: secondId } = jobs.start('model_invoke', second.work, LONG)
+      const stop = new AbortController()
+      const refused: string[] = []
+      const wait = jobs.wait(stop.signal, { all: true, write: (job) => { refused.push(job.id); return null } })
+      first.finish({ assets: [image] })
+      await settled()
+      expect(refused).toStrictEqual([firstId])
+      stop.abort(new Error('stop'))
+      await expect(wait).rejects.toThrow('stop')
+
+      const next = assetWriter()
+      const results = jobs.wait(running(), { all: true, write: next.write })
+      second.finish({ assets: [image] })
+
+      expect((await results).map((job) => [job.id, job.written])).toStrictEqual([
+        [firstId, [{ kind: 'image', id: firstId }]],
+        [secondId, [{ kind: 'image', id: secondId }]],
+      ])
+      expect(next.written).toStrictEqual([firstId, secondId])
+    })
+
     it('writes nothing in a wait of the code of a script run, and the wait of the model writes a result that the run left', async () => {
       const run = heldWork()
       jobs.start('apps', run.work, LONG)

@@ -141,8 +141,10 @@ export type JobAssets = Pick<EndedJob, 'id' | 'tool' | 'assets' | 'hidesAssets' 
 
 /** Puts the assets of an ended job into the reply (`writeJobAssets`, with
  *  the writers of the reply), and gives what it wrote, in the tick of the
- *  call. */
-export type JobAssetWriter = (job: JobAssets) => WrittenJobAsset[]
+ *  call. Null: the reply takes no asset now (its section is gone); nothing
+ *  is written and no file is deleted, so a later reader can still write
+ *  them. */
+export type JobAssetWriter = (job: JobAssets) => WrittenJobAsset[] | null
 
 /** The jobs that the caller of a tool sees (`ToolRunContext.jobs`): a
  *  call of the model sees the jobs of its tab (`TabJobs`), and a call of
@@ -182,8 +184,9 @@ export interface EndedJob {
   /** What a wait of the model put into the reply of the assets when the
    *  job ended (`JobWaitOptions.write`, `TabJobs.settle`): the reader
    *  names these, and writes nothing again. Absent when no wait wrote them
-   *  (the wait of the code of a script run writes none): the reader then
-   *  writes them itself (`writeJobAssets`). */
+   *  (the wait of the code of a script run writes none, and a writer that
+   *  took none gave null): the reader then writes them itself
+   *  (`writeJobAssets`). */
   written?: WrittenJobAsset[]
 }
 
@@ -231,9 +234,9 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   label: string
   // The job of a provider that the work waits for (`JobReport`).
   providerJob?: StoredProviderJob
-  // What a wait of the model put into the reply of its assets, at its end
-  // (`EndedJob.written`); null before. A text names these files, so no
-  // discard of an unread result deletes them (`stopAll`).
+  // What a wait of the model put into the reply of its assets
+  // (`EndedJob.written`); null until a writer took them. A text names these
+  // files, so no discard of an unread result deletes them (`stopAll`).
   written: WrittenJobAsset[] | null
 }
 
@@ -796,7 +799,9 @@ export class TabJobs implements ToolJobs {
   // Puts the assets of each result that `takeUnread(view, ids)` would give,
   // and whose assets no wait wrote yet, into the reply with `write`, in the
   // order of the ends. The job keeps what was written (`Job.written`) in
-  // the tick of the write, so no later reader writes it again.
+  // the tick of the write, so no later reader writes it again. A job whose
+  // assets `write` did not take (null) keeps no record, so the next pass,
+  // or a later reader, tries again.
   private writeUnread(view: JobView, ids: readonly string[] | undefined, write: JobAssetWriter): void {
     for (const job of this.unread) {
       if (job.written === null && view(job) && (!ids || ids.includes(job.id))) job.written = write(job)
@@ -833,15 +838,18 @@ export class TabJobs implements ToolJobs {
    *  that runs. So the list gets shorter as jobs end, and gets the jobs of
    *  a script run that ends; a wait that ends at once gives it nothing.
    *
-   *  `write` gets each job whose result the wait gives, once: at the start
-   *  of the wait for a job that ended before, else at the end of the job,
-   *  while the wait still waits for the others. So the reply shows what a
-   *  job made at once, and the result tells what was written
-   *  (`EndedJob.written`). The writes go in the order of the ends, as the
-   *  results do, so the assets get the same ids as with one write after
-   *  the wait. A job whose result the wait does not give gets no write: a
-   *  request drops the text of an asset only when a result of its group
-   *  names it (`roundRequestText`, streams/messages.ts).
+   *  `write` gets each job whose result the wait gives: at the start of the
+   *  wait for a job that ended before, else at the end of the job, while
+   *  the wait still waits for the others. So the reply shows what a job
+   *  made at once, and the result tells what was written
+   *  (`EndedJob.written`). A job whose assets `write` did not take (null:
+   *  the reply takes no asset now) goes to it again at each later pass,
+   *  and its result has no record when the wait ends with none. The writes
+   *  go in the order of the ends, as the results do, so the assets get the
+   *  same ids as with one write after the wait. A job whose result the
+   *  wait does not give gets no write: a request drops the text of an
+   *  asset only when a result of its group names it (`roundRequestText`,
+   *  streams/messages.ts).
    *
    *  Rejects with the reason of `signal` when it aborts; the jobs go on,
    *  and the results stay for the next reader, with what was written. */
@@ -874,8 +882,9 @@ export class TabJobs implements ToolJobs {
    *  until no job runs, then gives the results that no reader took, as
    *  `wait` does, of every job. Meanwhile it puts the assets of each job of
    *  the model into the reply with `write` when the job ends, as `wait`
-   *  does, and so every result that it gives tells what was written
-   *  (`EndedJob.written`). A job that the code of a script run started
+   *  does, and a result that it gives tells what was written
+   *  (`EndedJob.written`), unless `write` took none (null): the caller
+   *  then writes it itself. A job that the code of a script run started
    *  gets its write only when that run ended: until then the code can
    *  take its result (`modelView`). `lease` is the lease of the reply
    *  (`take`): when it aborts (the user cut the reply, and it handed the

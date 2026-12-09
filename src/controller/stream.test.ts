@@ -3772,6 +3772,40 @@ describe('dez.stream/start jobs', () => {
     expect(toasts).toStrictEqual([])
   })
 
+  // The user merges the reply's section into the one before while the
+  // model waits, then stops the reply: the section took no asset, so the
+  // file stays for the next reply (`JobAssetWriter`).
+  it('keeps the asset of a job that ends while the reply\'s section is gone, and the next reply writes it after a stop', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1'), invokeCall('c2', FILMER)] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c4', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => ({ requestId: input.requestId as string }),
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    const [first, second] = [jobId('c1'), jobId('c2')]
+    sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+    await sbp('dez.stream/stop', activeTab().id)
+    await stream
+
+    const next = nextReply('a2')
+    await settled()
+    jobs[1].end({ media: [], clips: [run] })
+    await next
+
+    expect(callResult('c4', 'a2')).toBe(jobsWaitText([
+      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
+      { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+    ], 0))
+    expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=a|tool=model_invoke|model=${PAINTER}|made-by=${first}](${fox})`)
+    expect(deletedImages).toStrictEqual([])
+    expect(toasts).toStrictEqual([])
+  })
+
   // The reply does not tell of these jobs, so only the toast does. One
   // toast for all of them: the toast area shows only a few at a time. The
   // result text of a job is for the model, so only the console gets it.
@@ -3926,6 +3960,67 @@ describe('dez.stream/start jobs', () => {
 
     expect(callResult('c2', 'a2')).toBe(jobsWaitText([{ id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 }], 0))
     expect(sectionVisibleText(agentSection('a2'))).toContain(foxReference('c1'))
+  })
+
+  // As for a `jobs_wait` call: the section took no asset, so a stop while
+  // the other job runs hands the file on to the next reply.
+  it('keeps the asset of a job that ends while the section of a reply that waits for its jobs is gone, and the next reply writes it after a stop', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1'), invokeCall('c2', FILMER)] }),
+      async (input) => {
+        await input.onToken('I started them.')
+        return { requestId: input.requestId as string }
+      },
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => ({ requestId: input.requestId as string }),
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    const [first, second] = [jobId('c1'), jobId('c2')]
+    sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+    await sbp('dez.stream/stop', activeTab().id)
+    await stream
+
+    const next = nextReply('a2')
+    await settled()
+    jobs[1].end({ media: [], clips: [run] })
+    await next
+
+    expect(callResult('c3', 'a2')).toBe(jobsWaitText([
+      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
+      { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+    ], 0))
+    expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=a|tool=model_invoke|model=${PAINTER}|made-by=${first}](${fox})`)
+    expect(deletedImages).toStrictEqual([])
+  })
+
+  it('deletes the files of the jobs that end while the section of a reply that waits for its jobs is gone, when the reply ends', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1'), invokeCall('c2', FILMER)] }),
+      async (input) => {
+        await input.onToken('I started them.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+    // No file goes while a job still runs: a stop would hand it on.
+    expect(deletedImages).toStrictEqual([])
+    jobs[1].end({ media: [], clips: [run] })
+    await stream
+    await settled()
+
+    expect(deletedImages).toStrictEqual([fox])
+    expect(native.deletedFiles).toStrictEqual([{ root: 'cache', path: 'media/run.mp4', folder: false }])
+    expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(false)
+    expect(toasts).toStrictEqual([])
   })
 
   it('tells the model in the result of a jobs_wait that a stop cut that the jobs go on', async () => {
