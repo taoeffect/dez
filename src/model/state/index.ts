@@ -44,7 +44,7 @@ import {
   sectionVisibleText,
 } from '../chat/content'
 import { compactionsField, sectionCompactionBlock, type Compactions } from '../chat/compaction'
-import { notesMessages, withAssetLabels } from '../chat/compactionNotes'
+import { withAssetLabels } from '../chat/compactionNotes'
 import { contextField, contextSize, type ContextSize } from '../chat/contextSize'
 import { agentTextEditedField, costField, withRequestCost, withRestoredCost, type ConversationCost, type TabCostNumbers } from '../chat/conversationCost'
 import { canTurnOnIncognito, incognitoField, requestParts, requestSentField } from '../chat/incognito'
@@ -429,16 +429,15 @@ function createDefaultTab(): Tab {
 // deleted it all), the title goes back to the new-tab title, so a deleted
 // message never names the tab.
 //
-// A compaction keeps `current`, the title that the tab has: when the block
-// of the first section holds a message part (compactionNotes.ts), the first
-// message is in the notes, where the user cannot edit it. A title from the
-// notes would not be the title from before: a message part holds the body
-// of each prompt pill as plain text, with no pill name, so the `[<name>]`
-// of a leading pill would be lost. A block with no message part is of an
-// older layout, which keeps the first message in a user section.
+// A tab whose first section is a compaction section keeps `current`, the
+// title that it has. The first message is in the notes, where the user
+// cannot edit it, or, in an older layout, in a user section right after
+// it; a block can also hold no message part at all. A title from the notes
+// would not be the title from before: a message part holds the body of
+// each prompt pill as plain text, with no pill name, so the `[<name>]` of
+// a leading pill would be lost.
 function tabTitle(sections: Section[], current: string): string {
-  const block = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
-  if (block !== null && notesMessages(block.notes).length > 0) return current
+  if (sections.length > 0 && sectionCompactionBlock(sections[0]) !== null) return current
   const firstMessage = sections.find((section) => section.role === 'user' && !sectionIsEmpty(section))
   if (!firstMessage) return NEW_TAB_TITLE
   const text = sectionTitleText(firstMessage).trim()
@@ -475,6 +474,11 @@ function tabFromConversation(conv: ConversationData, overrides: Partial<Tab> = {
   }))
   if (sections.length === 0) {
     sections.push({ id: crypto.randomUUID(), role: 'user', content: emptyContent() })
+  }
+  // Logged here, where Dez reads a conversation into a tab, and not in the
+  // readers of the block, which run at each edit.
+  if (sectionCompactionBlock(sections[0])?.damaged) {
+    console.error(`Conversation ${conv.id}: its compaction block has no end line. Dez shows the lines after the tag as the text of the reply.`)
   }
   const savedTitle = overrides.title ?? conv.title
   return {

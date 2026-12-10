@@ -38,10 +38,11 @@ export function caretAfterCompactionBlock(doc: Text): number | null {
  *  first section would follow that text, so one key would drop every note
  *  and make the reply a message of the user (`firstSectionRole`). With the
  *  line break after the end line gone, the reply would join the end line:
- *  the block would then run to the end of the section, and the reply would
- *  be part of the notes. So such a key does nothing. CM's own key on an
- *  empty line after the block, a section merge, and a delete of a
- *  selection that holds the block (`delete.selection`) still work. */
+ *  the block would then have no end line, and its notes would show as text
+ *  of the reply (a damaged block, `compactionBlockLineCount`). So such a
+ *  key does nothing. CM's own key on an empty line after the block, a
+ *  section merge, and a delete of a selection that holds the block
+ *  (`delete.selection`) still work. */
 const keepBlockOnDeleteKeys = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(tr.isUserEvent('delete.backward') || tr.isUserEvent('delete.forward'))) return tr
   const [block] = compactionBlockRange(tr.startState.doc)

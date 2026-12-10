@@ -6,7 +6,7 @@ import { sectionPlainText, textNode } from '../chat/content'
 import { fontTagText } from '../chat/fontTags'
 import { IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown } from '../chat/images'
 import { mediaTagText } from '../chat/mediaTags'
-import { COMPACTION_TAG, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, notesData } from '../chat/testing'
+import { compactionBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, notesData } from '../chat/testing'
 import type { Section } from '../chat/types'
 import type { JobInfo, JobStatus } from '../tools/jobs'
 import { jobInfo, RED, SKY, SONG } from '../tools/testing'
@@ -35,7 +35,7 @@ const NOTES_DATA = notesData({
   ],
 })
 const NOTES = compactionNotesText(NOTES_DATA)
-const COMPACTION = reply('n', `${COMPACTION_TAG}\n${NOTES}`)
+const COMPACTION = reply('n', compactionBlock(NOTES))
 const CARRIED = user('u+', `${CARRIED_USER_ASSETS_LABEL}\n${idImage(RED, 'a', true)}`)
 
 // The compaction message of an older Dez (the compaction section, the
@@ -300,7 +300,7 @@ describe('carriedAssetLines', () => {
 
   it('gives no line in a conversation with no compaction section', () => {
     expect(carriedAssetLines([reply('n', NOTES), user('u1', 'Go on.')])).toStrictEqual(new Map())
-    expect(carriedAssetLines([user('n', `${COMPACTION_TAG}\n${NOTES}`)])).toStrictEqual(new Map())
+    expect(carriedAssetLines([user('n', compactionBlock(NOTES))])).toStrictEqual(new Map())
   })
 })
 

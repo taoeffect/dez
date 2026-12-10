@@ -1012,6 +1012,16 @@ describe('dez.model/tabs/compact', () => {
     expect(tabNow(tab.id).title).toBe(title)
   })
 
+  // The reported bug: a block with no message part, with no user section
+  // after it, gave the new-tab title.
+  it('keeps the title of the tab when the block holds no message part', () => {
+    const tab = conversation()
+    const block = compactionBlockText({ count: 1, lastId: null, pictures: [] }, 'The notes.')
+
+    expect(compact(tab.id, [section('b', 'agent', `${block}\nThe reply so far`)], 150_000)).toBe(true)
+    expect(tabNow(tab.id).title).toBe('First')
+  })
+
   it('adds each compaction to the numbers, with the cost of the tab at the newest one', () => {
     const tab = conversation()
 

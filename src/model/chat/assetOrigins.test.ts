@@ -3,7 +3,7 @@ import { conversationAssets } from '../streams/mediaRequest'
 import { jobsWaitText, madeAssetText, type JobInfo } from '../tools/jobs'
 import { jobInfo } from '../tools/testing'
 import { assetPlaces, type AssetPlace } from './assetOrigins'
-import { CARRIED_USER_ASSETS_LABEL, compactionTagText } from './compaction'
+import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from './compaction'
 import { compactionNotesText, type CompactionNotes, type NotesAsset } from './compactionNotes'
 import { findImageReferences, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
 import { MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from './mediaTags'
@@ -143,11 +143,11 @@ describe('assetPlaces', () => {
 
 describe('assetPlaces in a compacted conversation', () => {
   // A compaction section whose notes hold the asset lines `assets` and the
-  // job lines `jobs`, with `more` after them, and the other parts of
-  // `fields`. Its tag's newest id is `lastId`.
+  // job lines `jobs`, then `more`, and the other parts of `fields`. Its
+  // tag's newest id is `lastId`.
   function compaction(assets: NotesAsset[], jobs: JobInfo[] = [], more = '', { lastId = 'b', ...fields }: Partial<CompactionNotes> & { lastId?: string } = {}): Section {
     const notes = compactionNotesText(notesData({ requirements: 'A fox for the user.', ...fields, assets, jobs }))
-    return section('agent', `${compactionTagText({ count: 1, lastId, pictures: [] })}\n${notes}${more}`, PAINTER)
+    return section('agent', compactionBlockText({ count: 1, lastId, pictures: [] }, `${notes}${more}`), PAINTER)
   }
 
   // `reference`, the text of one image reference, with the kept mark.
@@ -223,7 +223,7 @@ describe('assetPlaces in a compacted conversation', () => {
     // The compaction kept the marked assets of the user, so its newest id
     // is `d`.
     const compacted = [
-      section('agent', `${compactionTagText({ count: 1, lastId: 'd', pictures: [] })}\nNotes of the work.`, PAINTER),
+      section('agent', compactionBlockText({ count: 1, lastId: 'd', pictures: [] }, 'Notes of the work.'), PAINTER),
       section('user', `Like this:\n${marked('a')}`),
       section('user', `${CARRIED_USER_ASSETS_LABEL}\n${marked('c')}`),
       section('user', `And this:\n${marked('d')}`),

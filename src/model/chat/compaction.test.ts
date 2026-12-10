@@ -43,7 +43,7 @@ describe('compactionBlockText and readCompactionBlock', () => {
     expect(tag).not.toContain('\n')
     expect(block).toBe(`${tag}\n## Summary\n\nThe fox.\n${COMPACTION_END_LINE}`)
     expect(readCompactionBlock(text)).toEqual({
-      count: 12, lastId: 'ab', dropped: 7, pictures: PICTURES, notesFrom: tag.length + 1, notes: '## Summary\n\nThe fox.', to: block.length, textFrom: block.length + 1,
+      count: 12, lastId: 'ab', dropped: 7, pictures: PICTURES, notesFrom: tag.length + 1, notes: '## Summary\n\nThe fox.', to: block.length, textFrom: block.length + 1, damaged: false,
     })
     expect(text.slice(block.length + 1)).toBe('Typed after it.')
   })
@@ -52,7 +52,7 @@ describe('compactionBlockText and readCompactionBlock', () => {
     const block = compactionBlockText({ count: 1, lastId: null, pictures: [] }, '')
 
     expect(block).toBe(`<dez:compaction count="1">\n${COMPACTION_END_LINE}`)
-    expect(readCompactionBlock(block)).toEqual({ count: 1, lastId: null, pictures: [], notesFrom: 27, notes: '', to: block.length, textFrom: block.length })
+    expect(readCompactionBlock(block)).toEqual({ count: 1, lastId: null, pictures: [], notesFrom: 27, notes: '', to: block.length, textFrom: block.length, damaged: false })
   })
 
   it('writes and reads a count of 0 dropped assets', () => {
@@ -110,10 +110,15 @@ describe('compactionBlockText and readCompactionBlock', () => {
     expect(readCompactionBlock(text)).toMatchObject({ notes: `A ${COMPACTION_END_LINE}\n${COMPACTION_END_LINE} `, textFrom: text.indexOf('After') })
   })
 
-  it('runs a block with no end line to the end of the text', () => {
-    const text = '<dez:compaction count="1">\nNotes\n\nMore'
+  // Dez cannot know where the notes of a damaged block end: the lines after
+  // its tag are the text of the reply, which the user sees.
+  it('reads a tag with no end line as a damaged block: its tag line, with the lines after it as the text of the reply', () => {
+    const tag = '<dez:compaction count="1">'
+    const text = `${tag}\nNotes\n\nMore`
 
-    expect(readCompactionBlock(text)).toMatchObject({ notes: 'Notes\n\nMore', to: text.length, textFrom: text.length })
+    expect(readCompactionBlock(text)).toMatchObject({ count: 1, notesFrom: tag.length, notes: '', to: tag.length, textFrom: tag.length + 1, damaged: true })
+    expect(sectionTextParts(reply('c', text), 0)).toMatchObject({ text: 'Notes\n\nMore', from: tag.length + 1 })
+    expect(readCompactionBlock(tag)).toMatchObject({ notes: '', to: tag.length, textFrom: tag.length, damaged: true })
   })
 
   // The form of an older Dez: a tag that ends with `/>`, and the notes up
@@ -121,8 +126,8 @@ describe('compactionBlockText and readCompactionBlock', () => {
   it('reads a tag of the old form as a block that runs to the end of the text, past an end line', () => {
     const text = `<dez:compaction count="2" last-id="c" dropped="1"/>\n\n## Summary\n${COMPACTION_END_LINE}\nMore`
 
-    expect(readCompactionBlock(text)).toEqual({ count: 2, lastId: 'c', dropped: 1, pictures: [], notesFrom: 52, notes: `\n## Summary\n${COMPACTION_END_LINE}\nMore`, to: text.length, textFrom: text.length })
-    expect(readCompactionBlock('<dez:compaction count="1"/>')).toMatchObject({ notes: '', to: 27, textFrom: 27 })
+    expect(readCompactionBlock(text)).toEqual({ count: 2, lastId: 'c', dropped: 1, pictures: [], notesFrom: 52, notes: `\n## Summary\n${COMPACTION_END_LINE}\nMore`, to: text.length, textFrom: text.length, damaged: false })
+    expect(readCompactionBlock('<dez:compaction count="1"/>')).toMatchObject({ notes: '', to: 27, textFrom: 27, damaged: false })
   })
 
   it('gives a model no way to end the block: its end line has the escape of model text', () => {
@@ -237,7 +242,8 @@ describe('compactionBlockLineCount', () => {
     ['no tag line', ['Notes', COMPACTION_END_LINE], 0],
     ['no lines', [], 0],
     ['a tag line and its end line', [tag, 'Notes', COMPACTION_END_LINE, 'After'], 3],
-    ['a tag line with no end line', [tag, 'Notes', 'After'], 3],
+    ['a damaged block: a tag line with no end line', [tag, 'Notes', 'After'], 1],
+    ['a tag line alone', [tag], 1],
     ['a tag line of the old form', ['<dez:compaction count="1"/>', 'Notes', COMPACTION_END_LINE, 'After'], 4],
   ])('counts the lines of the block for %s', (_case, lines, count) => {
     expect(compactionBlockLineCount(lines)).toBe(count)
@@ -278,7 +284,7 @@ describe('contentCompactionBlock and sectionCompactionBlock', () => {
     expect(contentCompactionBlock([textNode(`${tag}\n`), pill, textNode('')])).toMatchObject({ count: 1 })
   })
 
-  // A block with no end line runs to the end of the section in the editor
+  // A block of the old form runs to the end of the section in the editor
   // doc, past a prompt pill.
   it('reads the block in the plain text of the content, with the bodies of prompt pills', () => {
     const pill = promptNode({ promptId: null, name: 'P', body: 'Body' })

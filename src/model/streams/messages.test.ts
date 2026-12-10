@@ -1183,13 +1183,14 @@ describe('sectionsToStreamMessages: pictures that a tool showed', () => {
 describe('sectionsToStreamMessages: a compacted conversation', () => {
   const sent = (sections: Section[], sendImages = true, imageLimit?: number) => sectionsToStreamMessages(sections, model, { sendImages, sendTools: false, imageLimit })
   const tag = (pictures: ShownPicture[] = []) => compactionTagText({ count: 1, lastId: 'c', pictures })
+  const notesBlock = (notes: string, pictures: ShownPicture[] = []) => compactionBlockText({ count: 1, lastId: 'c', pictures }, notes)
   // The start of each user section of the compaction message.
   const KEPT = `\n\n${COMPACTION_USER_MESSAGE_LABEL}\n`
   // A compaction section with the image `b`, and two kept user messages in
   // sections of their own, as an older Dez wrote them: one with the image
   // `a`, one that names both.
   const withImages = [
-    reply('c', `${tag()}\nThe fox: ![id=b](${GENERATED}) It is red. See @b.\n`),
+    reply('c', notesBlock(`The fox: ![id=b](${GENERATED}) It is red. See @b.\n`)),
     user('u1', `Like ![id=a](${IMAGE})?`),
     user('u2', 'And @b with @a.'),
   ]
@@ -1206,7 +1207,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
 
   it('sends the compaction section and the user sections right after it as the first message, a user message with no tag', () => {
     const sections = [
-      reply('c', `${tag()}\nThe user wants a fox film.\n`),
+      reply('c', notesBlock('The user wants a fox film.\n')),
       user('u1', 'Make it red.'),
       user('empty', ' '),
       user('u2', 'And slow.'),
@@ -1228,8 +1229,8 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
 
   it('sends a user message first for a compaction section with no notes, and for one with no user section after it', () => {
     expect([
-      sent([reply('c', tag()), user('u1', 'Hi')]).messages,
-      sent([reply('c', `${tag()}\nNotes.`), user('u1', ''), reply('a1', 'Done.')]),
+      sent([reply('c', notesBlock('')), user('u1', 'Hi')]).messages,
+      sent([reply('c', notesBlock('Notes.')), user('u1', ''), reply('a1', 'Done.')]),
     ]).toStrictEqual([
       [{ role: 'user', content: `${COMPACTION_MESSAGE_INTRO}${KEPT}Hi` }],
       {
@@ -1268,7 +1269,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
   it('sends the notes as the model wrote them, with each clip as the request form of its tag, and no path', () => {
     const notes = `The model wrote <\\dez:audio id="x"/> once.\n${mediaTagText(RAIN)}\nThe file ${IMAGE} is the fox.`
 
-    expect(sent([reply('c', `${tag()}\n${notes}`), user('u1', `Use ${OTHER_IMAGE}.`)]).messages).toStrictEqual([{
+    expect(sent([reply('c', notesBlock(notes)), user('u1', `Use ${OTHER_IMAGE}.`)]).messages).toStrictEqual([{
       role: 'user',
       content: `${COMPACTION_MESSAGE_INTRO}\n\nThe model wrote <dez:audio id="x"/> once.\n${mediaTagRequestText(RAIN)}\nThe file image is the fox.${KEPT}Use image.`,
     }])
@@ -1302,7 +1303,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
 
   it('sends an image of the compaction message one time: a later section that holds or names it sends its text only', () => {
     const sections = [
-      reply('c', `${tag()}\nThe fox: ![id=b](${GENERATED})`),
+      reply('c', notesBlock(`The fox: ![id=b](${GENERATED})`)),
       user('u1', `Again ![id=b](${GENERATED}) and ![id=a](${IMAGE})`),
       reply('a1', 'Done.'),
       user('u3', `Turn @b like ![id=a](${IMAGE})`),
@@ -1325,7 +1326,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
 
   it('sends a reference with the kept mark as its text only, and the image of such a reference at a mention of the user', () => {
     const sections = [
-      reply('c', `${tag()}\nThe fox: ![id=b|kept=compaction](${GENERATED}) The den: ![id=d|kept=compaction](${OTHER_IMAGE})`),
+      reply('c', notesBlock(`The fox: ![id=b|kept=compaction](${GENERATED}) The den: ![id=d|kept=compaction](${OTHER_IMAGE})`)),
       user('u1', `Like ![id=a|kept=compaction](${IMAGE})?`),
       user('u2', 'And @b with @a, then @b again.'),
     ]
@@ -1345,12 +1346,12 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
   it('reads the kept mark only in the compaction message: a later user message sends the image', () => {
     const marked = `Now ![id=d|kept=compaction](${OTHER_IMAGE})`
 
-    expect(sent([reply('c', `${tag()}\nNotes.`), user('u1', 'Hi'), reply('a1', 'Done.'), user('u3', marked)]).messages.at(-1)).toStrictEqual({
+    expect(sent([reply('c', notesBlock('Notes.')), user('u1', 'Hi'), reply('a1', 'Done.'), user('u3', marked)]).messages.at(-1)).toStrictEqual({
       role: 'user',
       content: [{ type: 'text', text: 'Now ![id=d|kept=compaction](image)' }, { type: 'image', path: OTHER_IMAGE }],
     })
     // A media request reads the newest user message as a message of its own.
-    expect(sent([reply('c', `${tag()}\nNotes.`), user('u1', marked)]).newestUserMessage).toStrictEqual([
+    expect(sent([reply('c', notesBlock('Notes.')), user('u1', marked)]).newestUserMessage).toStrictEqual([
       { type: 'text', text: 'Now ![id=d|kept=compaction](image)' },
       { type: 'image', path: OTHER_IMAGE },
     ])
@@ -1359,7 +1360,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
   it('sends the section of the carried assets of the user with its own first line, and not as a message of the user', () => {
     const carried = `${CARRIED_USER_ASSETS_LABEL}\n![id=a](${IMAGE})\n![id=d|kept=compaction](${OTHER_IMAGE})\n${mediaTagText(RAIN)}`
 
-    expect(sent([reply('c', `${tag()}\nNotes.`), user('u1', 'Make a fox.'), user('u+', carried), user('u2', 'Go on.')]).messages).toStrictEqual([{
+    expect(sent([reply('c', notesBlock('Notes.')), user('u1', 'Make a fox.'), user('u+', carried), user('u2', 'Go on.')]).messages).toStrictEqual([{
       role: 'user',
       content: [
         { type: 'text', text: `${COMPACTION_MESSAGE_INTRO}\n\nNotes.${KEPT}Make a fox.\n\n${CARRIED_USER_ASSETS_LABEL}\n![id=a](image)` },
@@ -1373,7 +1374,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
     const sheet = { file: 's1.jpg', label: 'The frame sheet of @d (/home/u/.config/dez/assets/generated/video/d.mp4).', width: 1280, height: 320, bytes: 3000 }
     const wave = { file: 'w1.jpg', label: 'The wave of @e.', width: 800, height: 200, bytes: 2000 }
 
-    expect(sent([reply('c', `${tag([sheet, wave])}\nNotes.`), user('u1', 'Go on.')]).messages).toStrictEqual([{
+    expect(sent([reply('c', notesBlock('Notes.', [sheet, wave])), user('u1', 'Go on.')]).messages).toStrictEqual([{
       role: 'user',
       content: [
         { type: 'text', text: `${COMPACTION_MESSAGE_INTRO}\n\nNotes.\n\nThe frame sheet of @d (video).` },
@@ -1389,7 +1390,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
     const sheet = { file: 's1.jpg', label: 'The frame sheet of @d.', width: 1280, height: 320, bytes: 3000 }
     const wave = { file: 'w1.jpg', label: 'The wave of @e.', width: 800, height: 200, bytes: 2000 }
     const sections = [
-      reply('c', `${tag([sheet, wave])}\nThe fox: ![id=b](${GENERATED})`),
+      reply('c', notesBlock(`The fox: ![id=b](${GENERATED})`, [sheet, wave])),
       user('u1', `Like ![id=a](${IMAGE})?`),
       reply('a1', 'Done.'),
       user('u2', `And ![id=d](${OTHER_IMAGE})`),
@@ -1419,7 +1420,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
 
   it('sends a model that reads no images the text only, with no picture label, and counts the images of the newest user message only', () => {
     const sheet = { file: 's1.jpg', label: 'The frame sheet of @d.', width: 1280, height: 320, bytes: 3000 }
-    const sections = [reply('c', `${tag([sheet])}\nThe fox: ![id=b](${GENERATED})`), ...withImages.slice(1)]
+    const sections = [reply('c', notesBlock(`The fox: ![id=b](${GENERATED})`, [sheet])), ...withImages.slice(1)]
 
     expect(sent(sections, false)).toStrictEqual({
       messages: [{ role: 'user', content: `${COMPACTION_MESSAGE_INTRO}\n\nThe fox: ![id=b](image)${KEPT}Like ![id=a](image)?${KEPT}And @b with @a.` }],
@@ -1433,7 +1434,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
   })
 
   it('reads the tag only in a first section that is an agent section', () => {
-    const text = `${tag()}\nNotes.`
+    const text = notesBlock('Notes.')
 
     expect([
       sent([user('u1', text), reply('a1', 'Hi.')]).messages,

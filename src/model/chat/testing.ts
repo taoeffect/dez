@@ -2,7 +2,7 @@
 // tool blocks that own them (the block of a call that started a job, and
 // the block of a `js_eval` call whose code did), which the model tests and
 // the editor tests share; the reference of an image with an id; a
-// compaction tag, the data of its notes, a message part and a reply part
+// compaction block, the data of its notes, a message part and a reply part
 // of its notes, and an origin of its notes; the start of a JPEG file with
 // no picture data, which the model tests and the controller tests share;
 // the start of a font file, which the model tests and the editor tests
@@ -14,7 +14,7 @@ import { jobStartedText } from '../tools/jobs'
 import { invocationInputsText } from '../tools/modelInvoke'
 import { imageModelMark } from './assetModels'
 import type { BridgedCall } from './bridgedCalls'
-import { AGENT_MESSAGE_TAG_NAME, compactionTagText, USER_MESSAGE_TAG_NAME } from './compaction'
+import { AGENT_MESSAGE_TAG_NAME, compactionBlockText, USER_MESSAGE_TAG_NAME } from './compaction'
 import type { CompactionNotes } from './compactionNotes'
 import type { FontPreview, FontPreviewLine } from './fontPreviews'
 import { IMAGE_HIDDEN_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
@@ -28,9 +28,12 @@ export const HIDDEN_IMAGE_PATH = '/home/u/.config/dez/assets/generated/images/on
 /** The saved file of `hiddenClip`. */
 export const HIDDEN_CLIP_PATH = '/home/u/.config/dez/assets/generated/audio/one.wav'
 
-/** The tag of a compaction section after one compaction, whose newest id
- *  is `b`: an asset that came after it has an id from `c` on. */
-export const COMPACTION_TAG = compactionTagText({ count: 1, lastId: 'b', pictures: [] })
+/** The block of a compaction section after one compaction, with the notes
+ *  `notes`, whose newest id is `b`: an asset that came after it has an id
+ *  from `c` on. */
+export function compactionBlock(notes: string): string {
+  return compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, notes)
+}
 
 /** The origin of the line of a made image in the notes of a compaction. */
 export const FOX_ORIGIN = 'made by the model_invoke job 2 of its reply: "A red fox"'

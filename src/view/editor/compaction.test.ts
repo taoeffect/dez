@@ -42,15 +42,19 @@ describe('compactionBlockRange', () => {
     expect(compactionBlockRange(createState(ONLY_BLOCK, ROLES).doc)).toStrictEqual([{ from: 0, to: BLOCK.length }])
   })
 
-  it.each([
-    ['a tag with no end line', `${TAG}\nNotes`],
-    ['a tag of the old form, also over an end line', `${OLD_TAG}\nNotes\n${COMPACTION_END_LINE}\nMore`],
-  ])('runs to the end of the first section for %s', (_tag, text) => {
+  it('runs to the end of the first section for a tag of the old form, also over an end line', () => {
+    const text = `${OLD_TAG}\nNotes\n${COMPACTION_END_LINE}\nMore`
+
     expect(compactionBlockRange(createState([text, 'ask'], ROLES).doc)).toStrictEqual([{ from: 0, to: text.length }])
   })
 
-  it('never runs into the next section', () => {
-    expect(compactionBlockRange(createState([`${TAG}\nNotes`, COMPACTION_END_LINE], ROLES).doc)).toStrictEqual([{ from: 0, to: TAG.length + '\nNotes'.length }])
+  // A damaged block: Dez cannot know where its notes end, so the lines
+  // after its tag line show as the text of the reply. An end line in the
+  // next section does not end it.
+  it('is only the tag line for a tag with no end line in the first section', () => {
+    for (const next of ['ask', COMPACTION_END_LINE]) {
+      expect(compactionBlockRange(createState([`${TAG}\nNotes`, next], ROLES).doc)).toStrictEqual([{ from: 0, to: TAG.length }])
+    }
   })
 
   it('is empty for a first line with text next to the tag, and for a tag on a later line', () => {
@@ -190,7 +194,7 @@ describe('text at the block', () => {
 
 // The text after the block is the reply that ran at the compaction: with
 // the block gone, it would be a message of the user, and joined to the end
-// line, it would be part of the notes.
+// line, it would leave the block with no end line (a damaged block).
 describe('a delete key next to the block', () => {
   // The Backspace of the thread editor (`deleteLineBlockBackward` first),
   // CM's own Backspace, and the delete of a word (Ctrl-Backspace, and

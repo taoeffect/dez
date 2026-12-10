@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactionTagText } from '../chat/compaction'
+import { compactionBlockText } from '../chat/compaction'
 import { conversationCostText } from '../chat/compactionNotes'
 import type { ConversationCost } from '../chat/conversationCost'
 import { mediaTagText } from '../chat/mediaTags'
@@ -101,7 +101,7 @@ describe('compactionReason', () => {
 })
 
 // The compaction section of a compacted conversation.
-const notes = reply('notes', `${compactionTagText({ count: 1, lastId: null, pictures: [] })}\nThe notes.`)
+const notes = reply('notes', compactionBlockText({ count: 1, lastId: null, pictures: [] }, 'The notes.'))
 
 describe('repliedSinceCompaction', () => {
   it.each<[string, Section[], boolean]>([

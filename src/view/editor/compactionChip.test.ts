@@ -10,7 +10,7 @@ import { SECTION_SEP, sectionsField, toggleSectionRoleEffect } from '../thread/c
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import type { PanelAsset } from './toolCalls'
 import { compactionChip, compactionChipData, openCompactionChips, toggleCompactionChipEffect, type CompactionChipData } from './compactionChip'
-import { CHIP, PLAYER, createState, drawnWidgets, keptClip, keptImage, placeOf, withSectionModels } from './testing'
+import { CHIP, PLAYER, createState, drawnAssetModels, drawnWidgets, keptClip, keptImage, placeOf, withSectionModels } from './testing'
 
 const PICTURES: ShownPicture[] = [{ file: 'f1.png', label: 'asset_view: the sheet of the video clip @d.', width: 64, height: 48, bytes: 300 }]
 const SHOWN = '![id=s](/home/u/.config/dez/assets/images/shown.png)'
@@ -145,6 +145,19 @@ describe('the compaction chips', () => {
     const blockEnd = state.doc.toString().indexOf(COMPACTION_END_LINE) + COMPACTION_END_LINE.length
 
     expect(decorationRanges(state, (from) => from < blockEnd)).toStrictEqual([[tagLine.to, tagLine.to], [tagLine.to + 1, blockEnd]])
+  })
+
+  // Dez cannot know where the notes of a damaged block (a tag with no end
+  // line) end, so the user sees its lines, and an image there is drawn.
+  it('hide no line of a damaged block, and leave the assets after its tag line in view', () => {
+    const tag = compactionTagText({ count: 1, lastId: 'z', pictures: [] })
+    const state = createState([`${tag}\nNotes.\n\n${SHOWN}`, 'Ask.'], ['agent', 'user'])
+    const tagLine = state.doc.line(1)
+
+    // The chips at the end of the tag line, and no hidden lines after it.
+    expect(decorationRanges(state, (from) => from <= tagLine.to + 1)).toStrictEqual([[tagLine.to, tagLine.to]])
+    expect(drawnAssetModels(state)).toStrictEqual([['s', null]])
+    expect(compactionChipData(state)).toMatchObject({ count: 1, assets: [], summary: '' })
   })
 
   it('start closed, and a toggle opens and closes the panel of one chip over doc changes', () => {

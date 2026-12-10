@@ -36,10 +36,16 @@ import type { ContentNode, Role, Section } from './types'
 //   no valid `count`, or with a `last-id` that is no id, is plain text too,
 //   so the user sees that it is not valid.
 // - The end line is one whole line. The block runs from the tag line to
-//   the first end line after it. With no end line, the block runs to the
-//   end of the text of the section. Text after the block is the text of
-//   the reply. `compactionBlockLineCount` is the one rule: the editor
-//   reads its doc lines with it (view/editor/compactionBlock.ts).
+//   the first end line after it. Text after the block is the text of the
+//   reply. `compactionBlockLineCount` is the one rule: the editor reads its
+//   doc lines with it (view/editor/compactionBlock.ts).
+// - A tag of this form with no end line after it is a damaged block
+//   (`CompactionBlock.damaged`). Dez never writes one, but a hand edit of
+//   the file can. Dez cannot know where its notes ended, so the block is
+//   its tag line only, and the lines after it are the text of the reply:
+//   the user sees them, where the chips would hide them. Dez logs it when
+//   it opens the conversation (`tabFromConversation`,
+//   model/state/index.ts).
 // - The old form: an older Dez wrote a tag that ends with `/>`, and no end
 //   line. Its notes run to the end of the text of the section. Saved
 //   conversations keep this form, and Dez does not change their text: this
@@ -120,16 +126,20 @@ export interface CompactionTagData {
 /** The compaction block at the start of a text. */
 export interface CompactionBlock extends CompactionTagData {
   /** The offset of the notes: after the line break of the tag line, or the
-   *  end of a text that is only the tag line. */
+   *  end of a text that is only the tag line. The end of the tag line for
+   *  a damaged block, which has no notes. */
   notesFrom: number
   /** The notes: the lines between the tag line and the end line. */
   notes: string
-  /** The offset after the end line; the end of the text for a block with
-   *  no end line. */
+  /** The offset after the end line; the end of the text for a tag of the
+   *  old form, and the end of the tag line for a damaged block. */
   to: number
   /** The offset of the text after the block: after the line break that
    *  follows the end line, or the end of the text. */
   textFrom: number
+  /** Whether the block is damaged: its tag is of the new form, and no end
+   *  line comes after it (see the top of this file). */
+  damaged: boolean
 }
 
 /** The numbers of the compactions of a conversation. Saved in the
@@ -264,10 +274,11 @@ export function compactionBlockText(data: CompactionTagData, notes: string): str
 
 /** How many of `lines` (the lines of a text, from its first line) the
  *  compaction block takes; 0 when the first line is no valid tag. The
- *  block takes the lines up to the first end line after the tag line, or
- *  every line when there is no end line, or when the tag is of the old
- *  form. The one rule of the model (`readCompactionBlock`) and of the
- *  editor, which gives the lines of the first section of its doc. */
+ *  block takes the lines up to the first end line after the tag line,
+ *  every line when the tag is of the old form, and only the tag line when
+ *  there is no end line (a damaged block). The one rule of the model
+ *  (`readCompactionBlock`) and of the editor, which gives the lines of the
+ *  first section of its doc. */
 export function compactionBlockLineCount(lines: Iterable<string>): number {
   let count = 0
   let oldForm = false
@@ -281,7 +292,7 @@ export function compactionBlockLineCount(lines: Iterable<string>): number {
       return count
     }
   }
-  return count
+  return oldForm ? count : Math.min(count, 1)
 }
 
 // The lines of `text`, in order, with no line breaks.
@@ -315,13 +326,15 @@ export function readCompactionBlock(text: string): CompactionBlock | null {
   const attributes = tagAttributes(line)!
   const droppedNumber = attributes.dropped !== undefined && DROPPED.test(attributes.dropped) ? Number(attributes.dropped) : NaN
   const linked = readLinkedPaths(attributes.linked)
-  const notesFrom = Math.min(line.length + 1, text.length)
+  // A block of the new form with more lines than its tag line ends at its
+  // end line (`compactionBlockLineCount`).
+  const hasEndLine = !attributes.oldForm && lineCount > 1
+  const damaged = !attributes.oldForm && !hasEndLine
   const to = lineEnd(text, lineCount)
-  const lastLineFrom = lineCount === 1 ? 0 : text.lastIndexOf('\n', to - 1) + 1
-  const hasEndLine = !attributes.oldForm && lineCount > 1 && text.slice(lastLineFrom, to) === COMPACTION_END_LINE
+  const notesFrom = damaged ? to : Math.min(line.length + 1, text.length)
   // The notes end before the line break of the end line; a block of only a
   // tag line and an end line has no notes.
-  const notesTo = hasEndLine ? Math.max(notesFrom, lastLineFrom - 1) : to
+  const notesTo = hasEndLine ? Math.max(notesFrom, text.lastIndexOf('\n', to - 1)) : to
   return {
     count: attributes.count,
     lastId: attributes.lastId,
@@ -332,6 +345,7 @@ export function readCompactionBlock(text: string): CompactionBlock | null {
     notes: text.slice(notesFrom, notesTo),
     to,
     textFrom: Math.min(to + 1, text.length),
+    damaged,
   }
 }
 
@@ -453,9 +467,9 @@ export function firstSectionRole(text: string): Role {
  *  editor doc (`firstSectionRole`): the first node is a text that starts
  *  with the tag line, and no prompt pill is on that line. Its offsets are
  *  in the plain text of the content (`contentPlainText`, prompt bodies in
- *  it): a block with no end line runs to the end of the section, as in
- *  the editor doc. Null when there is none. The role of the section is
- *  not read. */
+ *  it): a block of the old form runs to the end of the section, as in the
+ *  editor doc. Null when there is none. The role of the section is not
+ *  read. */
 export function contentCompactionBlock(content: readonly ContentNode[]): CompactionBlock | null {
   const first = content[0]
   if (first?.kind !== 'text') return null
