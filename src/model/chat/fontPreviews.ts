@@ -25,8 +25,9 @@ import { fileNameOf } from '../../utils/fileName'
 /** The version of the previews that Dez keeps. A change of the app or of
  *  its texts (`SAMPLE_TEXT`, `SPECIMEN_PANGRAMS`, … of the app) raises it,
  *  so that each font gets a new preview. Version 2: a font that lacks the
- *  Latin texts shows its own characters. */
-export const FONT_PREVIEW_VERSION = 2
+ *  Latin texts shows its own characters. Version 3: a color font shows its
+ *  plain outlines (version 2 kept a blank preview of a COLR font). */
+export const FONT_PREVIEW_VERSION = 3
 
 /** The folder of the kept previews, in Dez's folder in the OS cache. */
 export const FONT_PREVIEW_CACHE_FOLDER = 'font-previews'

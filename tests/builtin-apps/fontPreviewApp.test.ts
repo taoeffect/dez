@@ -2,7 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { parse } from 'opentype.js'
+import { Font, Glyph, Path, parse } from 'opentype.js'
 import preview, { PREVIEW_SIZE, SAMPLE_TEXT, SPECIMEN_DIGITS, SPECIMEN_PANGRAMS, SPECIMEN_SIGNS, previewTexts, type FontPreviewFile, type PreviewLine } from '../../src-tauri/builtin-apps/dez-font-preview/main'
 import { input, testRun, type TestInput, type TestRun } from './testing'
 
@@ -24,6 +24,41 @@ const parsedFont = async (path: string) => {
 }
 // The characters of the code points `from` to `to`.
 const codePoints = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String.fromCodePoint(from + index))
+
+// A font of the ten digits and a space, which opentype.js writes: each digit
+// is a square, and with `color` also a color glyph, as layers (COLR, CPAL)
+// and as an SVG document (SVG ), each a shape other than the square.
+function digitsFont(color: boolean): Uint8Array {
+  const square = (x1: number, y1: number, x2: number, y2: number) => {
+    const path = new Path()
+    path.moveTo(x1, y1)
+    path.lineTo(x2, y1)
+    path.lineTo(x2, y2)
+    path.lineTo(x1, y2)
+    path.close()
+    return path
+  }
+  const digits = Array.from({ length: 10 }, (_, digit) => digit)
+  const FIRST_DIGIT_GLYPH = 2
+  const LAYER_GLYPH = FIRST_DIGIT_GLYPH + digits.length
+  const glyphs = [
+    new Glyph({ name: '.notdef', advanceWidth: 600, path: new Path() }),
+    new Glyph({ name: 'space', unicode: 0x20, advanceWidth: 300, path: new Path() }),
+    ...digits.map((digit) => new Glyph({ name: `digit${digit}`, unicode: 0x30 + digit, advanceWidth: 600, path: square(100, 0, 500, 700) })),
+    new Glyph({ name: 'layer', advanceWidth: 600, path: square(0, -200, 600, 900) }),
+  ]
+  const glyphIds = digits.map((digit) => FIRST_DIGIT_GLYPH + digit)
+  const svgDocument = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg">${glyphIds.map((id) => `<rect id="glyph${id}" y="-900" width="600" height="1100" fill="red"/>`).join('')}</svg>`)
+  const tables = color
+    ? {
+        cpal: { version: 0, numPaletteEntries: 1, colorRecords: [0x0000ffff], colorRecordIndices: [0] },
+        colr: { version: 0, baseGlyphRecords: glyphIds.map((glyphID) => ({ glyphID, firstLayerIndex: 0, numLayers: 1 })), layerRecords: [{ glyphID: LAYER_GLYPH, paletteIndex: 0 }] },
+        svg: new Map(glyphIds.map((id) => [id, svgDocument])),
+      }
+    : {}
+  const font = new Font({ familyName: 'Digits', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs, tables })
+  return new Uint8Array(font.toArrayBuffer())
+}
 
 let run: TestRun
 beforeEach(async () => {
@@ -153,6 +188,25 @@ describe('dez-font-preview', () => {
       `@f: no preview (${'error' in gone ? gone.error : ''}), in output/f.json.`,
       '@g: the sample and 4 specimen lines, in output/g.json.',
     ])
+  })
+
+  it('draws a color font (COLR layers, SVG glyphs) with the plain outlines of its glyphs', async () => {
+    // opentype.js draws an SVG glyph with `DOMParser`, which Deno and Node
+    // lack: the promise rejects with no handler, which ends a Deno run, and
+    // fails this test run.
+    const plainFont = join(run.folder, 'plain.otf')
+    const colorFont = join(run.folder, 'color.otf')
+    await writeFile(plainFont, digitsFont(false))
+    await writeFile(colorFont, digitsFont(true))
+    const text = await preview({}, run.dez([font('f', plainFont, 'font/otf'), font('g', colorFont, 'font/otf')]))
+    expect(text).toBe('@f: the sample and 2 specimen lines, in output/f.json.\n@g: the sample and 2 specimen lines, in output/g.json.')
+
+    const plain = await previewFile('f')
+    if ('error' in plain) throw new Error(plain.error)
+    // The ten squares of the digits, glyph by glyph in the sample, and
+    // shaped in the digits line.
+    for (const line of [plain.sample, ...plain.specimen]) expect(line.d.match(/M/g)).toHaveLength(10)
+    expect(await previewFile('g')).toStrictEqual(plain)
   })
 
   it('refuses a parameter, a run with no input, and an input that is no font, with a text that tells the fix', async () => {

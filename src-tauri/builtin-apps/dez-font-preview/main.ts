@@ -25,6 +25,8 @@
 // other fields are the box that holds the advance of the line and the line
 // box of the font (from its ascender to its descender), grown to hold each
 // glyph: the viewBox of the line.
+// `d` holds the plain outlines of the glyphs, as Dez draws a line in one
+// color: a color font (COLR layers, SVG glyphs) gets them too.
 // A font that does not parse gets { error } in place of the preview, and
 // the run goes on with the next font.
 
@@ -66,7 +68,12 @@ const UNKNOWN_LOOKUP = / not (?:yet )?supported/
  *  point within a ten-thousandth of the em. */
 export const PREVIEW_SIZE = 100
 
-const RENDER_OPTIONS = { kerning: true }
+// Plain outlines only: the preview is a one-color mask. opentype.js puts a
+// color glyph (COLR) into layers that `path.commands` lacks, and draws the
+// SVG glyph of a font with `DOMParser`, which Deno lacks: that promise
+// rejects with no handler, and Deno ends the run.
+const GLYPH_OPTIONS = { drawLayers: false, drawSVG: false }
+const RENDER_OPTIONS = { kerning: true, ...GLYPH_OPTIONS }
 const ERROR_TEXT_LENGTH = 300
 
 /** What a run gives the code (only the parts that this app reads). */
@@ -204,7 +211,7 @@ function linePath(font: Font, { text, shaped }: LineText): { path: LinePath, adv
   let advance = 0
   for (const char of text) {
     const glyph = font.charToGlyph(char)
-    path.extend(glyph.getPath(advance, 0, PREVIEW_SIZE, {}, font))
+    path.extend(glyph.getPath(advance, 0, PREVIEW_SIZE, GLYPH_OPTIONS, font))
     advance += (glyph.advanceWidth ?? 0) * scale
   }
   return { path, advance }
