@@ -3,7 +3,7 @@ import type { Tab } from '../model/chat/types'
 import type { ConversationData } from '../model/persistence/types'
 import { CONVERSATION_SAVE_EVENT } from '../model/state/events'
 import { conversationWorkFolder } from '../model/tools/conversationWork'
-import { ExplainedError, errorText, rawErrorText } from '../utils/errorText'
+import { ExplainedError, REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
 import { safeFileName } from '../utils/fileName'
 
 // True while the save dialog is open. A second Save request (for example the
@@ -233,12 +233,28 @@ export default sbp('sbp/selectors/register', {
   // save, and the editor saves only after a pause of the typing. A save
   // that failed shows its own toast (`onConversationSave`), and the file of
   // an earlier save can still be there, so the reveal goes on. A tab with
-  // no text has no file.
+  // no text has no file. The menu does not await this, so a failure to
+  // read the path shows its own toast; a failed reveal shows the toast of
+  // `revealInFileManager`.
   async 'dez.controller/revealConversation' (tabId: string): Promise<void> {
     const conversation = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
     if (!conversation) return
     await sbp('dez.model/tabs/save', tabId)
-    await sbp('dez.controller/revealInFileManager', await sbp('dez.persistence/conversationFilePath', conversation.id))
+    let path: string
+    try {
+      path = await sbp('dez.persistence/conversationFilePath', conversation.id) as string
+    } catch (error) {
+      console.error('Failed to read the path of the conversation file:', error)
+      // The Dez folder is always ~/.config/dez (`base_dir`, persistence.rs),
+      // so the text can name the folder that holds the file.
+      sbp('dez.ui/toast', 'app-global', {
+        title: 'Could not show the file',
+        message: errorText(`Dez could not read the path of the file of the conversation, so it cannot show the file. Find it by hand in the folder ~/.config/dez/conversations. ${REPORT_ADVICE}`, rawErrorText(error)),
+        variant: 'error',
+      })
+      return
+    }
+    await sbp('dez.controller/revealInFileManager', path)
   },
 
   // Saves the conversation to a Markdown file that the user picks in the

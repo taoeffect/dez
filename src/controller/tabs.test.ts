@@ -18,6 +18,7 @@ import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
 let saveConversation: () => Promise<void>
+let conversationFilePath: (id: string) => Promise<string>
 let toasts: { area: string, title?: string, message: string, variant?: string, duration?: number, group?: string }[] = []
 // The shows and the closes of the toasts that have a group, in order.
 let toastGroups: string[] = []
@@ -62,7 +63,7 @@ sbp('sbp/selectors/register', {
     return confirmed
   },
   async 'dez.persistence/conversationFilePath' (id: string): Promise<string> {
-    return `/home/ann/.config/dez/conversations/${id}.md`
+    return conversationFilePath(id)
   },
   'dez.controller/displayPath' (path: string): string {
     return path.replace(/^\/home\/ann\//, '~/')
@@ -90,6 +91,7 @@ beforeEach(() => {
   toastGroups = []
   deleteConversation = async () => {}
   saveConversation = async () => {}
+  conversationFilePath = async (id) => `/home/ann/.config/dez/conversations/${id}.md`
   panelOpen = false
   questions = []
   confirmed = false
@@ -180,6 +182,25 @@ describe('dez.controller/revealConversation', () => {
     await sbp('dez.controller/revealConversation', newTab().id)
 
     expect(events).toStrictEqual([])
+  })
+
+  it('shows a sticky error toast, and no file, when the path of the file cannot be read', async () => {
+    const tab = newTab('Some notes.')
+    const error = new Error('IPC call failed')
+    conversationFilePath = async () => {
+      throw error
+    }
+
+    await sbp('dez.controller/revealConversation', tab.id)
+
+    expect(events).toStrictEqual([`save ${tab.conversationId}`])
+    expect(consoleError).toHaveBeenCalledWith('Failed to read the path of the conversation file:', error)
+    expect(toasts).toStrictEqual([{
+      area: 'app-global',
+      title: 'Could not show the file',
+      message: 'Dez could not read the path of the file of the conversation, so it cannot show the file. Find it by hand in the folder ~/.config/dez/conversations. If the error stays, report it at Help › Dez on GitHub.\n\nDetails: IPC call failed',
+      variant: 'error',
+    }])
   })
 })
 
