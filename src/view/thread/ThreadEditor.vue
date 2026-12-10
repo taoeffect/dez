@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
-import { Compartment, EditorSelection, EditorState, Prec, type Extension, type SelectionRange } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, Facet, Prec, type Extension, type SelectionRange } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, tooltips, type BlockInfo, type Command, type KeyBinding } from '@codemirror/view'
 import { copyLineDown, copyLineUp, deleteLine, historyKeymap, defaultKeymap, redo, selectAll, undo } from '@codemirror/commands'
 import sbp from '@sbp/sbp'
@@ -74,6 +74,7 @@ import { applyCostChanges, costReset, tabCostSource } from '../editor/costReset'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { putViewTop, readViewPlace, showViewPlace } from '../editor/viewPlace'
 import type { StoredViewPlace } from '../../model/persistence/types'
+import { REPORT_ADVICE, errorText, rawErrorText } from '../../utils/errorText'
 
 const {
   activeTabId,
@@ -94,13 +95,33 @@ const hostRef = ref<HTMLDivElement | null>(null)
 // from store sections. Fix editor behavior through CodeMirror state and
 // extensions, not by changing its DOM.
 let view: EditorView | null = null
-// The tab whose content the view's state holds. Right after a tab switch it
-// is still the old tab for a tick, until the `activeTabId` watcher rebuilds
-// the view from the store. So the view writes back only to this tab, and
-// takes section models only from it.
+// The tab of the last state that the view took in full: `mountView`, or a
+// `resetViewToActiveTab` that ended with no throw. Right after a tab switch
+// it is still the old tab for a tick, until the `activeTabId` watcher gives
+// the view a state of the active tab. Null while the view holds no tab: a
+// reset that threw, or a compaction of a tab that the view leaves
+// (`onEditorRebuild`). The view writes back only through `writeBackTab`, and
+// takes section models only from this tab.
 let viewTabId: string | null = null
 // The conversation of that tab.
 let viewConversationId: string | null = null
+
+// The tab whose doc a state holds (`buildState`). A state keeps its tab for
+// good, so the write-backs read it from the state: a variable that the reset
+// sets can name another tab than the doc of the view, when the reset throws
+// after CodeMirror took the new state.
+const stateTab = Facet.define<string, string | null>({ combine: (values) => values[0] ?? null })
+
+/** The tab that the view writes its doc back to: the tab of `state`, while
+ *  `viewTabId` names it. Null while the view holds no tab, so a view whose
+ *  reset threw writes nothing into the store or a file; in the tick after a
+ *  switch, the old state still writes to the old tab. */
+function writeBackTab(state: EditorState | undefined = view?.state): string | null {
+  if (!state) return null
+  const tabId = state.facet(stateTab)
+  return tabId === viewTabId ? tabId : null
+}
+
 let pendingPersistTabId: string | null = null
 // True while the view gets a change that its update listener must not
 // write back to the store: the code that makes the change knows what the
@@ -480,21 +501,22 @@ function putWaitingStreamWrites() {
   const before = skipWriteBack
   skipWriteBack = true
   try {
-    if (flushStreamWrites() && viewTabId) schedulePersistTab(viewTabId)
+    const tabId = flushStreamWrites() ? writeBackTab() : null
+    if (tabId) schedulePersistTab(tabId)
   } finally {
     skipWriteBack = before
   }
 }
 
-// Writes the view's doc back into the sections of `viewTabId`, with the ids,
-// roles and data of `sectionsField`. Never into `activeTabId`: right after a
-// tab switch, that is a tab whose doc the view does not hold.
+// Writes the view's doc back into the sections of its tab (`writeBackTab`),
+// with the ids, roles and data of `sectionsField`. Never into `activeTabId`:
+// right after a tab switch, that is a tab whose doc the view does not hold.
 function syncDocToStore(persist = false) {
-  if (!view || !viewTabId) return
+  const tabId = writeBackTab()
+  if (!view || !tabId) return
   putWaitingStreamWrites()
   const doc = view.state.doc.toString()
   const models = view.state.field(sectionsField)
-  const tabId = viewTabId
   const reconciledModels = sectionModelsForStore(models, doc, () => {
     const tab = sbp('dez.model/tab', tabId)
     return tab ? initialSectionModels(tab.sections) : null
@@ -508,16 +530,17 @@ function syncDocToStore(persist = false) {
   const meta = view.state.field(pillsField)
   const sections = docToSections(doc, reconciledModels, meta)
   // False for a tab that is gone: it gets no save.
-  if (!sbp('dez.model/tabs/replaceSections', viewTabId, sections)) return
-  if (persist) schedulePersistTab(viewTabId)
+  if (!sbp('dez.model/tabs/replaceSections', tabId, sections)) return
+  if (persist) schedulePersistTab(tabId)
 }
 
-// Writes the view's doc back into `viewTabId` and saves that tab now: the
-// view is about to drop its doc (tab switch, unmount).
+// Writes the view's doc back into its tab and saves that tab now: the view
+// is about to drop its doc (tab switch, unmount).
 function saveViewTabNow() {
   syncDocToStore()
   flushPendingPersist()
-  if (viewTabId) persistTab(viewTabId)
+  const tabId = writeBackTab()
+  if (tabId) persistTab(tabId)
 }
 
 /** Recount matches for the find dropdown status. */
@@ -709,8 +732,8 @@ interface CarriedState {
 function buildState(carried?: CarriedState): EditorState {
   const sections = activeSections.value
   const content = editorContent(sections)
-  // The tab that this state shows, for good: `viewTabId` can name another
-  // tab for a tick after a switch.
+  // The tab that this state shows, for good (`stateTab`): `viewTabId` names
+  // the tab before until the reset that gives the view this state ends.
   const stateTabId = activeTabId.value
   const autocompleteKeymap = Prec.highest(
     keymap.of([
@@ -863,6 +886,7 @@ function buildState(carried?: CarriedState): EditorState {
     doc: content.doc,
     extensions: [
       sectionsField.init(() => content.models),
+      stateTab.of(stateTabId),
       modelDisplayNamesField.init(() => modelDisplayNames.value),
       streamingSectionField.init(() => activeTabStreamingSectionId.value),
       liveTimesSource.of(() => sbp('dez.model/streams/liveTimes', stateTabId) as LiveTimes | null),
@@ -932,15 +956,18 @@ function buildState(carried?: CarriedState): EditorState {
           tr.state.field(sectionsField) !== tr.startState.field(sectionsField),
         )
         if ((update.docChanged || roleToggled) && !skipWriteBack) {
-          // Before the sync, whose save then holds the new numbers. The
-          // view's own tab: the active tab can be another one for a tick
-          // after a switch.
-          if (viewTabId) applyCostChanges(viewTabId, update.transactions)
-          // The store has the text of a stream write already: the tokens
-          // of a frame then need only the save, not a copy of the whole
-          // doc (streamWrites.ts).
-          if (!storeHoldsChanges(update.transactions)) syncDocToStore(true)
-          else if (viewTabId) schedulePersistTab(viewTabId)
+          // The view's own tab: the active tab can be another one for a
+          // tick after a switch.
+          const tabId = writeBackTab(update.state)
+          if (tabId) {
+            // Before the sync, whose save then holds the new numbers.
+            applyCostChanges(tabId, update.transactions)
+            // The store has the text of a stream write already: the tokens
+            // of a frame then need only the save, not a copy of the whole
+            // doc (streamWrites.ts).
+            if (!storeHoldsChanges(update.transactions)) syncDocToStore(true)
+            else schedulePersistTab(tabId)
+          }
         }
         if (update.docChanged || update.selectionSet || update.focusChanged) {
           updatePromptAutocomplete(update.view)
@@ -1080,79 +1107,123 @@ function scrollViewToBottomAfterLayout(v: EditorView) {
   })
 }
 
+// The toast group of a reset that threw, and whether its toast can be open:
+// the next reset that works makes its text untrue.
+const RESET_ERROR_GROUP = 'editor-reset'
+let resetErrorOpen = false
+
 // Gives the view a new state for the active tab: a tab switch, or a
 // compaction in a reply that runs (`onEditorRebuild`), which sets
 // `runningReply`. With it, the caret goes to the doc end, and the view
 // scrolls to the bottom when it still followed the reply, or keeps the
 // scroll position that the user chose. A new state makes each widget
 // again, so a clip that plays stops. The end of a reply gives the view no
-// new state (`showEndedReply`).
-function resetViewToActiveTab(runningReply?: { followBottom: boolean }) {
-  if (!view) return
+// new state (`showEndedReply`). Returns whether the view holds the active
+// tab now: a throw on the way leaves it with no tab (`leaveViewWithNoTab`).
+function resetViewToActiveTab(runningReply?: { followBottom: boolean }): boolean {
+  if (!view) return false
   // The autocomplete range points into the old doc; accepting it after the
   // swap would insert a pill at a wrong position.
   closeAutocomplete()
   keepBottomOnLateLoad = false
   pendingViewPlace = null
   cancelAnimationFrame(bottomScrollFrame)
-  // A rebuild of the same tab (a compaction) keeps the open thinking, tool
-  // call, and compaction panels, and the apps that run; another tab starts
-  // with all closed, and its apps do not run.
-  const sameTab = viewTabId === activeTabId.value
-  // The new state has no line heights yet, so its scrollTop would show
-  // other lines. The snapshot holds the top line and its offset instead.
-  const scrollSnapshot = runningReply && !runningReply.followBottom ? view.scrollSnapshot() : null
-  const state = buildState(sameTab
-    ? { thinking: view.state.field(thinkingExpandedField), toolCalls: openToolCalls(view.state), compaction: openCompactionChips(view.state), appRuns: carriedAppRuns(view.state) }
-    : undefined)
-  // The new doc is from the store, which has every token: a stream write
-  // that still waits for its frame is for the old doc.
-  dropStreamWrites()
-  view.setState(state)
-  // setState runs no update listeners, so the frames of the apps would
-  // stay as the state before had them: the frame of an app that does not
-  // run in the new state goes now, and each frame that stays gets its
-  // place in the new text.
-  syncAppFrames(view)
-  viewTabId = activeTabId.value
-  viewConversationId = activeConversationId.value
-  const place = sameTab ? undefined : viewPlaces.get(viewConversationId)
-  const storedPlace = sameTab || place ? null : sbp('dez.model/viewPlace/get', viewConversationId) as StoredViewPlace | null
-  if (runningReply) {
-    view.dispatch({
-      selection: EditorSelection.cursor(view.state.doc.length),
-      ...(scrollSnapshot && { effects: scrollSnapshot }),
-      userEvent: 'select',
-    })
-    if (runningReply.followBottom) scrollViewToBottomAfterLayout(view)
-  } else if (place) {
-    // The update listener also does the find bookkeeping for this
-    // selection.
-    view.dispatch({
-      selection: selectionWithin(place.selection, view.state.doc.length),
-      effects: place.scroll,
-      userEvent: 'select',
-    })
-  } else if (storedPlace) {
-    // The place of the last session, at the start of Dez. Its dispatch
-    // also runs the find bookkeeping of the update listener.
-    pendingViewPlace = showViewPlace(view, storedPlace)
-  } else {
-    // CodeMirror's setState keeps the scroller's scrollTop, so another tab
-    // with no saved place (a new tab, or a conversation not shown yet in
-    // this session) would open at the scroll of the tab before it. It
-    // starts at the top, where its caret (the doc start) is.
-    if (!sameTab) view.scrollDOM.scrollTop = 0
-    if (findState.open) {
-      // setState runs no update listeners, so redo the find bookkeeping
-      // that the listener does for the dispatches above.
-      findState.origin = view.state.selection.main.from
-      refreshFindStatus()
+  try {
+    // A rebuild of the same tab (a compaction) keeps the open thinking, tool
+    // call, and compaction panels, and the apps that run; another tab starts
+    // with all closed, and its apps do not run.
+    const sameTab = viewTabId === activeTabId.value
+    // The new state has no line heights yet, so its scrollTop would show
+    // other lines. The snapshot holds the top line and its offset instead.
+    const scrollSnapshot = runningReply && !runningReply.followBottom ? view.scrollSnapshot() : null
+    const state = buildState(sameTab
+      ? { thinking: view.state.field(thinkingExpandedField), toolCalls: openToolCalls(view.state), compaction: openCompactionChips(view.state), appRuns: carriedAppRuns(view.state) }
+      : undefined)
+    // The new doc is from the store, which has every token: a stream write
+    // that still waits for its frame is for the old doc.
+    dropStreamWrites()
+    view.setState(state)
+    // setState runs no update listeners, so the frames of the apps would
+    // stay as the state before had them: the frame of an app that does not
+    // run in the new state goes now, and each frame that stays gets its
+    // place in the new text.
+    syncAppFrames(view)
+    viewTabId = activeTabId.value
+    viewConversationId = activeConversationId.value
+    const place = sameTab ? undefined : viewPlaces.get(viewConversationId)
+    const storedPlace = sameTab || place ? null : sbp('dez.model/viewPlace/get', viewConversationId) as StoredViewPlace | null
+    if (runningReply) {
+      view.dispatch({
+        selection: EditorSelection.cursor(view.state.doc.length),
+        ...(scrollSnapshot && { effects: scrollSnapshot }),
+        userEvent: 'select',
+      })
+      if (runningReply.followBottom) scrollViewToBottomAfterLayout(view)
+    } else if (place) {
+      // The update listener also does the find bookkeeping for this
+      // selection.
+      view.dispatch({
+        selection: selectionWithin(place.selection, view.state.doc.length),
+        effects: place.scroll,
+        userEvent: 'select',
+      })
+    } else if (storedPlace) {
+      // The place of the last session, at the start of Dez. Its dispatch
+      // also runs the find bookkeeping of the update listener.
+      pendingViewPlace = showViewPlace(view, storedPlace)
+    } else {
+      // CodeMirror's setState keeps the scroller's scrollTop, so another tab
+      // with no saved place (a new tab, or a conversation not shown yet in
+      // this session) would open at the scroll of the tab before it. It
+      // starts at the top, where its caret (the doc start) is.
+      if (!sameTab) view.scrollDOM.scrollTop = 0
+      if (findState.open) {
+        // setState runs no update listeners, so redo the find bookkeeping
+        // that the listener does for the dispatches above.
+        findState.origin = view.state.selection.main.from
+        refreshFindStatus()
+      }
     }
+  } catch (error) {
+    leaveViewWithNoTab(error)
+    return false
   }
   // The view now holds another doc, or another place in it: without a
   // report, the stored place would stay that of the tab before.
   reportViewPlace()
+  if (resetErrorOpen) {
+    resetErrorOpen = false
+    sbp('dez.ui/closeToasts', 'app-global', RESET_ERROR_GROUP)
+  }
+  return true
+}
+
+// A reset that threw. CodeMirror's `setState` takes the new state before it
+// builds the DOM, with no `catch`: a widget whose `toDOM` throws leaves the
+// view with the doc of the new tab, and a `buildState` that throws leaves
+// the old doc. Either way the view holds no tab now: it writes nothing back
+// (`writeBackTab`) and gets no stream writes, so what it shows never
+// reaches the store or a file, and the text of each tab stays as the store
+// has it. The next tab switch tries again.
+function leaveViewWithNoTab(error: unknown) {
+  viewTabId = null
+  viewConversationId = null
+  // The store has every token, so the stream writes that wait can go.
+  dropStreamWrites()
+  unregisterActiveView()
+  console.error('Dez could not show the conversation of the active tab:', error)
+  // A toast does not replace an open toast of its group.
+  sbp('dez.ui/closeToasts', 'app-global', RESET_ERROR_GROUP)
+  sbp('dez.ui/toast', 'app-global', {
+    title: 'Cannot show the conversation',
+    message: errorText(
+      `Dez could not show the conversation of this tab. Its text is safe, but what you type in the editor now is not saved. Go to another tab and back, or restart Dez. ${REPORT_ADVICE}`,
+      rawErrorText(error),
+    ),
+    variant: 'error',
+    group: RESET_ERROR_GROUP,
+  })
+  resetErrorOpen = true
 }
 
 // The end of a reply of `tabId` (finished, failed, or stopped). The view
@@ -1202,7 +1273,8 @@ function onEditorStreamFinished(tabId: string, followBottom: boolean) {
 // the structure sync below, which would add separators for the new
 // sections to the old doc). The new state has no undo history, so no undo
 // brings the old text back: compactionFiles.ts deletes files of that text
-// at once because of this.
+// at once because of this. A rebuild that throws leaves the view with no
+// tab, as a switch that throws does (`leaveViewWithNoTab`).
 function onEditorRebuild(tabId: string, followBottom: boolean) {
   if (tabId !== viewTabId) return
   if (tabId === activeTabId.value) {
@@ -1276,7 +1348,8 @@ onBeforeUnmount(() => {
 })
 
 // Rebuild state when the active tab changes — the CM doc is per-tab. Until
-// the rebuild, the view holds the old tab (`viewTabId`): save it first.
+// the rebuild, the view holds the old tab (`viewTabId`): save it first. A
+// view whose rebuild threw holds no tab, and gets no stream writes.
 watch(
   () => activeTabId.value,
   (_newId, oldId) => {
@@ -1286,8 +1359,7 @@ watch(
       unregisterActiveView(oldId)
     }
     nextTick(() => {
-      resetViewToActiveTab()
-      registerActiveView()
+      if (resetViewToActiveTab()) registerActiveView()
     })
   },
 )
