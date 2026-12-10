@@ -1130,6 +1130,12 @@ describe('clipboard helpers', () => {
     expect(plain).toEqual({ text: 'x inner y\nz', pills: new Map(), separators: [] })
   })
 
+  it('takes the characters that break the prompt name rule out of a pasted prompt name', () => {
+    const parsed = parseClipboardText(`<dez:prompt name="say &quot;hi&quot; ${PILL_OPEN}now">\nbody\n</dez:prompt>`)
+
+    expect([...parsed.pills.values()].map((pill) => pill.name)).toStrictEqual(['sayhinow'])
+  })
+
   // Tool results are escaped, so a copied block pastes back as the same text
   // and its result adds no pills, prompts, or sections.
   it('copies and pastes tool blocks as the same text', () => {

@@ -9,6 +9,7 @@ import { messagesAsMarkdown, sectionTextAsMarkdown } from '../chat/markdown'
 import { modelRefKey, parseModelRefKey } from '../chat/modelRef'
 import { isMoneyLimitUsd, moneyLimitField, type MoneyLimit } from '../chat/moneyLimit'
 import { PILL_CLOSE_TAG, containerThinking, parsePillMarker, pillMarkerText, type PillMarker } from '../chat/pillMarker'
+import { cleanPromptName } from '../chat/promptNames'
 import type { ActiveModel, SectionThinking } from '../chat/types'
 import type { ContentNodeData, ConversationData, SectionData } from './types'
 
@@ -62,7 +63,9 @@ import type { ContentNodeData, ConversationData, SectionData } from './types'
 // - Each pill line starts a section. pillMarker.ts owns the pill markers,
 //   the thinking containers, and their escaping.
 // - A literal `</dez:prompt>` in a prompt body is written as `<\/dez:prompt>`.
-//   The prompt name is written as is, without escapeMarkerAttribute.
+//   The prompt name is written as is, without escapeMarkerAttribute: a name
+//   keeps the prompt name rule (promptNames.ts), and the reader takes out the
+//   characters of a name that breaks it.
 // - The prompt `expanded` UI state is not saved: loaded prompts are collapsed.
 // - Agent text can hold `<dez:tool …>` blocks (toolBlocks.ts). They are
 //   section text here: their bodies are escaped, so no body line starts a
@@ -388,7 +391,7 @@ export function parseConversation(id: string, content: string): ConversationData
           kind: 'prompt',
           id: promptId(),
           promptId: null,
-          name: currentPromptName,
+          name: cleanPromptName(currentPromptName),
           body: unescapePromptBody(promptBody.replace(/\n+$/, '')),
           expanded: false,
         })

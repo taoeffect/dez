@@ -192,6 +192,15 @@ world
     expect(textContent(reparsed.sections[0].nodes[0])).toBe('\nHi there! today?\n')
   })
 
+  it('takes the characters that break the prompt name rule out of a prompt name', () => {
+    const content = '<!-- title: t | model:  | created: 1 -->\n\n<dez:pill type="user"/>\n<dez:prompt name="re view\uE001\u001E!">\nbody\n</dez:prompt>\n'
+
+    const prompt = promptContent(parseConversation('c', content).sections[0].nodes[0])
+
+    expect(prompt.name).toBe('review')
+    expect(prompt.body).toBe('body')
+  })
+
   it('sanitizes header fields and escapes literal prompt closing markers', () => {
     const data: ConversationData = {
       id: 'conversation',

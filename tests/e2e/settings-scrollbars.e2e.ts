@@ -82,7 +82,7 @@ describe('Settings panes with classic scrollbars', () => {
       // Enough rows to make the provider list scroll.
       for (let i = 0; i < 12; i++) customProviders.push({ id: `extra${i}`, name: `Extra Provider ${i}`, baseUrl: DEAD_URL })
       await seedRawAppState(app.home, { customProviders })
-      const prompts = Array.from({ length: PROMPT_COUNT }, (_, i) => ({ id: `prompt${i}`, name: `Prompt ${i}`, content: `Text ${i}` }))
+      const prompts = Array.from({ length: PROMPT_COUNT }, (_, i) => ({ id: `prompt${i}`, name: `Prompt-${i}`, content: `Text ${i}` }))
       fs.writeFileSync(path.join(app.home, '.config', 'dez', 'prompts.json'), JSON.stringify(prompts))
       browser = await createSession(app.binary, app.port)
     } catch (err) {
@@ -124,8 +124,8 @@ describe('Settings panes with classic scrollbars', () => {
 
   it('keeps the prompt rows clear of their scrollbar when the search changes', async () => {
     await openSection('prompts', '.prompt-list')
-    await typeInto(browser, '.prompt-search', 'Prompt 7', { clear: true })
-    await waitForValue(browser, 'prompt rows for "Prompt 7"', () => browser.execute(() =>
+    await typeInto(browser, '.prompt-search', 'Prompt-7', { clear: true })
+    await waitForValue(browser, 'prompt rows for "Prompt-7"', () => browser.execute(() =>
       document.querySelectorAll('.prompt-list .prompt-row').length), 1)
     expect((await paneFit('.prompt-list')).overhang).toBe(0)
 

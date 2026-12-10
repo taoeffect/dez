@@ -12,6 +12,7 @@ import { compactionTextForPeople } from '../../model/chat/compactionNotes'
 import { durationField } from '../../model/chat/duration'
 import { modelRefField, sameModelRef } from '../../model/chat/modelRef'
 import { PILL_MARKER, parsePillMarkerMatch, pillMarkerText } from '../../model/chat/pillMarker'
+import { cleanPromptName } from '../../model/chat/promptNames'
 import { sameThinking, thinkingField } from '../../model/chat/thinking'
 import { messagesAsMarkdown, sectionTextAsMarkdown, type MarkdownMessage } from '../../model/chat/markdown'
 import { holdsLinkedFile } from '../../model/chat/linkedFiles'
@@ -1561,8 +1562,10 @@ export interface ParsedClipboardText {
  *  `plainText`, the result holds no sentinels: prompt bodies are inlined
  *  and section markers (with their thinking) dropped, for a paste inside a
  *  pill body, where a nested pill or a separator would break the pill. A
- *  `model` on a user marker, or one that is not a `provider/model` value, is
- *  ignored. A pill marker without a valid `type` stays text. */
+ *  prompt name loses the characters that break the prompt name rule
+ *  (promptNames.ts). A `model` on a user marker, or one that is not a
+ *  `provider/model` value, is ignored. A pill marker without a valid `type`
+ *  stays text. */
 export function parseClipboardText(text: string, plainText = false): ParsedClipboardText {
   const pills = new Map<string, PillMetadata>()
   const separators: ParsedClipboardText['separators'] = []
@@ -1594,7 +1597,7 @@ export function parseClipboardText(text: string, plainText = false): ParsedClipb
       }
       if (text[nextCursor] === '\n') nextCursor++
     } else {
-      const name = unescapeMarkerAttribute(match[2] ?? '')
+      const name = cleanPromptName(unescapeMarkerAttribute(match[2] ?? ''))
       let body = match[3] ?? ''
       if (body.startsWith('\n')) body = body.slice(1)
       if (body.endsWith('\n')) body = body.slice(0, -1)

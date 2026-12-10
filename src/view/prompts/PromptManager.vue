@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import sbp from '@sbp/sbp'
+import { isPromptName, PROMPT_NAME_RULE_TEXT } from '../../model/chat/promptNames'
 import { useModelState, type Prompt } from '../modelState'
 
 const { prompts } = useModelState()
@@ -13,7 +14,6 @@ const editName = ref('')
 const nameError = ref<string | null>(null)
 const nameInputRef = ref<HTMLInputElement | null>(null)
 
-const nameWhitespaceRe = /\s/
 const UNTITLED = 'Untitled'
 
 const sortedPrompts = computed<Prompt[]>(() =>
@@ -36,7 +36,7 @@ const selected = computed<Prompt | null>(() => {
 function validateName(name: string, ignoreId: string | null): string | null {
   const trimmed = name.trim()
   if (!trimmed) return 'Name is required.'
-  if (nameWhitespaceRe.test(trimmed)) return 'Name cannot contain whitespace.'
+  if (!isPromptName(trimmed)) return PROMPT_NAME_RULE_TEXT
   const collision = prompts.value.find((p) => p.name === trimmed && p.id !== ignoreId)
   if (collision) return 'Name must be unique.'
   return null
