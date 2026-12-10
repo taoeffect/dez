@@ -22,8 +22,10 @@ const keptByTab = new Map<string, Set<string>>()
 
 /** The question after an edit that took out the start of the open jobs
  *  `jobs`, one paragraph (the confirm prompt keeps no line break), with
- *  the labels of its buttons. */
-export function goneJobsQuestion(jobs: readonly Pick<StoredJob, 'number' | 'tool'>[]): { message: string, confirmLabel: string, cancelLabel: string } {
+ *  its buttons. Keep is the default button: the prompt can open while the
+ *  user types (a typed key over the chip of a call), and the next key must
+ *  not end a job or drop its result. */
+export function goneJobsQuestion(jobs: readonly Pick<StoredJob, 'number' | 'tool'>[]): { message: string, confirmLabel: string, cancelLabel: string, defaultButton: 'cancel' } {
   const one = jobs.length === 1
   const names = seriesText(jobs.map(({ number, tool }) => `job ${number} (${tool})`), 'and')
   return {
@@ -33,6 +35,7 @@ export function goneJobsQuestion(jobs: readonly Pick<StoredJob, 'number' | 'tool
       + 'A job that you keep gives its result to a reply of this tab.',
     confirmLabel: one ? 'Cancel Job' : 'Cancel Jobs',
     cancelLabel: one ? 'Keep Job' : 'Keep Jobs',
+    defaultButton: 'cancel',
   }
 }
 

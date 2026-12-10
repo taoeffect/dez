@@ -1,6 +1,6 @@
 import sbp from '@sbp/sbp'
 import { afterEach, describe, expect, it } from 'vitest'
-import { answerConfirm, confirmRequest } from './request'
+import { answerConfirm, answerDefault, confirmRequest } from './request'
 import './selectors'
 import type { ConfirmOptions } from './selectors'
 
@@ -54,5 +54,19 @@ describe('dez.ui/confirm', () => {
     answerConfirm(false)
     answerConfirm(true)
     await expect(answer).resolves.toBe(false)
+  })
+
+  // A prompt can open while the user types: the key that the user presses
+  // next goes to the default button, so a caller can make it the safe one.
+  it('answers with the default button: confirm, or cancel when the caller chose it', async () => {
+    const yes = confirm({ message: 'Delete?' })
+    expect(confirmRequest.value?.defaultButton).toBe('confirm')
+    answerDefault()
+    await expect(yes).resolves.toBe(true)
+
+    const keep = confirm({ message: 'Cancel the job?', defaultButton: 'cancel' })
+    expect(confirmRequest.value?.defaultButton).toBe('cancel')
+    answerDefault()
+    await expect(keep).resolves.toBe(false)
   })
 })

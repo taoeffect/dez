@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { giveFocusBack } from '../focusBack'
-import { answerConfirm, confirmRequest } from './request'
+import { answerConfirm, answerDefault, confirmRequest } from './request'
 
 const cancelButton = ref<HTMLButtonElement | null>(null)
 const confirmButton = ref<HTMLButtonElement | null>(null)
@@ -15,13 +15,14 @@ let opener: Element | null = null
 // overlay a click; only a press that started outside cancels.
 let pressOnOverlay = false
 
-// `post`: the dialog is in the DOM when this runs, so its button can take
-// the focus. A prompt that takes the place of an open one keeps the first
-// opener.
+// `post`: the dialog is in the DOM when this runs, so its default button
+// can take the focus. A prompt that takes the place of an open one keeps
+// the first opener.
 watch(confirmRequest, (request, previous) => {
   if (request) {
     if (!previous) opener = document.activeElement
-    confirmButton.value?.focus()
+    const defaultButton = request.defaultButton === 'cancel' ? cancelButton : confirmButton
+    defaultButton.value?.focus()
   } else {
     giveFocusBack(opener)
     opener = null
@@ -32,14 +33,15 @@ watch(confirmRequest, (request, previous) => {
 // (`closeOnEscape` in useKeyboardShortcuts.ts).
 //
 // Enter on a button clicks that button. Enter anywhere else in the dialog
-// (after a click on its text) picks the default button. Tab and Shift+Tab
-// move only between the two buttons, so the focus never goes to the editor
-// behind the overlay. A prompt with no cancel button keeps the focus on its
-// one button (the cancel ref is null).
+// (after a click on its text) picks the default button, the one that had
+// the focus when the prompt opened (`ConfirmOptions.defaultButton`). Tab
+// and Shift+Tab move only between the two buttons, so the focus never goes
+// to the editor behind the overlay. A prompt with no cancel button keeps
+// the focus on its one button (the cancel ref is null).
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
     event.preventDefault()
-    answerConfirm(true)
+    answerDefault()
   } else if (event.key === 'Tab') {
     event.preventDefault()
     const next = document.activeElement === confirmButton.value ? cancelButton : confirmButton

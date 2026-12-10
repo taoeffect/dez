@@ -127,13 +127,13 @@ describe('dez.controller/jobs/checkGone', () => {
 })
 
 describe('goneJobsQuestion', () => {
-  it('names each job, and fits its words and its buttons to one job or more', () => {
+  it('names each job, fits its words and its buttons to one job or more, and makes Keep the default button', () => {
     const one = goneJobsQuestion([job('j-aaaa', 1)])
     const two = goneJobsQuestion([job('j-aaaa', 1), job('j-bbbb', 2, 'video')])
 
     expect(one.message).toMatch(/^Your edit took out the start of job 1 \(model_invoke\), which is still open\. Cancel it\? /)
-    expect([one.confirmLabel, one.cancelLabel]).toStrictEqual(['Cancel Job', 'Keep Job'])
+    expect([one.confirmLabel, one.cancelLabel, one.defaultButton]).toStrictEqual(['Cancel Job', 'Keep Job', 'cancel'])
     expect(two.message).toMatch(/^Your edit took out the start of job 1 \(model_invoke\) and job 2 \(video\), which are still open\. Cancel them\? /)
-    expect([two.confirmLabel, two.cancelLabel]).toStrictEqual(['Cancel Jobs', 'Keep Jobs'])
+    expect([two.confirmLabel, two.cancelLabel, two.defaultButton]).toStrictEqual(['Cancel Jobs', 'Keep Jobs', 'cancel'])
   })
 })

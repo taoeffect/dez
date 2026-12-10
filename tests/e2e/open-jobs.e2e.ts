@@ -24,8 +24,10 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 //   shows how many, and its popup lists them, each with a cancel. One
 //   cancel asks nothing; Cancel All asks first.
 // - An edit of the user that takes out the start of an open job (the block
-//   of its call) asks whether to cancel the job. A job that the user keeps
-//   is not asked about again: an undo and a redo of the edit ask nothing.
+//   of its call) asks whether to cancel the job, with the focus on Keep:
+//   the next key of a user who still types keeps the job. A job that the
+//   user keeps is not asked about again: an undo and a redo of the edit
+//   ask nothing.
 // - The result of a job comes into the open panel of the chip of its call
 //   when a `jobs_wait` call of the reply gets it.
 //
@@ -176,7 +178,10 @@ describe('open jobs', () => {
     const first = goneJobsQuestion([{ number: 1, tool: 'js_eval' }])
     await waitForValue(browser, 'the question of job 1', () => promptMessage(browser), first.message)
     expect(await promptButtons(browser)).toStrictEqual([first.cancelLabel, first.confirmLabel])
-    await pointerClick(browser, '.confirm-btn--cancel')
+    // The prompt can open while the user types: the next key, a Space,
+    // clicks Keep Job, the button with the focus.
+    await waitForValue(browser, 'the focus on Keep Job', () => browser.execute(() => document.activeElement?.textContent?.trim() ?? null), first.cancelLabel)
+    await typeKeys(browser, ' ')
     await waitForValue(browser, 'no question after Keep Job', () => promptMessage(browser), null)
     expect(await tagText()).toBe('2 jobs')
 
