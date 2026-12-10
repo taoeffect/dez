@@ -119,8 +119,10 @@ interface FontContent {
   url: string
   width: number
   height: number
-  /** The name of the font, the heading of the paper. */
-  name: string
+  /** The name of the font, the heading of the paper; null for a font that
+   *  tells none: the heading is then "Font", and the labels for a screen
+   *  reader are plain, as on the card. */
+  name: string | null
 }
 
 /** What the zoom shows. */
@@ -250,10 +252,10 @@ function imageContent({ url, alt }: ImageContent): Pick<OpenZoom, 'content' | 'p
 function paperContent({ url, name }: FontContent): Pick<OpenZoom, 'content' | 'picture'> {
   const paper = element('div', 'paper')
   const heading = element('div', 'font-name')
-  heading.textContent = name
+  heading.textContent = name ?? 'Font'
   const specimen = element('div', 'specimen')
   specimen.setAttribute('role', 'img')
-  specimen.setAttribute('aria-label', `Specimen of the font ${name}`)
+  specimen.setAttribute('aria-label', name === null ? 'Specimen of the font' : `Specimen of the font ${name}`)
   specimen.style.setProperty('--dez-font-specimen', `url("${url}")`)
   paper.append(heading, specimen)
   const picture = new Image()
@@ -267,7 +269,7 @@ function buildZoom(view: EditorView, { content: shows, ...request }: ZoomRequest
   layer.className = ZOOM_CLASS
   layer.setAttribute('role', 'dialog')
   layer.setAttribute('aria-modal', 'true')
-  layer.setAttribute('aria-label', shows.kind === 'image' ? `Zoom of image ${request.id ?? shows.alt}` : `Zoom of font ${shows.name}`)
+  layer.setAttribute('aria-label', shows.kind === 'image' ? `Zoom of image ${request.id ?? shows.alt}` : shows.name === null ? 'Zoom of the font' : `Zoom of font ${shows.name}`)
   // The layer itself takes the keyboard at the open, not the X: WebKit
   // shows the focus ring of a button that a script focuses after a press
   // in the editor, and a mouse user should not see it.

@@ -28,8 +28,9 @@ export function storedFontPath (home: string, storedName: string): string {
 
 /** Copies the shipped font `file` to the stored font `storedName` in the
  *  test HOME `home`, and gives its tag with the id `id` and the name
- *  `name`. The type follows the extension of `storedName`. */
-export async function storedFontTag (home: string, id: string, file: string, storedName: string, name: string): Promise<string> {
+ *  `name` (no name when it is undefined). The type follows the extension
+ *  of `storedName`. */
+export async function storedFontTag (home: string, id: string, file: string, storedName: string, name?: string): Promise<string> {
   const src = await writeTestFile(storedFontPath(home, storedName), shippedFont(file))
   const type = storedName.endsWith('.otf') ? 'font/otf' : 'font/ttf'
   return fontTag({ id, type, src, name })

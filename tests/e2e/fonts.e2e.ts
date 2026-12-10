@@ -30,7 +30,8 @@ import { zoomFocus, zoomPhase } from './harness/zoom'
 //   Deno;
 // - the magnifier of the card shows the specimen of the font in the zoom,
 //   over the conversation view, and Escape gives the keyboard back to the
-//   editor;
+//   editor; the zoom of a font whose tag has no name has plain labels, and
+//   "Font" only as its heading;
 // - the trash asks first, then deletes the tag, the font file, and the kept
 //   preview of the font in the cache folder;
 // - a request sends the tag with its id, its type, and its name, and no
@@ -102,6 +103,29 @@ describe('fonts', () => {
     await openSeededConversation(browser, home, name, [{ role: 'user', text: `My font:\n${tag}\nIt has Hebrew letters.` }])
     await waitForValue(browser, 'the card of the font', () => shownFontCards(browser), [readyCard('a', HEBREW_NAME, 'TTF', HEBREW)])
     return { file: storedFontPath(home, `${name}.ttf`), tag }
+  }
+
+  // Opens the zoom of the first font card from its magnifier.
+  async function zoomFirstFont (): Promise<void> {
+    await showAssetToolbar(browser, '.dez-font', 0, '.dez-font__sample')
+    await pointerClickAt(browser, await assetPartPoint(browser, '.dez-font', 0, '.dez-image__zoom'))
+    await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
+  }
+
+  // The layer of the zoom as the page draws it: its role and label, whether
+  // it is in the editor's root, the heading of its paper, and its specimen.
+  async function shownZoom () {
+    return browser.execute(() => {
+      const layer = document.querySelector('.dez-image-zoom')
+      const specimen = layer?.querySelector('.dez-image-zoom__specimen')
+      return {
+        role: layer?.getAttribute('role') ?? null,
+        label: layer?.getAttribute('aria-label') ?? null,
+        inEditorRoot: layer?.parentElement?.classList.contains('cm-editor') === true,
+        name: layer?.querySelector('.dez-image-zoom__font-name')?.textContent ?? null,
+        specimen: { role: specimen?.getAttribute('role') ?? null, label: specimen?.getAttribute('aria-label') ?? null },
+      }
+    })
   }
 
   beforeAll(async () => {
@@ -177,21 +201,9 @@ describe('fonts', () => {
 
   it('shows the specimen of a font in the zoom over the conversation view from the magnifier of its card, and gives the keyboard back on Escape', async () => {
     await openFont('fonts-zoom')
-    await showAssetToolbar(browser, '.dez-font', 0, '.dez-font__sample')
-    await pointerClickAt(browser, await assetPartPoint(browser, '.dez-font', 0, '.dez-image__zoom'))
-    await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
+    await zoomFirstFont()
 
-    expect(await browser.execute(() => {
-      const layer = document.querySelector('.dez-image-zoom')
-      const specimen = layer?.querySelector('.dez-image-zoom__specimen')
-      return {
-        role: layer?.getAttribute('role') ?? null,
-        label: layer?.getAttribute('aria-label') ?? null,
-        inEditorRoot: layer?.parentElement?.classList.contains('cm-editor') === true,
-        name: layer?.querySelector('.dez-image-zoom__font-name')?.textContent ?? null,
-        specimen: { role: specimen?.getAttribute('role') ?? null, label: specimen?.getAttribute('aria-label') ?? null },
-      }
-    })).toStrictEqual({
+    expect(await shownZoom()).toStrictEqual({
       role: 'dialog',
       label: `Zoom of font ${HEBREW_NAME}`,
       inEditorRoot: true,
@@ -203,6 +215,24 @@ describe('fonts', () => {
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
     expect(await zoomFocus(browser)).toBe('editor')
+  })
+
+  it('gives the zoom of a font whose tag has no name plain labels, with "Font" only as its heading', async () => {
+    const tag = await storedFontTag(home, 'a', HEBREW_FILE, 'fonts-zoom-no-name.ttf')
+    await openSeededConversation(browser, home, 'fonts-zoom-no-name', [{ role: 'user', text: `My font:\n${tag}` }])
+    await waitForValue(browser, 'the card of the font', () => shownFontCards(browser), [{ ...readyCard('a', 'Font', 'TTF', HEBREW), sample: 'Sample of the font' }])
+    await zoomFirstFont()
+
+    expect(await shownZoom()).toStrictEqual({
+      role: 'dialog',
+      label: 'Zoom of the font',
+      inEditorRoot: true,
+      name: 'Font',
+      specimen: { role: 'img', label: 'Specimen of the font' },
+    })
+
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
   })
 
   it('deletes the tag, the file, and the kept preview of a font from the trash of its card, after a prompt', async () => {

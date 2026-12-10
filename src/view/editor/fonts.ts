@@ -223,8 +223,7 @@ function buildFontCard(view: EditorView, options: FontCardOptions): FontCard {
   }
   const nameItem = span('dez-image__name')
   const nameText = span('dez-image__name-text')
-  const shownName = name ?? 'Font'
-  nameText.textContent = shownName
+  nameText.textContent = name ?? 'Font'
   nameItem.append(nameText)
   addTooltip(view, tooltipKey, placeNow, nameItem, options.nameTooltip)
   const facts = span('dez-image__facts')
@@ -287,7 +286,7 @@ function buildFontCard(view: EditorView, options: FontCardOptions): FontCard {
       const { preview } = result
       zoom = overlayButton(view, 'dez-image__zoom', 'Zoom font', zoomIcon(), () => {
         const { url, width, height } = previewMask(preview, 'specimen')
-        openImageZoom(view, { ...sampleFont.zoom(card), content: { kind: 'font', url, width, height, name: shownName } })
+        openImageZoom(view, { ...sampleFont.zoom(card), content: { kind: 'font', url, width, height, name } })
       })
       addTooltip(view, tooltipKey, placeNow, zoom, () => zoomTooltip(options.zoomArea))
       actions.prepend(zoom)
