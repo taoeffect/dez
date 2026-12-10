@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import { COMPACTION_MESSAGE_INTRO, compactionBlockText } from '../chat/compaction'
+import { toolBlockText } from '../chat/toolBlocks'
+import type { Section } from '../chat/types'
+import { READ_MAX_CHARACTERS } from '../tools/appsTool'
+import { compactionHistoryFiles, historyFileName, nextHistoryNumber, type HistoryFile } from './compactionHistory'
+import { model, reply, user } from './testing'
+
+const IMAGE = '/home/u/.config/dez/assets/images/red.png'
+
+const utf8Size = (text: string) => new TextEncoder().encode(text).length
+
+// The text of a file after its header: its messages.
+function body(text: string): string {
+  return text.slice(text.indexOf('\n\n## ') + 1)
+}
+
+// The bodies of the parts of a text as one text, with no heading of a
+// message that goes on from the part before.
+function joinedParts(files: readonly HistoryFile[]): string {
+  return files.map(({ text }) => body(text).replace(/^\n## \d+\. [^\n]+ \(continued\)\n\n/, '')).join('')
+}
+
+// A line that starts or ends inside a character.
+const brokenCharacter = (line: string) => /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(line)
+
+describe('compactionHistoryFiles', () => {
+  it('writes each message under its numbered role, with tool calls as text, and no thinking and no path', () => {
+    const call = toolBlockText({ id: 'call_1', name: 'model_list', status: 'success', arguments: { filter: 'fox' }, result: '1 model' })
+    const sections: Section[] = [
+      user('u1', `Make a fox like ![id=a](${IMAGE}).`),
+      { ...reply('a1', `Let me look.\n${call}\nDone.`), thinking: { text: 'Secret plan', replay: { kind: 'field', field: 'reasoning' } } },
+      user('u2', 'Make it red.'),
+      { ...reply('a2', 'Red it is.'), thinking: { text: 'Second plan', replay: { kind: 'field', field: 'reasoning' } } },
+    ]
+
+    const files = compactionHistoryFiles(sections, model, 4)
+
+    expect(files.map(({ name }) => name)).toStrictEqual(['compaction-004.md'])
+    expect(files[0].text.startsWith('# Conversation history 4\n')).toBe(true)
+    expect(body(files[0].text)).toBe([
+      '',
+      '## 1. User',
+      '',
+      'Make a fox like ![id=a](image).',
+      '',
+      '## 2. Assistant',
+      '',
+      'Let me look.',
+      '[Tool call: model_list {"filter":"fox"}]',
+      '1 model',
+      '[End of tool result]',
+      'Done.',
+      '',
+      '## 3. User',
+      '',
+      'Make it red.',
+      '',
+      '## 4. Assistant',
+      '',
+      'Red it is.',
+      '',
+    ].join('\n'))
+    expect(files[0].text).not.toMatch(/Secret plan|Second plan/)
+    expect(files[0].text).not.toContain('/home/u')
+  })
+
+  // So the history files make one chain.
+  it('starts with the notes of the compaction before', () => {
+    const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
+    const sections = [reply('c', `${block}\nTyped after it.`), user('u1', 'Make it red.')]
+
+    expect(body(compactionHistoryFiles(sections, model, 2)[0].text)).toBe([
+      '',
+      '## 1. Notes of the compaction before',
+      '',
+      COMPACTION_MESSAGE_INTRO,
+      '',
+      'Notes.',
+      '',
+      '## 2. Assistant',
+      '',
+      'Typed after it.',
+      '',
+      '## 3. User',
+      '',
+      'Make it red.',
+      '',
+    ].join('\n'))
+  })
+
+  it('breaks each line that one apps read call cannot show whole, between words when it can, and never inside a character', () => {
+    const words = Array.from({ length: 30_000 }, (_, index) => `w${index}`).join(' ')
+    const emoji = '😀'.repeat(40_000)
+    const letters = 'x'.repeat(120_000)
+    const [file] = compactionHistoryFiles([user('u1', words), user('u2', emoji), user('u3', letters)], model, 1)
+
+    const lines = file.text.split('\n')
+    lines.forEach((line, index) => {
+      expect(`${index + 1}: ${line}`.length).toBeLessThanOrEqual(READ_MAX_CHARACTERS)
+      expect(brokenCharacter(line)).toBe(false)
+    })
+    const messageLines = (heading: string) => {
+      const from = lines.indexOf(heading) + 2
+      const to = lines.indexOf('', from)
+      return lines.slice(from, to < 0 ? undefined : to)
+    }
+    const wordLines = messageLines('## 1. User')
+    expect(wordLines.length).toBeGreaterThan(1)
+    expect(wordLines.slice(0, -1).every((line) => line.endsWith(' '))).toBe(true)
+    expect(wordLines.join('')).toBe(words)
+    expect(messageLines('## 2. User').join('')).toBe(emoji)
+    expect(messageLines('## 3. User').join('')).toBe(letters)
+  })
+
+  describe('a text over the size of a file', () => {
+    const sections: Section[] = [
+      user('u1', 'Short message, é.'),
+      reply('a1', Array.from({ length: 800 }, (_, index) => `é${index}`).join(' ')),
+      user('u2', '😀'.repeat(1_000)),
+      ...Array.from({ length: 12 }, (_, index) => reply(`r${index}`, `Reply ${index}: ${'ü'.repeat(150)}`)),
+    ]
+    const limits = { fileBytes: 4096, lineCharacters: 300 }
+    const [whole] = compactionHistoryFiles(sections, model, 2, { ...limits, fileBytes: Infinity })
+
+    it('goes into parts within the size, each with the header, that hold the whole text in order', () => {
+      const files = compactionHistoryFiles(sections, model, 2, limits)
+
+      expect(files.length).toBeGreaterThan(2)
+      expect(files.map(({ name }) => name)).toStrictEqual(files.map((_, index) => historyFileName(2, index + 1)))
+      files.forEach(({ text }, index) => {
+        expect(utf8Size(text)).toBeLessThanOrEqual(limits.fileBytes)
+        expect(text.startsWith('# Conversation history 2\n')).toBe(true)
+        expect(text).toContain(`This text is in ${files.length} parts, compaction-002-part-1.md to compaction-002-part-${files.length}.md, and this is part ${index + 1}.`)
+        expect(text.split('\n').some(brokenCharacter)).toBe(false)
+      })
+      // The long reply goes on in the next part, under its heading again.
+      expect(files.some(({ text }) => text.includes('\n## 2. Assistant (continued)\n'))).toBe(true)
+      expect(joinedParts(files)).toBe(body(whole.text))
+    })
+
+    it('is one file when it fits the size exactly', () => {
+      const size = utf8Size(whole.text)
+
+      expect(compactionHistoryFiles(sections, model, 2, { ...limits, fileBytes: size })).toStrictEqual([whole])
+      expect(compactionHistoryFiles(sections, model, 2, { ...limits, fileBytes: size - 1 }).length).toBeGreaterThan(1)
+    })
+
+    it('breaks a line by its bytes, when it holds more than a part does', () => {
+      const emoji = '😀'.repeat(3_000)
+      const files = compactionHistoryFiles([user('u1', emoji)], model, 1, { fileBytes: 4096, lineCharacters: Infinity })
+
+      expect(files.length).toBeGreaterThan(1)
+      files.forEach(({ text }) => {
+        expect(utf8Size(text)).toBeLessThanOrEqual(4096)
+        expect(text.split('\n').some(brokenCharacter)).toBe(false)
+      })
+      expect(joinedParts(files).replace(/^\n## 1\. User\n\n/, '').replaceAll('\n', '')).toBe(emoji)
+    })
+  })
+})
+
+describe('history file names', () => {
+  it('names a file and a part of one, with at least 3 digits', () => {
+    expect(historyFileName(1)).toBe('compaction-001.md')
+    expect(historyFileName(12, 2)).toBe('compaction-012-part-2.md')
+    expect(historyFileName(1000)).toBe('compaction-1000.md')
+  })
+
+  it('gives the number after the highest one of the folder, with a gap left as it is', () => {
+    expect(nextHistoryNumber([])).toBe(1)
+    expect(nextHistoryNumber(['compaction-001.md', 'compaction-004-part-2.md', 'compaction-002.md'])).toBe(5)
+    // No history file: another name, another ending, no number, or a
+    // number too large to count.
+    expect(nextHistoryNumber(['notes.md', 'compaction-009.md.bak', 'compaction-x.md', `compaction-${'9'.repeat(20)}.md`, 'compaction-003.md'])).toBe(4)
+  })
+})

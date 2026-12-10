@@ -27,6 +27,14 @@ export function isWorkVirtualPath(text: string): boolean {
   return text === WORK_VIRTUAL_ROOT || text.startsWith(`${WORK_VIRTUAL_ROOT}/`)
 }
 
+/** The folder of the work folder of a conversation that holds its
+ *  compaction history: the text of the conversation before each of its
+ *  compactions (streams/compactionHistory.ts). */
+export const COMPACTION_HISTORY_FOLDER = 'compaction-history'
+
+/** What a model reads for the folder of the compaction history. */
+export const COMPACTION_HISTORY_VIRTUAL_FOLDER = `${WORK_VIRTUAL_ROOT}/${COMPACTION_HISTORY_FOLDER}`
+
 /** How a model reads a file that a tool wrote into the work folder, for
  *  the texts of the tools that write one. This module imports nothing, so
  *  the alias subcommands of the `audio` and the `video` tools take it too

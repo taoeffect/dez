@@ -172,7 +172,9 @@ const MAX_PATH_NAMES = 12
 // The most lines and characters that one `read` gives: about what a model
 // reads well in one result.
 const READ_MAX_LINES = 900
-const READ_MAX_CHARACTERS = 50_000
+/** The most characters of one `read` result (`readText`): a longer line
+ *  shows only its start. */
+export const READ_MAX_CHARACTERS = 50_000
 // The most rows of an `ls` and of a `list_apps` result, and the most paths
 // that `rm` lists for one deleted folder.
 const LS_MAX_ROWS = 500

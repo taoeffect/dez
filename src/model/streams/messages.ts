@@ -125,7 +125,7 @@ export function imageOptionsOf(model: Pick<ModelInfo, 'id' | 'imageInput' | 'ima
 // reply with no text) its sections end at the first later agent section
 // that is not empty, so a newer user message is no part of it
 // (`compactionMessageEnd`).
-export function sectionsToStreamMessages(sections: Section[], requestModel: ModelRef, options: RequestOptions): Omit<RequestMessages, 'sendTools'> {
+export function sectionsToStreamMessages(sections: readonly Section[], requestModel: ModelRef, options: RequestOptions): Omit<RequestMessages, 'sendTools'> {
   let imagesLeftOut = 0
   let newestUserMessage: string | MessagePart[] = ''
   // The images that a mention in the section at hand can name: the path of
