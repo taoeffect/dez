@@ -105,9 +105,7 @@ function drawnImageOf(view: EditorView, path: string, id: string | null): HTMLIm
 function zoomButton(view: EditorView, img: HTMLImageElement, path: string, id: string | null): HTMLButtonElement {
   return overlayButton(view, 'dez-image__zoom', 'Zoom image', zoomIcon(), () => openImageZoom(view, {
     tabId: sbp('dez.model/tabs/activeId') as string,
-    path,
-    id,
-    content: { kind: 'image', url: img.src, alt: img.alt },
+    content: { kind: 'image', path, id, url: img.src, alt: img.alt },
     menu: { file: path, export: imageExport(path, id) },
     shownIn: (state) => renderedImages(state).some((image) => image.path === path && image.id === id),
     // CodeMirror draws the image again after a rebuild of the tab.

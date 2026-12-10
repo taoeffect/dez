@@ -103,6 +103,10 @@ export function zoomedImageRect(area: Size, natural: Size, margin: number, chrom
 /** An image file that the zoom shows. */
 interface ImageContent {
   kind: 'image'
+  /** The path of the image file. */
+  path: string
+  /** The id of the image; null for an old reference with none. */
+  id: string | null
   /** The URL of the image file (the `src` of the drawn image). */
   url: string
   /** The alt text of the drawn image. */
@@ -130,11 +134,6 @@ export interface ZoomRequest {
   /** The id of the tab whose conversation the editor shows; null for an
    *  editor that shows no conversation (the font cards of Help). */
   tabId: string | null
-  /** The path of the image file, or the `src` of the font tag. */
-  path: string
-  /** The id of the asset; null for an old image reference with none, and
-   *  for a font that Dez ships. */
-  id: string | null
   content: ImageContent | FontContent
   /** The asset menu of a context click on the zoomed image or paper; null
    *  for an asset with no menu. */
@@ -154,7 +153,8 @@ export interface ZoomRequest {
 
 interface OpenZoom extends Omit<ZoomRequest, 'content'> {
   view: EditorView
-  kind: ZoomRequest['content']['kind']
+  /** What the zoom shows (`ZoomRequest.content`). */
+  shows: ZoomRequest['content']
   layer: HTMLDivElement
   backdrop: HTMLDivElement
   /** The zoomed image, or the paper of the specimen. */
@@ -164,13 +164,8 @@ interface OpenZoom extends Omit<ZoomRequest, 'content'> {
    *  in the cache of the page, so that its mask draws in the first frame. */
   picture: HTMLImageElement
   closeButton: HTMLButtonElement
-  /** The size of the specimen; null for an image, whose size is known
-   *  after its decode. */
-  specimenSize: Size | null
-  /** The room that the paper takes around the specimen. */
-  chrome: Size
-  /** The size that the content scales from, once its picture is decoded;
-   *  null before. */
+  /** The size that the content scales from (the size of the image, or of
+   *  the specimen of a font), once its picture is decoded; null before. */
   natural: Size | null
   /** The place that the styles of the layer have now, in the window. */
   layerBox: Box | null
@@ -217,7 +212,7 @@ function zoomBox(zoom: Pick<OpenZoom, 'view' | 'cover'>): Box {
  *  editor drew the image again (a rebuild of the tab, a panel that opened)
  *  while the zoom showed it. */
 export function hideIfZoomed(view: EditorView, img: HTMLImageElement, path: string, id: string | null): void {
-  if (shown?.view === view && shown.kind === 'image' && shown.natural && shown.path === path && shown.id === id) {
+  if (shown?.view === view && shown.natural && shown.shows.kind === 'image' && shown.shows.path === path && shown.shows.id === id) {
     img.setAttribute(ZOOMED_ATTRIBUTE, '')
   }
 }
@@ -269,7 +264,7 @@ function buildZoom(view: EditorView, { content: shows, ...request }: ZoomRequest
   layer.className = ZOOM_CLASS
   layer.setAttribute('role', 'dialog')
   layer.setAttribute('aria-modal', 'true')
-  layer.setAttribute('aria-label', shows.kind === 'image' ? `Zoom of image ${request.id ?? shows.alt}` : shows.name === null ? 'Zoom of the font' : `Zoom of font ${shows.name}`)
+  layer.setAttribute('aria-label', shows.kind === 'image' ? `Zoom of image ${shows.id ?? shows.alt}` : shows.name === null ? 'Zoom of the font' : `Zoom of font ${shows.name}`)
   // The layer itself takes the keyboard at the open, not the X: WebKit
   // shows the focus ring of a button that a script focuses after a press
   // in the editor, and a mouse user should not see it.
@@ -287,14 +282,12 @@ function buildZoom(view: EditorView, { content: shows, ...request }: ZoomRequest
   const zoom: OpenZoom = {
     ...request,
     view,
-    kind: shows.kind,
+    shows,
     layer,
     backdrop,
     content,
     picture,
     closeButton,
-    specimenSize: shows.kind === 'font' ? { width: shows.width, height: shows.height } : null,
-    chrome: shows.kind === 'font' ? PAPER_CHROME : NO_CHROME,
     natural: null,
     layerBox: null,
     contentBox: null,
@@ -353,7 +346,7 @@ function placeZoom(zoom: OpenZoom, box: Box): void {
   placeElement(zoom.layer, box, zoom.layerBox)
   zoom.layerBox = box
   if (!zoom.natural) return
-  const contentBox = zoomedImageRect(box, zoom.natural, ZOOM_MARGIN_PX, zoom.chrome)
+  const contentBox = zoomedImageRect(box, zoom.natural, ZOOM_MARGIN_PX, zoom.shows.kind === 'font' ? PAPER_CHROME : NO_CHROME)
   placeElement(zoom.content, contentBox, zoom.contentBox)
   zoom.contentBox = contentBox
 }
@@ -398,27 +391,27 @@ function visibleRect(source: HTMLElement | null, box: Box | null): Box | null {
 // first frame is whole: it grows from the drawn asset, or fades in when
 // that is out of view.
 async function showContent(zoom: OpenZoom): Promise<void> {
-  const { content, picture } = zoom
+  const { content, picture, shows } = zoom
   try {
     await picture.decode()
   } catch {
     // The error can name the URL of the file, which stays out of the log.
     if (shown === zoom) {
-      console.error(zoom.kind === 'image' ? '[imageZoom] The image could not be decoded' : '[imageZoom] The specimen of the font could not be decoded')
+      console.error(shows.kind === 'image' ? '[imageZoom] The image could not be decoded' : '[imageZoom] The specimen of the font could not be decoded')
       closeImageZoom('now')
     }
     return
   }
   if (shown !== zoom) return
-  zoom.natural = zoom.specimenSize ?? { width: picture.naturalWidth, height: picture.naturalHeight }
+  zoom.natural = shows.kind === 'font' ? { width: shows.width, height: shows.height } : { width: picture.naturalWidth, height: picture.naturalHeight }
   placeZoom(zoom, zoomBox(zoom))
   content.style.visibility = ''
   const source = zoom.findSource()
   const from = visibleRect(source, zoom.layerBox)
-  if (zoom.kind === 'image') source?.setAttribute(ZOOMED_ATTRIBUTE, '')
+  if (shows.kind === 'image') source?.setAttribute(ZOOMED_ATTRIBUTE, '')
   const box = contentWindowBox(zoom)
   if (from && box && !reducedMotion()) {
-    const frames: Keyframe[] = zoom.kind === 'image'
+    const frames: Keyframe[] = shows.kind === 'image'
       ? [{ transform: transformTo(from, box) }, { transform: 'none' }]
       : [{ transform: transformInto(from, box), opacity: 0 }, { opacity: 1, offset: 0.5 }, { transform: 'none', opacity: 1 }]
     content.animate(frames, { duration: OPEN_MS, easing: EASE_OUT })
@@ -555,7 +548,7 @@ function closeZoom(how: ZoomClose, focusBack: boolean): boolean {
   closeButton.animate([{ opacity: opacities[2] }, { opacity: 0 }], { duration: 100, fill: 'forwards' })
   if (target && box) {
     const from = transformTo({ left: now.left, top: now.top, width: now.width, height: now.height }, box)
-    const frames: Keyframe[] = zoom.kind === 'image'
+    const frames: Keyframe[] = zoom.shows.kind === 'image'
       ? [{ transform: from }, { transform: transformTo(target, box) }]
       : [{ transform: from, opacity: opacities[1] }, { opacity: opacities[1], offset: 0.5 }, { transform: transformInto(target, box), opacity: 0 }]
     content.animate(frames, options)

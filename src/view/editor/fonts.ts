@@ -305,8 +305,6 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
       source: { kind: 'stored', src },
       zoom: (drawn) => ({
         tabId: sbp('dez.model/tabs/activeId') as string,
-        path: src,
-        id,
         menu: { file: src, export: fontExport(src, id) },
         shownIn: (state) => renderedFonts(state).some((tag) => tag.src === src && tag.id === id),
         // CodeMirror draws the card again after a rebuild of the tab.
@@ -355,8 +353,6 @@ export function createShippedFontCard(view: EditorView, { file, family, style, s
       source: { kind: 'shipped', file },
       zoom: (card) => ({
         tabId: null,
-        path: file,
-        id: null,
         menu: null,
         cover: options.cover,
         // The cards of Help never change.
