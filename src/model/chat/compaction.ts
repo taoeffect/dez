@@ -176,15 +176,16 @@ export function compactionsField(compactions: Compactions | undefined): { compac
  *  notes of the compaction block. It is in the cached prefix of every
  *  request of its conversation: never a date, a running count, or a
  *  random value. It is true for the older layouts too: the notes of the
- *  first layout with message parts hold only the first and the newest
+ *  layouts before the numbers always kept the first message, the notes of
+ *  the first layout with message parts hold only the first and the newest
  *  message, the notes before the final message pair hold no reply, and
  *  the kept messages of the oldest layout come after the notes, each
  *  after `COMPACTION_USER_MESSAGE_LABEL`, with no fence. */
 export const COMPACTION_MESSAGE_INTRO = '[Compaction: this conversation was long, so Dez put the notes below in place of its earlier messages. '
   + 'The notes are what the assistant wrote about the work so far, with the facts that Dez added. '
-  + 'Dez kept word for word the messages of the user that the work needs: the first one, the middle ones that still count, and the newest one at the compaction. '
+  + 'Dez kept word for word the messages of the user that the work needs, and the newest one at the compaction. '
   + 'When the notes hold it, Dez also kept the reply of the assistant right before the newest message of the user. '
-  + 'Each one is in a code fence under its heading in the notes, or after the notes after its label.]'
+  + 'Each one is in a code fence after its heading or its label in the notes, or after the notes after its label.]'
 
 /** The line before each user section of the compaction message: a message
  *  of the oldest layout, and a message that the user wrote after a reply

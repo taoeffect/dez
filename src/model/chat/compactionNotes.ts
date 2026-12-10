@@ -62,19 +62,19 @@ import type { Role } from './types'
 //
 //   ## User messages
 //
-//   ### First message
+//   <intro: the numbers of the messages of the user, and the marks of Dez>
+//
+//   ### User message 1
 //
 //   <dez:user-message>
-//   <the first message of the user, word for word>
+//   <an earlier message that the model kept, word for word, but for the
+//   marks of Dez in place of the words that it cut>
 //   </dez:user-message>
 //
-//   ### Relevant middle messages
+//   ### User message 4
+//   …
 //
-//   Dez left out 2 other messages of the user here: …
-//
-//   <dez:user-message>
-//   <a middle message that the model kept, word for word>
-//   </dez:user-message>
+//   Dez left out user messages 2, 3, and 5 to 8: …
 //
 //   ### Final message pair
 //
@@ -84,22 +84,23 @@ import type { Role } from './types'
 //   <that reply, as the user saw it, with no tool call>
 //   </dez:agent-message>
 //
-//   <label line: the final message of the user>
+//   User message 9, the final message of the user, which came after that reply:
 //
 //   <dez:user-message>
 //   <the message that the reply answers, word for word>
 //   </dez:user-message>
 //
-// - The messages of the user are the user parts (`notesMessages`), in
-//   the order of the conversation, and they are read by their place: the
-//   first part is the first message of the conversation, which a later
-//   compaction copies from the notes before. Of two or more parts, the
-//   last one is the final message: the one that the reply that ran at the
-//   compaction answers. The parts between them are the middle messages
-//   that the model kept (streams/compactionAssets.ts). When the first
-//   message is the final one, the notes hold one part, with the heading
-//   `### First and final message`. The model reads the final message
-//   last, right before the reply goes on.
+// - Each message of the user has a number for good, from 1, in the order
+//   of the conversation (`notesUserMessages`). The line right before a
+//   user part gives it: the heading `### User message <n>`, or the label
+//   line of the final message. The saved text of the conversation uses
+//   the same numbers (streams/compactionHistory.ts), so a mark, the
+//   left-out line, and a search name a message in one way. The last part
+//   is the final message: the one that the reply that ran at the
+//   compaction answers. The parts before it are the earlier messages that
+//   the model kept (streams/compactionCuts.ts), in the order of their
+//   numbers. The model reads the final message last, right before the
+//   reply goes on.
 // - The final message pair: the reply of the assistant right before the
 //   final message, in a reply part (`notesFinalReply`), then the final
 //   message, each after a label line of Dez. A short answer of the user
@@ -107,18 +108,27 @@ import type { Role } from './types'
 //   that the user saw, with no tool block, no hidden asset, and each
 //   image reference, media tag, and app tag as its mention or label
 //   (streams/compactionAssets.ts), so the part holds no asset. With no
-//   such reply, the heading is `### Final message`, with the user part
-//   only. Notes of an older Dez have no reply part.
-// - The middle part starts with one line that tells how many middle
-//   messages Dez left out, when it left out one or more: at this
-//   compaction and at the ones before. With no middle message and none
-//   left out, the notes have no middle heading.
-// - The notes of Dez before this layout had the parts `## First message of
-//   the user` (or `## First and newest message of the user`) before the
-//   text of the model, `## Summary` and `## Next steps` parts of the
-//   model, and `## Newest message of the user` at the end. The readers
-//   read them too: the parts are read by place, and a reader of a part of
-//   Dez finds its heading.
+//   such reply, the heading is `### Final message`, with the label line
+//   and the user part only. Notes of an older Dez have no reply part.
+// - The left-out line lists the numbers of the messages before the final
+//   one that the notes do not quote: the ones that this compaction and
+//   the ones before it left out. With none, the notes have no such line.
+// - A kept message can hold marks of Dez (`markText`) in place of words
+//   that Dez took out at the request of the model: words that a newer
+//   message replaced, or words that the work no longer needs. Each mark
+//   names the saved text that holds the old words. The intro tells what a
+//   mark is, but only when the notes hold one that counts (`markCounts`).
+// - The notes of an older Dez have no numbers. Their user messages part
+//   had the headings `### First message` (or `### First and final
+//   message`), `### Relevant middle messages`, with a line of the count of
+//   the left-out messages (`OLD_LEFT_OUT_LINE`), and `### Final message`
+//   or `### Final message pair`. Before that, the notes had the parts
+//   `## First message of the user` (or `## First and newest message of
+//   the user`) before the text of the model, `## Summary` and `## Next
+//   steps` parts of the model, and `## Newest message of the user` at the
+//   end. The readers read them too: their parts get numbers by place
+//   (`notesUserMessages`), and a reader of a part of Dez finds its
+//   heading.
 // - A part is the text of its message between a start line and an end
 //   line, each a whole line. A user part has an escape of its own
 //   (`messageEscape`). It takes only the tags that would end the part or
@@ -191,12 +201,13 @@ import type { Role } from './types'
 //   and the cost also with nothing in them, so a reader never takes a
 //   line of a model for a line of Dez: a model can copy a heading of
 //   earlier notes into its answer. `## User messages` is there only with
-//   a first message, but no line of a model has it: the reader of the
-//   answer takes each such line as a heading. So a reply part counts only
-//   after that heading (`scanMessages`). The part of the apps is there
+//   a final message, but no line of a model has it: the reader of the
+//   answer takes each such line as a heading. So a reply part, and the
+//   line of the number of a user part, count only after that heading
+//   (`scanMessages`, `labeledNumbers`). The part of the apps is there
 //   only with an app, so its reader takes it only after the part of the
-//   assets, where no text of a model is. No reader looks into a message
-//   part.
+//   assets, where no text of a model is. Only the reader of the marks
+//   (`readMarks`) looks into a message part.
 // - Saved conversations hold these lines, and later compactions and
 //   `asset_info` read them back. So a new form of a line needs a reader
 //   that still takes the old form. The reader of the tables reads a line
@@ -210,11 +221,11 @@ const JOBS_HEADING = '## Jobs of the reply'
 const HISTORY_HEADING = '## Saved text of the conversation'
 const COST_HEADING = '## Cost'
 const USER_MESSAGES_HEADING = '## User messages'
-const FIRST_MESSAGE_HEADING = '### First message'
-const ONLY_MESSAGE_HEADING = '### First and final message'
-const MIDDLE_MESSAGES_HEADING = '### Relevant middle messages'
 const FINAL_MESSAGE_HEADING = '### Final message'
 const FINAL_PAIR_HEADING = '### Final message pair'
+// The line of the number of a user part (`labeledNumbers`): the heading of
+// an earlier message, or the label line of the final message.
+const MESSAGE_NUMBER_LINE = /^(?:### User message (\d+)|User message (\d+), the final message of the user\b.*)$/
 
 const MESSAGE_START_LINE = `<${USER_MESSAGE_TAG_NAME}>`
 const MESSAGE_END_LINE = `</${USER_MESSAGE_TAG_NAME}>`
@@ -249,19 +260,108 @@ function historyText(paths: readonly string[]): string {
     + 'These files hold the details that these notes leave out: apps grep searches them, and apps read reads them.'
 }
 
-// The label lines of the two parts of the final message pair.
+// The label line of the reply part of the final message pair, and the
+// label line of the final message (`MESSAGE_NUMBER_LINE` reads it).
 const REPLY_LABEL = 'The last reply of the assistant before the final message of the user, with its tool calls left out:'
-const FINAL_LABEL = 'The final message of the user, which came after that reply:'
-
-// The line at the start of the middle part that tells how many middle
-// messages Dez left out (`CompactionNotes.leftOutMessages`), and its
-// reader. The count is fixed until the next compaction, so the line can be
-// in the cached prefix.
-function leftOutText(count: number): string {
-  const [its, it] = count === 1 ? ['its', 'it'] : ['their', 'them']
-  return `Dez left out ${countOf(count, 'other message')} of the user here: the work at hand no longer needed ${its} words, and the notes above tell what of ${it} still counts.`
+function finalLabel(number: number, afterReply: boolean): string {
+  return `User message ${number}, the final message of the user${afterReply ? ', which came after that reply' : ''}:`
 }
-const LEFT_OUT_LINE = /^Dez left out ([\d,]+) other messages? of the user here:/
+
+// The line after the earlier messages that lists the numbers of the
+// messages that the notes left out (`CompactionNotes.leftOutMessages`).
+// The numbers are fixed until the next compaction, so the line can be in
+// the cached prefix. A run of three or more numbers is a range.
+function leftOutText(numbers: readonly number[], saved: boolean): string {
+  const ranges: string[] = []
+  for (let start = 0; start < numbers.length;) {
+    let end = start
+    while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) end++
+    if (end - start >= 2) ranges.push(`${numbers[start]} to ${numbers[end]}`)
+    else ranges.push(...numbers.slice(start, end + 1).map(String))
+    start = end + 1
+  }
+  const [messages, its, it] = numbers.length === 1 ? ['message', 'its', 'it'] : ['messages', 'their', 'them']
+  return `Dez left out user ${messages} ${seriesText(ranges, 'and')}: the work at hand no longer needed ${its} words, and the notes above tell what of ${it} still counts.`
+    + (saved ? ` The saved text of the conversation holds ${it} whole.` : '')
+}
+// The line of the count of the left-out middle messages of an older Dez
+// (`oldLeftOutCount`).
+const OLD_LEFT_OUT_LINE = /^Dez left out ([\d,]+) other messages? of the user here:/
+
+// The intro of the part of the user messages. `saved`: the notes name a
+// saved text. `marks`: the counting marks of the quoted messages
+// (`markCounts`). Fixed text, but for what the notes hold.
+function userMessagesIntro(saved: boolean, marks: readonly NotesMark[]): string {
+  const sentences = [
+    'Dez gives each message of the user a number for good, from 1, in the order of the conversation. '
+      + 'Here are the messages of the user whose words the work still needs, word for word, each under its number, and the final message last.',
+  ]
+  if (saved) sentences.push('The saved text of the conversation holds every message whole, under the heading "User message <n>".')
+  if (marks.length > 0) {
+    sentences.push('Where Dez took words out of a message, a mark of Dez in square brackets stands in their place: '
+      + '"[Dez: user message <n> replaced this part. …]" where a newer message gave new words for that part, '
+      + 'and "[Dez: cut words that the work no longer needs. …]" where the work no longer needed them.')
+  }
+  if (marks.some((mark) => mark.compaction !== null)) {
+    sentences.push(`"The saved text of compaction <n>" is the file compaction-<n>.md of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (compaction-002.md for compaction 2), or the parts of that file.`)
+  }
+  return sentences.join(' ')
+}
+
+/** A mark of Dez in a kept message of the user, in place of the words
+ *  that Dez took out (streams/compactionCuts.ts). */
+export interface NotesMark {
+  /** The number of the user message whose words replaced the old words;
+   *  null for words that the work no longer needs. */
+  source: number | null
+  /** The number of the saved text that holds the old words (the history
+   *  number, `historyFileName`, streams/compactionHistory.ts); null when
+   *  Dez saved none. */
+  compaction: number | null
+  /** Where the mark is in its text. */
+  from: number
+  to: number
+}
+
+// The text of a mark (`markText`), with its groups: the source, and the
+// saved text of a replacement or of a cut.
+const MARK_TEXT = /\[Dez: (?:user message (\d+) replaced this part\.(?: The old words are in the saved text of compaction (\d+)\.)?|cut words that the work no longer needs\.(?: They are in the saved text of compaction (\d+)\.)?)\]/g
+
+/** The text of a mark of Dez with `source` and `compaction`
+ *  (`NotesMark`). A mark is plain text: it needs no escape, it holds no
+ *  asset, and it reads clearly as a note of Dez. */
+export function markText({ source, compaction }: Pick<NotesMark, 'source' | 'compaction'>): string {
+  if (source === null) return `[Dez: cut words that the work no longer needs.${compaction === null ? '' : ` They are in the saved text of compaction ${compaction}.`}]`
+  return `[Dez: user message ${source} replaced this part.${compaction === null ? '' : ` The old words are in the saved text of compaction ${compaction}.`}]`
+}
+
+/** The marks of Dez (`markText`) in `text`, in order, also the ones that
+ *  do not count (`markCounts`). */
+export function readMarks(text: string): NotesMark[] {
+  return [...text.matchAll(MARK_TEXT)].map((match) => {
+    const compaction = match[2] ?? match[3]
+    return {
+      source: match[1] === undefined ? null : Number(match[1]),
+      compaction: compaction === undefined ? null : Number(compaction),
+      from: match.index,
+      to: match.index + match[0].length,
+    }
+  })
+}
+
+/** Whether `mark`, in the user message `holder`, counts as a mark of Dez:
+ *  a mark of a cut always does, and a mark of a replacement only when it
+ *  names a newer message of `known`. Any other mark is text of the user.
+ *  So marks never form a cycle. */
+export function markCounts(mark: NotesMark, holder: number, known: ReadonlySet<number>): boolean {
+  return mark.source === null || (mark.source > holder && known.has(mark.source))
+}
+
+/** `text` with `[…]` in place of each mark of Dez, for a short text for
+ *  people (the preview of a History row). */
+export function withShortMarks(text: string): string {
+  return text.replace(MARK_TEXT, '[…]')
+}
 
 // The value of the asset column that marks an asset that the reply that
 // ran at the compaction made (`NotesAssetLine.byReply`); `-` for any other.
@@ -398,24 +498,29 @@ export interface NotesApp {
   description: string
 }
 
+/** A message of the user that the notes quote: its number for good
+ *  (`notesUserMessages`), and its plain text (a prompt pill as its body). */
+export interface NotesUserMessage {
+  number: number
+  text: string
+}
+
 /** What the notes of a compaction hold. */
 export interface CompactionNotes {
-  /** The first message of the user, as its plain text (a prompt pill as
-   *  its body); null when the conversation has none. Each message of the
-   *  user has this form. */
-  firstMessage: string | null
-  /** The middle messages of the user that the notes keep, oldest first. */
-  middleMessages: readonly string[]
-  /** How many middle messages of the user the notes left out, at this
-   *  compaction and at the ones before it. */
-  leftOutMessages: number
+  /** The messages of the user before `finalMessage` that the notes keep,
+   *  in the order of their numbers. */
+  earlierMessages: readonly NotesUserMessage[]
+  /** The numbers of the messages of the user before `finalMessage` that
+   *  the notes leave out, at this compaction and at the ones before it,
+   *  in order. */
+  leftOutMessages: readonly number[]
   /** The message of the user that the reply that runs answers; null when
-   *  it is the first message, or when there is none. */
-  finalMessage: string | null
+   *  the conversation has none. The notes hold the messages of the user
+   *  only with it. */
+  finalMessage: NotesUserMessage | null
   /** The reply of the assistant right before `finalMessage`, as the user
    *  saw it (`CompactionScope.finalReply`, streams/compactionAssets.ts),
-   *  with no escape; null for none. The notes hold it only with a final
-   *  message. */
+   *  with no escape; null for none. */
   finalReply: string | null
   /** The text part of the model's answer, with no escape. */
   requirements: string
@@ -493,19 +598,18 @@ function replyPartText(text: string): string {
   return `${REPLY_START_LINE}\n${escapedModelText(text)}\n${REPLY_END_LINE}`
 }
 
-// The part of the messages of the user in `notes`, with no heading: a
-// sub-part for each kind of message, in the order of the conversation.
-function userMessagesText({ firstMessage, middleMessages, leftOutMessages, finalMessage, finalReply }: CompactionNotes): string {
-  const parts: string[] = []
-  if (firstMessage !== null) parts.push(`${finalMessage === null ? ONLY_MESSAGE_HEADING : FIRST_MESSAGE_HEADING}\n\n${messagePartText(firstMessage)}`)
-  if (middleMessages.length > 0 || leftOutMessages > 0) {
-    const lines = [...(leftOutMessages > 0 ? [leftOutText(leftOutMessages)] : []), ...middleMessages.map(messagePartText)]
-    parts.push(`${MIDDLE_MESSAGES_HEADING}\n\n${lines.join('\n\n')}`)
-  }
-  if (finalMessage !== null && finalReply === null) parts.push(`${FINAL_MESSAGE_HEADING}\n\n${messagePartText(finalMessage)}`)
-  if (finalMessage !== null && finalReply !== null) {
-    parts.push([FINAL_PAIR_HEADING, REPLY_LABEL, replyPartText(finalReply), FINAL_LABEL, messagePartText(finalMessage)].join('\n\n'))
-  }
+// The part of the messages of the user in `notes`, with no heading: the
+// intro, each earlier message under its number, the left-out line, and
+// the final message, with the reply before it.
+function userMessagesText({ earlierMessages, leftOutMessages, finalReply, history }: CompactionNotes, final: NotesUserMessage): string {
+  const known = new Set([...earlierMessages, final].map((message) => message.number))
+  const marks = [...earlierMessages, final].flatMap(({ number, text }) => readMarks(text).filter((mark) => markCounts(mark, number, known)))
+  const parts = [userMessagesIntro(history.length > 0, marks)]
+  for (const { number, text } of earlierMessages) parts.push(`### User message ${number}\n\n${messagePartText(text)}`)
+  if (leftOutMessages.length > 0) parts.push(leftOutText(leftOutMessages, history.length > 0))
+  parts.push(finalReply === null
+    ? [FINAL_MESSAGE_HEADING, finalLabel(final.number, false), messagePartText(final.text)].join('\n\n')
+    : [FINAL_PAIR_HEADING, REPLY_LABEL, replyPartText(finalReply), finalLabel(final.number, true), messagePartText(final.text)].join('\n\n'))
   return parts.join('\n\n')
 }
 
@@ -528,7 +632,7 @@ export function compactionNotesText(notes: CompactionNotes): string {
   add(JOBS_HEADING, notes.jobs.length > 0 ? notesTableText(JOBS_TABLE, notes.jobs.map((job) => jobRow(job, notes.jobInputs.get(job.id)))) : NO_NOTES_JOBS_TEXT)
   if (notes.history.length > 0) add(HISTORY_HEADING, historyText(notes.history))
   add(COST_HEADING, conversationCostText(notes.cost, 'up to this compaction'))
-  if (notes.firstMessage !== null) add(USER_MESSAGES_HEADING, userMessagesText(notes))
+  if (notes.finalMessage !== null) add(USER_MESSAGES_HEADING, userMessagesText(notes, notes.finalMessage))
   return parts.join('\n\n')
 }
 
@@ -602,9 +706,7 @@ export function notesMessageParts(notes: string): NotesMessage[] {
 }
 
 /** The user parts of the notes `notes` (`CompactionBlock.notes`), in
- *  order. The first one is the first message of the user; of two or more,
- *  the last one is the final message, and the ones between them are the
- *  middle messages. */
+ *  order. Of one or more, the last one is the final message. */
 export function notesMessages(notes: string): NotesMessage[] {
   return scanMessages(notes).messages.filter((message) => message.role === 'user')
 }
@@ -619,12 +721,59 @@ export function notesFinalReply(notes: string): string | null {
   return last > 0 && parts[last - 1].role === 'agent' ? parts[last - 1].text : null
 }
 
-/** How many middle messages of the user the notes `notes` left out
- *  (`CompactionNotes.leftOutMessages`); 0 for the notes of an older Dez,
- *  which have no line of the count. */
-export function notesLeftOutMessages(notes: string): number {
+/** A user part of the notes, with the number of its message. */
+export interface NumberedNotesMessage extends NotesMessage {
+  number: number
+}
+
+/** The user parts of the notes `notes` (`notesMessages`), each with the
+ *  number of its message: the number of its line (`labeledNumbers`).
+ *  When a part has none, or the numbers do not go up, the notes are of an
+ *  older Dez, and the parts get numbers by place, from 1. Of two or more,
+ *  the final part then gets the count of every message before it and
+ *  itself (`oldLeftOutCount`): the count of the History row. */
+export function notesUserMessages(notes: string): NumberedNotesMessage[] {
+  const { messages, lines, inMessage } = scanMessages(notes)
+  const users = messages.filter((message) => message.role === 'user')
+  const numbers = labeledNumbers(notes, users, lines, inMessage)
+  if (numbers !== null) return users.map((message, index) => ({ ...message, number: numbers[index] }))
+  const leftOut = oldLeftOutCount(notes)
+  return users.map((message, index) => ({ ...message, number: index === users.length - 1 ? users.length + leftOut : index + 1 }))
+}
+
+// The number of each user part of `users` (the parts of `notes`, with the
+// lines of `scanMessages`), from the last line before it that is not
+// blank (`MESSAGE_NUMBER_LINE`); null when a part has no such line, or
+// when the numbers do not go up. The line must come after the first line
+// `## User messages` outside the parts: the parts of the oldest layout
+// come before the text of the model, which can hold such a line.
+function labeledNumbers(notes: string, users: readonly NotesMessage[], lines: readonly string[], inMessage: readonly boolean[]): number[] | null {
+  let headingAt = -1
+  for (let index = 0, offset = 0; index < lines.length; offset += lines[index].length + 1, index++) {
+    if (!inMessage[index] && lines[index] === USER_MESSAGES_HEADING) {
+      headingAt = offset
+      break
+    }
+  }
+  if (headingAt < 0) return null
+  const numbers: number[] = []
+  for (const { partFrom } of users) {
+    let end = partFrom
+    while (end > 0 && /\s/.test(notes[end - 1])) end--
+    const start = notes.lastIndexOf('\n', end - 1) + 1
+    const match = start > headingAt ? MESSAGE_NUMBER_LINE.exec(notes.slice(start, end)) : null
+    const number = match === null ? NaN : Number(match[1] ?? match[2])
+    if (!Number.isSafeInteger(number) || number < 1 || number <= (numbers.at(-1) ?? 0)) return null
+    numbers.push(number)
+  }
+  return numbers
+}
+
+// How many middle messages of the user the notes `notes` of an older Dez
+// left out (`OLD_LEFT_OUT_LINE`); 0 for none.
+function oldLeftOutCount(notes: string): number {
   for (const line of partLines(notes, USER_MESSAGES_HEADING)) {
-    const match = LEFT_OUT_LINE.exec(line)
+    const match = OLD_LEFT_OUT_LINE.exec(line)
     if (match) return Number(match[1].replace(/,/g, ''))
   }
   return 0

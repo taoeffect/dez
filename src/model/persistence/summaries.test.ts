@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { compactionBlockText, compactionTagText } from '../chat/compaction'
-import { compactionNotesText } from '../chat/compactionNotes'
+import { compactionNotesText, markText } from '../chat/compactionNotes'
 import { fontTagText } from '../chat/fontTags'
-import { HIDDEN_IMAGE_PATH, idImage, notesData } from '../chat/testing'
+import { HIDDEN_IMAGE_PATH, idImage, messagePart, notesData, userMessagesData } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import { conversationPreview, messageCount } from './summaries'
 import type { ContentNodeData, SectionData } from './types'
@@ -98,15 +98,12 @@ describe('conversation summaries', () => {
     expect(conversationPreview(sections)).toBe(`${'x'.repeat(150)}…`)
   })
 
-  // Notes of a second compaction: the first, a kept middle, and the final
+  // Notes of a second compaction: the first, a kept earlier, and the final
   // message of the user, and the messages that both compactions left out.
-  it('counts the messages of the user that the notes keep and left out, and starts the preview with the first one, with no path', () => {
+  it('counts the messages of the user up to the number of the final one of the notes, and starts the preview with the first kept one, with no path and with a short mark', () => {
     const notes = compactionNotesText(notesData({
       requirements: 'Draw the fox.',
-      firstMessage: `Make a fox like\n${idImage(HIDDEN_IMAGE_PATH, 'a', true)}`,
-      middleMessages: ['Keep the fur.'],
-      leftOutMessages: 2,
-      finalMessage: 'Go on.',
+      ...userMessagesData([`Make a fox like\n${idImage(HIDDEN_IMAGE_PATH, 'a', true)}\n${markText({ source: 4, compaction: 1 })}`, 'Keep the fur.', 'Go on.'], [2, 3]),
     }))
     const sections = [
       section('agent', [textNode(`${compactionBlockText({ count: 2, lastId: 'a', pictures: [] }, notes)}\nDone.`)]),
@@ -115,7 +112,28 @@ describe('conversation summaries', () => {
     const preview = conversationPreview(sections)
 
     expect(messageCount(sections)).toBe(7)
-    expect(preview).toMatch(/^Make a fox like \[image\] ## Requirements and decisions Draw the fox\. /)
+    expect(preview).toMatch(/^Make a fox like \[image\] \[…\] ## Requirements and decisions Draw the fox\. /)
     expect(preview).not.toContain(HIDDEN_IMAGE_PATH)
+  })
+
+  // Notes of the Dez before the numbers: the first message, one kept
+  // middle message, the line of the count of the left-out ones, and the
+  // final message.
+  it('counts the messages of the notes of an older Dez by their parts and the count of the left-out ones', () => {
+    const notes = [
+      'Draw the fox.',
+      '## User messages',
+      '### First message',
+      messagePart('Make a fox.'),
+      '### Relevant middle messages',
+      'Dez left out 3 other messages of the user here: the work at hand no longer needed their words.',
+      messagePart('Keep the fur.'),
+      '### Final message',
+      messagePart('Go on.'),
+    ].join('\n\n')
+    const sections = [section('agent', [textNode(`${compactionBlockText({ count: 1, lastId: null, pictures: [] }, notes)}\nDone.`)])]
+
+    expect(messageCount(sections)).toBe(7)
+    expect(conversationPreview(sections)).toMatch(/^Make a fox\. /)
   })
 })

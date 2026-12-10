@@ -1,4 +1,5 @@
-import { sectionCompactionBlock } from '../chat/compaction'
+import { compactionMessageEnd, sectionCompactionBlock } from '../chat/compaction'
+import { sectionIsEmpty } from '../chat/content'
 import type { Section } from '../chat/types'
 import { APPS_MAX_FILE_BYTES, READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
@@ -17,8 +18,10 @@ import { sectionsToStreamMessages } from './messages'
 // tool call with its result as text, and no path of a stored or a linked
 // file (`withoutStoredFilePaths`). A compacted conversation starts with
 // the notes of the compaction before (the compaction message), so the
-// files make one chain. Each message is under a heading with its number
-// and its role (`## 3. Assistant`), so a search finds where it starts.
+// files make one chain. Each message is under a heading with its place and
+// its role (`## 3. Assistant`), so a search finds where it starts. A
+// message of the user also has its number for good (`## 2. User message
+// 5`): the notes, and their marks, name a message by it.
 //
 // The `apps` tool reads and searches a file of at most
 // `APPS_MAX_FILE_BYTES`, and one `read` call shows at most
@@ -99,16 +102,18 @@ const ZERO_CHARACTER = '\u0000'
 
 /** The files of history `number` (`nextHistoryNumber`): the text of
  *  `sections`, the sections that a compaction replaces, as a request with
- *  no tools and no image parts sends them (see the top comment). One file
+ *  no tools and no image parts sends them (see the top comment).
+ *  `numbers` gives the number of the message of each user section, by its
+ *  index (`CompactionScope.sectionNumbers`, compactionAssets.ts). One file
  *  when the text is within `limits.fileBytes`, else parts of at most that
  *  size. */
-export function compactionHistoryFiles(sections: readonly Section[], number: number, limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
+export function compactionHistoryFiles(sections: readonly Section[], number: number, numbers: ReadonlyMap<number, number>, limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
   // The header of a part names the count of parts, which only the split
   // gives. Its room is that of the largest count, so that each part stays
   // within the limit.
   const most = Number.MAX_SAFE_INTEGER
   const budget = limits.fileBytes - linesSize(historyHeader(number, { index: most, count: most }, limits.lineCharacters))
-  const messages = historyMessages(sections).map((message) => messageLines(message, limits.lineCharacters, budget))
+  const messages = historyMessages(sections, numbers).map((message) => messageLines(message, limits.lineCharacters, budget))
   const header = historyHeader(number, null, limits.lineCharacters)
   if (linesSize(header) + messages.reduce((sum, message) => sum + message.bytes, 0) <= limits.fileBytes) {
     return [{ name: historyFileName(number), text: fileText(header, messages.flatMap((message) => ['', message.heading, '', ...message.lines])) }]
@@ -126,18 +131,31 @@ interface HistoryMessage {
 }
 
 // The messages of `sections` as a request with no tools and no image parts
-// sends them, each under its heading. The model of a request changes only
-// its thinking replays (`roundThinking`, messages.ts), which a file leaves
+// sends them, each under its heading, with the number of each message of
+// the user from `numbers`. The model of a request changes only its
+// thinking replays (`roundThinking`, messages.ts), which a file leaves
 // out, so the request names no model.
-function historyMessages(sections: readonly Section[]): HistoryMessage[] {
+function historyMessages(sections: readonly Section[], numbers: ReadonlyMap<number, number>): HistoryMessage[] {
   const { messages } = sectionsToStreamMessages(sections, { providerId: '', modelId: '' }, { sendImages: false, sendTools: false })
   // `sectionsToStreamMessages` puts the compaction message first.
   const notesFirst = sections.length > 0 && sectionCompactionBlock(sections[0]) !== null
+  // The section of each message of the user after the compaction message,
+  // in order: a user section that is not empty, and that the compaction
+  // message does not hold.
+  const compactionEnd = notesFirst ? compactionMessageEnd(sections) : 0
+  const userSections = sections.flatMap((section, index) => (section.role === 'user' && index >= compactionEnd && !sectionIsEmpty(section) ? [index] : []))
+  let users = 0
   // With no tools and no image parts, each message is one text of the
   // user or of the assistant.
   return messages.flatMap((message, index) => {
-    if (message.role === 'tool' || typeof message.content !== 'string') return []
-    const role = index === 0 && notesFirst ? NOTES_HEADING : ROLE_HEADINGS[message.role]
+    if (message.role === 'tool') return []
+    let role: string = ROLE_HEADINGS[message.role]
+    if (index === 0 && notesFirst) role = NOTES_HEADING
+    else if (message.role === 'user') {
+      const user = numbers.get(userSections[users++])
+      if (user !== undefined) role = `${ROLE_HEADINGS.user} message ${user}`
+    }
+    if (typeof message.content !== 'string') return []
     return [{ heading: `## ${index + 1}. ${role}`, text: message.content.replaceAll(ZERO_CHARACTER, '\uFFFD') }]
   })
 }
@@ -152,8 +170,9 @@ function historyHeader(number: number, part: { index: number, count: number } | 
     '',
     'Dez saved this file when it compacted this conversation. It holds the text that the notes of the compaction took the place of, as the model read it: '
       + 'each message of the user, and each reply of the assistant with its tool calls and their results as text. It holds no thinking.',
-    `Each message starts with a heading: "## <number>. User", "## <number>. Assistant", or "## 1. ${NOTES_HEADING}" for the notes of an earlier compaction. `
-      + `The pattern "^## \\d+\\. (User|Assistant|${NOTES_HEADING})" finds them.`,
+    `Each message starts with a heading: "## <place>. User message <n>", "## <place>. Assistant", or "## 1. ${NOTES_HEADING}" for the notes of an earlier compaction. `
+      + 'Here <place> is the place of the message in this text, and <n> is the number that the notes give that message of the user, for good. '
+      + `The pattern "^## \\d+\\. (User message \\d+|User|Assistant|${NOTES_HEADING})" finds them.`,
     `The files of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the text before the earlier compactions.`,
     'An @id, an image reference, or a tag in this text can name an image, a clip, a font, or an app that is gone now: a name in this folder does not keep it.',
     `Dez broke each line of more than ${countText(lineCharacters)} characters into shorter lines.`,

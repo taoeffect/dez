@@ -3,7 +3,7 @@ import { appTagLabel } from '../chat/appTags'
 import { assetTextPieces, type AssetKind } from '../chat/assetMentions'
 import type { AssetPlace } from '../chat/assetOrigins'
 import { blockLinkedRule, compactionMessageEnd, isCarriedUserAssets, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { ASSET_ID_LABELS, CUT_ID_LABEL_AT_END, notesAssetLines, notesCellText, notesFinalReply, notesMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
+import { ASSET_ID_LABELS, CUT_ID_LABEL_AT_END, notesAssetLines, notesCellText, notesFinalReply, notesUserMessages, withAssetLabels, type NotesAssetLine } from '../chat/compactionNotes'
 import { sectionIsEmpty, sectionPlainText } from '../chat/content'
 import { findHiddenAssets } from '../chat/hiddenAssets'
 import { findAssetMentions } from '../chat/imageMentions'
@@ -14,6 +14,7 @@ import { findToolBlocks, unescapedModelText, withoutToolBlocks } from '../chat/t
 import type { Section } from '../chat/types'
 import { assetOriginText } from '../tools/assetInfo'
 import { ASSET_KIND_NAMES, isOpenJob, type JobInfo } from '../tools/jobs'
+import { messageCuts } from './compactionCuts'
 import { MAX_ASSET_SENTENCE_LENGTH, type AssetDecision, type CompactionAnswer } from './compactionRequest'
 import { foundAssetFrom, type FoundAsset } from './mediaRequest'
 import { messageMentionIds, withoutAssetLines } from './messages'
@@ -26,17 +27,21 @@ import { messageMentionIds, withoutAssetLines } from './messages'
 // rules that keep work that is still in use: a fault of the model, or of
 // the reader of its answer, must never remove an asset of the user, or an
 // asset that a later step needs. This module also tells which messages of
-// the user the notes keep word for word (`compactionScope`,
-// `keptMiddleMessages`), with the same rule for the words of the user, and
-// the reply right before the final one (`CompactionScope.finalReply`).
+// the user a compaction can keep word for word, with their numbers
+// (`compactionScope`), and the reply right before the final one
+// (`CompactionScope.finalReply`); compactionCuts.ts tells which ones the
+// notes keep, with the same rule for the words of the user.
 // All pure; controller/compaction.ts reads the files.
 
 /** A message of the user that a compaction can keep word for word: a
  *  user section, or a user part of the notes of the compaction before
- *  (`notesMessages`, chat/compactionNotes.ts). */
+ *  (`notesUserMessages`, chat/compactionNotes.ts). */
 export interface KeptMessage {
   /** The index of its section. */
   section: number
+  /** Its number for good among the messages of the user, from 1: the
+   *  notes and the saved text name it by this number. */
+  number: number
   /** Its text: the plain text of a user section (`sectionPlainText`), or
    *  the text of a message part. */
   text: string
@@ -59,19 +64,20 @@ export interface CompactionScope {
    *  one after the reply's section, or the count of the sections. The
    *  sections from here on stay as they are. */
   end: number
-  /** The first message of the user, which stays word for word; null for a
-   *  conversation with none. */
-  first: KeptMessage | null
-  /** The messages of the user between `first` and `last`, oldest first:
-   *  the model keeps or drops each one (`keptMiddleMessages`). */
-  middle: KeptMessage[]
+  /** The messages of the user before `final`, oldest first: the model
+   *  keeps, cuts, or drops each one (compactionCuts.ts). */
+  earlier: KeptMessage[]
   /** The final message of the user, which stays word for word: the one
-   *  that the reply answers. Null when it is `first`, or there is none. */
-  last: KeptMessage | null
-  /** The reply of the assistant right before `last`, as the user saw it
+   *  that the reply answers. Null for a conversation with none. */
+  final: KeptMessage | null
+  /** The number of the message of each user section of `earlier` and
+   *  `final`, by the index of its section: the saved text of the
+   *  compaction names them by it (`compactionHistoryFiles`). */
+  sectionNumbers: ReadonlyMap<number, number>
+  /** The reply of the assistant right before `final`, as the user saw it
    *  (`finalReplyText`), with no escape of model text; null with no
-   *  `last`, with no such reply, or for a reply with no text. The notes
-   *  keep it word for word before `last`, so that a short answer of the
+   *  `final`, with no such reply, or for a reply with no text. The notes
+   *  keep it word for word before `final`, so that a short answer of the
    *  user ("yes, but …") still has the text that it answers. */
   finalReply: string | null
 }
@@ -84,10 +90,11 @@ export interface CompactionScope {
  *  that is not empty, and that is not the section of the carried assets of
  *  the user that an older Dez wrote (`isCarriedUserAssets`, which counts
  *  only in the compaction message), or a message part of the notes of the
- *  compaction before. The parts are read by their place: the first one is
- *  the first message; of two or more, the last one is the final message,
- *  and the ones between them are middle messages. A user section came
- *  after the parts, so with one, the final part is a middle message now.
+ *  compaction before. A part has the number that the notes give it
+ *  (`notesUserMessages`), and each user section the next number after the
+ *  highest one of the parts. The last message is the final message; a
+ *  user section came after the parts, so with one, the final part is an
+ *  earlier message now, with the same number.
  *
  *  The final reply is the reply part of the notes before while their
  *  final part stays the final message. Else it is the first section
@@ -102,30 +109,31 @@ export function compactionScope(sections: readonly Section[], replySectionId: st
     && section.role === 'user'
     && !sectionIsEmpty(section)
     && !(index < carriedEnd && isCarriedUserAssets(sectionPlainText(section)))
-  const userSections = sections.flatMap((section, index): KeptMessage[] => {
-    if (!isMessage(section, index)) return []
-    const text = sectionPlainText(section)
-    return [{ section: index, text, from: 0, to: text.length, rule: 'user' }]
-  })
   // The message parts are in the block. The compaction section can be the
   // reply's section, but the block comes before the text of the reply, so
   // the parts are always before the reply.
   const block = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
   const parts: KeptMessage[] = block === null
     ? []
-    : notesMessages(block.notes).map((part) => ({ section: 0, text: part.text, from: block.notesFrom + part.from, to: block.notesFrom + part.to, rule: blockLinkedRule(block) }))
+    : notesUserMessages(block.notes).map((part) => ({ section: 0, number: part.number, text: part.text, from: block.notesFrom + part.from, to: block.notesFrom + part.to, rule: blockLinkedRule(block) }))
+  let number = parts.at(-1)?.number ?? 0
+  const userSections = sections.flatMap((section, index): KeptMessage[] => {
+    if (!isMessage(section, index)) return []
+    const text = sectionPlainText(section)
+    return [{ section: index, number: ++number, text, from: 0, to: text.length, rule: 'user' }]
+  })
   const messages = [...parts, ...userSections]
-  // With no user section, the final part stays the final message.
-  const last = messages.length > 1 ? messages[messages.length - 1] : null
+  const final = messages.at(-1) ?? null
   let finalReply: string | null = null
-  if (last !== null && userSections.length === 0) finalReply = block === null ? null : notesFinalReply(block.notes)
-  if (last !== null && userSections.length > 0) finalReply = replyBefore(sections, last.section)
+  // With no user section, the final part stays the final message.
+  if (final !== null && userSections.length === 0) finalReply = block === null ? null : notesFinalReply(block.notes)
+  if (final !== null && userSections.length > 0) finalReply = replyBefore(sections, final.section)
   return {
     reply,
     end: reply === null ? sections.length : reply + 1,
-    first: messages[0] ?? null,
-    middle: messages.slice(1, -1),
-    last,
+    earlier: messages.slice(0, -1),
+    final,
+    sectionNumbers: new Map(userSections.map((message) => [message.section, message.number])),
     finalReply,
   }
 }
@@ -184,39 +192,27 @@ function finalReplyText(sections: readonly Section[], index: number): string | n
   return trimmed === '' ? null : unescapedModelText(trimmed)
 }
 
-/** The middle messages of `scope` that the notes keep word for word: each
- *  one that no `drop` line of `answer` names. A fault of the model, or of
- *  the reader of its answer, must never remove the words of the user, so
- *  a message with no line, and every message of an answer with no line,
- *  stays. */
-export function keptMiddleMessages(scope: CompactionScope, answer: CompactionAnswer): KeptMessage[] {
-  const dropped = new Set(answer.messages.filter((line) => line.decision === 'drop').map((line) => line.number))
-  return scope.middle.filter((_, index) => !dropped.has(index + 1))
-}
-
-/** The messages of the user that the notes quote word for word, in their
- *  order: the first one, the middle ones that `answer` keeps
- *  (`keptMiddleMessages`), and the final one. */
-export function quotedMessages(scope: CompactionScope, answer: CompactionAnswer): KeptMessage[] {
-  return [scope.first, ...keptMiddleMessages(scope, answer), scope.last].filter((message) => message !== null)
-}
-
-// The most characters of the start of a middle message in the instruction.
+// The most characters of the start of an earlier message in the
+// instruction.
 const MESSAGE_START_LENGTH = 160
 
-/** The start of each middle message of `scope`, in order, as the list of
- *  the instruction shows it (`CompactionInstruction.middleMessages`): on
- *  one line, and each image reference, clip tag, and app tag as its label
- *  (`ASSET_ID_LABELS`), as the notes for people show them, so that the
- *  model can tie a message to the assets that it names by `@id`.
+/** The number and the start of each earlier message of `scope`, in order,
+ *  as the list of the instruction shows it
+ *  (`CompactionInstruction.messages`): on one line, and each image
+ *  reference, clip tag, and app tag as its label (`ASSET_ID_LABELS`), as
+ *  the notes for people show them, so that the model can tie a message to
+ *  the assets that it names by `@id`.
  *
  *  The path scrub runs before the cut: it finds a path by its end, so it
  *  would not see the part of a path before a cut, and the provider would
  *  get the user's name and folders. A label that the cut splits goes
  *  (`CUT_ID_LABEL_AT_END`): the model could copy the rest of its id, the
  *  id of another asset, into the notes, and Dez would keep that asset. */
-export function middleMessageStarts(scope: CompactionScope): string[] {
-  return scope.middle.map(({ text, rule }) => oneLineCut(withoutStoredFilePaths(withAssetLabels(text, rule, ASSET_ID_LABELS)), MESSAGE_START_LENGTH).replace(CUT_ID_LABEL_AT_END, '…'))
+export function earlierMessageStarts(scope: CompactionScope): { number: number, start: string }[] {
+  return scope.earlier.map(({ number, text, rule }) => ({
+    number,
+    start: oneLineCut(withoutStoredFilePaths(withAssetLabels(text, rule, ASSET_ID_LABELS)), MESSAGE_START_LENGTH).replace(CUT_ID_LABEL_AT_END, '…'),
+  }))
 }
 
 /** The asset lines of the notes of the compaction section of `sections`,
@@ -383,13 +379,18 @@ export interface AssetChoice {
 
 /** The texts that stay word for word after a compaction of `scope` with
  *  `answer`: the messages of the user that the notes quote
- *  (`quotedMessages`), the reply of the final message pair
+ *  (`messageCuts`), the reply of the final message pair
  *  (`CompactionScope.finalReply`), and each user section after the
  *  sections that the compaction replaces. An `@id` mention of them must
- *  still name its asset (`assetDecisions`). */
+ *  still name its asset (`assetDecisions`). A quoted message gives its
+ *  whole text, with no cut: a mention in the words that a block cuts keeps
+ *  its asset at this compaction, and the next one reads the cut text.
+ *  Which messages the notes quote does not depend on the saved text, so
+ *  no history number is needed here. */
 export function keptTexts(sections: readonly Section[], scope: CompactionScope, answer: CompactionAnswer): string[] {
+  const quoted = new Set(messageCuts(scope, answer, null).quoted.map((message) => message.number))
   return [
-    ...quotedMessages(scope, answer).map((message) => message.text),
+    ...[...scope.earlier, ...(scope.final === null ? [] : [scope.final])].filter((message) => quoted.has(message.number)).map((message) => message.text),
     ...(scope.finalReply === null ? [] : [scope.finalReply]),
     ...sections.slice(scope.end).filter((section) => section.role === 'user').map(sectionPlainText),
   ]

@@ -1,6 +1,6 @@
 import { assetTextPieces } from '../chat/assetMentions'
 import { compactionBlockText, partsImageReferences, sectionCompactionBlock, sectionLinkedRuleParts } from '../chat/compaction'
-import { compactionNotesText, notesLeftOutMessages, type NotesApp, type NotesAsset } from '../chat/compactionNotes'
+import { compactionNotesText, type NotesApp, type NotesAsset } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
 import type { ConversationCost } from '../chat/conversationCost'
 import { fontTagTextWithKeptMark } from '../chat/fontTags'
@@ -12,7 +12,8 @@ import type { ShownPicture } from '../chat/shownPictures'
 import type { ModelRef, Section } from '../chat/types'
 import type { ImageTokenRule } from '../providers/modelFamilies'
 import type { JobInfo } from '../tools/jobs'
-import { compactionScope, keptMiddleMessages, quotedMessages, type AssetChoice, type CompactionAsset, type KeptMessage } from './compactionAssets'
+import { compactionScope, type AssetChoice, type CompactionAsset, type KeptMessage } from './compactionAssets'
+import { messageCuts } from './compactionCuts'
 import type { CompactionAnswer } from './compactionRequest'
 import { foundAssetFrom } from './mediaRequest'
 import { sectionsToStreamMessages } from './messages'
@@ -32,19 +33,21 @@ import { budgetAfter, contextImageCost, type PictureBudget } from './pictureBudg
 // compaction.
 //
 // The notes hold the messages of the user that the work needs word for
-// word, each in a message part: the first one, the middle ones that the
-// model kept (`keptMiddleMessages`), and the final one, the one that the
-// reply answers. So the sections of the user leave the conversation. A
-// later compaction copies these messages from the notes before, and the
-// model can drop a middle one then. The reply right before the final
-// message goes with it (`CompactionScope.finalReply`), as the user saw it:
-// with mentions and labels in place of its assets, so it holds no asset,
-// no linked path, and no app tag. Every other image, clip, and font that
-// stays has its reference or tag in the notes, with its line: also one of
-// a middle message that the model dropped. The user gave the linked files
-// of these texts, so the tag lists them (`linked`), and they still count
-// in the block. No text of a model makes Dez read a file of the computer:
-// a path that the old texts did not count, the new block does not count.
+// word, each in a message part with its number: the earlier ones that the
+// model kept, with the marks of Dez in place of the words that its blocks
+// took out (compactionCuts.ts), and the final one, the one that the reply
+// answers. So the sections of the user leave the conversation. A later
+// compaction copies these messages from the notes before, with their
+// numbers, and the model can drop one or cut its words then. The reply
+// right before the final message goes with it
+// (`CompactionScope.finalReply`), as the user saw it: with mentions and
+// labels in place of its assets, so it holds no asset, no linked path, and
+// no app tag. Every other image, clip, and font that stays has its
+// reference or tag in the notes, with its line: also one of a message that
+// the model dropped. The user gave the linked files of these texts, so the
+// tag lists them (`linked`), and they still count in the block. No text of
+// a model makes Dez read a file of the computer: a path that the old texts
+// did not count, the new block does not count.
 //
 // What a model sees of an asset follows its decision (`assetDecisions`):
 // a `show` asset goes as pixels (an image as it is, a clip as the picture
@@ -66,10 +69,9 @@ import { budgetAfter, contextImageCost, type PictureBudget } from './pictureBudg
 //    next compaction is due only after new ones came, and at most the
 //    images of one message. While it is not, one more image of the kept
 //    messages goes as text (the kept mark; the user still sees it in the
-//    summary chip), from the oldest message to the final one: the first
-//    message, then the middle ones from the oldest, then the final one,
-//    each from its last image back. An image that Dez cannot read goes as
-//    text at once: a request with it would fail each time.
+//    summary chip), from the oldest message to the final one, each from
+//    its last image back. An image that Dez cannot read goes as text at
+//    once: a request with it would fail each time.
 // 2. The `show` assets get what the images of step 1 leave of those
 //    limits, in the order of the answer's lines. One that does not fit is
 //    kept as text, and a smaller one after it can still fit.
@@ -97,6 +99,10 @@ export interface CompactedSectionsInput {
   /** The files of the compaction history that Dez saved for this
    *  compaction, as a model names them: the notes name them. */
   history: readonly string[]
+  /** The number of that saved text (`historyFileName`,
+   *  compactionHistory.ts), which the marks of Dez name; null when Dez
+   *  saved none. */
+  historyNumber: number | null
   /** The cost of the conversation with the compaction request. */
   cost: ConversationCost | undefined
   /** The saved picture of each clip that the model wants to see, by the
@@ -135,7 +141,7 @@ interface Plan {
 
 // The key of the image reference at `from` in the text of a kept message:
 // `message` is the place of the message in the kept messages, from 0 for
-// the first message.
+// the oldest message.
 function imageKey(message: number, from: number): string {
   return `${message}:${from}`
 }
@@ -177,12 +183,15 @@ function linkedPathsOf(text: string, rule: LinkedPathRule): string[] {
 export function compactedSections(input: CompactedSectionsInput): CompactedSections {
   const { sections, model, choices, answer, clipPictures, imageBytes } = input
   const scope = compactionScope(sections, input.replySectionId)
-  const messages = quotedMessages(scope, answer)
+  const messages = messageCuts(scope, answer, input.historyNumber).quoted
   const noteId = input.newId()
   const oldBlock = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
-  // The count of the middle messages that the notes leave out: the ones
-  // that the notes before left out, and the ones that this answer drops.
-  const leftOutMessages = (oldBlock === null ? 0 : notesLeftOutMessages(oldBlock.notes)) + scope.middle.length - keptMiddleMessages(scope, answer).length
+  // The numbers of the messages before the final one that the notes leave
+  // out: the ones that the notes before left out, and the ones that this
+  // answer drops.
+  const quotedNumbers = new Set(messages.map((message) => message.number))
+  const leftOutMessages = Array.from({ length: Math.max(0, (scope.final?.number ?? 1) - 1) }, (_, index) => index + 1)
+    .filter((number) => !quotedNumbers.has(number))
   const lastId = highestConversationMediaId(sections.map(sectionPlainText))
   const staying = choices.filter((choice) => choice.decision !== 'drop').sort((a, b) => compareMediaIds(a.asset.asset.id, b.asset.asset.id))
   const dropped = choices.filter((choice) => choice.decision === 'drop').map((choice) => choice.asset)
@@ -231,14 +240,11 @@ export function compactedSections(input: CompactedSectionsInput): CompactedSecti
       const picture = shown.has(asset.asset.id) ? clipPictures.get(asset.asset.id) : undefined
       return picture === undefined ? [] : [picture]
     })
-    // The messages by their place: the final message is the last one, and
-    // with no final message, the first message is the only one.
-    const quoted = messages.map((message, index) => withKeptMarks(message, index, asText))
+    const quoted = messages.map((message, index) => ({ number: message.number, text: withKeptMarks(message, index, asText) }))
     const notes = compactionNotesText({
-      firstMessage: quoted[0] ?? null,
-      middleMessages: quoted.slice(1, scope.last === null ? quoted.length : -1),
+      earlierMessages: quoted.slice(0, -1),
       leftOutMessages,
-      finalMessage: scope.last === null ? null : quoted[quoted.length - 1],
+      finalMessage: quoted.at(-1) ?? null,
       finalReply: scope.finalReply,
       requirements: answer.requirements,
       assets,

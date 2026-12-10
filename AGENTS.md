@@ -333,6 +333,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **An app is no asset**: an app tag holds only the name of the app, with no id and no path (`src/model/chat/appTags.ts`).
 - **A hidden asset and a kept asset are normal assets with a mark**: only the view hides them (`src/model/chat/hiddenAssets.ts`, `compaction.ts`); the compaction block is out of view as a whole, and its assets show in the assets chip.
 - **The notes of a compaction section are read back** (`src/model/chat/compactionNotes.ts`): a change of a line's form needs a reader of the old form.
+- **Each message of the user has a number for good**: the notes, the saved text, and the marks of Dez name a message by it, and a mark counts only when it names a newer message (`notesUserMessages`, `markCounts`, `src/model/chat/compactionNotes.ts`; `messageCuts`, `src/model/streams/compactionCuts.ts`).
 - **The scans of the two cleanups must read every text that can name a stored file or an app**: a new text place, stored-file folder, or kind of cache entry must join them (`src/controller/unusedFiles.ts`). The files of an app are no such text.
 - **An app stays only while a text names it** (`namedApps`, `src/model/chat/appNames.ts`): Delete Unreferenced Apps deletes an app that no text names (Delete Unreferenced Files never does), so a compaction lists the apps of its conversation in its notes (`src/model/streams/compactionApps.ts`).
 - **Long work in the cache root holds its entry** with `holdingCachePath` (`src/controller/cacheHolds.ts`), or the cleanup deletes it.

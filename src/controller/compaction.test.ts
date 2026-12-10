@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { namedApps } from '../model/chat/appNames'
 import { appTagText } from '../model/chat/appTags'
 import { sectionCompactionBlock, sectionTextParts } from '../model/chat/compaction'
-import { notesAppLines, notesAssetLines, notesJobLines, notesLeftOutMessages, notesMessages } from '../model/chat/compactionNotes'
+import { notesAppLines, notesAssetLines, notesJobLines, notesMessages, notesUserMessages } from '../model/chat/compactionNotes'
 import { sectionPlainText, textNode } from '../model/chat/content'
 import { withRequestCost, type ConversationCost } from '../model/chat/conversationCost'
 import { fontTagText, type StoredFontFacts } from '../model/chat/fontTags'
@@ -463,7 +463,7 @@ describe('compactConversation', () => {
     })
   })
 
-  describe('the middle messages of the user', () => {
+  describe('the earlier messages of the user', () => {
     const LOOK = `${APP_DIR}/assets/images/look.png`
     // Two messages of the user between the first and the final one: an
     // instruction, and thanks with an image of the user.
@@ -479,20 +479,42 @@ describe('compactConversation', () => {
     it('are listed in the instruction by number, each as its start, with a label in place of an image', async () => {
       await compactConversation(compactionInput({ sections }))
 
-      expect(instruction()).toContain('m1: "Make it longer."\nm2: "Thanks, it looks like [image @d]"')
+      expect(instruction()).toContain('u1: "Make a fox film like [image @a]"\nu2: "Make it longer."\nu3: "Thanks, it looks like [image @d]"\nThe newest message of the user is u4')
       expect(instruction()).not.toContain(APP_DIR)
     })
 
-    it('stay in the notes word for word when the answer keeps them, and leave the notes when it drops them, with their images kept as lines', async () => {
-      streamChat = answers(`${NOTES}\n\n## Middle messages\nm1: keep\nm2: drop`)
+    it('stay in the notes word for word under their numbers when the answer keeps them, and leave the notes when it drops them, with their images kept as lines', async () => {
+      streamChat = answers(`${NOTES}\n\n## User messages\nu2: keep\nu3: drop`)
 
       const compaction = await compactConversation(compactionInput({ sections }))
 
       const notes = sectionCompactionBlock(compaction.sections[0])!.notes
-      expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual([sections[0], sections[2], sections[6]].map(sectionPlainText))
-      expect(notesLeftOutMessages(notes)).toBe(1)
+      expect(notesUserMessages(notes).map(({ number, text }) => [number, text])).toStrictEqual([[1, 0], [2, 2], [4, 6]].map(([number, index]) => [number, sectionPlainText(sections[index])]))
+      expect(notes).toContain('Dez left out user message 3: ')
       expect(notes).not.toContain('Thanks')
       expect(notesAssetLines(notes).get('d')?.origin).toBe('from the user')
+    })
+
+    it('lose the words that a newer message replaced, with a mark that names the newer message and the saved text', async () => {
+      streamChat = answers(`${NOTES}\n\n## User messages\nnewest replaces a part of u2:\nfrom: longer`)
+
+      const compaction = await compactConversation(compactionInput({ sections }))
+
+      const notes = sectionCompactionBlock(compaction.sections[0])!.notes
+      expect(notesUserMessages(notes).find(({ number }) => number === 2)?.text)
+        .toBe('Make it [Dez: user message 4 replaced this part. The old words are in the saved text of compaction 1.].')
+      expect(native.savedFiles.find(({ file }) => file.path === HISTORY_FILE)?.content).toContain('Make it longer.')
+    })
+
+    it('get a mark that names no saved text when Dez cannot save it', async () => {
+      native.saveAppFile = async (file) => { if (file.path.startsWith(`${HISTORY_FOLDER}/`)) throw new Error('No space left on device (os error 28)') }
+      streamChat = answers(`${NOTES}\n\n## User messages\nnewest replaces a part of u2:\nfrom: longer`)
+
+      const compaction = await compactConversation(compactionInput({ sections }))
+
+      const notes = sectionCompactionBlock(compaction.sections[0])!.notes
+      expect(notesUserMessages(notes).find(({ number }) => number === 2)?.text).toBe('Make it [Dez: user message 4 replaced this part.].')
+      expect(notes).not.toContain('saved text of compaction')
     })
   })
 
@@ -606,7 +628,7 @@ describe('compactConversation', () => {
 
     it.each([
       ['an empty answer', ''],
-      ['an answer with only other text under the messages heading', '## Middle messages\nKeep them all.'],
+      ['an answer with only other text under the messages heading', '## User messages\nKeep them all.'],
     ])('rejects with an explained error for %s, with the request counted and no picture made', async (_name, text) => {
       streamChat = answers(text)
 

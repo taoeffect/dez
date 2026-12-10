@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { ActiveModel, ModelRef, Section, SectionThinking, Tab, ThinkingReplay } from '../model/chat/types'
 import { appTagText } from '../model/chat/appTags'
 import { compactionTagText, sectionCompactionBlock, sectionTextParts } from '../model/chat/compaction'
-import { compactionNotesText, notesLeftOutMessages, notesMessages } from '../model/chat/compactionNotes'
+import { compactionNotesText, notesMessages, notesUserMessages } from '../model/chat/compactionNotes'
 import { sectionVisibleText } from '../model/chat/content'
 import type { ContextSize } from '../model/chat/contextSize'
 import type { DrawnImage, DrawnMediaType, ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
@@ -237,7 +237,7 @@ function replyRounds(rounds: Array<(input: ProviderStreamChatInput) => Promise<P
 }
 
 // The first line of the instruction of a compaction request.
-const COMPACTION_INSTRUCTION_START = compactionInstruction({ middleMessages: [], assetTable: '', apps: [], jobs: [], cost: undefined, tools: false }).split('\n')[0]
+const COMPACTION_INSTRUCTION_START = compactionInstruction({ messages: [], finalMessage: null, assetTable: '', apps: [], jobs: [], cost: undefined, tools: false }).split('\n')[0]
 
 // Whether `input` is a compaction request: its last message is the
 // instruction of Dez.
@@ -4714,9 +4714,9 @@ describe('dez.stream/start compaction', () => {
     expect(toasts).toStrictEqual([])
   })
 
-  // The messages of the user between the first and the final one: the
-  // model keeps or drops each one.
-  it('lists the middle messages in the instruction, and quotes in the notes only the ones that the answer keeps', async () => {
+  // The messages of the user before the final one: the model keeps or
+  // drops each one.
+  it('lists the earlier messages in the instruction, and quotes in the notes only the ones that the answer keeps', async () => {
     sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
     sbp('dez.model/tabs/replaceSections', activeTab().id, [
       { id: 'u1', role: 'user', content: [text('Hi')] },
@@ -4729,7 +4729,7 @@ describe('dez.stream/start compaction', () => {
     ])
     sbp('dez.model/tabs/countRequestContext', activeTab().id, model, 140_000)
     replyRounds([
-      (input) => notesAnswer(input, `## Requirements and decisions\n${NOTES_REQUIREMENTS}\n\n## Middle messages\nm1: keep\nm2: drop\n`),
+      (input) => notesAnswer(input, `## Requirements and decisions\n${NOTES_REQUIREMENTS}\n\n## User messages\nu2: keep\nu3: drop\n`),
       lastRound,
     ])
 
@@ -4737,10 +4737,10 @@ describe('dez.stream/start compaction', () => {
 
     expect(requests.map(isCompactionRequest)).toStrictEqual([true, false])
     const instruction = requests[0].messages.at(-1)
-    expect(instruction?.role === 'user' ? instruction.content : '').toContain('m1: "Always answer in French."\nm2: "Thanks!"')
+    expect(instruction?.role === 'user' ? instruction.content : '').toContain('u1: "Hi"\nu2: "Always answer in French."\nu3: "Thanks!"')
     const notes = sectionCompactionBlock(activeTab().sections[0])!.notes
-    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['Hi', 'Always answer in French.', 'More'])
-    expect(notesLeftOutMessages(notes)).toBe(1)
+    expect(notesUserMessages(notes).map(({ number, text }) => [number, text])).toStrictEqual([[1, 'Hi'], [2, 'Always answer in French.'], [4, 'More']])
+    expect(notes).toContain('Dez left out user message 3: ')
     // The next request holds the kept message, and not the dropped one.
     const next = JSON.stringify(sent[1])
     expect(next).toContain('Always answer in French.')

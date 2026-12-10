@@ -387,13 +387,16 @@ function onOverlayClick(event: MouseEvent) {
             <p>
               A long conversation can get too large for one request to the model. Dez then compacts
               it: it asks the model for notes of the work so far, and the notes take the place of
-              the earlier messages and replies. The notes keep your first message, your newest
-              message, and each message between them that the work still needs, word for word, with
-              their images. The model chooses which of the messages between them to keep, and the
-              notes tell how many of them Dez left out so far. The notes also keep the reply right
-              before your newest message, so that an answer such as "yes, but…" still makes sense.
-              Dez also saves the text that the notes take the place of in the work folder of the
-              conversation (see the
+              the earlier messages and replies. Dez gives each message of yours a number. The notes
+              keep your newest message and each earlier message that the work still needs, word for
+              word, with their images, each with its number. The model chooses which earlier
+              messages to keep, and the notes tell the numbers of the ones that Dez left out. When a
+              later message of yours gives new words for a part of an earlier one (for example, new
+              lyrics), the model can have Dez take the old words out of the notes: a mark in their
+              place tells which message replaced them. The notes also keep the reply right before
+              your newest message, so that an answer such as "yes, but…" still makes sense.
+              Dez also saves the text that the notes take the place of, with every message of yours
+              whole, in the work folder of the conversation (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
               page), so that the model can search it later for the details that the notes leave
               out. The bottom bar shows "Compacting…"
@@ -408,9 +411,9 @@ function onOverlayClick(event: MouseEvent) {
               shows two sizes and two amounts, as in <code>~81.2k (1.2M) · $0.42 ($7.80)</code>:
               first the size and the cost of the conversation since its last compaction, and after
               each of them, in parentheses, the one of the whole conversation. In History, the row
-              of a compacted conversation shows how many times Dez compacted it and starts with
-              your first message. Its message count also counts each message of yours before a
-              compaction.
+              of a compacted conversation shows how many times Dez compacted it and starts with the
+              first message of yours that the notes keep. Its message count also counts each
+              message of yours before a compaction.
             </p>
             <p>
               Paste or drop images, audio, video, and data files such as a CSV table into a message.

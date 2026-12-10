@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { assetPlaces } from '../chat/assetOrigins'
 import { blockLinkedRule, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { notesAssetLines, notesFinalReply, notesLeftOutMessages, notesMessages } from '../chat/compactionNotes'
+import { markText, notesAssetLines, notesFinalReply, notesMessages, notesUserMessages } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
 import { fontTagText, fontTagTextWithKeptMark, type FontTagData } from '../chat/fontTags'
 import { findKeptAssets } from '../chat/hiddenAssets'
 import { findImageReferences, imageMarkdown, imageReferenceTextWithKeptMark, isKeptImage } from '../chat/images'
 import { findMediaTags, isKeptClip, mediaTagText, mediaTagTextWithKeptMark } from '../chat/mediaTags'
 import type { ShownPicture } from '../chat/shownPictures'
-import { idImage } from '../chat/testing'
+import { compactionBlock, idImage, messagePart } from '../chat/testing'
 import type { ModelRef, Section } from '../chat/types'
 import { compactedSections, type CompactedSections, type CompactedSectionsInput } from './compactedSections'
 import { assetDecisions, compactionAssets, compactionScope, keptTexts } from './compactionAssets'
@@ -57,6 +57,7 @@ function compact(sections: Section[], answerText: string, replySectionId: string
     jobs: [],
     jobInputs: new Map(),
     history: [],
+    historyNumber: null,
     cost: undefined,
     clipPictures: new Map(),
     sendImages: true,
@@ -97,6 +98,9 @@ function hidden(sections: Section[]): string[] {
 const notesText = (result: CompactedSections) => sectionCompactionBlock(result.sections[0])?.notes ?? ''
 /** The texts of the message parts of the notes of `result`. */
 const messagesOf = (result: CompactedSections) => notesMessages(notesText(result)).map((message) => message.text)
+/** The numbers of the messages of the user that the notes of `result`
+ *  keep. */
+const numbersOf = (result: CompactedSections) => notesUserMessages(notesText(result)).map((message) => message.number)
 /** The compaction section of `result`, which a request sends alone. */
 const headOf = (result: CompactedSections) => result.sections.slice(0, 1)
 /** The compaction section of `result` after the reply that ran it wrote
@@ -152,7 +156,7 @@ describe('compactedSections', () => {
     const result = compact([user('u0', 'Make a fox'), reply('r1', 'working')], NOTES, 'r1')
 
     expect(messagesOf(result)).toStrictEqual(['Make a fox'])
-    expect(notesText(result)).toContain('\n### First and final message\n')
+    expect(notesText(result)).toContain('\n### Final message\n')
   })
 
   it('keeps a made asset that the answer does not name in the notes, as text only, with who made it', () => {
@@ -182,7 +186,7 @@ describe('compactedSections', () => {
     ])
   })
 
-  it('keeps the assets of the middle messages that the answer drops in the notes, as lines of the user, each with its text before its line', () => {
+  it('keeps the assets of the earlier messages that the answer drops in the notes, as lines of the user, each with its text before its line', () => {
     const unnamed = imageMarkdown(pasted('old'))
     const sections = [
       user('u0', 'Start'),
@@ -194,12 +198,13 @@ describe('compactedSections', () => {
       user('u3', 'Go on'),
       reply('r4', 'working'),
     ]
-    const result = compact(sections, `${NOTES}\n## Middle messages\nm1: drop\nm2: drop\n## Assets\n@c: show - the second photo`, 'r4')
+    const result = compact(sections, `${NOTES}\n## User messages\nu2: drop\nu3: drop\n## Assets\n@c: show - the second photo`, 'r4')
     const head = headOf(result)
 
     expect(result.sections.map(({ id }) => id)).toStrictEqual(['r4'])
     expect(messagesOf(result)).toStrictEqual(['Start', 'Go on'])
-    expect(notesLeftOutMessages(notesText(result))).toBe(2)
+    expect(numbersOf(result)).toStrictEqual([1, 4])
+    expect(notesText(result)).toContain('Dez left out user messages 2 and 3: ')
     expect(notesText(result)).toContain(`${kept(idImage(pasted('one'), 'a'))}\n@a | `)
     expect(notesText(result)).toContain(`${kept(clip('song', 'b'))}\n@b | `)
     expect(notesText(result)).toContain(`${idImage(pasted('two'), 'c')}\n@c | `)
@@ -209,7 +214,7 @@ describe('compactedSections', () => {
     expect([...notesAssetLines(notesText(result)).values()].map(({ id, origin }) => [id, origin])).toStrictEqual([['a', 'from the user'], ['b', 'from the user'], ['c', 'from the user']])
   })
 
-  it('keeps a font of a middle message that the answer drops as text with the kept mark, also for a show line, and a font of a kept message as it is', () => {
+  it('keeps a font of an earlier message that the answer drops as text with the kept mark, also for a show line, and a font of a kept message as it is', () => {
     const sections = [
       user('u0', 'Start'),
       reply('r1', 'ok'),
@@ -218,7 +223,7 @@ describe('compactedSections', () => {
       user('u2', 'Go on'),
       reply('r3', 'working'),
     ]
-    const compactWith = (decision: string) => compact(sections, `${NOTES}\n## Middle messages\nm1: ${decision}\n## Assets\n@f: show - the title font`, 'r3')
+    const compactWith = (decision: string) => compact(sections, `${NOTES}\n## User messages\nu2: ${decision}\n## Assets\n@f: show - the title font`, 'r3')
     const dropped = compactWith('drop')
     const keptMessage = compactWith('keep')
 
@@ -230,7 +235,7 @@ describe('compactedSections', () => {
     expect(notesAssetLines(notesText(keptMessage)).get('f')).toMatchObject({ kind: 'font', sentence: 'the title font' })
   })
 
-  it('quotes a middle message that the answer keeps word for word as a message part, with its images at their places', () => {
+  it('quotes an earlier message that the answer keeps word for word as a message part, with its images at their places', () => {
     const sections = [
       user('u0', `Make a film like ${idImage(pasted('photo'), 'a')}`),
       reply('r1', 'ok'),
@@ -241,11 +246,11 @@ describe('compactedSections', () => {
       user('u3', 'Now make the film'),
       reply('r4', 'working'),
     ]
-    const result = compact(sections, `${NOTES}\n## Middle messages\nm1: keep\nm2: drop`, 'r4')
+    const result = compact(sections, `${NOTES}\n## User messages\nu2: keep\nu3: drop`, 'r4')
     const head = headOf(result)
 
     expect(messagesOf(result)).toStrictEqual([sectionPlainText(sections[0]), sectionPlainText(sections[2]), 'Now make the film'])
-    expect(notesLeftOutMessages(notesText(result))).toBe(1)
+    expect(numbersOf(result)).toStrictEqual([1, 2, 4])
     // Each image and clip is in its message only, and an image goes by
     // itself.
     expect(findImageReferences(notesText(result), 'agent').map(({ id }) => id)).toStrictEqual(['a', 'b'])
@@ -255,7 +260,7 @@ describe('compactedSections', () => {
     expect([...notesAssetLines(notesText(result)).values()].map(({ id, origin }) => [id, origin])).toStrictEqual([['a', 'from the user'], ['b', 'from the user'], ['c', 'from the user']])
   })
 
-  it('keeps a made asset that a kept middle message names with @id, and drops it with the message', () => {
+  it('keeps a made asset that a kept earlier message names with @id, and drops it with the message', () => {
     const sections = [
       user('u0', 'Make a fox'),
       reply('r1', `${idImage(made('fox'), 'a')}\n${idImage(made('hare'), 'b')}`),
@@ -265,13 +270,13 @@ describe('compactedSections', () => {
       reply('r3', 'working'),
     ]
     const assets = '## Assets\n@a: drop - the fox\n@b: drop - the hare'
-    const droppedIds = (decision: string) => compact(sections, `${NOTES}\n## Middle messages\nm1: ${decision}\n${assets}`, 'r3').dropped.map(({ asset }) => asset.id)
+    const droppedIds = (decision: string) => compact(sections, `${NOTES}\n## User messages\nu2: ${decision}\n${assets}`, 'r3').dropped.map(({ asset }) => asset.id)
 
     expect(droppedIds('keep')).toStrictEqual(['b'])
     expect(droppedIds('drop')).toStrictEqual(['a', 'b'])
   })
 
-  it('adds the middle messages that it leaves out to the count of the notes before', () => {
+  it('keeps the numbers of the notes before, and adds the messages that it leaves out to the ones that they left out', () => {
     const first = compact([
       user('u0', 'Start'),
       reply('r1', 'ok'),
@@ -279,14 +284,15 @@ describe('compactedSections', () => {
       reply('r2', 'ok'),
       user('u2', 'Go on'),
       reply('r3', 'working'),
-    ], `${NOTES}\n## Middle messages\nm1: drop`, 'r3')
+    ], `${NOTES}\n## User messages\nu2: drop`, 'r3')
     expect(messagesOf(first)).toStrictEqual(['Start', 'Go on'])
-    expect(notesLeftOutMessages(notesText(first))).toBe(1)
+    expect(numbersOf(first)).toStrictEqual([1, 3])
     const sections = [replied(first, 'Done.'), user('u3', 'ok again'), reply('r4', 'ok'), user('u4', 'More'), reply('r5', 'working')]
-    const result = compact(sections, `${NOTES}\n## Middle messages\nm1: keep\nm2: drop`, 'r5')
+    const result = compact(sections, `${NOTES}\n## User messages\nu3: keep\nu4: drop`, 'r5')
 
     expect(messagesOf(result)).toStrictEqual(['Start', 'Go on', 'More'])
-    expect(notesLeftOutMessages(notesText(result))).toBe(2)
+    expect(numbersOf(result)).toStrictEqual([1, 3, 5])
+    expect(notesText(result)).toContain('Dez left out user messages 2 and 4: ')
   })
 
   it('copies the kept messages from the notes at a later compaction, and keeps the assets of a message part that the answer drops as lines of the user', () => {
@@ -300,10 +306,10 @@ describe('compactedSections', () => {
     ], NOTES, 'r3')
     expect(first.sections.map(({ id }) => id)).toStrictEqual(['r3'])
     expect(messagesOf(first)).toStrictEqual([`Start with ${idImage(pasted('zero'), 'a')}`, 'More', `Then ${idImage(pasted('two'), 'b')}`])
-    // The final message of the first compaction is the second middle
-    // message now.
+    // The final message of the first compaction is an earlier message
+    // now.
     const sections = [replied(first, 'Done.'), user('u3', 'One more'), reply('r4', 'working')]
-    const result = compact(sections, `${NOTES}\n## Middle messages\nm1: keep\nm2: drop`, 'r4')
+    const result = compact(sections, `${NOTES}\n## User messages\nu2: keep\nu3: drop`, 'r4')
 
     expect(result.sections.map(({ id }) => id)).toStrictEqual(['r4'])
     expect(messagesOf(result)).toStrictEqual([`Start with ${idImage(pasted('zero'), 'a')}`, 'More', 'One more'])
@@ -333,7 +339,7 @@ describe('compactedSections', () => {
       user('u2', 'Go on'),
       reply('r3', 'working'),
     ]
-    const result = compact(sections, `## Requirements and decisions\nSee ${imageMarkdown(linked('model'))}.\n## Middle messages\nm1: drop`, 'r3')
+    const result = compact(sections, `## Requirements and decisions\nSee ${imageMarkdown(linked('model'))}.\n## User messages\nu2: drop`, 'r3')
     const block = sectionCompactionBlock(result.sections[0])
 
     expect(block?.linked).toStrictEqual([linked('first'), linked('other'), '/home/u/Music/song.wav', linked('old')])
@@ -636,5 +642,68 @@ describe('compactedSections', () => {
     const sections = [replied(first, 'Done.'), user('u2', 'More'), reply('r3', 'working')]
     const second = compact(sections, NOTES, 'r3')
     expect(hidden(headOf(second))).toStrictEqual([made('old')])
+  })
+
+  describe('with the blocks of the answer', () => {
+    const LYRICS = 'Make a music video. Lyrics: roses are red. Slow beat.'
+    const NEWER = 'New lyrics: the sky is grey.'
+    const mark = (source: number, compaction: number) => markText({ source, compaction })
+    const MARKED = `Make a music video. ${mark(2, 1)} Slow beat.`
+    const firstCompaction = () => compact(
+      [user('u0', LYRICS), reply('r1', 'ok'), user('u1', NEWER), reply('r2', 'working')],
+      `${NOTES}\n## User messages\nnewest replaces a part of u1:\nfrom: Lyrics:\nto: red.`,
+      'r2',
+      { historyNumber: 1 },
+    )
+
+    it('puts a mark with the number of the final message in place of the words that it replaced', () => {
+      const first = firstCompaction()
+
+      expect(messagesOf(first)).toStrictEqual([MARKED, NEWER])
+      expect(numbersOf(first)).toStrictEqual([1, 2])
+      expect(notesText(first)).not.toContain('roses')
+    })
+
+    it('keeps the number of the final message at the next compaction, as the final message while no message came after it, and as an earlier message after one', () => {
+      const first = firstCompaction()
+      const again = compact([replied(first, 'Still working.')], NOTES, 'r2', { historyNumber: 2 })
+      const second = compact([replied(first, 'Done.'), user('u2', 'Render it.'), reply('r3', 'working')], NOTES, 'r3', { historyNumber: 2 })
+
+      expect([messagesOf(again), numbersOf(again)]).toStrictEqual([[MARKED, NEWER], [1, 2]])
+      expect([messagesOf(second), numbersOf(second)]).toStrictEqual([[MARKED, NEWER, 'Render it.'], [1, 2, 3]])
+    })
+
+    it('takes out a message that a newer one replaced whole at the next compaction, and its mark in the first message names the newer one', () => {
+      const first = firstCompaction()
+      const newest = 'Even newer lyrics: the sea is blue.'
+      const second = compact([replied(first, 'Done.'), user('u2', newest), reply('r3', 'working')], `${NOTES}\n## User messages\nnewest replaces u2`, 'r3', { historyNumber: 2 })
+
+      expect(messagesOf(second)).toStrictEqual([`Make a music video. ${mark(3, 1)} Slow beat.`, newest])
+      expect(numbersOf(second)).toStrictEqual([1, 3])
+      expect(notesText(second)).toContain('Dez left out user message 2: ')
+    })
+
+    it('keeps the images of a message that a newer one replaced whole as lines of the user', () => {
+      const sections = [user('u0', `Make a fox like ${idImage(pasted('one'), 'a')}`), reply('r1', 'ok'), user('u1', 'Make a wolf instead.'), reply('r2', 'working')]
+      const result = compact(sections, `${NOTES}\n## User messages\nnewest replaces u1`, 'r2')
+
+      expect(messagesOf(result)).toStrictEqual(['Make a wolf instead.'])
+      expect(numbersOf(result)).toStrictEqual([2])
+      expect(notesText(result)).toContain(`${kept(idImage(pasted('one'), 'a'))}\n@a | `)
+      expect(notesAssetLines(notesText(result)).get('a')).toMatchObject({ origin: 'from the user' })
+    })
+
+    // The notes of an older Dez have no numbers: the messages get the
+    // numbers of their places.
+    it('numbers the messages of older notes by their places, and writes notes with numbers at the next compaction', () => {
+      const oldNotes = `${NOTES}\n\n## User messages\n\n### First message\n\n${messagePart('Start')}\n\n### Relevant middle messages\n\n${messagePart('Middle')}\n\n### Final message\n\n${messagePart('Go on')}`
+      const sections = [reply('c', `${compactionBlock(oldNotes)}\nDone.`), user('u3', 'More'), reply('r', 'working')]
+      const result = compact(sections, `${NOTES}\n## User messages\nu2: drop`, 'r')
+
+      expect(messagesOf(result)).toStrictEqual(['Start', 'Go on', 'More'])
+      expect(numbersOf(result)).toStrictEqual([1, 3, 4])
+      expect(notesText(result)).toContain('### User message 3\n\n')
+      expect(notesText(result)).toContain('Dez left out user message 2: ')
+    })
   })
 })

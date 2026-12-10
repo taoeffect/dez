@@ -14,23 +14,33 @@ import type { AppFileEntry } from './nativeTypes'
  *  path as a model names it (`/work/compaction-history/compaction-001.md`). */
 export type HistoryPath = Pick<AppsPath, 'file' | 'virtual'>
 
+/** The saved history of a compaction: its number (`historyFileName`),
+ *  which the marks of the notes name, and the paths of its files, in the
+ *  order of their parts. */
+export interface SavedHistory {
+  number: number
+  files: HistoryPath[]
+}
+
 /** Saves the history of a compaction of the conversation `conversationId`:
- *  the text of `sections`, the sections that the compaction replaces. Gives
- *  the paths of the files, in the order of their parts.
+ *  the text of `sections`, the sections that the compaction replaces, with
+ *  the number of the message of each user section of `numbers`
+ *  (`compactionHistoryFiles`).
  *
  *  A failure fails no compaction: it is logged, the files that were saved
- *  are deleted, and it gives no path, so that the notes name no file. A
+ *  are deleted, and it gives null, so that the notes name no file. A
  *  conversation whose id names no work folder (`conversationWorkFolder`)
  *  gets no history; a missing folder is made. */
-export async function saveCompactionHistory(conversationId: string, sections: readonly Section[]): Promise<HistoryPath[]> {
+export async function saveCompactionHistory(conversationId: string, sections: readonly Section[], numbers: ReadonlyMap<number, number>): Promise<SavedHistory | null> {
   const work = conversationWorkFolder(conversationId)
-  if (work === null) return []
+  if (work === null) return null
   const folder = `${work}/${COMPACTION_HISTORY_FOLDER}`
   const written: HistoryPath[] = []
   try {
     // The folders too: a file cannot take the name of a folder.
     const entries = await Promise.all([false, true].map((folders) => sbp('dez.native/listAppFiles', folder, 'app', { folders }) as Promise<AppFileEntry[]>))
-    const files = compactionHistoryFiles(sections, nextHistoryNumber(entries.flat().map((entry) => entry.name)))
+    const number = nextHistoryNumber(entries.flat().map((entry) => entry.name))
+    const files = compactionHistoryFiles(sections, number, numbers)
     // Only the user can open the folder; a save makes a missing folder
     // with the default mode.
     await sbp('dez.native/createFolder', folder, 'app')
@@ -41,11 +51,11 @@ export async function saveCompactionHistory(conversationId: string, sections: re
       written.push(path)
       await sbp('dez.native/saveAppFile', path.file, text, 'app')
     }
-    return written
+    return { number, files: written }
   } catch (error) {
     console.error('Failed to save the compaction history of a conversation:', error)
     await discardCompactionHistory(written)
-    return []
+    return null
   }
 }
 

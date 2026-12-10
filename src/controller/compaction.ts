@@ -18,8 +18,8 @@ import {
   clipPictureLabel,
   compactionAssets,
   compactionScope,
+  earlierMessageStarts,
   keptTexts,
-  middleMessageStarts,
   openJobInputs,
   type AssetChoice,
 } from '../model/streams/compactionAssets'
@@ -336,7 +336,8 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
   const assets = compactionAssets({ sections, scope, found, places: assetPlaces(sections, found), facts, jobInputs, fileInputs, replySections: input.replySections })
 
   const instruction = compactionInstruction({
-    middleMessages: middleMessageStarts(scope),
+    messages: earlierMessageStarts(scope),
+    finalMessage: scope.final?.number ?? null,
     assetTable: assetTableText(assets),
     apps,
     jobs: input.jobs,
@@ -368,7 +369,8 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     signal.throwIfAborted()
     // After the last stop check: a stop while the history is saved goes to
     // the caller, which discards the result with its files.
-    history = await saveCompactionHistory(input.conversationId, replaced)
+    const saved = await saveCompactionHistory(input.conversationId, replaced, scope.sectionNumbers)
+    history = saved?.files ?? []
     const compacted = compactedSections({
       sections,
       replySectionId,
@@ -379,6 +381,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
       jobs: input.jobs,
       jobInputs,
       history: history.map(({ virtual }) => virtual),
+      historyNumber: saved?.number ?? null,
       cost: input.cost(),
       clipPictures,
       sendImages,

@@ -7,7 +7,7 @@ import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from './compaction'
 import { compactionNotesText, type CompactionNotes, type NotesAsset } from './compactionNotes'
 import { findImageReferences, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
 import { MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from './mediaTags'
-import { bridgedInvoke, evalBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, waitBlock } from './testing'
+import { bridgedInvoke, evalBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, userMessagesData, waitBlock } from './testing'
 import { toolBlockText } from './toolBlocks'
 import type { ModelRef, Section } from './types'
 
@@ -166,9 +166,7 @@ describe('assetPlaces in a compacted conversation', () => {
   it('gives an asset of each message part of the notes, and an asset whose line tells that it is from the user, the user as their origin', () => {
     const line = (id: string, text: string | null): NotesAsset => ({ id, kind: 'image', facts: 'PNG, 800x600, 120 KB', origin: 'from the user', sentence: '', byReply: false, text })
     const notes = compaction([line('a', null), line('c', idImage(PASTED, 'c', true)), FOX_LINE], [], '', {
-      firstMessage: `Like this:\n${idImage(PASTED, 'a')}`,
-      middleMessages: [`And this:\n${idImage(PASTED, 'd')}`],
-      finalMessage: `Now with ${idImage(PASTED, 'e')}`,
+      ...userMessagesData([`Like this:\n${idImage(PASTED, 'a')}`, `And this:\n${idImage(PASTED, 'd')}`, `Now with ${idImage(PASTED, 'e')}`]),
       lastId: 'e',
     })
     const sections = [notes, section('agent', '', PAINTER)]
