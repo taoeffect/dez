@@ -82,13 +82,13 @@ export default sbp('sbp/selectors/register', {
 
   // Deletes a saved conversation (History), its work folder, the record of
   // its open jobs, and closes its tabs. The reply and the jobs of each tab
-  // that goes end too. The stop comes after the delete: the save of a
-  // stopped reply could otherwise write the file again while the delete
-  // runs, and a stop of a tab that is gone saves nothing. The work folder
-  // goes after the stop, so that no late write of a job makes it again. A
-  // delete that failed keeps the tabs, their jobs, and the work folder, and
-  // shows a sticky error toast. Gives whether the conversation is gone, so
-  // that History keeps the row of a conversation that is still there.
+  // that goes end too. The stop comes after the delete, so that a delete
+  // that failed keeps the reply; a stop of a tab that is gone saves
+  // nothing. The work folder goes after the stop, so that no late write of
+  // a job makes it again. A delete that failed keeps the tabs, their jobs,
+  // and the work folder, and shows a sticky error toast. Gives whether the
+  // conversation is gone, so that History keeps the row of a conversation
+  // that is still there.
   async 'dez.controller/deleteConversation' (id: string): Promise<boolean> {
     const tabIds = (sbp('dez.model/tabs/list') as Tab[]).filter((tab) => tab.conversationId === id).map((tab) => tab.id)
     try {

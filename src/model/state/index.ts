@@ -3,6 +3,7 @@
 // functions exported here and from streams.ts); views read reactive state
 // through src/view/modelState.ts.
 import sbp from '@sbp/sbp'
+import '@sbp/okturtles.eventqueue'
 import { watch, type WatchStopHandle } from 'vue'
 import { debounce } from 'turtledash'
 import { streamIsStreaming } from './streams'
@@ -512,6 +513,15 @@ function forgetClosedConversation(conversationId: string): void {
   tabStore.closedTabs = tabStore.closedTabs.filter((entry) => entry.tab.conversationId !== conversationId)
 }
 
+// The saves and the deletes of the file of one conversation run one at a
+// time, in the order of their calls, so that an older save never writes
+// over a newer one, and no save makes the file again after its delete. A
+// task must never await a save or a delete of its own conversation: it
+// would wait for itself.
+function queueConversationFileTask<T>(conversationId: string, task: () => Promise<T>): Promise<T> {
+  return sbp('okTurtles.eventQueue/queueEvent', `dez.model/conversationFile/${conversationId}`, task) as Promise<T>
+}
+
 export function appendTokenToTabSection(tabId: string, sectionId: string, token: string): boolean {
   const section = findTabSection(tabId, sectionId)?.section
   if (!section) return false
@@ -746,7 +756,7 @@ export default sbp('sbp/selectors/register', {
       if (tabStore.closedTabs.length > MAX_CLOSED_TABS) tabStore.closedTabs.shift()
       return null
     }
-    void sbp('dez.persistence/deleteConversation', tab.conversationId).catch(() => {})
+    void queueConversationFileTask(tab.conversationId, () => sbp('dez.persistence/deleteConversation', tab.conversationId) as Promise<void>).catch(() => {})
     return tab.conversationId
   },
 
@@ -1024,14 +1034,22 @@ export default sbp('sbp/selectors/register', {
     }
   },
 
+  // Saves the file of the conversation of the tab. The text is read when
+  // the turn of the save comes (`queueConversationFileTask`), so each save
+  // writes the newest text, and a save after a delete finds no tab and
+  // writes nothing. Never rejects: most callers do not await it.
   async 'dez.model/tabs/save' (tabId: string): Promise<void> {
-    const data = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
-    if (!data) return
-    try {
-      await sbp('dez.persistence/saveConversation', data)
-    } catch (error) {
-      console.error('Failed to save conversation', error)
-    }
+    const conversationId = useTabStore().tabs.find((candidate) => candidate.id === tabId)?.conversationId
+    if (conversationId === undefined) return
+    await queueConversationFileTask(conversationId, async () => {
+      const data = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
+      if (!data) return
+      try {
+        await sbp('dez.persistence/saveConversation', data)
+      } catch (error) {
+        console.error('Failed to save conversation', error)
+      }
+    })
   },
 
   // An open tab is the newest copy of its conversation, and two tabs with one
@@ -1067,35 +1085,39 @@ export default sbp('sbp/selectors/register', {
     return cloneTab(tab) as Tab
   },
 
-  // Deletes the file of the conversation `id`, and closes its tabs. When
-  // the file could not go, it rejects (`dez.persistence/deleteConversation`
-  // logs the error) and changes no tab.
+  // Deletes the file of the conversation `id`, and closes its tabs, in one
+  // task of the file queue of the conversation (`queueConversationFileTask`),
+  // so that a save that waits behind it finds no tab. When the file could
+  // not go, it rejects (`dez.persistence/deleteConversation` logs the
+  // error) and changes no tab.
   async 'dez.model/tabs/deleteConversation' (id: string): Promise<void> {
-    const tabStore = useTabStore()
-    await sbp('dez.persistence/deleteConversation', id)
-    forgetClosedConversation(id)
+    await queueConversationFileTask(id, async () => {
+      const tabStore = useTabStore()
+      await sbp('dez.persistence/deleteConversation', id)
+      forgetClosedConversation(id)
 
-    const matchingTabs = tabStore.tabs.filter((tab) => tab.conversationId === id)
-    for (const tab of matchingTabs) tabStore.replyEnds.delete(tab.id)
-    if (!matchingTabs.length) {
+      const matchingTabs = tabStore.tabs.filter((tab) => tab.conversationId === id)
+      for (const tab of matchingTabs) tabStore.replyEnds.delete(tab.id)
+      if (!matchingTabs.length) {
+        await sbp('dez.model/appState/save')
+        return
+      }
+
+      if (matchingTabs.length === tabStore.tabs.length) {
+        const replacement = createDefaultTab()
+        const model = defaultActiveModel()
+        if (model) replacement.activeModel = model
+        tabStore.tabs = [replacement]
+        tabStore.activeTabId = replacement.id
+        await sbp('dez.model/appState/save')
+        return
+      }
+
+      const deletedActive = matchingTabs.some((tab) => tab.id === tabStore.activeTabId)
+      tabStore.tabs = tabStore.tabs.filter((tab) => tab.conversationId !== id)
+      if (deletedActive) tabStore.activeTabId = tabStore.tabs[0].id
       await sbp('dez.model/appState/save')
-      return
-    }
-
-    if (matchingTabs.length === tabStore.tabs.length) {
-      const replacement = createDefaultTab()
-      const model = defaultActiveModel()
-      if (model) replacement.activeModel = model
-      tabStore.tabs = [replacement]
-      tabStore.activeTabId = replacement.id
-      await sbp('dez.model/appState/save')
-      return
-    }
-
-    const deletedActive = matchingTabs.some((tab) => tab.id === tabStore.activeTabId)
-    tabStore.tabs = tabStore.tabs.filter((tab) => tab.conversationId !== id)
-    if (deletedActive) tabStore.activeTabId = tabStore.tabs[0].id
-    await sbp('dez.model/appState/save')
+    })
   },
 
   async 'dez.model/appState/save' (): Promise<void> {

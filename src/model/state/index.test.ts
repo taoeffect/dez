@@ -42,6 +42,21 @@ const diskConversations = new Map<string, ConversationData>()
 // a file. Reset in beforeEach.
 const missingConversations = new Set<string>()
 
+// Each write and delete of a conversation file that the stub disk did, in
+// order: `save <title>` or `delete`. Reset in beforeEach.
+let diskWrites: string[] = []
+
+// While set, the stub disk holds each conversation write (not a delete)
+// until it settles, as a slow write of a long file does (`holdDisk`). Reset
+// in beforeEach.
+let diskHold: Promise<void> | null = null
+
+function holdDisk (): () => void {
+  let release!: () => void
+  diskHold = new Promise((resolve) => { release = resolve })
+  return release
+}
+
 // What the stub app state load below returns, and each payload that the stub
 // save got. Reset in beforeEach.
 let diskAppState: AppStatePayload = {}
@@ -68,7 +83,9 @@ sbp('sbp/selectors/register', {
     }
   },
   async 'dez.persistence/saveConversation' (data: ConversationData): Promise<void> {
+    if (diskHold) await diskHold
     diskConversations.set(data.id, JSON.parse(JSON.stringify(data)) as ConversationData)
+    diskWrites.push(`save ${data.title}`)
   },
   async 'dez.persistence/loadAppState' (): Promise<AppStatePayload> {
     return structuredClone(diskAppState)
@@ -78,7 +95,10 @@ sbp('sbp/selectors/register', {
     // which structuredClone refuses.
     savedAppStates.push(JSON.parse(JSON.stringify(state)) as AppStatePayload)
   },
-  async 'dez.persistence/deleteConversation' (): Promise<void> {},
+  async 'dez.persistence/deleteConversation' (id: string): Promise<void> {
+    diskConversations.delete(id)
+    diskWrites.push('delete')
+  },
   async 'dez.persistence/loadModelCache' (): Promise<ModelCache> {
     return { providers: {}, version: 1 }
   },
@@ -123,6 +143,8 @@ beforeEach(() => {
   loadCalls = []
   diskConversations.clear()
   missingConversations.clear()
+  diskWrites = []
+  diskHold = null
   diskAppState = {}
   savedAppStates = []
   savedModelCaches = []
@@ -295,6 +317,38 @@ describe('dez.model/tabs/reopenClosed', () => {
     const reopened: string[] = []
     while (reopen()) reopened.push(activeTab().title)
     expect(reopened).toEqual(Array.from({ length: 20 }, (_, index) => `tab ${20 - index}`))
+  })
+})
+
+// A slow disk must not let the saves and the delete of a conversation file
+// land out of order: an older text over a newer one, or a file that a late
+// save makes again after its delete.
+describe('the file queue of a conversation', () => {
+  it('writes each save with the newest text, in call order, and no save after the delete', async () => {
+    const tab = tabWithText('first')
+    const release = holdDisk()
+    const calls = [sbp('dez.model/tabs/save', tab.id), sbp('dez.model/tabs/save', tab.id)]
+    typeText(tab.id, 'second')
+    calls.push(sbp('dez.model/tabs/deleteConversation', tab.conversationId), sbp('dez.model/tabs/save', tab.id))
+    release()
+    await Promise.all(calls)
+
+    expect(diskWrites).toEqual(['save first', 'save second', 'delete'])
+    expect(diskConversations.has(tab.conversationId)).toBe(false)
+    expect(tabs().some((candidate) => candidate.id === tab.id)).toBe(false)
+  })
+
+  it('deletes the file of a tab that the user emptied and closed only after its earlier save', async () => {
+    const tab = tabWithText('saved')
+    const release = holdDisk()
+    const saved = sbp('dez.model/tabs/save', tab.id)
+    typeText(tab.id, '')
+    expect(sbp('dez.model/tabs/close', tab.id)).toBe(tab.conversationId)
+    release()
+    await saved
+
+    await vi.waitFor(() => expect(diskWrites).toEqual(['save saved', 'delete']))
+    expect(diskConversations.has(tab.conversationId)).toBe(false)
   })
 })
 
@@ -539,7 +593,14 @@ describe('the money limit of a tab', () => {
     sbp('dez.model/tabs/setMoneyLimit', typed.id, { usd: 0.5, unknownPrices: true })
     sbp('dez.model/tabs/setMoneyLimit', removed, { usd: 9, unknownPrices: false })
     sbp('dez.model/tabs/setMoneyLimit', removed, null)
-    await vi.waitFor(() => expect(diskConversations.get(typed.conversationId)?.moneyLimit).toStrictEqual({ usd: 0.5, unknownPrices: true }))
+    // The second save of `removed` waits for its first one in the file
+    // queue: the restart below must come after both.
+    const onDisk = (tabId: string) => diskConversations.get(tabNow(tabId).conversationId)
+    await vi.waitFor(() => {
+      expect(onDisk(typed.id)?.moneyLimit).toStrictEqual({ usd: 0.5, unknownPrices: true })
+      expect(onDisk(removed)).toBeDefined()
+      expect(onDisk(removed)).not.toHaveProperty('moneyLimit')
+    })
 
     missingConversations.add(tabNow(empty).conversationId)
     setActivePinia(createPinia())
