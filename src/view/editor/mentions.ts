@@ -2,12 +2,13 @@ import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import { namedMentions, type AssetKind, type MentionSection } from '../../model/chat/assetMentions'
 import { plainLiveText, type PlainLiveText } from '../../model/chat/content'
-import { assetJumps, jumpToAsset, mentionTarget } from './assetJump'
+import { assetJumps, jumpToAsset, mentionTarget, panelMentionTarget } from './assetJump'
 import { assetPreview } from './assetPreview'
 import { compactionBlockEnd } from './compactionBlock'
 import { sectionRolesChanged, sectionTexts } from './lineBlocks'
-import { pressClicks } from './pressClicks'
+import { pressClicks, widgetPressClicks } from './pressClicks'
 import { sectionMemo, sectionSpansField } from './sectionSpans'
+import { panelMentionAt, panelMentionRule } from './toolCalls'
 
 // An `@id` mention (src/model/chat/imageMentions.ts) that names an image, a
 // clip, or a font of the conversation shows as a chip: a small rounded fill
@@ -22,7 +23,10 @@ import { sectionMemo, sectionSpansField } from './sectionSpans'
 //
 // The chips come from `namedMentions` (assetMentions.ts), the rule that a
 // test ties to the request builder. Sections of both roles get them: a
-// reply can name an asset too, and its id reads the same there.
+// reply can name an asset too, and its id reads the same there. The `@id`
+// of an asset in the Job result part of a tool call panel (toolCalls.ts)
+// is a chip of the same look, with the same press and box, while the
+// editor draws its asset (`panelMentionRule`).
 //
 // A rest of the pointer on a chip shows the asset that it names in a box
 // next to the chip (assetPreview.ts), where the asset works as at its
@@ -143,9 +147,29 @@ const mentionClicks = pressClicks(
     !(event.target instanceof Element && event.target.closest('.dez-link')) && mentionTarget(view.state, pressed) !== null,
 )
 
+/** A press on an `@id` of a Job result part shows its asset as a press on
+ *  a mention does. */
+const panelMentionClicks = widgetPressClicks(
+  panelMentionAt,
+  (pressed, released) => released.element === pressed.element,
+  (view, released) => {
+    const target = panelMentionTarget(view.state, released.mention)
+    if (target) jumpToAsset(view, target)
+  },
+)
+
 /** The mention chips of the thread editor (`buildState()` in
- *  `ThreadEditor.vue`), with their preview boxes and their clicks. The
- *  state needs `sectionsField`. The CSS is in `dezTheme`. */
+ *  `ThreadEditor.vue`), with their preview boxes and their clicks, and the
+ *  chips of the `@id`s of the Job result parts of the tool call panels.
+ *  The state needs `sectionsField`. The CSS is in `dezTheme`. */
 export function mentionChips(): Extension {
-  return [sectionSpansField, mentionDecorationsField, assetPreview(), mentionClicks, assetJumps()]
+  return [
+    sectionSpansField,
+    mentionDecorationsField,
+    assetPreview(),
+    mentionClicks,
+    panelMentionRule.of((state, mention) => panelMentionTarget(state, mention) !== null),
+    panelMentionClicks,
+    assetJumps(),
+  ]
 }

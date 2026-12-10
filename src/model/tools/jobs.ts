@@ -302,7 +302,11 @@ export function madeAssetText(kind: JobAssetKind, id: string): string {
 // `madeAssetText`, with the id as its one group.
 const MADE_ASSET_SOURCE = `Made the (?:${ASSET_NAME_SOURCE}) @([a-z]+)`
 const MADE_ASSET_LINE_START = new RegExp(`^${MADE_ASSET_SOURCE}\\b`, 'gm')
-const MADE_ASSET_LINE = new RegExp(`^${MADE_ASSET_SOURCE}\\b`)
+// `madeAssetText` at the start of a line, with the name of the kind and the
+// id as its groups.
+const MADE_ASSET_LINE = new RegExp(`^Made the (${ASSET_NAME_SOURCE}) @([a-z]+)\\b`)
+
+const JOB_ASSET_KIND_BY_NAME = new Map(Object.entries(ASSET_NAMES).map(([kind, name]) => [name, kind as JobAssetKind]))
 
 /** The ids of the assets that a tool result names with `madeAssetText`, in
  *  text order. Only that sentence start counts, not any `@id` word: a
@@ -361,8 +365,8 @@ export interface JobResultParts {
   /** The job's own text (`jobOwnText`), then the lines of the assets that
    *  the reply did not take. */
   text: string
-  /** The ids of the assets that the reply took, in text order. */
-  assetIds: string[]
+  /** The assets that the reply took, in text order. */
+  assets: { kind: JobAssetKind, id: string }[]
 }
 
 /** The `JobResultParts` of `resultText`. Only the lines of the assets at
@@ -371,13 +375,14 @@ export function jobResultParts(resultText: string): JobResultParts {
   const lines = resultText.split('\n')
   const start = assetLinesStart(lines)
   const kept = lines.slice(0, start)
-  const assetIds: string[] = []
+  const assets: JobResultParts['assets'] = []
   for (const line of lines.slice(start)) {
-    const id = MADE_ASSET_LINE.exec(line)?.[1]
-    if (id === undefined) kept.push(line)
-    else assetIds.push(id)
+    const match = MADE_ASSET_LINE.exec(line)
+    const kind = match && JOB_ASSET_KIND_BY_NAME.get(match[1])
+    if (match && kind) assets.push({ kind, id: match[2] })
+    else kept.push(line)
   }
-  return { text: kept.join('\n'), assetIds }
+  return { text: kept.join('\n'), assets }
 }
 
 /** The result of one job, as a `jobs_wait` result gives it. */

@@ -2,7 +2,7 @@ import type { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { compactionBlockText } from '../../model/chat/compaction'
 import { hiddenClip, hiddenImage, invokeBlock } from '../../model/chat/testing'
-import { mentionTarget } from './assetJump'
+import { mentionTarget, panelMentionTarget } from './assetJump'
 import { shownMentions } from './mentions'
 import { createState, fontTag, joinSections, keptClip, keptFont, keptImage, RED, SONG } from './testing'
 
@@ -101,5 +101,43 @@ describe('mentionTarget', () => {
       { from: doc.indexOf(keptFont('f')), holder: { kind: 'compaction', row: 1 } },
       { from: doc.indexOf(keptClip('l')), holder: { kind: 'compaction', row: 2 } },
     ])
+  })
+})
+
+describe('panelMentionTarget', () => {
+  it('gives an asset of a later section than the call: the reply that took the job result', () => {
+    const texts = ['ask', [INVOKE, '', 'Working.'].join('\n'), 'Go on.', ['Done.', '', RED].join('\n')]
+    const state = createState(texts, ['user', 'agent', 'user', 'agent'])
+
+    expect(panelMentionTarget(state, { id: 'a', kind: 'image' })).toStrictEqual({ from: joinSections(texts).indexOf(RED), holder: null })
+  })
+
+  it('gives a hidden image and a hidden clip as their rows of the panel of the call that started their job', () => {
+    const texts = ['ask', [INVOKE, '', IMAGE, '', CLIP, '', 'Done.'].join('\n')]
+    const doc = joinSections(texts)
+    const state = createState(texts, ['user', 'agent'])
+    const call = { kind: 'call', id: 'call_1', from: doc.indexOf(INVOKE) }
+
+    expect(panelMentionTarget(state, { id: 'b', kind: 'image' })).toStrictEqual({ from: doc.indexOf(IMAGE), holder: { ...call, row: 0 } })
+    expect(panelMentionTarget(state, { id: 'c', kind: 'audio' })).toStrictEqual({ from: doc.indexOf(CLIP), holder: { ...call, row: 1 } })
+  })
+
+  it('gives a kept asset of the compaction block as its row of the kept assets', () => {
+    const notes = ['Notes.', '', keptImage('k'), '', keptClip('l')].join('\n')
+    const texts = [compactionBlockText({ count: 1, lastId: 'z', pictures: [] }, notes), 'Go on.']
+
+    expect(panelMentionTarget(createState(texts, ['agent', 'user']), { id: 'l', kind: 'audio' })).toStrictEqual({
+      from: joinSections(texts).indexOf(keptClip('l')),
+      holder: { kind: 'compaction', row: 1 },
+    })
+  })
+
+  it('gives nothing for an id that no drawn asset has, or that an asset of another kind has', () => {
+    const texts = ['ask', [INVOKE, '', 'Done.', '', SONG].join('\n')]
+    const state = createState(texts, ['user', 'agent'])
+
+    expect(panelMentionTarget(state, { id: 'b', kind: 'audio' })).not.toBeNull()
+    expect(panelMentionTarget(state, { id: 'b', kind: 'video' })).toBeNull()
+    expect(panelMentionTarget(state, { id: 'a', kind: 'image' })).toBeNull()
   })
 })

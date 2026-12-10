@@ -1,11 +1,11 @@
-import { Prec, type EditorState, type Extension } from '@codemirror/state'
+import { Prec, type ChangeDesc, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin, keymap, type PluginValue, type Rect, type ViewUpdate } from '@codemirror/view'
 import type { AssetKind } from '../../model/chat/assetMentions'
 import { confirmRequest } from '../confirm/request'
 import { sameModelFacts } from '../modelLabel'
 import { editorSizePx, sectionsField } from '../thread/cmEditor'
 import { modelDisplayNames } from '../thread/modelChip'
-import { mentionTarget, type AssetTarget } from './assetJump'
+import { mentionTarget, panelMentionTarget, type AssetTarget } from './assetJump'
 import { compactionChipData } from './compactionChip'
 import type { AssetPlace } from './drawnAssets'
 import { focusKeepingScroll } from './focus'
@@ -14,13 +14,15 @@ import { shownImageAt, updateImageModel } from './images'
 import { shownFontAt } from './fonts'
 import { destroyPlayer, isInSelectableTooltip, samePlayerFacts, shownClipAt, updatePlayer } from './media'
 import { mentionAt, type ShownMention } from './mentions'
-import { createPanelAssetElement, drawnAssetKey, renderedToolCalls, type PanelAsset } from './toolCalls'
+import { createPanelAssetElement, drawnAssetKey, panelMentionAt, renderedToolCalls, type PanelAsset, type PanelMention } from './toolCalls'
 
-// When the pointer rests on a mention chip (mentions.ts), a box shows the
-// asset that the chip names, next to the chip: the same image, player, or
-// font card that the editor draws at the asset's place or in the panel of
-// its chip, with its toolbar, its menu, its zoom, and its trash, and a clip
-// plays in it. A click on the chip still goes to the asset (assetJump.ts).
+// When the pointer rests on a mention chip (mentions.ts), or on the chip of
+// an `@id` in the Job result part of a tool call panel (`panelMentionAt`),
+// a box shows the asset that the chip names, next to the chip: the same
+// image, player, or font card that the editor draws at the asset's place
+// or in the panel of its chip, with its toolbar, its menu, its zoom, and
+// its trash, and a clip plays in it. A click on the chip still goes to the
+// asset (assetJump.ts).
 //
 // The box is Dez's own layer, not a CodeMirror tooltip: CM hides a hover
 // tooltip as soon as the pointer is off its rect, and its tooltips draw
@@ -47,8 +49,13 @@ export interface PreviewAsset {
 /** What the box of `mention` shows in `state`; null when the editor draws
  *  no asset for the mention (`mentionTarget`). */
 export function mentionPreviewAsset(state: EditorState, mention: Pick<ShownMention, 'from' | 'id' | 'kind'>): PreviewAsset | null {
-  const target = mentionTarget(state, mention)
-  const asset = target && targetAsset(state, target, mention.kind)
+  return previewAsset(state, mentionTarget(state, mention), mention.kind)
+}
+
+// What the box of a chip whose asset is `target`, of the kind `kind`,
+// shows in `state`.
+function previewAsset(state: EditorState, target: AssetTarget | null, kind: AssetKind): PreviewAsset | null {
+  const asset = target && targetAsset(state, target, kind)
   return target && asset ? { target, asset } : null
 }
 
@@ -146,12 +153,59 @@ const ASSET_MIN_HEIGHT_PX = 80
 /** The length of the entrance of the box. */
 const ENTRANCE_MS = 140
 
-/** A mention, by what stays the same for it across doc changes that keep
- *  it (with `from` mapped through them). */
-type MentionKey = Pick<ShownMention, 'from' | 'id' | 'kind'>
+/** A chip whose rest shows a box: a mention of the doc text, by its range,
+ *  or an `@id` of the Job result part of an open tool call panel, by its
+ *  element (`panelMentionAt`). */
+type PreviewChip =
+  | { place: 'text', mention: ShownMention }
+  | { place: 'panel', element: HTMLElement, mention: PanelMention }
 
-function sameMention(a: MentionKey, b: MentionKey): boolean {
-  return a.from === b.from && a.id === b.id && a.kind === b.kind
+/** Whether `a` and `b` are one chip: a text mention by its start (mapped
+ *  through the doc changes since), its id, and its kind; a panel chip by
+ *  its element. */
+function sameChip(a: PreviewChip, b: PreviewChip): boolean {
+  if (a.place === 'panel') return b.place === 'panel' && a.element === b.element
+  return b.place === 'text' && a.mention.from === b.mention.from && a.mention.id === b.mention.id && a.mention.kind === b.mention.kind
+}
+
+/** `chip` after the doc changes `changes`: a text mention moves with its
+ *  text. */
+function mapChip(chip: PreviewChip, changes: ChangeDesc): PreviewChip {
+  if (chip.place === 'panel') return chip
+  const { mention } = chip
+  return { place: 'text', mention: { ...mention, from: changes.mapPos(mention.from, 1), to: changes.mapPos(mention.to, -1) } }
+}
+
+/** `chip` as `state` has it: the text mention at its start, when it has
+ *  the id and the kind of `chip`; null when it is gone. A panel chip is its
+ *  element: the box checks its asset (`chipPreviewAsset`) and its place
+ *  (`readChipRect`). */
+function currentChip(state: EditorState, chip: PreviewChip): PreviewChip | null {
+  if (chip.place === 'panel') return chip
+  const mention = mentionAt(state, chip.mention.from, 1)
+  return mention && mention.id === chip.mention.id && mention.kind === chip.mention.kind ? { place: 'text', mention } : null
+}
+
+/** What the box of `chip` shows in `state`: the asset that a click on the
+ *  chip goes to (`mentionTarget`, `panelMentionTarget`), as its place or
+ *  its panel draws it; null when the editor draws none. */
+function chipPreviewAsset(state: EditorState, chip: PreviewChip): PreviewAsset | null {
+  return chip.place === 'text' ? mentionPreviewAsset(state, chip.mention) : previewAsset(state, panelMentionTarget(state, chip.mention), chip.mention.kind)
+}
+
+/** The rect of `chip` in the window; null when it is not drawn. A text
+ *  mention can wrap: its rect then holds both of its lines. */
+function readChipRect(view: EditorView, chip: PreviewChip): Rect | null {
+  if (chip.place === 'panel') return chip.element.isConnected ? chip.element.getBoundingClientRect() : null
+  const start = view.coordsAtPos(chip.mention.from, 1)
+  const end = view.coordsAtPos(chip.mention.to, -1)
+  if (!start || !end) return null
+  return {
+    left: Math.min(start.left, end.left),
+    right: Math.max(start.right, end.right),
+    top: Math.min(start.top, end.top),
+    bottom: Math.max(start.bottom, end.bottom),
+  }
 }
 
 /** The bottom of the part of the scroller that the find dropdown covers,
@@ -168,7 +222,7 @@ function contains(rect: Rect | null, x: number, y: number): boolean {
 
 /** A box that waits for its chip's rest time. */
 interface Pending {
-  mention: MentionKey
+  chip: PreviewChip
   /** The chip element under the pointer. */
   element: Element
   timer: number
@@ -176,7 +230,7 @@ interface Pending {
 
 /** The box that shows. */
 interface Shown {
-  mention: ShownMention
+  chip: PreviewChip
   /** `drawnAssetKey` of the asset: the box closes when it changes. */
   key: string
   asset: PanelAsset
@@ -187,7 +241,8 @@ interface Shown {
   ready: boolean
   revealed: boolean
   side: PreviewSide | null
-  chip: Rect | null
+  /** The rect of `chip` at the last place of the box. */
+  chipRect: Rect | null
   bridge: Rect | null
   /** The max sizes of the asset that the box has now (CSS values). */
   caps: string
@@ -220,15 +275,21 @@ class AssetPreview implements PluginValue {
   shown: Shown | null = null
   /** The chip that the user pressed: it shows no box again until the
    *  pointer leaves it. */
-  private pressed: MentionKey | null = null
+  private pressed: PreviewChip | null = null
 
-  constructor(private readonly view: EditorView) {}
+  constructor(private readonly view: EditorView) {
+    // Listeners of the DOM, not CM's handlers: CM's handlers see no event
+    // in a widget that takes its own events (`WidgetType.ignoreEvent`),
+    // and the `@id` chips of a tool call panel are in one.
+    view.contentDOM.addEventListener('mousemove', this.onEditorMove)
+    view.contentDOM.addEventListener('mousedown', this.onEditorPress)
+  }
 
   update(update: ViewUpdate): void {
     if (update.docChanged) {
       const { changes } = update
-      if (this.pending) this.pending.mention = { ...this.pending.mention, from: changes.mapPos(this.pending.mention.from, 1) }
-      if (this.pressed) this.pressed = { ...this.pressed, from: changes.mapPos(this.pressed.from, 1) }
+      if (this.pending) this.pending.chip = mapChip(this.pending.chip, changes)
+      if (this.pressed) this.pressed = mapChip(this.pressed, changes)
     }
     const shown = this.shown
     if (!shown) return
@@ -240,33 +301,35 @@ class AssetPreview implements PluginValue {
   }
 
   destroy(): void {
+    this.view.contentDOM.removeEventListener('mousemove', this.onEditorMove)
+    this.view.contentDOM.removeEventListener('mousedown', this.onEditorPress)
     this.cancelPending()
     this.hide()
   }
 
   /** The pointer moves in `contentDOM`: a rest on a chip shows its box. */
-  onEditorMove(event: MouseEvent): void {
+  private readonly onEditorMove = (event: MouseEvent): void => {
     const hovered = event.buttons === 0 ? this.chipAt(event.target) : null
     if (!hovered) {
       this.cancelPending()
       if (event.buttons === 0) this.pressed = null
       return
     }
-    const { mention, element } = hovered
-    if (this.pressed && sameMention(this.pressed, mention)) return
+    const { chip, element } = hovered
+    if (this.pressed && sameChip(this.pressed, chip)) return
     this.pressed = null
     // While a box shows, the window's listener takes the moves
     // (`onPointerMove`).
-    if (this.shown || (this.pending && sameMention(this.pending.mention, mention))) return
+    if (this.shown || (this.pending && sameChip(this.pending.chip, chip))) return
     this.cancelPending()
-    this.pending = { mention, element, timer: window.setTimeout(() => this.showPending(), SHOW_DELAY_MS) }
+    this.pending = { chip, element, timer: window.setTimeout(() => this.showPending(), SHOW_DELAY_MS) }
   }
 
   /** A press in `contentDOM`: a box that waits does not show, and the
    *  pressed chip shows none until the pointer leaves it. */
-  onEditorPress(event: MouseEvent): void {
+  private readonly onEditorPress = (event: MouseEvent): void => {
     this.cancelPending()
-    this.pressed = this.chipAt(event.target)?.mention ?? null
+    this.pressed = this.chipAt(event.target)?.chip ?? null
   }
 
   /** Escape: closes the box, unless a layer over it (the image zoom, the
@@ -292,11 +355,14 @@ class AssetPreview implements PluginValue {
     })
   }
 
-  // The chip of `target`, an element in `contentDOM`, and that element.
-  private chipAt(target: EventTarget | null): { mention: ShownMention, element: Element } | null {
+  // The chip of `target`, an element in `contentDOM`, and the element of
+  // the chip.
+  private chipAt(target: EventTarget | null): { chip: PreviewChip, element: Element } | null {
+    const panel = panelMentionAt(this.view, target)
+    if (panel) return { chip: { place: 'panel', ...panel }, element: panel.element }
     const element = target instanceof Element && this.view.contentDOM.contains(target) ? target.closest('.dez-mention') : null
     const mention = element && mentionAt(this.view.state, this.view.posAtDOM(element), 1)
-    return element && mention ? { mention, element } : null
+    return element && mention ? { chip: { place: 'text', mention }, element } : null
   }
 
   private cancelPending(): void {
@@ -310,32 +376,32 @@ class AssetPreview implements PluginValue {
     const { pending } = this
     this.pending = null
     if (!pending || !pending.element.isConnected || !pending.element.matches(':hover')) return
-    const mention = mentionAt(this.view.state, pending.mention.from, 1)
-    if (mention && sameMention(mention, pending.mention)) this.show(mention)
+    const chip = currentChip(this.view.state, pending.chip)
+    if (chip && sameChip(chip, pending.chip)) this.show(chip)
   }
 
-  private show(mention: ShownMention): void {
+  private show(chip: PreviewChip): void {
     const { view } = this
-    const found = mentionPreviewAsset(view.state, mention)
+    const found = chipPreviewAsset(view.state, chip)
     this.hide()
     if (!found) return
     const { asset } = found
     const box = document.createElement('div')
     box.className = 'dez-asset-preview'
     box.setAttribute('role', 'group')
-    box.setAttribute('aria-label', `Preview of @${mention.id}`)
+    box.setAttribute('aria-label', `Preview of @${chip.mention.id}`)
     // The Save, the Delete, and the trash of the asset find its text by
-    // this: the mention's asset in the state of now. Null once the box is
+    // this: the chip's asset in the state of now. Null once the box is
     // gone, as for a widget that left the doc.
     let shown: Shown | null = null
-    const place: AssetPlace = () => shown !== null && this.shown === shown ? mentionPreviewAsset(view.state, shown.mention)?.target.from ?? null : null
+    const place: AssetPlace = () => shown !== null && this.shown === shown ? chipPreviewAsset(view.state, shown.chip)?.target.from ?? null : null
     // The box holds one player, in the view: its clip loads at once (no
     // scroll box).
     const root = createPanelAssetElement(view, asset, place, null)
     box.append(root)
     const caps = this.writeCaps(box, editorSizePx(ASSET_MAX_WIDTH_PX), editorSizePx(ASSET_MAX_HEIGHT_PX))
     const record: Shown = {
-      mention,
+      chip,
       key: drawnAssetKey(asset),
       asset,
       box,
@@ -346,7 +412,7 @@ class AssetPreview implements PluginValue {
       ready: asset.kind !== 'image' || root.querySelector<HTMLElement>('.dez-image__img')?.style.getPropertyValue('--dez-image-width') !== '',
       revealed: false,
       side: null,
-      chip: null,
+      chipRect: null,
       bridge: null,
       caps,
       hideTimer: null,
@@ -376,8 +442,8 @@ class AssetPreview implements PluginValue {
         return
       }
       // A move onto another chip shows that chip's box at once.
-      const other = this.chipAt(event.target)?.mention
-      if (other && !sameMention(other, shown.mention)) this.show(other)
+      const other = this.chipAt(event.target)?.chip
+      if (other && !sameChip(other, shown.chip)) this.show(other)
       else this.armHide(shown)
     }
     const onPointerDown = (event: PointerEvent): void => {
@@ -391,7 +457,7 @@ class AssetPreview implements PluginValue {
       // too: its jump still goes). A press on the image zoom or on the
       // confirm prompt (of the trash of the asset) is for that layer.
       if (isImageZoomOpen() || confirmRequest.value !== null) return
-      this.pressed = this.chipAt(event.target)?.mention ?? null
+      this.pressed = this.chipAt(event.target)?.chip ?? null
       this.hide()
     }
     const onPressEnd = (): void => {
@@ -459,7 +525,7 @@ class AssetPreview implements PluginValue {
 
   // The hover region of the box: the chip, the box, and the bridge.
   private inRegion(shown: Shown, x: number, y: number): boolean {
-    return contains(shown.chip, x, y) || contains(shown.bridge, x, y) || contains(shown.box.getBoundingClientRect(), x, y)
+    return contains(shown.chipRect, x, y) || contains(shown.bridge, x, y) || contains(shown.box.getBoundingClientRect(), x, y)
   }
 
   // Starts the grace time of the box, which closes it at its end, unless
@@ -496,22 +562,22 @@ class AssetPreview implements PluginValue {
   }
 
   // The doc, the roles, or the model names changed: the box follows its
-  // mention, and the asset in it changes in place. It closes when the
-  // mention is gone or names another asset now. Only a changed fact goes
-  // to the drawn asset, as the widgets do (`ImageWidget.eq`,
-  // `samePlayerFacts`): each stream token and each key comes here, and a
-  // new model label would end the tooltip that shows on the old one. A
-  // font card has no fact to change: its key holds all that it shows.
+  // chip, and the asset in it changes in place. It closes when the chip is
+  // gone or names another asset now. Only a changed fact goes to the drawn
+  // asset, as the widgets do (`ImageWidget.eq`, `samePlayerFacts`): each
+  // stream token and each key comes here, and a new model label would end
+  // the tooltip that shows on the old one. A font card has no fact to
+  // change: its key holds all that it shows.
   private follow(shown: Shown, update: ViewUpdate): boolean {
-    const mention = mentionAt(update.state, update.changes.mapPos(shown.mention.from, 1), 1)
-    const found = mention && mention.id === shown.mention.id && mention.kind === shown.mention.kind ? mentionPreviewAsset(update.state, mention) : null
-    if (!mention || !found || drawnAssetKey(found.asset) !== shown.key) {
+    const chip = currentChip(update.state, mapChip(shown.chip, update.changes))
+    const found = chip && chipPreviewAsset(update.state, chip)
+    if (!chip || !found || drawnAssetKey(found.asset) !== shown.key) {
       this.hide()
       return false
     }
     const before = shown.asset
     const after = found.asset
-    shown.mention = mention
+    shown.chip = chip
     shown.asset = after
     if (after.kind === 'image') {
       if (before.kind !== 'image' || !sameModelFacts(before.model, after.model)) updateImageModel(shown.root, after.model)
@@ -525,16 +591,8 @@ class AssetPreview implements PluginValue {
   // scroller: the box closes then.
   private readLayout(shown: Shown): Layout | null {
     const { view } = this
-    const start = view.coordsAtPos(shown.mention.from, 1)
-    const end = view.coordsAtPos(shown.mention.to, -1)
-    if (!start || !end) return null
-    // A chip can wrap: its rect then holds both of its lines.
-    const chip = {
-      left: Math.min(start.left, end.left),
-      right: Math.max(start.right, end.right),
-      top: Math.min(start.top, end.top),
-      bottom: Math.max(start.bottom, end.bottom),
-    }
+    const chip = readChipRect(view, shown.chip)
+    if (!chip) return null
     const scroller = view.scrollDOM.getBoundingClientRect()
     const visibleTop = scroller.top + scrollMarginTop(view)
     if (chip.bottom <= visibleTop || chip.top >= scroller.bottom) return null
@@ -574,7 +632,7 @@ class AssetPreview implements PluginValue {
     shown.box.style.left = `${place.left}px`
     shown.box.style.top = `${place.top}px`
     shown.side = place.side
-    shown.chip = chip
+    shown.chipRect = chip
     shown.bridge = place.bridge
     // New max sizes give the box a new size: it shows at the place of
     // that size, at the next measure.
@@ -607,12 +665,6 @@ class AssetPreview implements PluginValue {
 
 const assetPreviewPlugin = ViewPlugin.fromClass(AssetPreview, {
   eventHandlers: {
-    mousemove(event) {
-      this.onEditorMove(event)
-    },
-    mousedown(event) {
-      this.onEditorPress(event)
-    },
     scroll() {
       if (this.shown) this.measure()
     },

@@ -184,19 +184,19 @@ describe('jobOwnText', () => {
 })
 
 describe('jobResultParts', () => {
-  it('gives the ids of the assets that the reply took, and keeps the lines of the ones that it did not after the text', () => {
+  it('gives the assets that the reply took, and keeps the lines of the ones that it did not after the text', () => {
     const assets = [{ kind: 'image', id: 'c' }, { kind: 'audio', id: null }, { kind: 'video', id: 'd', handle: '&2' }] as const
 
     expect(jobResultParts(jobResultText('Done.\nTwo lines.', assets))).toStrictEqual({
       text: 'Done.\nTwo lines.\nThe reply stopped before Dez could add the audio clip of this job to it, so there is no new audio clip.',
-      assetIds: ['c', 'd'],
+      assets: [{ kind: 'image', id: 'c' }, { kind: 'video', id: 'd' }],
     })
-    expect(jobResultParts(jobResultText('', [{ kind: 'image', id: 'c' }]))).toStrictEqual({ text: '', assetIds: ['c'] })
-    expect(jobResultParts(jobResultText('A long answer.', []))).toStrictEqual({ text: 'A long answer.', assetIds: [] })
+    expect(jobResultParts(jobResultText('', [{ kind: 'audio', id: 'c' }]))).toStrictEqual({ text: '', assets: [{ kind: 'audio', id: 'c' }] })
+    expect(jobResultParts(jobResultText('A long answer.', []))).toStrictEqual({ text: 'A long answer.', assets: [] })
   })
 
   it('reads no line of the text that only looks like the line of an asset', () => {
-    expect(jobResultParts('Made the image @c.\nIt is blue.')).toStrictEqual({ text: 'Made the image @c.\nIt is blue.', assetIds: [] })
+    expect(jobResultParts('Made the image @c.\nIt is blue.')).toStrictEqual({ text: 'Made the image @c.\nIt is blue.', assets: [] })
   })
 })
 

@@ -1,5 +1,5 @@
 import sbp from '@sbp/sbp'
-import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
+import { Facet, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { createApp, h, shallowRef, type App, type ShallowRef } from 'vue'
 import type { BridgedCalls, BridgedCallStatus } from '../../model/chat/bridgedCalls'
@@ -14,7 +14,7 @@ import { isRecord } from '../../model/providers/modelParsing'
 import type { ModelDisplayNames, ModelInfo } from '../../model/providers/types'
 import { isRoundLimitResult } from '../../model/streams/toolRound'
 import type { LiveTimes } from '../../model/streams/types'
-import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, jobResultParts, NO_JOB_OUTPUT_TEXT, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
+import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, jobResultParts, NO_JOB_OUTPUT_TEXT, type JobAssetKind, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
 import { JS_EVAL_CODE_PARAMETER, JS_EVAL_TOOL } from '../../model/tools/jsEval'
 import { awaitedJobsText, isIntermediateCall, toolDefinition } from '../../model/tools/registry'
 import type { ToolArguments, ToolArgumentValue } from '../../model/tools/types'
@@ -57,6 +57,13 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 // The panel of a `js_eval` call shows its code in a field of its own, and
 // after the result the tool calls that the code made (`BridgedCalls`),
 // which show nowhere else.
+//
+// The panel of a call that started jobs shows the results that later
+// `jobs_wait` blocks gave (`RenderedToolCall.jobResults`). There each
+// `@id` of an asset that the reply took from a job is a mention chip while
+// the editor draws the asset (`panelMentionRule`): a press goes to the
+// asset, and a rest of the pointer shows it in a box, as for a mention in
+// the text.
 //
 // The chip of an intermediate call (`IntermediateCall`) also has an eye, a
 // symbol for the type of what the call made, and a label; its panel shows
@@ -550,6 +557,10 @@ export const PANEL_CLASS = 'dez-tool-call__panel'
 export const HEADING_CLASS = 'dez-tool-call__heading'
 const RESULT_CLASS = 'dez-tool-call__result'
 const JOB_RESULTS_CLASS = 'dez-tool-call__job-results'
+const JOB_ASSET_CLASS = 'dez-tool-call__job-asset'
+// The class of a mention chip (mentions.ts). An `@id` of a Job result part
+// has it while it names an asset that the editor draws.
+const MENTION_CLASS = 'dez-mention'
 const RESULT_TEXT_CLASS = 'dez-tool-call__result-text'
 const INTERMEDIATE_CLASS = 'dez-tool-call__intermediate'
 const HIDDEN_PART_CLASS = 'dez-tool-call__hidden'
@@ -1171,6 +1182,45 @@ function createBridgedCalls({ calls, more }: BridgedCalls): HTMLElement[] {
   return [span(HEADING_CLASS, 'Tool calls of the code'), list]
 }
 
+/** An `@id` of the Job result part of a panel: an asset that the reply
+ *  took from a job (`jobResultParts`). */
+export interface PanelMention {
+  id: string
+  kind: JobAssetKind
+}
+
+type PanelMentionRule = (state: EditorState, mention: PanelMention) => boolean
+
+/** Whether the editor draws the asset that an `@id` of a Job result part
+ *  names. The mention chips give the rule (`mentionChips()`): with it, such
+ *  an id is a mention chip, which a press and a rest of the pointer take.
+ *  With no rule, every id is plain text. */
+export const panelMentionRule = Facet.define<PanelMentionRule, PanelMentionRule | null>({ combine: (rules) => rules[0] ?? null })
+
+/** The asset that each drawn `@id` element of a Job result part names. */
+const panelMentions = new WeakMap<Element, PanelMention>()
+
+/** The `@id` of a Job result part of `view` whose element holds `target`,
+ *  and that element, when the id is a mention chip
+ *  (`markPanelMentions`); null for any other target. */
+export function panelMentionAt(view: EditorView, target: EventTarget | null): { element: HTMLElement, mention: PanelMention } | null {
+  const element = target instanceof Element ? target.closest<HTMLElement>(`.${JOB_ASSET_CLASS}.${MENTION_CLASS}`) : null
+  const mention = element && view.contentDOM.contains(element) ? panelMentions.get(element) : undefined
+  return element && mention ? { element, mention } : null
+}
+
+// Gives each `@id` of the Job result parts in `root` the class of a mention
+// chip while it names an asset that the editor draws in `state`
+// (`panelMentionRule`), and takes the class off when it does not: an id
+// whose asset is gone is plain text, with no press and no box.
+function markPanelMentions(state: EditorState, root: ParentNode): void {
+  const rule = state.facet(panelMentionRule)
+  for (const element of root.querySelectorAll(`.${JOB_ASSET_CLASS}`)) {
+    const mention = panelMentions.get(element)
+    element.classList.toggle(MENTION_CLASS, rule !== null && mention !== undefined && rule(state, mention))
+  }
+}
+
 // The key of the drawn element of a job result (`DrawnRow.key`): each
 // part of the result that `createJobResult` draws.
 function jobResultKey({ id, status, text, durationMs }: JobResult): string {
@@ -1193,31 +1243,33 @@ function createJobResult(result: JobResult): HTMLElement {
     title.appendChild(time)
   }
   item.appendChild(title)
-  const { text, assetIds } = jobResultParts(result.text)
-  if (text.trim() !== '' || assetIds.length === 0) {
+  const { text, assets } = jobResultParts(result.text)
+  if (text.trim() !== '' || assets.length === 0) {
     const field = createField(text, `Result of job ${result.id}`, NO_JOB_OUTPUT_TEXT)
     if (result.status !== 'finished') field.setAttribute('data-error', '')
     item.appendChild(field)
   }
-  if (assetIds.length > 0) {
-    const assets = span('dez-tool-call__job-assets')
-    for (const id of assetIds) {
-      const asset = span('dez-tool-call__job-asset', `@${id}`)
-      asset.setAttribute('data-asset-id', id)
-      assets.appendChild(asset)
+  if (assets.length > 0) {
+    const list = span('dez-tool-call__job-assets')
+    for (const asset of assets) {
+      const element = span(JOB_ASSET_CLASS, `@${asset.id}`)
+      element.setAttribute('data-asset-id', asset.id)
+      panelMentions.set(element, asset)
+      list.appendChild(element)
     }
-    item.appendChild(assets)
+    item.appendChild(list)
   }
   return item
 }
 
 /** Draws `results`, the job results of a call
  *  (`RenderedToolCall.jobResults`), in `part`, the Job result part of its
- *  open panel: a heading, then each result (`createJobResult`). A result
- *  that stays keeps its element (`drawRows`), so a result that comes
- *  during the reply leaves the selection and the focus of the fields of
- *  the others. With no result the part is empty, and its CSS hides it. */
-function renderJobResults(part: HTMLElement, results: readonly JobResult[]): void {
+ *  open panel: a heading, then each result (`createJobResult`), with the
+ *  mention chips of `state` (`markPanelMentions`). A result that stays
+ *  keeps its element (`drawRows`), so a result that comes during the reply
+ *  leaves the selection and the focus of the fields of the others. With no
+ *  result the part is empty, and its CSS hides it. */
+function renderJobResults(state: EditorState, part: HTMLElement, results: readonly JobResult[]): void {
   if (results.length === 0) {
     part.replaceChildren()
     return
@@ -1226,6 +1278,7 @@ function renderJobResults(part: HTMLElement, results: readonly JobResult[]): voi
   const [heading, list] = part.children
   heading.textContent = results.length > 1 ? 'Job results' : 'Job result'
   drawRows(list as HTMLElement, results.map((result) => ({ key: jobResultKey(result), create: () => createJobResult(result) })))
+  markPanelMentions(state, part)
 }
 
 function createPanel(view: EditorView, call: RenderedToolCall): HTMLElement {
@@ -1242,7 +1295,7 @@ function createPanel(view: EditorView, call: RenderedToolCall): HTMLElement {
   // The Job result part is always there, as a result can come while the
   // panel is open (`ToolCallWidget.updateDOM`).
   const jobResults = span(JOB_RESULTS_CLASS)
-  renderJobResults(jobResults, call.jobResults)
+  renderJobResults(view.state, jobResults, call.jobResults)
   panel.append(span(HEADING_CLASS, 'Result'), result, jobResults)
   if (call.pictures) panel.append(...createPictures(view, call.pictures, call.pictures.length > 1 ? 'Pictures' : 'Picture', callPictureChip(view, call)))
   if (call.bridged) panel.append(...createBridgedCalls(call.bridged))
@@ -1350,7 +1403,7 @@ class ToolCallWidget extends WidgetType {
     if (panel) {
       renderIntermediatePart(view, panel, this.call)
       const jobResults = panel.querySelector<HTMLElement>(`:scope > .${JOB_RESULTS_CLASS}`)
-      if (jobResults) renderJobResults(jobResults, this.call.jobResults)
+      if (jobResults) renderJobResults(view.state, jobResults, this.call.jobResults)
     }
     // The panel can have a new height.
     measureLineHeights(view)
@@ -1440,9 +1493,13 @@ export function renderedToolCalls(state: EditorState): readonly RenderedToolCall
 }
 
 /** Opens and closes the drawn panels in place when the open set changes;
- *  `toDOM` reads the set, so a chip that CM draws again is up to date. */
+ *  `toDOM` reads the set, so a chip that CM draws again is up to date. A
+ *  change of the doc or of the roles can give an `@id` of a Job result
+ *  part its asset, or take it away (`markPanelMentions`): the calls are
+ *  new then. */
 const toolCallOpenUpdater = ViewPlugin.define(() => ({
   update({ startState, state, view }: ViewUpdate) {
+    if (renderedToolCalls(state) !== renderedToolCalls(startState)) markPanelMentions(state, view.contentDOM)
     const open = openToolCalls(state)
     if (open === openToolCalls(startState)) return
     let changed = false

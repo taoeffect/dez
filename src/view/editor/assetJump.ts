@@ -10,7 +10,7 @@ import { renderedImages } from './images'
 import { sectionTexts } from './lineBlocks'
 import { renderedMedia } from './media'
 import type { ShownMention } from './mentions'
-import { openToolCallEffects, renderedToolCalls, type RenderedToolCall } from './toolCalls'
+import { openToolCallEffects, renderedToolCalls, type PanelMention, type RenderedToolCall } from './toolCalls'
 
 // A click on a mention chip (mentions.ts) shows the asset that the chip
 // names: the editor opens the chip that hides it (a tool call chip, or the
@@ -44,26 +44,39 @@ export interface AssetTarget {
 }
 
 /** The asset that a click on `mention` shows in `state`: the first drawn
- *  asset in doc order that has the id and the kind of the mention, up to
- *  the end of the section of the mention (the assets that the mention can
- *  name, `namedMentions`). Null when the editor draws none: an image
- *  reference on a table row line or on a line with a pill marker is
- *  shown as text (`renderedImages`). An asset of the compaction block
- *  is drawn only in the assets panel of the compaction, and a hidden asset
- *  only in the panel of its chip (`hiddenAssets`). */
+ *  asset with the id and the kind of the mention up to the end of the
+ *  section of the mention (the assets that the mention can name,
+ *  `namedMentions`), as `assetTarget` finds it. */
 export function mentionTarget(state: EditorState, mention: Pick<ShownMention, 'from' | 'id' | 'kind'>): AssetTarget | null {
   const section = sectionTexts(state).find(({ from, to }) => from <= mention.from && mention.from <= to)
-  if (!section) return null
-  const sectionEnd = section.to
+  return section ? assetTarget(state, mention, section.to) : null
+}
+
+/** The asset that a click on `mention`, an `@id` of the Job result part of
+ *  a tool call panel, shows in `state`: the first drawn asset with its id
+ *  and its kind in the whole doc. The job's asset is after the `jobs_wait`
+ *  block that gave the result, which can be in a later section than the
+ *  chip of the call. */
+export function panelMentionTarget(state: EditorState, mention: PanelMention): AssetTarget | null {
+  return assetTarget(state, mention, state.doc.length)
+}
+
+/** The first drawn asset in doc order that has the id and the kind of
+ *  `asset` and starts before `end`; null when the editor draws none. An
+ *  image reference on a table row line or on a line with a pill marker is
+ *  shown as text (`renderedImages`). An asset of the compaction block is
+ *  drawn only in the assets panel of the compaction, and a hidden asset
+ *  only in the panel of its chip (`hiddenAssets`). */
+function assetTarget(state: EditorState, asset: Pick<ShownMention, 'id' | 'kind'>, end: number): AssetTarget | null {
   const hidden = hiddenAssets(state)
   const hiddenStarts = new Set(hidden.map(({ from }) => from))
   const blockEnd = compactionBlockEnd(state.doc)
-  const atOwnPlace = drawnOfKind(state, mention.kind)
-    .filter(({ id, from }) => id === mention.id && from >= blockEnd && !hiddenStarts.has(from))
+  const atOwnPlace = drawnOfKind(state, asset.kind)
+    .filter(({ id, from }) => id === asset.id && from >= blockEnd && !hiddenStarts.has(from))
     .map(({ from }): AssetTarget => ({ from, holder: null }))
-  const inPanels = hiddenTargets(state, hidden, mention)
+  const inPanels = hiddenTargets(state, hidden, asset)
   return [...atOwnPlace, ...inPanels]
-    .filter(({ from }) => from < sectionEnd)
+    .filter(({ from }) => from < end)
     .reduce<AssetTarget | null>((first, target) => first && first.from <= target.from ? first : target, null)
 }
 
