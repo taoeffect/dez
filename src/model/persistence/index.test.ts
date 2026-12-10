@@ -34,8 +34,9 @@ let loadCalls: string[] = []
 let appFiles: Map<string, Uint8Array> | Error = new Map()
 let appFileReads: string[] = []
 
-// Stub the native selectors that dez.persistence/searchConversations and
-// dez.persistence/eachConversationText call.
+// Stub the native selectors that dez.persistence/searchConversations,
+// dez.persistence/eachConversationText, and
+// dez.persistence/conversationFilePath call.
 // src/controller/native.ts is never imported by this test, so these are the
 // only dez.native/* registrations in the test process (vitest isolates module
 // registries per test file). Registered once: sbp selectors are global module
@@ -67,6 +68,9 @@ sbp('sbp/selectors/register', {
     const linked = diskFiles.find((file) => `${file.id}.md` === name)
     if (!linked?.content) throw new Error(`Failed to read ${path}`)
     return new TextEncoder().encode(linked.content)
+  },
+  async 'dez.native/getAppDir' (): Promise<string> {
+    return '/home/ann/.config/dez'
   },
 })
 
@@ -291,5 +295,11 @@ describe('dez.persistence/conversationIds', () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+})
+
+describe('dez.persistence/conversationFilePath', () => {
+  it('gives the file that the native commands use, with no character that they drop', async () => {
+    expect(await sbp('dez.persistence/conversationFilePath', '../a b_1-Zé.md')).toBe('/home/ann/.config/dez/conversations/ab_1-Zmd.md')
   })
 })

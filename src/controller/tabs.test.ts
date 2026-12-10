@@ -13,7 +13,7 @@ import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 
 // What the stubs saw, in order: the stop of the reply of a tab (and of its
 // jobs), the write and the delete of a conversation file, the delete of a
-// folder, and the close of a panel.
+// folder, the close of a panel, and the file that the file manager showed.
 let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
 let saveConversation: () => Promise<void>
@@ -24,7 +24,7 @@ let toastGroups: string[] = []
 let panelOpen = false
 // The questions of the confirm prompt, and the answer that each gets.
 let questions: string[] = []
-let closeAnyway = false
+let confirmed = false
 let consoleError: MockInstance<typeof console.error>
 
 sbp('sbp/selectors/register', {
@@ -58,7 +58,16 @@ sbp('sbp/selectors/register', {
   },
   async 'dez.ui/confirm' ({ message }: { message: string }): Promise<boolean> {
     questions.push(message)
-    return closeAnyway
+    return confirmed
+  },
+  async 'dez.persistence/conversationFilePath' (id: string): Promise<string> {
+    return `/home/ann/.config/dez/conversations/${id}.md`
+  },
+  'dez.controller/displayPath' (path: string): string {
+    return path.replace(/^\/home\/ann\//, '~/')
+  },
+  async 'dez.controller/revealInFileManager' (path: string): Promise<void> {
+    events.push(`reveal ${path}`)
   },
 })
 
@@ -82,7 +91,7 @@ beforeEach(() => {
   saveConversation = async () => {}
   panelOpen = false
   questions = []
-  closeAnyway = false
+  confirmed = false
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -116,7 +125,7 @@ describe('dez.controller/deleteConversation', () => {
     expect(toasts).toStrictEqual([{
       area: 'app-global',
       title: 'Could not delete the conversation',
-      message: 'The system did not let Dez delete the file of the conversation, so the conversation is still there. The details tell why (for example, Dez has no permission to change the folder of the conversations). Fix that, and try again.\n\nDetails: Delete error: Permission denied (os error 13)',
+      message: `The system did not let Dez delete the file of the conversation, so the conversation is still there. The details tell why (for example, Dez has no permission to change the folder of the conversations). Fix that, and try again, or delete the file by hand: it is at ~/.config/dez/conversations/${tab.conversationId}.md.\n\nDetails: Delete error: Permission denied (os error 13)`,
       variant: 'error',
     }])
   })
@@ -125,6 +134,51 @@ describe('dez.controller/deleteConversation', () => {
     await sbp('dez.controller/deleteConversation', '../apps')
 
     expect(events).toStrictEqual(['file ../apps'])
+  })
+
+  it('asks first for Delete… of the tab menu, and keeps the conversation on Cancel', async () => {
+    const first = activeTab()
+    const tab = newTab('Some notes.')
+
+    expect(await sbp('dez.controller/deleteConversation', tab.conversationId, { confirmTitle: 'Some notes.' })).toBe(false)
+
+    expect(questions).toStrictEqual([expect.stringContaining('"Some notes."')])
+    expect(events).toStrictEqual([])
+    expect(activeTab().id).toBe(tab.id)
+
+    confirmed = true
+    expect(await sbp('dez.controller/deleteConversation', tab.conversationId, { confirmTitle: 'Some notes.' })).toBe(true)
+
+    expect(questions).toHaveLength(2)
+    expect(events).toStrictEqual([`file ${tab.conversationId}`, `stop ${tab.id} and its jobs`, `folder app:work/${tab.conversationId}`])
+    expect(activeTab().id).toBe(first.id)
+  })
+})
+
+describe('dez.controller/revealConversation', () => {
+  it('saves the tab, then shows the file of its conversation', async () => {
+    const tab = newTab('Some notes.')
+
+    await sbp('dez.controller/revealConversation', tab.id)
+
+    expect(events).toStrictEqual([`save ${tab.conversationId}`, `reveal /home/ann/.config/dez/conversations/${tab.conversationId}.md`])
+  })
+
+  it('shows the file of an earlier save when the save fails', async () => {
+    const tab = newTab('Some notes.')
+    saveConversation = async () => {
+      throw new Error('No space left on device (os error 28)')
+    }
+
+    await sbp('dez.controller/revealConversation', tab.id)
+
+    expect(events).toStrictEqual([`reveal /home/ann/.config/dez/conversations/${tab.conversationId}.md`])
+  })
+
+  it('shows nothing for a tab with no text, which has no file', async () => {
+    await sbp('dez.controller/revealConversation', newTab().id)
+
+    expect(events).toStrictEqual([])
   })
 })
 
@@ -160,7 +214,7 @@ describe('dez.controller/closeTab', () => {
     expect(events).toStrictEqual([`stop ${tab.id}`])
     expect(activeTab().id).toBe(tab.id)
 
-    closeAnyway = true
+    confirmed = true
     await sbp('dez.controller/closeTab', tab.id)
 
     expect(questions).toHaveLength(2)

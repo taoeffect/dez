@@ -335,6 +335,7 @@ watch(
         @click="sbp('dez.controller/goToTab', { id: tab.id })"
         @mousedown="onMiddleClick($event, tab.id)"
         @pointerdown="onTabPointerDown($event, tab.id)"
+        @contextmenu.prevent="sbp('dez.controller/menu/popupTab', tab.id)"
       >
         <span class="tab-title">{{ tab.title }}</span>
         <button

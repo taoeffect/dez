@@ -5,6 +5,7 @@ import { Image } from '@tauri-apps/api/image'
 import { Menu, MenuItem, Submenu, type MenuItemOptions, type PredefinedMenuItemOptions } from '@tauri-apps/api/menu'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { AssetExport } from '../model/chat/assetExport'
+import type { ConversationData } from '../model/persistence/types'
 import { currentShortcutPlatform, findShortcut, shortcutAccelerator, type Shortcut, type ShortcutId } from '../model/shortcuts'
 import { isMacPlatform } from '../utils/platform'
 import { DEZ_REPO_URL } from '../utils/dezLinks'
@@ -84,12 +85,30 @@ async function updateAccelerators (): Promise<void> {
 
 let menuInstalled = false
 
-// The menu of the last asset popup (`dez.controller/menu/popupAsset`). Tauri
-// keeps a menu in its resource table until `close()`, but a menu cannot
-// close right after its `popup()`: on GTK `popup` returns at once and the
-// menu shows after; on macOS it returns when the menu closes. So each popup
-// closes the menu of the popup before, and at most one asset menu is kept.
-let lastAssetMenu: Menu | null = null
+// The menu of the last context popup (`popupContextMenu`). Tauri keeps a
+// menu in its resource table until `close()`, but a menu cannot close right
+// after its `popup()`: on GTK `popup` returns at once and the menu shows
+// after; on macOS it returns when the menu closes. So each popup closes the
+// menu of the popup before, and at most one context menu is kept.
+let lastContextMenu: Menu | null = null
+
+// Pops up a context menu of `items` at the pointer. The popups take turns
+// in one queue, so that each one closes the menu of the one before
+// (`lastContextMenu`). `name` names the menu in the log of a failure.
+function popupContextMenu (name: string, items: Array<MenuItemOptions | PredefinedMenuItemOptions>): Promise<void> {
+  return sbp('okTurtles.eventQueue/queueEvent', 'dez.controller/menu/context', async () => {
+    const previous = lastContextMenu
+    lastContextMenu = null
+    await previous?.close().catch((error: unknown) => console.error('Failed to close the last context menu:', error))
+    try {
+      const menu = await Menu.new({ items })
+      lastContextMenu = menu
+      await menu.popup()
+    } catch (error) {
+      console.error(`Failed to show the ${name} menu:`, error)
+    }
+  })
+}
 
 export default sbp('sbp/selectors/register', {
   // The native menubar, with an item for every app shortcut. Each item calls
@@ -338,26 +357,37 @@ export default sbp('sbp/selectors/register', {
   // menu does not show either (the widgets cancel the event).
   'dez.controller/menu/popupAsset' ({ file, export: asset }: { file: string | null, export?: AssetExport | null }): Promise<void> {
     if (!isTauri()) return Promise.resolve()
-    return sbp('okTurtles.eventQueue/queueEvent', 'dez.controller/menu/asset', async () => {
-      const previous = lastAssetMenu
-      lastAssetMenu = null
-      await previous?.close().catch((error: unknown) => console.error('Failed to close the last asset menu:', error))
-      const reveal = 'Reveal in File Manager'
-      const items: MenuItemOptions[] = [file === null
-        ? { text: reveal, enabled: false }
-        : { text: reveal, action: () => void sbp('dez.controller/revealInFileManager', file) }]
-      if (asset !== undefined) {
-        items.push(asset === null
-          ? { text: 'Export…', enabled: false }
-          : { text: 'Export…', action: () => void sbp('dez.controller/exportAsset', asset) })
-      }
-      try {
-        const menu = await Menu.new({ items })
-        lastAssetMenu = menu
-        await menu.popup()
-      } catch (error) {
-        console.error('Failed to show the asset menu:', error)
-      }
-    })
+    const reveal = 'Reveal in File Manager'
+    const items: MenuItemOptions[] = [file === null
+      ? { text: reveal, enabled: false }
+      : { text: reveal, action: () => void sbp('dez.controller/revealInFileManager', file) }]
+    if (asset !== undefined) {
+      items.push(asset === null
+        ? { text: 'Export…', enabled: false }
+        : { text: 'Export…', action: () => void sbp('dez.controller/exportAsset', asset) })
+    }
+    return popupContextMenu('asset', items)
+  },
+
+  // The context menu of a tab, at the pointer. "Reveal in File Manager"
+  // shows the file of the conversation of the tab
+  // (`dez.controller/revealConversation`), and "Delete…" deletes the
+  // conversation after a question (`dez.controller/deleteConversation`).
+  // Both act on the tab of the click, also when it is not the active tab:
+  // a context click switches no tab. A tab with no text has no file, so
+  // both items are disabled for it. Without Tauri there is no menu, as with
+  // `popupAsset`.
+  'dez.controller/menu/popupTab' (tabId: string): Promise<void> {
+    if (!isTauri()) return Promise.resolve()
+    const conversation = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
+    const reveal = 'Reveal in File Manager'
+    const remove = 'Delete…'
+    return popupContextMenu('tab', conversation === null
+      ? [{ text: reveal, enabled: false }, SEPARATOR, { text: remove, enabled: false }]
+      : [
+          { text: reveal, action: () => void sbp('dez.controller/revealConversation', tabId) },
+          SEPARATOR,
+          { text: remove, action: () => void sbp('dez.controller/deleteConversation', conversation.id, { confirmTitle: conversation.title }) },
+        ])
   },
 })

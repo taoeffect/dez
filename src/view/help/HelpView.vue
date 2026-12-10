@@ -286,6 +286,9 @@ function onOverlayClick(event: MouseEvent) {
               on, and its result comes with your next message; the work of any other job is lost. A
               reply of an image or clip model that waits for its result at the provider goes on too.
               Dez saves each conversation: History (<kbd>{{ keys.history }}</kbd>) opens it again.
+              A context click on a tab shows Reveal in File Manager, which shows the file of its
+              conversation, and Delete…, which deletes the conversation after a question. A tab
+              with no text has no file, so both are not available for it.
             </p>
             <p>
               The Agent pill of a reply counts the seconds while the reply comes in, then shows how
@@ -682,7 +685,8 @@ function onOverlayClick(event: MouseEvent) {
             </p>
             <p>
               The work folder goes with its conversation: the delete of the conversation in History
-              deletes it, and so does the close of a tab whose conversation has no text. A
+              or with Delete… of the tab menu deletes it, and so does the close of a tab whose
+              conversation has no text. A
               compaction keeps it. Delete Unreferenced Files deletes the work folder of a
               conversation that is gone, for example when you deleted the file of a conversation
               yourself. Nothing limits how much a work folder holds.

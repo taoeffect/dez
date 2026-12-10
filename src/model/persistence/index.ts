@@ -13,11 +13,16 @@ const MODEL_CACHE_FILE = 'model_cache.json'
 // The folder of the conversation files, relative to the app folder.
 const CONVERSATIONS_FOLDER = 'conversations'
 
-// The stem of a file that Dez can open as a conversation. The native
-// conversation commands drop every other character from an id (`sanitize_id`
-// in src-tauri/src/persistence.rs), so no id opens a file whose stem holds
-// one (a file that the user put into the folder).
-const CONVERSATION_FILE_STEM = /^[A-Za-z0-9_-]*$/
+// The characters that a conversation id keeps in the name of its file. The
+// native conversation commands drop every other character from an id
+// (`sanitize_id` in src-tauri/src/persistence.rs).
+const ID_FILE_CHARACTERS = 'A-Za-z0-9_-'
+const DROPPED_ID_CHARACTERS = new RegExp(`[^${ID_FILE_CHARACTERS}]`, 'g')
+
+// The stem of a file that Dez can open as a conversation: no id opens a file
+// whose stem holds another character (a file that the user put into the
+// folder).
+const CONVERSATION_FILE_STEM = new RegExp(`^[${ID_FILE_CHARACTERS}]*$`)
 
 // The names of the conversation files, from two listings, because each one
 // leaves something out. `listAppFiles` rejects when the folder cannot be
@@ -119,6 +124,20 @@ export default sbp('sbp/selectors/register', {
       await sbp('dez.native/deleteConversationFile', id)
     } catch (error) {
       console.error('Failed to delete conversation:', error)
+      throw error
+    }
+  },
+
+  // The path of the file of the conversation `id`, for a place that shows
+  // the file to the user (Reveal in File Manager of the tab menu, an error
+  // toast). The id loses the characters that the native conversation
+  // commands drop, so the path names the file that they read and write.
+  async 'dez.persistence/conversationFilePath' (id: string): Promise<string> {
+    try {
+      const appDir = await sbp('dez.native/getAppDir') as string
+      return `${appDir}/${CONVERSATIONS_FOLDER}/${id.replace(DROPPED_ID_CHARACTERS, '')}.md`
+    } catch (error) {
+      console.error('Failed to read the folder of the conversations:', error)
       throw error
     }
   },

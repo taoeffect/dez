@@ -34,6 +34,24 @@ function unsavedCloseQuestion(title: string): string {
   return `Dez could not save the conversation "${title}", so its file does not hold the newest text. After the close, only Reopen Closed Tab can bring that text back, until Dez quits. To keep the text, keep the tab open, and fix the cause (for example, the disk is full, or Dez has no permission to write to its folder), or use File › Save As Markdown… in the tab. Close the tab anyway?`
 }
 
+// The question of Delete… of the tab menu (`dez.controller/deleteConversation`
+// with `confirmTitle`).
+function deleteQuestion(title: string): string {
+  return `Delete the conversation "${title}"? Dez deletes its file and its work folder, and closes its tab. A reply or a job that runs in it stops. This cannot be undone.`
+}
+
+// The file of the conversation `id` as the UI shows it, for a text that
+// tells the user to find the file by hand. Null when the path cannot be
+// read (`dez.persistence/conversationFilePath` logs why): the text then
+// names no place, and the toast that holds it still shows.
+async function shownConversationFile(id: string): Promise<string | null> {
+  try {
+    return sbp('dez.controller/displayPath', await sbp('dez.persistence/conversationFilePath', id)) as string
+  } catch {
+    return null
+  }
+}
+
 // The text of the open save error toast of each conversation
 // (`onConversationSave`).
 const saveErrorTexts = new Map<string, string>()
@@ -139,24 +157,31 @@ export default sbp('sbp/selectors/register', {
     if (deleted) await deleteWorkFolder(deleted)
   },
 
-  // Deletes a saved conversation (History), its work folder, the record of
-  // its open jobs, and closes its tabs. The reply and the jobs of each tab
-  // that goes end too. The stop comes after the delete, so that a delete
-  // that failed keeps the reply; a stop of a tab that is gone saves
-  // nothing. The work folder goes after the stop, so that no late write of
-  // a job makes it again. A delete that failed keeps the tabs, their jobs,
-  // and the work folder, and shows a sticky error toast. Gives whether the
-  // conversation is gone, so that History keeps the row of a conversation
-  // that is still there.
-  async 'dez.controller/deleteConversation' (id: string): Promise<boolean> {
+  // Deletes a saved conversation (History, and Delete… of the tab menu),
+  // its work folder, the record of its open jobs, and closes its tabs. The
+  // reply and the jobs of each tab that goes end too. The stop comes after
+  // the delete, so that a delete that failed keeps the reply; a stop of a
+  // tab that is gone saves nothing. The work folder goes after the stop, so
+  // that no late write of a job makes it again. A delete that failed keeps
+  // the tabs, their jobs, and the work folder, and shows a sticky error
+  // toast. Gives whether the conversation is gone, so that History keeps
+  // the row of a conversation that is still there.
+  //
+  // With `confirmTitle` (the tab menu), it first asks the user, and names
+  // the conversation by that title: a menu item acts at once, and the
+  // delete cannot be undone. History asks in its own row.
+  async 'dez.controller/deleteConversation' (id: string, { confirmTitle }: { confirmTitle?: string } = {}): Promise<boolean> {
+    if (confirmTitle !== undefined && !(await sbp('dez.ui/confirm', { message: deleteQuestion(confirmTitle), confirmLabel: 'Delete', cancelLabel: 'Cancel' }) as boolean)) return false
     const tabIds = (sbp('dez.model/tabs/list') as Tab[]).filter((tab) => tab.conversationId === id).map((tab) => tab.id)
     try {
       await sbp('dez.model/tabs/deleteConversation', id)
     } catch (error) {
       console.error('Failed to delete the conversation:', error)
+      const file = await shownConversationFile(id)
+      const fix = file === null ? 'Fix that, and try again.' : `Fix that, and try again, or delete the file by hand: it is at ${file}.`
       sbp('dez.ui/toast', 'app-global', {
         title: 'Could not delete the conversation',
-        message: errorText('The system did not let Dez delete the file of the conversation, so the conversation is still there. The details tell why (for example, Dez has no permission to change the folder of the conversations). Fix that, and try again.', rawErrorText(error)),
+        message: errorText(`The system did not let Dez delete the file of the conversation, so the conversation is still there. The details tell why (for example, Dez has no permission to change the folder of the conversations). ${fix}`, rawErrorText(error)),
         variant: 'error',
       })
       return false
@@ -167,6 +192,20 @@ export default sbp('sbp/selectors/register', {
     sbp('dez.model/openJobs/set', id, { jobs: [], mediaReply: null })
     await deleteWorkFolder(id)
     return true
+  },
+
+  // Reveal in File Manager of the tab menu: shows the file of the
+  // conversation of the tab in the file manager of the system. The tab is
+  // saved first: a new conversation has its file only after its first
+  // save, and the editor saves only after a pause of the typing. A save
+  // that failed shows its own toast (`onConversationSave`), and the file of
+  // an earlier save can still be there, so the reveal goes on. A tab with
+  // no text has no file.
+  async 'dez.controller/revealConversation' (tabId: string): Promise<void> {
+    const conversation = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
+    if (!conversation) return
+    await sbp('dez.model/tabs/save', tabId)
+    await sbp('dez.controller/revealInFileManager', await sbp('dez.persistence/conversationFilePath', conversation.id))
   },
 
   // Saves the conversation to a Markdown file that the user picks in the

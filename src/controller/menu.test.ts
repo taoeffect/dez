@@ -1,15 +1,19 @@
 import sbp from '@sbp/sbp'
 import '@sbp/okturtles.eventqueue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MenuItemOptions } from '@tauri-apps/api/menu'
+import type { MenuItemOptions, PredefinedMenuItemOptions } from '@tauri-apps/api/menu'
 import type { AssetExport } from '../model/chat/assetExport'
+import type { ConversationData } from '../model/persistence/types'
 // Side-effect import: registers the selectors under test.
 import './menu'
+
+// One item of a menu: a plain item, or a predefined one (a separator).
+type MenuEntry = Partial<MenuItemOptions & PredefinedMenuItemOptions>
 
 // The native menus that the code made, in order, with what was done to them.
 const native = vi.hoisted(() => ({
   tauri: true,
-  menus: [] as Array<{ items: MenuItemOptions[], popups: number, closed: boolean }>,
+  menus: [] as Array<{ items: MenuEntry[], popups: number, closed: boolean }>,
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.tauri }))
@@ -17,12 +21,12 @@ vi.mock('@tauri-apps/api/menu', () => {
   class Menu {
     private readonly record: (typeof native.menus)[number]
 
-    private constructor (items: MenuItemOptions[]) {
+    private constructor (items: MenuEntry[]) {
       this.record = { items, popups: 0, closed: false }
       native.menus.push(this.record)
     }
 
-    static async new ({ items }: { items: MenuItemOptions[] }): Promise<Menu> {
+    static async new ({ items }: { items: MenuEntry[] }): Promise<Menu> {
       return new Menu(items)
     }
 
@@ -37,17 +41,30 @@ vi.mock('@tauri-apps/api/menu', () => {
   return { Menu, MenuItem: class {}, Submenu: class {} }
 })
 
-// The files that the menu items revealed, and the assets that they
-// exported. The stubs stand for the selectors of `controller/utils.ts` and
-// `controller/exportAsset.ts`, so no file manager and no dialog opens.
+// The files that the menu items revealed, the assets that they exported,
+// and the tab menu's calls. The stubs stand for the selectors of
+// `controller/utils.ts`, `controller/exportAsset.ts`, and
+// `controller/tabs.ts`, so no file manager, dialog, or prompt opens.
 const revealed: string[] = []
 const exported: AssetExport[] = []
+const tabCalls: string[] = []
+// The conversation of each tab with text (`dez.model/tabs/conversationData`).
+const conversations = new Map<string, ConversationData>()
 sbp('sbp/selectors/register', {
   'dez.controller/revealInFileManager' (path: string): void {
     revealed.push(path)
   },
   'dez.controller/exportAsset' (asset: AssetExport): void {
     exported.push(asset)
+  },
+  'dez.model/tabs/conversationData' (tabId: string): ConversationData | null {
+    return conversations.get(tabId) ?? null
+  },
+  'dez.controller/revealConversation' (tabId: string): void {
+    tabCalls.push(`reveal ${tabId}`)
+  },
+  'dez.controller/deleteConversation' (id: string, { confirmTitle }: { confirmTitle?: string }): void {
+    tabCalls.push(`delete ${id}, asking of "${confirmTitle}"`)
   },
 })
 
@@ -124,6 +141,58 @@ describe('dez.controller/menu/popupAsset', () => {
   it('shows no menu outside the desktop app', async () => {
     native.tauri = false
     await sbp('dez.controller/menu/popupAsset', { file: '/files/first.wav', export: null })
+    expect(native.menus).toEqual([])
+  })
+})
+
+describe('dez.controller/menu/popupTab', () => {
+  beforeEach(() => {
+    native.tauri = true
+    native.menus.length = 0
+    tabCalls.length = 0
+    conversations.clear()
+  })
+
+  function itemTexts (): Array<{ text: string | undefined, enabled: boolean }> {
+    return native.menus[0].items.map(({ text, item, enabled }) => ({ text: item === 'Separator' ? '—' : text, enabled: enabled ?? true }))
+  }
+
+  it('reveals the file of the tab and deletes its conversation after a question', async () => {
+    conversations.set('tab-2', { id: 'c-2', title: 'Trip notes', sections: [], activeModel: null, created_at: 1 })
+
+    await sbp('dez.controller/menu/popupTab', 'tab-2')
+
+    expect(native.menus[0].popups).toBe(1)
+    expect(itemTexts()).toEqual([
+      { text: 'Reveal in File Manager', enabled: true },
+      { text: '—', enabled: true },
+      { text: 'Delete…', enabled: true },
+    ])
+    native.menus[0].items[0].action?.('reveal')
+    native.menus[0].items[2].action?.('delete')
+    expect(tabCalls).toEqual(['reveal tab-2', 'delete c-2, asking of "Trip notes"'])
+  })
+
+  it('disables both items for a tab with no text, which has no file', async () => {
+    await sbp('dez.controller/menu/popupTab', 'tab-1')
+
+    expect(itemTexts()).toEqual([
+      { text: 'Reveal in File Manager', enabled: false },
+      { text: '—', enabled: true },
+      { text: 'Delete…', enabled: false },
+    ])
+  })
+
+  it('closes the asset menu of the popup before', async () => {
+    await sbp('dez.controller/menu/popupAsset', { file: '/files/first.wav', export: null })
+    await sbp('dez.controller/menu/popupTab', 'tab-1')
+
+    expect(native.menus.map(({ closed }) => closed)).toEqual([true, false])
+  })
+
+  it('shows no menu outside the desktop app', async () => {
+    native.tauri = false
+    await sbp('dez.controller/menu/popupTab', 'tab-1')
     expect(native.menus).toEqual([])
   })
 })
