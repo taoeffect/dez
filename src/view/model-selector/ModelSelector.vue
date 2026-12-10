@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
+import { isWindowCovered } from '../panels'
 import { UNKNOWN_PROVIDER, modelFactLines, modelFacts } from '../modelLabel'
 import type { ModelInfo } from '../../model/providers'
 import { MODEL_PICKER_SIZE_DEFAULT } from '../../model/modelPickerSize'
@@ -102,9 +103,11 @@ function onClickOutside(e: MouseEvent) {
 
 // This listener is on `document` in the capture phase (see onMounted), so an
 // open dropdown or popup takes Esc before the editor and the global shortcut
-// handler, which would else close find or stop the stream.
+// handler, which would else close find or stop the stream. A layer over the
+// whole window (`isWindowCovered`) covers the dropdown and the popup, and
+// gets Esc first.
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && (isOpen.value || settingsOpen.value)) {
+  if (e.key === 'Escape' && (isOpen.value || settingsOpen.value) && !isWindowCovered()) {
     e.stopPropagation()
     close()
     settingsOpen.value = false

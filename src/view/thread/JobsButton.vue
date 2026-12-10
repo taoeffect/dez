@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import sbp from '@sbp/sbp'
-import { confirmRequest } from '../confirm/request'
+import { useTabPopup } from '../composables/useTabPopup'
 import { useModelState } from '../modelState'
 import { CANCEL_ALL_JOBS_QUESTION, jobRowTexts, jobsTagTexts } from './jobsLabel'
 
@@ -45,8 +45,8 @@ function cancelJob(id: string): void {
   if (popupTabId.value) sbp('dez.stream/cancelJobs', popupTabId.value, [id])
 }
 
-// The popup stays open under the question (`onMousedownOutside`,
-// `onKeydown`), so that "Keep Jobs" leaves the list in view.
+// The popup stays open under the question, a layer over the whole window
+// (`useTabPopup`), so that "Keep Jobs" leaves the list in view.
 async function cancelAll(): Promise<void> {
   const tabId = popupTabId.value
   if (!tabId) return
@@ -54,39 +54,13 @@ async function cancelAll(): Promise<void> {
   if (confirmed) sbp('dez.stream/cancelJobs', tabId, 'all')
 }
 
-// A press in the confirm prompt of Cancel All is not a press outside.
-function onMousedownOutside(event: MouseEvent): void {
-  if (popupTabId.value && !confirmRequest.value && !areaEl.value?.contains(event.target as Node)) closePopup()
-}
-
-// On `document` in the capture phase, as the popups of ModelSelector.vue:
-// the open popup takes Escape before the editor and the global shortcut
-// handler, which would else close find or stop the stream. The confirm
-// prompt of Cancel All takes its own Escape (useKeyboardShortcuts.ts).
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !popupTabId.value || confirmRequest.value) return
-  event.stopPropagation()
-  closePopup()
-}
-
-watch(activeTabId, () => {
-  if (popupTabId.value) closePopup()
-})
+useTabPopup({ area: areaEl, tabId: popupTabId, close: closePopup })
 
 watch(() => activeTabOpenJobs.value.length === 0, (none) => {
   if (none && popupTabId.value) closePopup()
 })
 
-onMounted(() => {
-  document.addEventListener('mousedown', onMousedownOutside)
-  document.addEventListener('keydown', onKeydown, true)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('mousedown', onMousedownOutside)
-  document.removeEventListener('keydown', onKeydown, true)
-  clearInterval(ticker)
-})
+onUnmounted(() => clearInterval(ticker))
 </script>
 
 <template>

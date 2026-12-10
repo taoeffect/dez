@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import sbp from '@sbp/sbp'
 import type { MoneyLimit } from '../../model/chat/moneyLimit'
 import { useActiveContextSize } from '../composables/useActiveContextSize'
+import { useTabPopup } from '../composables/useTabPopup'
 import { useModelState } from '../modelState'
 import { costLabelTexts } from './costLabel'
 import { draftLimitUsd, moneyLimitLabelTexts, moneySpentText } from './moneyLimitLabel'
@@ -46,7 +47,7 @@ const spentText = computed(() => moneySpentText(activeTabCost.value.cost))
 
 function togglePopup(): void {
   if (popupTabId.value) {
-    closeToEditor(true)
+    closeToEditor()
     return
   }
   const limit = activeTabMoneyLimit.value
@@ -87,43 +88,19 @@ function closePopup(apply: boolean): void {
   popupTabId.value = null
 }
 
-function closeToEditor(apply: boolean): void {
-  closePopup(apply)
+// Sets the limit of the draft, and gives the keyboard back to the editor.
+function closeToEditor(): void {
+  closePopup(true)
   sbp('dez.editor/focus')
 }
 
 // Enter on a draft that is no amount keeps the popup open, with the text
 // that tells why.
 function onFieldEnter(): void {
-  if (draftUsd.value !== undefined) closeToEditor(true)
+  if (draftUsd.value !== undefined) closeToEditor()
 }
 
-function onMousedownOutside(event: MouseEvent): void {
-  if (popupTabId.value && !areaEl.value?.contains(event.target as Node)) closePopup(true)
-}
-
-// On `document` in the capture phase, as the popups of ModelSelector.vue:
-// the open popup takes Escape before the editor and the global shortcut
-// handler, which would else close find or stop the stream.
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !popupTabId.value) return
-  event.stopPropagation()
-  closeToEditor(false)
-}
-
-watch(activeTabId, () => {
-  if (popupTabId.value) closePopup(true)
-})
-
-onMounted(() => {
-  document.addEventListener('mousedown', onMousedownOutside)
-  document.addEventListener('keydown', onKeydown, true)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('mousedown', onMousedownOutside)
-  document.removeEventListener('keydown', onKeydown, true)
-})
+useTabPopup({ area: areaEl, tabId: popupTabId, close: (byEscape) => closePopup(!byEscape) })
 </script>
 
 <template>

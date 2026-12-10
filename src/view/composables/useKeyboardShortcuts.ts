@@ -17,12 +17,13 @@ export function isModalOpen(): boolean {
 }
 
 // Esc closes the innermost open thing first: the dropdowns of the model
-// picker and of the model settings popup, and the model dropdown
-// (`useDropdownDismiss` and ModelSelector.vue take the key before this
-// handler), the confirm prompt, the zoom over Help, the panels, then the
-// image zoom under them (`dez.ui/closeTopPanel`), the expanded view of an
-// app (the panels show over it), the prompt autocomplete, find. With none
-// open, it is the Stop key (Esc by default).
+// picker and of the model settings popup (`useDropdownDismiss`), and the
+// popups of the bottom bar (ModelSelector.vue, `useTabPopup`) when the
+// confirm prompt or a panel does not cover them, which all take the key
+// before this handler; then the confirm prompt, the zoom over Help, the
+// panels, then the image zoom under them (`dez.ui/closeTopPanel`), the
+// expanded view of an app (the panels show over it), the prompt
+// autocomplete, find. With none open, it is the Stop key (Esc by default).
 // tests/e2e/submit-stop.e2e.ts covers the order.
 //
 // Esc in the page of an app does not come here: a frame keeps its keys, and

@@ -3,7 +3,7 @@ import { Key } from 'webdriverio'
 import { goneJobsQuestion } from '../../src/controller/goneJobs'
 import { jobCallLabel } from '../../src/model/tools/jobs'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
-import { consoleErrors, pointerClick, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
+import { consoleErrors, pointerClick, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { filesIn, workDir } from './harness/fixtures'
 import { startedJob, waitCall } from './harness/jobs'
 import { evalCall, expectReplyEnd } from './harness/jsEval'
@@ -11,7 +11,7 @@ import { startMockProviderApp, takeRequest, type MockProviderApp } from './harne
 import { mockChatPath, sendToolCalls, type HeldRequest, type MockProvider } from './harness/mockServer'
 import { processExists, runningProgram } from './harness/processes'
 import type { E2EBrowser } from './harness/session'
-import { activeTabId, editorDoc, endedReply, focusEditor, newTab, sbpCall, setCaret, submit } from './harness/thread'
+import { activeTabId, editorDoc, endedReply, focusedArea, focusEditor, newTab, sbpCall, setCaret, submit } from './harness/thread'
 import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 
 // The open jobs of a tab, driven through the real app against a mock chat
@@ -22,7 +22,8 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 // - A Stop of the reply hands its jobs on to the next reply of the tab.
 //   While the active tab has open jobs, the jobs tag of the bottom bar
 //   shows how many, and its popup lists them, each with a cancel. One
-//   cancel asks nothing; Cancel All asks first.
+//   cancel asks nothing; Cancel All asks first. A panel over the popup gets
+//   Escape first.
 // - An edit of the user that takes out the start of an open job (the block
 //   of its call) asks whether to cancel the job, with the focus on Keep:
 //   the next key of a user who still types keeps the job. A job that the
@@ -144,6 +145,27 @@ describe('open jobs', () => {
     await waitForValue(browser, 'the rows after one cancel', jobRows, [longRow, failedRow])
     expect(await tagText()).toBe('2 jobs')
     expect(await promptMessage(browser)).toBeNull()
+
+    // Settings, History, and Help, which a key opens over the popup, take
+    // Escape first. The next Escape closes the popup, and gives the
+    // keyboard in it to the editor.
+    for (const [open, overlay] of [
+      ['dez.model/settings/open', '.settings-overlay'],
+      ['dez.model/settings/historyOpen', '.history-overlay'],
+      ['dez.model/settings/helpOpen', '.help-overlay'],
+    ]) {
+      await sbpCall(browser, open)
+      await waitFor(browser, overlay)
+      await browser.keys([Key.Escape])
+      await waitForValue(browser, `${overlay} after Escape`, () => browser.execute((selector) => document.querySelector(selector) !== null, overlay), false)
+      expect(await jobRows()).toStrictEqual([longRow, failedRow])
+    }
+    await browser.execute(() => document.querySelector<HTMLElement>('.jobs-popup__cancel-all')?.focus())
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the popup after Escape', jobRows, null)
+    expect(await focusedArea(browser)).toBe('editor')
+    await pointerClick(browser, '.jobs-tag')
+    await waitForValue(browser, 'the popup open again', jobRows, [longRow, failedRow])
 
     // Keep Jobs leaves the jobs, and the popup open under the question.
     await pointerClick(browser, '.jobs-popup__cancel-all')

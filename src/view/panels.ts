@@ -11,16 +11,23 @@ import { closeImageZoom, isImageZoomOpen, isZoomOverPanel } from './editor/image
 // the keyboard under a panel (apps/appFrameHost.ts). Close Tab, from its
 // key and its menu item, does the same (`dez.controller/closeTab`).
 
-/** Whether the confirm prompt, Settings, History, Help, or the image zoom
- *  is open. */
-export function isPanelOpen(): boolean {
+/** Whether the confirm prompt, Settings, History, or Help is open: the
+ *  layers over the whole window, the bottom bar too. The image zoom covers
+ *  only the conversation view or Help, under the popups of the bottom bar
+ *  (composables/useTabPopup.ts). */
+export function isWindowCovered(): boolean {
   return (
     confirmRequest.value !== null ||
     (sbp('dez.model/settings/isOpen') as boolean) ||
     (sbp('dez.model/settings/isHistoryOpen') as boolean) ||
-    (sbp('dez.model/settings/isHelpOpen') as boolean) ||
-    isImageZoomOpen()
+    (sbp('dez.model/settings/isHelpOpen') as boolean)
   )
+}
+
+/** Whether the confirm prompt, Settings, History, Help, or the image zoom
+ *  is open. */
+export function isPanelOpen(): boolean {
+  return isWindowCovered() || isImageZoomOpen()
 }
 
 export default sbp('sbp/selectors/register', {
