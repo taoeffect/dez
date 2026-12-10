@@ -10,11 +10,11 @@ import { compactionChipData } from './compactionChip'
 import type { AssetPlace } from './drawnAssets'
 import { focusKeepingScroll } from './focus'
 import { isImageZoomOpen } from './imageZoom'
-import { createImage, shownImageAt, updateImageModel } from './images'
-import { createFontCard, shownFontAt } from './fonts'
-import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, shownClipAt, updatePlayer } from './media'
+import { shownImageAt, updateImageModel } from './images'
+import { shownFontAt } from './fonts'
+import { destroyPlayer, isInSelectableTooltip, samePlayerFacts, shownClipAt, updatePlayer } from './media'
 import { mentionAt, type ShownMention } from './mentions'
-import { drawnAssetKey, renderedToolCalls, type PanelAsset } from './toolCalls'
+import { createPanelAssetElement, drawnAssetKey, renderedToolCalls, type PanelAsset } from './toolCalls'
 
 // When the pointer rests on a mention chip (mentions.ts), a box shows the
 // asset that the chip names, next to the chip: the same image, player, or
@@ -331,9 +331,7 @@ class AssetPreview implements PluginValue {
     const place: AssetPlace = () => shown !== null && this.shown === shown ? mentionPreviewAsset(view.state, shown.mention)?.target.from ?? null : null
     // The box holds one player, in the view: its clip loads at once (no
     // scroll box).
-    const root = asset.kind === 'image'
-      ? createImage(view, asset, place)
-      : asset.kind === 'font' ? createFontCard(view, asset.tag, place) : createPlayer(view, asset.tag, asset.linkedSrc, asset.model, null, place)
+    const root = createPanelAssetElement(view, asset, place, null)
     box.append(root)
     const caps = this.writeCaps(box, editorSizePx(ASSET_MAX_WIDTH_PX), editorSizePx(ASSET_MAX_HEIGHT_PX))
     const record: Shown = {

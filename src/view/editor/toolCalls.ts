@@ -880,14 +880,23 @@ export interface PanelAssetRow {
    *  panel. A drawn row whose key stays keeps its element. */
   key: string
   asset: PanelAsset
-  /** Makes the element of the asset (`createImage`, `createPlayer`,
-   *  `createFontCard`). */
+  /** Makes the element of the asset (`createPanelAssetElement`). */
   create: () => HTMLElement
   /** Gives the drawn element of the row, which `create` made for a row of
    *  the same key, the asset of this row: a clip's new tag
    *  (`updatePlayer`), and the new model label (`updateImageModel`). A font
    *  card has nothing to change: its key holds all that it shows. */
   update: (element: HTMLElement) => void
+}
+
+/** The element of `asset` in a panel or a preview box: an image with its
+ *  toolbar, a clip in its player, a font in its card. `place` finds the
+ *  text of the asset in the doc now; `scroller` is the scroll box of a
+ *  player, as `createPlayer` takes it. */
+export function createPanelAssetElement(view: EditorView, asset: PanelAsset, place: AssetPlace, scroller: Element | null): HTMLElement {
+  if (asset.kind === 'image') return createImage(view, asset, place)
+  if (asset.kind === 'font') return createFontCard(view, asset.tag, place)
+  return createPlayer(view, asset.tag, asset.linkedSrc, asset.model, scroller, place)
 }
 
 /** The rows of `assets`, the hidden assets of `chip`. Each asset tells
@@ -908,11 +917,7 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
     return {
       key: `${count}:${drawnAssetKey(asset)}`,
       asset,
-      create: () => {
-        if (asset.kind === 'image') return createImage(view, asset, place)
-        if (asset.kind === 'font') return createFontCard(view, asset.tag, place)
-        return createPlayer(view, asset.tag, asset.linkedSrc, asset.model, scroller, place)
-      },
+      create: () => createPanelAssetElement(view, asset, place, scroller),
       update: (element) => {
         if (asset.kind === 'image') updateImageModel(element, asset.model)
         else if (asset.kind === 'clip') updatePlayer(element, asset.tag, asset.model)
