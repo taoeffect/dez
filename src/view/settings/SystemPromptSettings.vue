@@ -53,6 +53,26 @@ function onInput(event: Event) {
   sbp('dez.model/settings/setSystemPrompt', (event.target as HTMLTextAreaElement).value)
 }
 
+// A check of Edit asks first: an own prompt does not get the changes that
+// new versions of Dez make to the built-in prompt. The box stays off until
+// the user picks Edit. "Never mind" has the focus, so a stray Enter or
+// Space keeps the prompt locked.
+async function onEditChange(event: Event) {
+  const box = event.target as HTMLInputElement
+  if (!box.checked) {
+    editing.value = false
+    return
+  }
+  box.checked = false
+  const confirmed = await sbp('dez.ui/confirm', {
+    message: 'If you edit the system prompt, new versions of Dez cannot update it, so you can lose access to new features. To go back to the built-in prompt, click Restore Default.',
+    confirmLabel: 'Edit',
+    cancelLabel: 'Never mind',
+    defaultButton: 'cancel',
+  }) as boolean | null
+  if (confirmed) editing.value = true
+}
+
 async function restoreDefault() {
   const confirmed = await sbp('dez.ui/confirm', {
     message: 'Are you sure you want to restore the default system prompt? This deletes your own prompt.',
@@ -70,7 +90,7 @@ async function restoreDefault() {
         Dez sends this text to the model as the system prompt of each chat request.
       </p>
       <label class="settings-checkbox-row">
-        <input v-model="editing" type="checkbox" class="system-prompt-edit" />
+        <input :checked="editing" type="checkbox" class="system-prompt-edit" @change="onEditChange" />
         Edit
       </label>
     </div>

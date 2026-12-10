@@ -10,7 +10,8 @@ import { sbpCall, submit, waitForThread } from './harness/thread'
 
 // Settings › System Prompt, through the real app against a mock server in
 // this process:
-// - the page shows the built-in prompt, locked until the user checks Edit;
+// - the page shows the built-in prompt, locked until the user checks Edit
+//   and says yes to the warning that comes first;
 // - an edit is saved in app_state.json, and the next chat request sends it
 //   with the values of its variables;
 // - an empty prompt sends no system prompt, and the page says so;
@@ -26,6 +27,8 @@ import { sbpCall, submit, waitForThread } from './harness/thread'
 const PROVIDER: MockProvider = { id: 'prompter', name: 'Prompt Mock', modelId: 'prompt-model', modelName: 'Prompt Model' }
 
 const RESTORE_PROMPT = 'Are you sure you want to restore the default system prompt? This deletes your own prompt.'
+
+const EDIT_PROMPT = 'If you edit the system prompt, new versions of Dez cannot update it, so you can lose access to new features. To go back to the built-in prompt, click Restore Default.'
 
 interface PageLook {
   source: string
@@ -68,10 +71,18 @@ describe('Settings › System Prompt', () => {
     await waitFor(browser, '.system-prompt-source')
   }
 
+  // Checks Edit and says yes to its warning.
+  async function checkEdit (): Promise<void> {
+    await click(browser, '.system-prompt-edit')
+    await waitForValue(browser, 'Edit prompt', () => promptMessage(browser), EDIT_PROMPT)
+    await pointerClick(browser, '.confirm-btn--confirm')
+    await waitForValue(browser, 'prompt after Edit', () => promptMessage(browser), null)
+  }
+
   // Checks Edit, then puts `text` in place of the whole prompt as typing
   // does: one input event per character.
   async function writePrompt (text: string): Promise<void> {
-    if (!(await pageLook()).editing) await click(browser, '.system-prompt-edit')
+    if (!(await pageLook()).editing) await checkEdit()
     await typeInto(browser, '.system-prompt-source', text, { clear: true })
     await waitForValue(browser, 'saved prompt', savedPrompt, text)
   }
@@ -138,8 +149,18 @@ describe('Settings › System Prompt', () => {
     await typeKeys(browser, 'x')
     expect((await pageLook()).source).toBe(BUILT_IN_SYSTEM_PROMPT)
 
-    // Edit unlocks it: a key at the end is saved, and Restore Default shows.
+    // Edit warns first, with the focus on "Never mind": the box stays off
+    // until the user picks Edit, and "Never mind" keeps the text locked.
     await click(browser, '.system-prompt-edit')
+    await waitForValue(browser, 'Edit prompt', () => promptMessage(browser), EDIT_PROMPT)
+    expect(await browser.execute(() => document.activeElement?.textContent?.trim())).toBe('Never mind')
+    expect(await pageLook()).toMatchObject({ readOnly: true, editing: false })
+    await pointerClick(browser, '.confirm-btn--cancel')
+    await waitForValue(browser, 'prompt after Never mind', () => promptMessage(browser), null)
+    expect(await pageLook()).toMatchObject({ readOnly: true, editing: false })
+
+    // Edit unlocks it: a key at the end is saved, and Restore Default shows.
+    await checkEdit()
     await browser.execute(() => {
       const source = document.querySelector<HTMLTextAreaElement>('.system-prompt-source')
       if (!source) throw new Error('no prompt text')
