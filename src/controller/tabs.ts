@@ -34,6 +34,13 @@ function unsavedCloseQuestion(title: string): string {
   return `Dez could not save the conversation "${title}", so its file does not hold the newest text. After the close, only Reopen Closed Tab can bring that text back, until Dez quits. To keep the text, keep the tab open, and fix the cause (for example, the disk is full, or Dez has no permission to write to its folder), or use File › Save As Markdown… in the tab. Close the tab anyway?`
 }
 
+// Whether `dez.model/tabs/close` closes the tab `tabId`: it is open, and it
+// is not the last tab, which stays open.
+function tabCloses(tabId: string): boolean {
+  const ids = sbp('dez.model/tabs/ids') as string[]
+  return ids.length > 1 && ids.includes(tabId)
+}
+
 // The question of Delete… of the tab menu (`dez.controller/deleteConversation`
 // with `confirmTitle`).
 function deleteQuestion(title: string): string {
@@ -157,15 +164,22 @@ export default sbp('sbp/selectors/register', {
   // reply stops first, so that the save holds its end, and its jobs end
   // only when the tab goes: a save that failed asks whether to close the
   // tab anyway, and "Keep Open" keeps the tab with its jobs.
+  //
+  // Another close can run during the save and the question, and leave this
+  // tab as the last one, which stays open. So the tab is checked again after
+  // them and closes in the same tick, and its jobs end only after the
+  // close, as in `deleteConversation`: a stop of a tab that is gone saves
+  // nothing, and the save above holds its text.
   async 'dez.controller/closeTab' (tabId: string, { panelFirst = false }: { panelFirst?: boolean } = {}): Promise<void> {
     if (panelFirst && (sbp('dez.ui/closeTopPanel') as boolean)) return
     await sbp('dez.stream/stop', tabId)
     const tab = sbp('dez.model/tab', tabId) as Tab | null
-    if (!tab || (sbp('dez.model/tabs/ids') as string[]).length <= 1) return
+    if (!tab || !tabCloses(tabId)) return
     if (!(await sbp('dez.model/tabs/save', tabId) as boolean) && !(await sbp('dez.ui/confirm', { message: unsavedCloseQuestion(tab.title), confirmLabel: 'Close Tab', cancelLabel: 'Keep Open' }) as boolean)) return
+    if (!tabCloses(tabId)) return
+    const deleted: string | null = sbp('dez.model/tabs/close', tabId)
     await sbp('dez.stream/stop', tabId, { endJobs: true })
     sbp('dez.model/openJobs/set', tab.conversationId, { jobs: [], mediaReply: null })
-    const deleted: string | null = sbp('dez.model/tabs/close', tabId)
     // A save of a tab that is gone writes nothing, so the toast of a save
     // that failed would stay. An older app state can hold two tabs of one
     // conversation: the other one still saves. The check of the open tabs

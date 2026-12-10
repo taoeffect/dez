@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { Tab } from '../model/chat/types'
+import type { ConversationJobs, StoredJob } from '../model/persistence/types'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../model/state/index'
@@ -256,6 +257,23 @@ describe('dez.controller/closeTab', () => {
     expect(events).toStrictEqual([`stop ${tab.id}`, `save ${tab.conversationId}`, `stop ${tab.id} and its jobs`])
     expect(activeTab().id).toBe(first.id)
     expect(panelOpen).toBe(true)
+  })
+
+  it('ends the jobs of only the tab that goes when the last two tabs close at once', async () => {
+    const first = activeTab()
+    sbp('dez.model/tabs/replaceSections', first.id, [{ id: 'u1', role: 'user', content: [{ kind: 'text', text: 'First notes.' }] }])
+    const second = newTab('Second notes.')
+    const job: StoredJob = { id: 'j-aaaa', number: 1, tool: 'model_invoke', label: '', inputs: [], hidesAssets: true, timeoutMs: 60_000 }
+    for (const tab of [first, second]) sbp('dez.model/openJobs/set', tab.conversationId, { jobs: [job] })
+
+    await Promise.all([first, second].map((tab) => sbp('dez.controller/closeTab', tab.id)))
+
+    const openIds = sbp('dez.model/tabs/ids') as string[]
+    expect(openIds).toHaveLength(1)
+    const [open, gone] = openIds[0] === first.id ? [first, second] : [second, first]
+    expect(events.filter((event) => event.endsWith('and its jobs'))).toStrictEqual([`stop ${gone.id} and its jobs`])
+    expect(sbp('dez.model/openJobs/get', gone.conversationId)).toBeNull()
+    expect((sbp('dez.model/openJobs/get', open.conversationId) as ConversationJobs | null)?.jobs?.map(({ id }) => id)).toStrictEqual(['j-aaaa'])
   })
 })
 
