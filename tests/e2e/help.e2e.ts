@@ -192,8 +192,9 @@ describe('Help panel', () => {
     await openWithButton()
     expect(await focusedArea(browser)).toBe('editor')
     expect(await shownPage()).toEqual({ nav: 'General', page: 'help-page--general' })
-    // Submit, Stop, New Message, Settings, History: the keys that they have.
-    expect(await generalKeys()).toEqual(['Ctrl+Enter', 'Esc', 'Shift+Enter', 'Ctrl+,', 'Ctrl+Shift+H'])
+    // Submit, Stop, New Message, Settings, History, Close Tab: the keys
+    // that they have.
+    expect(await generalKeys()).toEqual(['Ctrl+Enter', 'Esc', 'Shift+Enter', 'Ctrl+,', 'Ctrl+Shift+H', 'Ctrl+W'])
 
     await pointerClick(browser, NAV.Tips)
     await waitForValue(browser, 'Tips page', shownPage, { nav: 'Tips', page: 'help-page--tips' })

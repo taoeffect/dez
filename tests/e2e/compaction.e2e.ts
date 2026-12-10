@@ -620,7 +620,7 @@ describe('a compacted conversation', () => {
 
   it('sends a user message first in the Anthropic format', async () => {
     const thread = await openCompacted('compacted-claude', [
-      compactionSection(`${PLAIN_TAG}\nNotes of the work.`, CLAUDE),
+      compactionSection(compactionBlockText(PLAIN_DATA, 'Notes of the work.'), CLAUDE),
       textSection('user', 'The task.'),
       textSection('user', ''),
     ], CLAUDE)
@@ -710,7 +710,7 @@ describe('a compacted conversation', () => {
   // The notes and the kept messages can still name an asset that the
   // compaction removed (`@c`), so its id must never name a new asset.
   it('gives a new image an id after the last id of the tag', async () => {
-    await openCompacted('compacted-ids', [compactionSection(`${PLAIN_TAG}\nThe clip @c is the best one.`), textSection('user', '')])
+    await openCompacted('compacted-ids', [compactionSection(compactionBlockText(PLAIN_DATA, 'The clip @c is the best one.')), textSection('user', '')])
 
     await focusEditor(browser)
     await browser.keys([Key.Control, Key.End])
@@ -869,15 +869,14 @@ describe('a compacted conversation', () => {
     expect(await toolChips(browser)).toStrictEqual([assetsChipView(['1 kept'], false), summaryChipView(false)])
   })
 
-  // A linked file plays only in a user section. The tag of the compaction
-  // section has no end line, so its block runs to the end of the section.
-  // Backspace at the start of the carried assets of the user joins them to
-  // the compaction section, so they are in the block of an agent section:
-  // the open panel shows the kept linked clip as a clip that does not play.
-  // An undo makes it play again.
+  // A linked file plays only in a user section. Backspace at the start of
+  // the carried assets of the user joins them to the compaction section,
+  // after its block, so they are in the reply text of an agent section:
+  // the open panel shows the kept linked clip as a clip that does not
+  // play. An undo makes it play again.
   it('plays a kept linked clip in the open panel only while its section is a user section', async () => {
     const linked = await writeTestFile(path.join(linkedDir, 'compaction-linked.webm'), WEBM_VIDEO)
-    const notes = `${PLAIN_TAG}\nThe user sent a film.`
+    const notes = compactionBlockText(PLAIN_DATA, 'The user sent a film.')
     const carried = [CARRIED_USER_ASSETS_LABEL, `<dez:video id="c" type="video/webm" src="${linked}" kept="compaction"/>`].join('\n')
     const thread = await openCompacted('compacted-kept-linked', [compactionSection(notes), textSection('user', carried), textSection('user', '')])
 
@@ -892,7 +891,8 @@ describe('a compacted conversation', () => {
     await waitForThread(browser, [{ role: 'agent', text: `${notes}\n${carried}` }, thread[2]])
     expect(await hiddenAssetNotes(browser)).toStrictEqual([])
     await waitForValue(browser, 'card of the agent section', () => problemCards(browser), [{ cause: 'gone', lines: ['This clip is no longer available.'] }])
-    expect(await linesShow(CARRIED_USER_ASSETS_LABEL)).toBe(false)
+    // The label is text of the reply now, which the user sees.
+    expect(await linesShow(CARRIED_USER_ASSETS_LABEL)).toBe(true)
 
     await browser.keys([Key.Control, 'z'])
     await waitForThread(browser, thread)
@@ -913,7 +913,7 @@ describe('a compacted conversation', () => {
     const tags = ids.map((id, index) => index % 2 === 0
       ? `<dez:audio id="${id}" type="audio/wav" src="${wav}" kept="compaction"/>`
       : `<dez:video id="${id}" type="video/webm" src="${webm}" kept="compaction"/>`)
-    const notes = [compactionTagText({ count: 1, lastId: last, pictures: [] }), 'The user made many clips.', ...tags].join('\n')
+    const notes = compactionBlockText({ count: 1, lastId: last, pictures: [] }, ['The user made many clips.', ...tags].join('\n'))
     const thread = await openCompacted('compacted-many-clips', [compactionSection(notes), textSection('user', 'Ask.'), textSection('user', '')])
     expect(await compactionChipCounts()).toStrictEqual(['130 kept'])
 
@@ -990,7 +990,7 @@ describe('a compacted conversation', () => {
     const ids = newMediaIds([], 130)
     const last = ids[ids.length - 1]
     const tags = ids.map((id) => `<dez:audio id="${id}" type="audio/wav" src="${wav}" kept="compaction"/>`)
-    const notes = [compactionTagText({ count: 1, lastId: last, pictures: [] }), 'The user made many clips.', ...tags].join('\n')
+    const notes = compactionBlockText({ count: 1, lastId: last, pictures: [] }, ['The user made many clips.', ...tags].join('\n'))
     const thread = await openCompacted('compacted-mention', [compactionSection(notes), textSection('user', `Play @${last} again.`), textSection('user', '')])
     expect(await compactionChipCounts()).toStrictEqual(['130 kept'])
     expect(await shownPlayers(browser)).toStrictEqual([])
@@ -1291,7 +1291,7 @@ describe('a compacted conversation', () => {
       cost: undefined,
     })
     const thread = await openCompacted('compaction-file-delete', [
-      compactionSection(`${compactionTagText({ count: 1, lastId: 'b', pictures: [{ ...SHEET, file: names.sheet }] })}\n${notes}`),
+      compactionSection(compactionBlockText({ count: 1, lastId: 'b', pictures: [{ ...SHEET, file: names.sheet }] }, notes)),
       textSection('user', 'Make a fox.'),
       textSection('agent', 'The fox is done.'),
       textSection('user', ''),
