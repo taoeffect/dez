@@ -5,7 +5,7 @@ import type { Section } from '../chat/types'
 import { READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { textOfBytes } from '../tools/lineEdits'
 import { compactionHistoryFiles, historyFileName, nextHistoryNumber, type HistoryFile } from './compactionHistory'
-import { model, reply, user } from './testing'
+import { reply, user } from './testing'
 
 const IMAGE = '/home/u/.config/dez/assets/images/red.png'
 
@@ -35,7 +35,7 @@ describe('compactionHistoryFiles', () => {
       { ...reply('a2', 'Red it is.'), thinking: { text: 'Second plan', replay: { kind: 'field', field: 'reasoning' } } },
     ]
 
-    const files = compactionHistoryFiles(sections, model, 4)
+    const files = compactionHistoryFiles(sections, 4)
 
     expect(files.map(({ name }) => name)).toStrictEqual(['compaction-004.md'])
     expect(files[0].text.startsWith('# Conversation history 4\n')).toBe(true)
@@ -71,7 +71,7 @@ describe('compactionHistoryFiles', () => {
     const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
     const sections = [reply('c', `${block}\nTyped after it.`), user('u1', 'Make it red.')]
 
-    expect(body(compactionHistoryFiles(sections, model, 2)[0].text)).toBe([
+    expect(body(compactionHistoryFiles(sections, 2)[0].text)).toBe([
       '',
       '## 1. Notes of the compaction before',
       '',
@@ -100,7 +100,7 @@ describe('compactionHistoryFiles', () => {
       user('u1', 'Plan the film.'),
       reply('a1', `${ownHeadings[0]}\n\n${'Long step. '.repeat(600)}\n\n${ownHeadings[1]}`),
     ]
-    const files = compactionHistoryFiles(sections, model, 2, { fileBytes: 4096, lineCharacters: 300 })
+    const files = compactionHistoryFiles(sections, 2, { fileBytes: 4096, lineCharacters: 300 })
     const lines = files.flatMap(({ text }) => text.split('\n'))
     const found = files.flatMap(({ text }) => {
       const pattern = new RegExp(/The pattern "([^"]+)" finds them\./.exec(text)?.[1] ?? '$^')
@@ -116,7 +116,7 @@ describe('compactionHistoryFiles', () => {
   // The `apps` tool reads and searches no file with a zero byte.
   it('writes a zero character as U+FFFD, so that the apps tool reads the file', () => {
     const call = toolBlockText({ id: 'call_1', name: 'js_eval', status: 'success', arguments: { code: 'header()' }, result: 'RIFF\u0000\u0000WAVE' })
-    const [file] = compactionHistoryFiles([user('u1', 'Read the header.'), reply('a1', call)], model, 1)
+    const [file] = compactionHistoryFiles([user('u1', 'Read the header.'), reply('a1', call)], 1)
 
     expect(textOfBytes(new TextEncoder().encode(file.text))).toContain('RIFF\uFFFD\uFFFDWAVE')
   })
@@ -126,7 +126,7 @@ describe('compactionHistoryFiles', () => {
     // One ASCII letter first, so that a cut at the limit falls inside an emoji.
     const emoji = `x${'😀'.repeat(40_000)}`
     const letters = 'x'.repeat(120_000)
-    const [file] = compactionHistoryFiles([user('u1', words), user('u2', emoji), user('u3', letters)], model, 1)
+    const [file] = compactionHistoryFiles([user('u1', words), user('u2', emoji), user('u3', letters)], 1)
 
     const lines = file.text.split('\n')
     lines.forEach((line, index) => {
@@ -155,10 +155,10 @@ describe('compactionHistoryFiles', () => {
       ...Array.from({ length: 12 }, (_, index) => reply(`r${index}`, `Reply ${index}: ${'ü'.repeat(150)}`)),
     ]
     const limits = { fileBytes: 4096, lineCharacters: 300 }
-    const [whole] = compactionHistoryFiles(sections, model, 2, { ...limits, fileBytes: Infinity })
+    const [whole] = compactionHistoryFiles(sections, 2, { ...limits, fileBytes: Infinity })
 
     it('goes into parts within the size, each with the header, that hold the whole text in order', () => {
-      const files = compactionHistoryFiles(sections, model, 2, limits)
+      const files = compactionHistoryFiles(sections, 2, limits)
 
       expect(files.length).toBeGreaterThan(2)
       expect(files.map(({ name }) => name)).toStrictEqual(files.map((_, index) => historyFileName(2, index + 1)))
@@ -177,13 +177,13 @@ describe('compactionHistoryFiles', () => {
     it('is one file when it fits the size exactly', () => {
       const size = utf8Size(whole.text)
 
-      expect(compactionHistoryFiles(sections, model, 2, { ...limits, fileBytes: size })).toStrictEqual([whole])
-      expect(compactionHistoryFiles(sections, model, 2, { ...limits, fileBytes: size - 1 }).length).toBeGreaterThan(1)
+      expect(compactionHistoryFiles(sections, 2, { ...limits, fileBytes: size })).toStrictEqual([whole])
+      expect(compactionHistoryFiles(sections, 2, { ...limits, fileBytes: size - 1 }).length).toBeGreaterThan(1)
     })
 
     it('breaks a line by its bytes, when it holds more than a part does', () => {
       const emoji = '😀'.repeat(3_000)
-      const files = compactionHistoryFiles([user('u1', emoji)], model, 1, { fileBytes: 4096, lineCharacters: Infinity })
+      const files = compactionHistoryFiles([user('u1', emoji)], 1, { fileBytes: 4096, lineCharacters: Infinity })
 
       expect(files.length).toBeGreaterThan(1)
       files.forEach(({ text }) => {

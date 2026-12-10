@@ -368,7 +368,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     signal.throwIfAborted()
     // After the last stop check: a stop while the history is saved goes to
     // the caller, which discards the result with its files.
-    history = await saveCompactionHistory(input.conversationId, replaced, model)
+    history = await saveCompactionHistory(input.conversationId, replaced)
     const compacted = compactedSections({
       sections,
       replySectionId,

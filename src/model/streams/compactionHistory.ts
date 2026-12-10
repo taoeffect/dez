@@ -1,5 +1,5 @@
 import { sectionCompactionBlock } from '../chat/compaction'
-import type { ModelRef, Section } from '../chat/types'
+import type { Section } from '../chat/types'
 import { APPS_MAX_FILE_BYTES, READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
 import { countText } from '../../utils/countText'
@@ -94,16 +94,17 @@ const CONTINUED = ' (continued)'
 const ZERO_CHARACTER = '\u0000'
 
 /** The files of history `number` (`nextHistoryNumber`): the text of
- *  `sections`, the sections that a compaction replaces, as the request
- *  model `model` read them (see the top comment). One file when the text
- *  is within `limits.fileBytes`, else parts of at most that size. */
-export function compactionHistoryFiles(sections: readonly Section[], model: ModelRef, number: number, limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
+ *  `sections`, the sections that a compaction replaces, as a request with
+ *  no tools and no image parts sends them (see the top comment). One file
+ *  when the text is within `limits.fileBytes`, else parts of at most that
+ *  size. */
+export function compactionHistoryFiles(sections: readonly Section[], number: number, limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
   // The header of a part names the count of parts, which only the split
   // gives. Its room is that of the largest count, so that each part stays
   // within the limit.
   const most = Number.MAX_SAFE_INTEGER
   const budget = limits.fileBytes - linesSize(historyHeader(number, { index: most, count: most }, limits.lineCharacters))
-  const messages = historyMessages(sections, model).map((message) => messageLines(message, limits.lineCharacters, budget))
+  const messages = historyMessages(sections).map((message) => messageLines(message, limits.lineCharacters, budget))
   const header = historyHeader(number, null, limits.lineCharacters)
   if (linesSize(header) + messages.reduce((sum, message) => sum + message.bytes, 0) <= limits.fileBytes) {
     return [{ name: historyFileName(number), text: fileText(header, messages.flatMap((message) => ['', message.heading, '', ...message.lines])) }]
@@ -120,10 +121,12 @@ interface HistoryMessage {
   text: string
 }
 
-// The messages of `sections` as a request to `model` with no tools and no
-// image parts sends them, each under its heading.
-function historyMessages(sections: readonly Section[], model: ModelRef): HistoryMessage[] {
-  const { messages } = sectionsToStreamMessages(sections, model, { sendImages: false, sendTools: false })
+// The messages of `sections` as a request with no tools and no image parts
+// sends them, each under its heading. The model of a request changes only
+// its thinking replays (`roundThinking`, messages.ts), which a file leaves
+// out, so the request names no model.
+function historyMessages(sections: readonly Section[]): HistoryMessage[] {
+  const { messages } = sectionsToStreamMessages(sections, { providerId: '', modelId: '' }, { sendImages: false, sendTools: false })
   // `sectionsToStreamMessages` puts the compaction message first.
   const notesFirst = sections.length > 0 && sectionCompactionBlock(sections[0]) !== null
   // With no tools and no image parts, each message is one text of the
