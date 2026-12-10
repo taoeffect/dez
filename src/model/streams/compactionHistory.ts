@@ -44,13 +44,17 @@ export interface HistoryLimits {
   lineCharacters: number
 }
 
+/** The most bytes of one history file, as UTF-8: the most that the `apps`
+ *  tool reads. A longer text goes into parts (see the top comment). */
+export const HISTORY_FILE_MAX_BYTES = APPS_MAX_FILE_BYTES
+
 // A row of a `read` result is the number of its line, ": ", and the line
-// (`readText`, tools/appsTool.ts). A file of `APPS_MAX_FILE_BYTES` has a
+// (`readText`, tools/appsTool.ts). A file of `HISTORY_FILE_MAX_BYTES` has a
 // line number of at most 7 digits, so each line of a history file shows
 // whole in one call.
 const LINE_NUMBER_ROOM = 10
 
-const HISTORY_LIMITS: HistoryLimits = { fileBytes: APPS_MAX_FILE_BYTES, lineCharacters: READ_MAX_CHARACTERS - LINE_NUMBER_ROOM }
+const HISTORY_LIMITS: HistoryLimits = { fileBytes: HISTORY_FILE_MAX_BYTES, lineCharacters: READ_MAX_CHARACTERS - LINE_NUMBER_ROOM }
 
 // The name of a history file is `compaction-<number>.md`, and of a part of
 // one `compaction-<number>-part-<part>.md`. The number has at least 3

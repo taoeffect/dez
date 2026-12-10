@@ -17,13 +17,13 @@ import { DOCS_LIFETIME_MS } from '../../model/providers/modelDocs'
 import { CHAT_IMAGE_SIDE } from '../../model/providers/imageSize'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from '../../model/providers/mediaTurns'
 import { NANOGPT_MAX_INPUT_BYTES, NANOGPT_TRANSCRIBE_MAX_BYTES } from '../../model/providers/nanogptFormat'
-import { historyFileName } from '../../model/streams/compactionHistory'
+import { HISTORY_FILE_MAX_BYTES, historyFileName } from '../../model/streams/compactionHistory'
 import { AUDIO_ALIASES, VIDEO_ALIASES, aliasCallText } from '../../model/tools/appAliases'
 import { APP_RUN_FRAME_SIZE } from '../../model/tools/appBridge'
 import { BUILT_IN_APP_PREFIX, MANIFEST_FILE } from '../../model/tools/appManifest'
-import { APP_RUN_DEFAULT_SECONDS, APP_RUN_MAX_DECODED_BYTES, APP_RUN_MAX_FRAMES, APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APP_RUN_MAX_TOOL_CALLS, APPS_MAX_BYTES, APPS_MAX_ENTRIES, APPS_MAX_FILE_BYTES, APPS_ROOT, APPS_VIRTUAL_ROOT, FRAMES_MAX_FPS, FRAMES_MAX_SIDE, FRAMES_MIN_FPS, LIBS_VIRTUAL_ROOT, SHIPPED_LIBRARIES } from '../../model/tools/appsTool'
+import { APP_RUN_DEFAULT_SECONDS, APP_RUN_MAX_DECODED_BYTES, APP_RUN_MAX_FRAMES, APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APP_RUN_MAX_TOOL_CALLS, APPS_MAX_BYTES, APPS_MAX_ENTRIES, APPS_ROOT, APPS_VIRTUAL_ROOT, FRAMES_MAX_FPS, FRAMES_MAX_SIDE, FRAMES_MIN_FPS, LIBS_VIRTUAL_ROOT, SHIPPED_LIBRARIES } from '../../model/tools/appsTool'
 import { SCRIPT_MAIN_FILE, UI_INDEX_FILE } from '../../model/tools/appTemplates'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER, CONVERSATION_WORK_ROOT, WORK_VIRTUAL_ROOT } from '../../model/tools/conversationWork'
+import { COMPACTION_HISTORY_FOLDER, COMPACTION_HISTORY_VIRTUAL_FOLDER, CONVERSATION_WORK_ROOT, WORK_VIRTUAL_ROOT } from '../../model/tools/conversationWork'
 import { JS_EVAL_CALL_WAIT_MS, JS_EVAL_DEFAULT_SECONDS, JS_EVAL_MAX_SECONDS, JS_EVAL_MAX_TOOL_CALLS, JS_EVAL_OUTPUT_BYTES } from '../../model/tools/jsEval'
 import { MAX_SAVED_WORK_FILES } from '../../model/tools/videoTool'
 import { WORK_FOLDER_LIFETIME_MS, WORK_ROOT } from '../../model/tools/workFolders'
@@ -99,7 +99,7 @@ const MAX_FONT_FILE_SIZE = byteSizeText(MAX_FONT_FILE_BYTES)
 // files, and the most bytes of one file, past which a text goes into parts
 // (model/streams/compactionHistory.ts).
 const HISTORY_FILES = [historyFileName(1), historyFileName(2)] as const
-const HISTORY_FILE_SIZE = byteSizeText(APPS_MAX_FILE_BYTES)
+const HISTORY_FILE_SIZE = byteSizeText(HISTORY_FILE_MAX_BYTES)
 
 // The limits of the apps and of the code that a model runs, as the Apps
 // page writes them. They come from the constants of the code, so the page
@@ -762,7 +762,8 @@ function onOverlayClick(event: MouseEvent) {
               At each compaction (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
               page), Dez saves the text that the notes take the place of into the folder
-              <code>{{ COMPACTION_HISTORY_VIRTUAL_FOLDER }}/</code> of the work folder, as
+              <code>{{ COMPACTION_HISTORY_FOLDER }}</code> of the work folder
+              (<code>{{ COMPACTION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
               <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
               on: each message of yours, and each reply with its tool calls and their results as
               text, as the model read them. It holds no thinking, and no path of the files of your
