@@ -1,4 +1,4 @@
-import type { MediaTagKind } from '../model/chat/mediaTags'
+import type { AssetKind } from '../model/chat/assetMentions'
 import { ROUND_STROKE, svgIcon, type IconShapes } from './editor/svgIcon'
 
 // The symbol of each kind of asset: in the id badge of an image
@@ -10,10 +10,7 @@ import { ROUND_STROKE, svgIcon, type IconShapes } from './editor/svgIcon'
 
 const LINE = { ...ROUND_STROKE, 'stroke-width': '1.3' }
 
-/** The kinds of assets that have a symbol. */
-export type AssetIconKind = 'image' | MediaTagKind | 'font'
-
-export const ASSET_ICON_SHAPES: Readonly<Record<AssetIconKind, IconShapes>> = {
+export const ASSET_ICON_SHAPES: Readonly<Record<AssetKind, IconShapes>> = {
   // A picture frame with a sun and hills, so that the id badge reads as the
   // label of the image.
   image: [
@@ -38,6 +35,6 @@ export const ASSET_ICON_SHAPES: Readonly<Record<AssetIconKind, IconShapes>> = {
 }
 
 /** The symbol of an asset kind, as an inline SVG element. */
-export function assetIcon(kind: AssetIconKind): SVGSVGElement {
+export function assetIcon(kind: AssetKind): SVGSVGElement {
   return svgIcon('0 0 16 16', ASSET_ICON_SHAPES[kind])
 }

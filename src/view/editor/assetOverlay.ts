@@ -2,8 +2,9 @@ import sbp from '@sbp/sbp'
 import { StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
 import { ViewPlugin, showTooltip, type EditorView, type PluginValue, type Rect, type Tooltip } from '@codemirror/view'
 import type { AssetExport } from '../../model/chat/assetExport'
+import type { AssetKind } from '../../model/chat/assetMentions'
 import { isMacPlatform } from '../../utils/platform'
-import { assetIcon, type AssetIconKind } from '../assetIcons'
+import { assetIcon } from '../assetIcons'
 import type { AssetPlace } from './drawnAssets'
 import { syncDomSelection } from './focus'
 import { hiddenAssetLines } from './hiddenAssets'
@@ -193,7 +194,7 @@ export function tooltipContent(title: string, ...text: Array<string | Node>): HT
 }
 
 /** The kinds of assets that have an overlay, by the noun of their texts. */
-const OVERLAY_NOUNS = { image: 'Image', font: 'Font' } as const satisfies Partial<Record<AssetIconKind, string>>
+const OVERLAY_NOUNS = { image: 'Image', font: 'Font' } as const satisfies Partial<Record<AssetKind, string>>
 
 export type OverlayAssetKind = keyof typeof OVERLAY_NOUNS
 
