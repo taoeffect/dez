@@ -1755,8 +1755,8 @@ export const FONT_CARD_PADDING_PX = 6
  *  in px at the default font size. */
 const FONT_SAMPLE_HEIGHT_PX = 36
 
-// The fill of a font card: the tint of an app card.
-const FONT_CARD_FILL = 'color-mix(in srgb, var(--color-text) 5%, var(--color-bg))'
+// The fill of an app card and of a font card.
+const CARD_FILL = 'color-mix(in srgb, var(--color-text) 5%, var(--color-bg))'
 
 // The text of a font card with no sample, and the name of the font on the
 // paper of its zoom. `--color-muted` on the fill of a card gives only about
@@ -3311,7 +3311,7 @@ export const dezTheme = EditorView.theme({
     padding: editorSize(0, 12),
     border: '1px solid var(--color-border, #d0d0d0)',
     borderRadius: editorSize(8),
-    background: FONT_CARD_FILL,
+    background: CARD_FILL,
   },
   '.dez-font__card > .dez-image__overlay-row': {
     top: '50%',
@@ -3322,7 +3322,7 @@ export const dezTheme = EditorView.theme({
   // glass lies on the fill of the card: the pill has the color that it has
   // over an empty part of the card, and hides the glyphs under it.
   '.dez-font__card .dez-image__overlay': {
-    background: `linear-gradient(${IMAGE_TOOLBAR_GLASS.background}, ${IMAGE_TOOLBAR_GLASS.background}), ${FONT_CARD_FILL}`,
+    background: `linear-gradient(${IMAGE_TOOLBAR_GLASS.background}, ${IMAGE_TOOLBAR_GLASS.background}), ${CARD_FILL}`,
   },
   '.dez-font__icon': {
     display: 'inline-flex',
@@ -3426,7 +3426,7 @@ export const dezTheme = EditorView.theme({
     height: editorSize(APP_BOX_HEIGHT_PX),
     border: '1px solid var(--color-border, #d0d0d0)',
     borderRadius: editorSize(8),
-    background: 'color-mix(in srgb, var(--color-text) 5%, var(--color-bg))',
+    background: CARD_FILL,
     overflow: 'hidden',
   },
   // The placeholder of a run draws nothing: the frame host is over it, and
