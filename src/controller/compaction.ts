@@ -117,8 +117,8 @@ export interface CompactionInput {
 /** What a compaction gives: the new sections of the tab, the assets that
  *  left the conversation, the saved pictures that the new compaction tag
  *  names, and the history files that its notes name. A caller that does
- *  not put the sections into its tab discards these pictures
- *  (`discardShownPictures`) and these files (`discardCompactionHistory`). */
+ *  not put the sections into its tab discards these files
+ *  (`discardCompaction`). */
 export interface Compaction extends CompactedSections {
   /** What the provider told about the tokens of the compaction request:
    *  its input tokens are the size of the conversation that the compaction
@@ -127,6 +127,12 @@ export interface Compaction extends CompactedSections {
   /** The files of the compaction history that Dez saved for this
    *  compaction (`saveCompactionHistory`); none when it saved none. */
   history: HistoryPath[]
+}
+
+/** Deletes the files that a compaction made: the picture copies and the
+ *  history files of `result`, whose sections no tab takes. */
+export async function discardCompaction(result: Pick<Compaction, 'pictures' | 'history'>): Promise<void> {
+  await Promise.all([discardShownPictures(result.pictures), discardCompactionHistory(result.history)])
 }
 
 // The probe of `clip` on a copy in the work folder `folder`. A run that
@@ -320,9 +326,10 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
   const { sections, replySectionId, model, signal } = input
   signal.throwIfAborted()
   const scope = compactionScope(sections, replySectionId)
+  const replaced = sections.slice(0, scope.end)
   const found = [...conversationAssets(sections).found.values()].filter((asset) => asset.section < scope.end)
   const { facts, imageBytes } = await readAssetFiles(sections, scope.end, found, signal)
-  const { apps, fileInputs } = await readCompactionApps(sections.slice(0, scope.end), new Set(found.map((asset) => asset.id)), input.conversationId, signal)
+  const { apps, fileInputs } = await readCompactionApps(replaced, new Set(found.map((asset) => asset.id)), input.conversationId, signal)
   // No request after a stop while a file was read.
   signal.throwIfAborted()
   const jobInputs = openJobInputs(input.jobs)
@@ -361,7 +368,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     signal.throwIfAborted()
     // After the last stop check: a stop while the history is saved goes to
     // the caller, which discards the result with its files.
-    history = await saveCompactionHistory(input.conversationId, sections.slice(0, scope.end), model)
+    history = await saveCompactionHistory(input.conversationId, replaced, model)
     const compacted = compactedSections({
       sections,
       replySectionId,
@@ -384,7 +391,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     await discardShownPictures([...clipPictures.values()].filter(({ file }) => !used.has(file)))
     return { ...compacted, usage, history }
   } catch (error) {
-    await Promise.all([discardShownPictures([...clipPictures.values()]), discardCompactionHistory(history)])
+    await discardCompaction({ pictures: [...clipPictures.values()], history })
     throw error
   }
 }
