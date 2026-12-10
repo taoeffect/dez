@@ -41,7 +41,9 @@ const WORD_COUNT = /^\d+(?:\.\d)?$/
 
 /** The time that the words of `longDuration` tell, in milliseconds, as
  *  those words round it ("less than 0.1 seconds" gives 0); null for any
- *  other text. */
+ *  other text. The words must be the very ones that `longDuration` writes
+ *  for that time, so the units in another order, a unit twice, or a
+ *  decimal on a unit other than seconds give null. */
 export function longDurationMs(words: string): number | null {
   if (words === LESS_THAN_A_TENTH) return 0
   const parts = words.split(' ')
@@ -52,7 +54,8 @@ export function longDurationMs(words: string): number | null {
     if (unitMs === undefined || !WORD_COUNT.test(parts[index])) return null
     total += Number(parts[index]) * unitMs
   }
-  return Math.round(total)
+  const ms = Math.round(total)
+  return longDuration(ms) === words ? ms : null
 }
 
 /** A time that still runs, in words: "12 seconds", "1 minute 5 seconds".

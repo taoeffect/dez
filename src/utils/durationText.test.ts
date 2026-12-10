@@ -38,8 +38,17 @@ describe('longDurationMs', () => {
       .toEqual([0, 400, 4200, 10_000, 60_000, 65_000, 3_725_000, 7_201_000])
   })
 
+  it('reads back every tenth under 10 seconds and every second up to 2 hours', () => {
+    const times = [...Array(100).keys()].map((tenths) => tenths * 100)
+      .concat([...Array(7200).keys()].map((seconds) => seconds * 1000 + 10_000))
+    const misread = times.filter((ms) => longDurationMs(longDuration(ms)) !== ms)
+    expect(misread).toEqual([])
+  })
+
   it('gives null for a text that is no long form', () => {
-    expect(['', 'soon', '5', '5 parsecs', '1.25 seconds', '-1 seconds', '5 constructor', '1 minute 5'].map(longDurationMs)).toEqual(Array(8).fill(null))
+    const notLongForms = ['', 'soon', '5', '5 parsecs', '1.25 seconds', '-1 seconds', '5 constructor', '1 minute 5',
+      '5 seconds 1 hour', '1 minute 1 minute', '1.5 hours', '4 seconds', '10.0 seconds', '60 seconds']
+    expect(notLongForms.map(longDurationMs)).toEqual(notLongForms.map(() => null))
   })
 })
 
