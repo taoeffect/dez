@@ -10,6 +10,7 @@ import { syncDomSelection } from './focus'
 import { hiddenAssetLines } from './hiddenAssets'
 import { linesRemovalRange } from './images'
 import { followShownRange, type DocRange } from './pendingRanges'
+import { replyLocked, showReplyLockToast } from './replyLock'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
 
 // The overlay of a drawn asset in the editor: the toolbar of an image
@@ -259,7 +260,9 @@ export interface AssetTrash<T extends DocRange> {
  *  `hiddenAssetLines`). The doc can change while the prompt is open or the
  *  file is being deleted (a stream), so the asset is followed
  *  (`followShownRange`). When the asset is gone after the prompt, no file
- *  is deleted, and a toast tells the user. A failed file delete keeps the
+ *  is deleted, and a toast tells the user. While a reply runs
+ *  (`replyLocked`), before or after the prompt, nothing is deleted, and a
+ *  toast tells the user. A failed file delete keeps the
  *  text. If the text goes while its file is being deleted, the text stays,
  *  and its asset shows that its file is not found. The removal is not in
  *  the undo history: the file is gone, so an undo could only bring back
@@ -269,15 +272,22 @@ export interface AssetTrash<T extends DocRange> {
 export async function trashAsset<T extends DocRange>(view: EditorView, asset: T, trash: AssetTrash<T>): Promise<void> {
   const { kind, deleteFile } = trash
   const linked = deleteFile === null
+  const notDoneTitle = `${OVERLAY_NOUNS[kind]} not ${linked ? 'removed' : 'deleted'}`
+  if (replyLocked(view.state)) {
+    showReplyLockToast(view.dom, notDoneTitle)
+    return
+  }
   const followed = followShownRange(view, asset, trash.shown, trash.isSame)
   let range: DocRange | null = null
   const message = linked
     ? `Are you sure you want to remove this ${kind} from the conversation? Its file stays where it is.`
     : `Are you sure you want to delete this ${kind}?`
   const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
-  if (confirmed && !followed.current()) {
+  if (confirmed && replyLocked(view.state)) {
+    showReplyLockToast(view.dom, notDoneTitle)
+  } else if (confirmed && !followed.current()) {
     sbp('dez.ui/toast', 'app-global', {
-      title: `${OVERLAY_NOUNS[kind]} not ${linked ? 'removed' : 'deleted'}`,
+      title: notDoneTitle,
       message: 'The conversation changed while the prompt was open. Try again.',
       variant: 'warning',
       duration: 8000,

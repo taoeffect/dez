@@ -1,6 +1,6 @@
 import sbp from '@sbp/sbp'
 import { history, undo } from '@codemirror/commands'
-import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
+import { EditorSelection, EditorState, StateEffect, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { MAX_DATA_FILE_BYTES } from '../../model/chat/dataFiles'
@@ -14,6 +14,7 @@ import type { Role } from '../../model/chat/types'
 import { SECTION_SEP, clipboardPasteTransaction, encodePrompt, pillsField, sectionsField } from '../thread/cmEditor'
 import { dropFilePaths, dropFiles, filePasteAndDrop, insertSavedFile, pasteFiles } from './imageInsert'
 import { markdownImages, renderedImages } from './images'
+import { replyLock } from './replyLock'
 
 interface SaveCall {
   bytes: Uint8Array
@@ -233,7 +234,7 @@ function createEditor(doc: string, anchor: number, head = anchor, roles?: Role[]
       return coords.x
     },
     contentDOM: { parentElement: null },
-    dom: { ownerDocument: { defaultView: null } },
+    dom: { ownerDocument: { defaultView: null }, contains: () => false },
     focus() {},
   } as unknown as EditorView
   return {
@@ -287,7 +288,15 @@ beforeEach(() => {
 
 afterEach(() => {
   consoleError.mockRestore()
+  vi.unstubAllGlobals()
 })
+
+/** Locks `view` as the start of a reply of its tab does (replyLock.ts).
+ *  The toast of the lock leaves fullscreen first, which reads `document`. */
+function startReply(view: EditorView): void {
+  vi.stubGlobal('document', { fullscreenElement: null })
+  view.dispatch({ effects: StateEffect.appendConfig.of(replyLock(true)) })
+}
 
 describe('pasteFiles', () => {
   it('saves a pasted image and puts it in place of the selection, with the caret after it', async () => {
@@ -451,6 +460,34 @@ describe('inserting the saved images', () => {
     saveCalls[0].finish()
 
     await vi.waitFor(() => expect(toasts).toEqual([expect.objectContaining({ title: 'Image not inserted', variant: 'warning' })]))
+    expect(editor.doc()).toBe('first tab')
+  })
+
+  it('inserts nothing when a reply started during the save, and says so', async () => {
+    holdSaves = true
+    const editor = createEditor('first tab', 9)
+
+    paste(editor.view, { files: [png()] })
+    await vi.waitFor(() => expect(saveCalls).toHaveLength(1))
+    startReply(editor.view)
+    saveCalls[0].finish()
+
+    await vi.waitFor(() => expect(toasts).toEqual([expect.objectContaining({ title: 'Image not inserted', variant: 'warning' })]))
+    expect(editor.doc()).toBe('first tab')
+  })
+
+  it('leaves a paste and a drop of files to CodeMirror while a reply runs, and stores and reads nothing', () => {
+    localFiles.set('/home/u/Pictures/cat.png', png('cat.png'))
+    const editor = createEditor('first tab', 9)
+    startReply(editor.view)
+
+    expect(paste(editor.view, { files: [png()] })).toBe(false)
+    expect(drop(editor.view, 9, { files: [png()] })).toBe(false)
+    dropFilePaths(editor.view, ['/home/u/Pictures/cat.png'], { x: 9, y: 0 })
+
+    expect(saveCalls).toEqual([])
+    expect(reads).toEqual([])
+    expect(draggedFileReads).toEqual([])
     expect(editor.doc()).toBe('first tab')
   })
 

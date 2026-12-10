@@ -10,9 +10,10 @@ import { activeTabStreaming, editorCaret, editorDoc, focusEditor, focusedArea, o
 
 // Esc and the Submit/Stop button of the bottom bar stop the stream of the
 // active tab, through the real app against a mock server in this process.
-// Esc closes an open model dropdown, prompt autocomplete, find, or modal
-// first (also with the focus inside the modal), and the stream goes on; the
-// next Esc stops it. A stop keeps the answer so far, adds the trailing user
+// Esc closes an open model dropdown, find, or modal first (also with the
+// focus inside the modal), and the stream goes on; the next Esc stops it.
+// The prompt autocomplete never opens during a reply, as the conversation
+// is read-only then. A stop keeps the answer so far, adds the trailing user
 // section, and closes the request. A stop before any answer text (thinking
 // does not count) removes the agent section instead. A double-click on the
 // button acts once.
@@ -230,11 +231,14 @@ describe('submit and stop a streaming reply', () => {
     ])
   })
 
-  it('closes the prompt autocomplete first; the next Esc stops', async () => {
+  // The conversation is read-only while its reply runs
+  // (src/view/editor/replyLock.ts), so `/prompt ` types nothing and opens
+  // no autocomplete, and the first Esc stops.
+  it('opens no prompt autocomplete during a reply; the first Esc stops', async () => {
     await sbpCall(browser, 'dez.model/prompts/add', 'Greeting', 'Hello there')
-    const request = await startHeldReply('Stop after autocomplete', 'Partial')
+    const request = await startHeldReply('Stop with no autocomplete', 'Partial')
 
-    // Puts the caret before the user text, where `/prompt ` opens the
+    // Puts the caret before the user text, where `/prompt ` would open the
     // autocomplete.
     await browser.execute((text: string) => {
       const content = document.querySelector('.cm-content')
@@ -244,19 +248,14 @@ describe('submit and stop a streaming reply', () => {
       if (at < 0) throw new Error(`caret: ${text} not found`)
       view.dispatch({ selection: { anchor: at } })
       view.focus()
-    }, 'Stop after autocomplete')
+    }, 'Stop with no autocomplete')
     await typeKeys(browser, '/prompt ')
-    await waitFor(browser, '.prompt-autocomplete', 10_000)
-    await browser.keys([Key.Escape])
-    await waitForValue(browser, 'autocomplete open after Esc', () => exists('.prompt-autocomplete'), false)
-    // Each doc change, also a streamed token, opens the autocomplete again
-    // while the caret is just after `/prompt `.
-    await browser.keys([Key.Control, Key.End])
     await expectStreamGoesOn(request, 'Partial')
+    expect(await exists('.prompt-autocomplete'), 'autocomplete open').toBe(false)
 
     await browser.keys([Key.Escape])
     await expectStopped(request, [
-      { role: 'user', text: '/prompt Stop after autocomplete' },
+      { role: 'user', text: 'Stop with no autocomplete' },
       { role: 'agent', text: 'Partial more' },
       { role: 'user', text: '' },
     ])

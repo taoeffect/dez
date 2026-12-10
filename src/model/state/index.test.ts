@@ -912,7 +912,7 @@ describe('dez.model/tabs/compact', () => {
     expect(tabNow(tab.id).conversationId).toBe(conversationId)
   })
 
-  // The user can type a next message while the compaction request runs.
+  // The compaction takes the place of the sections up to the reply only.
   it('keeps the sections of the tab after the reply as they are at the swap', () => {
     const tab = conversation()
     const typed = section('u3', 'user', 'Typed while the request ran')

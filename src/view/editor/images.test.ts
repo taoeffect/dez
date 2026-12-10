@@ -1,6 +1,6 @@
 import sbp from '@sbp/sbp'
 import { history, undo } from '@codemirror/commands'
-import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorSelection, EditorState, StateEffect, type Transaction, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HIDDEN_IMAGE_PATH, hiddenImage, idImage, invokeBlock } from '../../model/chat/testing'
@@ -11,6 +11,7 @@ import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
 import { assetTooltip, assetTooltipDelay, setAssetTooltip } from './assetOverlay'
 import { deleteImage, deleteImageBang, deleteImageParen, imageRemovalRange, imageTooltipKey, markdownImages, renderedImages } from './images'
+import { replyLock, setReplyLock } from './replyLock'
 import { applyEdits, conversationEdits, createState as createThreadState, drawnAssetHeights, drawnAssetModels, joinSections, longConversation, placeOf, runCommand, sameAsNewState, stubEditorFontSize, withSectionModels } from './testing'
 
 interface ConfirmCall {
@@ -293,6 +294,8 @@ describe('deleteImage (the image trash)', () => {
         transactions.push(tr)
         state = tr.state
       },
+      // The toast of the lock leaves fullscreen first (`showReplyLockToast`).
+      dom: { contains: () => false },
     } as unknown as EditorView
     return {
       view,
@@ -471,6 +474,28 @@ describe('deleteImage (the image trash)', () => {
     fileDelete.finish()
     await done
     expect(editor.doc()).toBe(doc.slice(0, -1))
+  })
+
+  it('deletes nothing while a reply runs, also one that starts while the prompt is open, and says so', async () => {
+    vi.stubGlobal('document', { fullscreenElement: null })
+    const doc = `a ${red}`
+    for (const lockAt of ['the press', 'the answer'] as const) {
+      confirmCalls = []
+      toasts = []
+      const editor = createEditor(createState(doc).update({ effects: StateEffect.appendConfig.of(replyLock(false)) }).state)
+      if (lockAt === 'the press') setReplyLock(editor.view, true)
+      const done = deleteImage(editor.view, 2, RED)
+      if (lockAt === 'the answer') {
+        setReplyLock(editor.view, true)
+        confirmCalls[0].answer(true)
+      }
+      await done
+
+      expect(confirmCalls, lockAt).toHaveLength(lockAt === 'the press' ? 0 : 1)
+      expect(deleteCalls, lockAt).toEqual([])
+      expect(editor.doc(), lockAt).toBe(doc)
+      expect(toasts, lockAt).toEqual([expect.objectContaining({ title: 'Image not deleted', variant: 'warning' })])
+    }
   })
 })
 

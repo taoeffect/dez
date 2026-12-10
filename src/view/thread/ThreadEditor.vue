@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { Compartment, EditorSelection, EditorState, Facet, Prec, type Extension, type SelectionRange } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, tooltips, type BlockInfo, type Command, type KeyBinding } from '@codemirror/view'
-import { copyLineDown, copyLineUp, deleteLine, historyKeymap, defaultKeymap, redo, selectAll, undo } from '@codemirror/commands'
+import { copyLineDown, copyLineUp, deleteLine, historyKeymap, defaultKeymap, redo, redoSelection, selectAll, undo, undoSelection } from '@codemirror/commands'
 import sbp from '@sbp/sbp'
 import { useModelState, type Prompt } from '../modelState'
 import type { TabCostNumbers } from '../../model/chat/conversationCost'
@@ -71,6 +71,7 @@ import { pasteMentions, recordCopy } from '../editor/mentionPaste'
 import { focusKeepingScrollOnMouseDown } from '../editor/focus'
 import { activeFindQuery, findState } from '../editor/findState'
 import { applyCostChanges, costReset, tabCostSource } from '../editor/costReset'
+import { replyLock, replyLocked, selectionStep, setReplyLock } from '../editor/replyLock'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { putViewTop, readViewPlace, showViewPlace } from '../editor/viewPlace'
 import type { StoredViewPlace } from '../../model/persistence/types'
@@ -563,9 +564,11 @@ function closeAutocomplete() {
   autocompleteSelectedIndex.value = 0
 }
 
+// A prompt cannot go in while a reply runs (replyLock.ts), so the
+// autocomplete stays closed then.
 function updatePromptAutocomplete(v: EditorView) {
   const range = v.state.selection.main
-  if (!v.hasFocus || !range.empty) {
+  if (!v.hasFocus || !range.empty || replyLocked(v.state)) {
     closeAutocomplete()
     return
   }
@@ -637,6 +640,8 @@ function writeSelectionToClipboard(event: ClipboardEvent, cut: boolean, v: Edito
 }
 
 function pasteClipboardText(event: ClipboardEvent, v: EditorView): boolean {
+  // CodeMirror's own paste takes it, and does nothing (replyLock.ts).
+  if (replyLocked(v.state)) return false
   const text = event.clipboardData?.getData('text/plain') ?? ''
   if (!text) return false
   event.preventDefault()
@@ -685,8 +690,13 @@ const editorShortcutCommands: Record<ShortcutIdOfScope<'editor'>, Command> = {
 }
 
 // Undo and Redo are editable shortcuts, so they leave `historyKeymap`. Its
-// selection undo and redo (Mod-u, Alt-u) stay fixed.
-const fixedHistoryKeymap = historyKeymap.filter((binding) => binding.run !== undo && binding.run !== redo)
+// selection undo and redo (Mod-u, Alt-u) stay fixed, and take back no doc
+// change while a reply runs (`selectionStep`, replyLock.ts).
+const fixedHistoryKeymap = historyKeymap.flatMap((binding): KeyBinding[] => {
+  if (binding.run === undoSelection) return [{ ...binding, run: selectionStep(undoSelection) }]
+  if (binding.run === redoSelection) return [{ ...binding, run: selectionStep(redoSelection) }]
+  return []
+})
 
 // CodeMirror's own line keys (Shift-Mod-k deletes a line, Shift-Alt-ArrowUp
 // and Shift-Alt-ArrowDown copy one) do not know sections, pills, or line
@@ -904,6 +914,7 @@ function buildState(carried?: CarriedState): EditorState {
       drawSelection(),
       EditorState.allowMultipleSelections.of(true),
       editorHistory(),
+      replyLock(sbp('dez.model/streams/isStreaming', stateTabId) as boolean),
       costReset(),
       autocompleteKeymap,
       findKeymap,
@@ -969,7 +980,7 @@ function buildState(carried?: CarriedState): EditorState {
             else schedulePersistTab(tabId)
           }
         }
-        if (update.docChanged || update.selectionSet || update.focusChanged) {
+        if (update.docChanged || update.selectionSet || update.focusChanged || replyLocked(update.state) !== replyLocked(update.startState)) {
           updatePromptAutocomplete(update.view)
         }
         if (update.docChanged || update.selectionSet) {
@@ -1380,6 +1391,17 @@ watch(
   () => activeTabStreamingSectionId.value,
   (sectionId) => {
     if (view) view.dispatch({ effects: setStreamingSectionEffect.of(sectionId) })
+  },
+)
+
+// The user cannot change the conversation while its reply runs
+// (replyLock.ts). `buildState` seeds the lock. The view holds the old tab
+// for a tick after a tab switch, so the lock follows the tab of the state.
+watch(
+  () => activeTabStreaming.value,
+  () => {
+    const tabId = view?.state.facet(stateTab)
+    if (view && tabId) setReplyLock(view, sbp('dez.model/streams/isStreaming', tabId) as boolean)
   },
 )
 

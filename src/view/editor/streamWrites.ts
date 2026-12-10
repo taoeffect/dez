@@ -51,9 +51,9 @@ export function streamWriteMarks(...texts: string[]): Annotation<boolean>[] {
  * into the last section, and no transaction toggles a role. The stream
  * writes at the doc end, and the store writes into the streaming section:
  * the two are the same change only while the streaming section is the last
- * section. After the user adds a section after the reply (New Message), the
- * doc end is in that section, and the write-back makes the doc the truth,
- * as it does for every other change:
+ * section. When a section follows the reply, the doc end is in that
+ * section, and the write-back makes the doc the truth, as it does for
+ * every other change:
  * - a user edit, an undo, and a redo have no mark, so the store is equal to
  *   the doc again before the next token;
  * - a role toggle changes no doc text, but the store needs the new role;

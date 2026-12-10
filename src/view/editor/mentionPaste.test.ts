@@ -2,13 +2,14 @@ import sbp from '@sbp/sbp'
 import { undo } from '@codemirror/commands'
 import { StateEffect, type EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { idImage } from '../../model/chat/testing'
 import type { Role } from '../../model/chat/types'
 import { PILL_CLOSE, encodePrompt, serializeSelectionForClipboard, type PillMetadata } from '../thread/cmEditor'
 import { filePasteAndDrop } from './imageInsert'
 import { pasteMentions, recordCopy } from './mentionPaste'
 import { shownMentions } from './mentions'
+import { replyLock } from './replyLock'
 import { CHIP, createState, joinSections } from './testing'
 
 interface ConfirmCall {
@@ -68,6 +69,7 @@ function createEditor(texts: string[], roles: Role[] = texts.map(() => 'user'), 
       state = state.update(...specs).state
     },
     hasFocus: false,
+    dom: { contains: () => false },
   } as unknown as EditorView
   return {
     view,
@@ -93,6 +95,10 @@ beforeEach(() => {
   toasts = []
   // A copy with no mention clears the record of the test before.
   copy('no names')
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('pasteMentions', () => {
@@ -281,6 +287,20 @@ describe('pasteMentions', () => {
 
     expect(pasteMentions(editor.view, text, 'conv-2')).toBe(true)
     editor.replaceState(pasteState(['Note: '], ['user']))
+    await answer(true)
+
+    expect(editor.doc()).toBe('Note: ')
+    expect(toasts.map((toast) => toast.title)).toStrictEqual(['Text not pasted'])
+  })
+
+  it('pastes nothing when a reply started while the prompt was open, and a toast tells it', async () => {
+    const text = copy('Make @a blue')
+    const editor = createEditor(['Note: '])
+
+    expect(pasteMentions(editor.view, text, 'conv-2')).toBe(true)
+    // The toast of the lock leaves fullscreen first, which reads `document`.
+    vi.stubGlobal('document', { fullscreenElement: null })
+    editor.view.dispatch({ effects: StateEffect.appendConfig.of(replyLock(true)) })
     await answer(true)
 
     expect(editor.doc()).toBe('Note: ')

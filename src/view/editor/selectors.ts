@@ -22,6 +22,7 @@ import { focusKeepingScroll } from './focus'
 import { postToAppFrame } from '../apps/appFrame'
 import { focusedAppFrame } from '../apps/appFrameHost'
 import { dropFilePaths } from './imageInsert'
+import { replyLocked } from './replyLock'
 import { StreamBatch } from './streamWrites'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { findShortcut, keyEventInit, type Shortcut, type ShortcutIdOfScope } from '../../model/shortcuts'
@@ -296,8 +297,8 @@ export default sbp('sbp/selectors/register', {
    *  the place of the tab's sections (`dez.model/tabs/compact`). The
    *  editor rebuilds before this selector returns. A later rebuild would
    *  be too late: the view would hold the old doc with the new sections of
-   *  the store, and its next write-back (a user edit, a blur, a tab
-   *  switch) would put the old text back.
+   *  the store, and its next write-back (a blur, a tab switch) would put
+   *  the old text back.
    *
    *  The follow of the stream stays as it is, and the event tells it to
    *  the editor. The stream writes that wait for their frame are dropped:
@@ -386,10 +387,11 @@ export default sbp('sbp/selectors/register', {
   /** "Replace" ('current') or "Replace all" ('all') with the replace field
    *  text; see `replaceMatchTransaction` / `replaceAllMatchesTransaction`.
    *  Each call is one transaction, so one undo step and one store sync.
-   *  The search goes into the history. */
+   *  The search goes into the history. Does nothing while a reply runs
+   *  (`replyLocked`). */
   'dez.editor/replaceFindMatches' (scope: 'current' | 'all'): void {
     const view = activeView
-    if (!view || !findState.open) return
+    if (!view || !findState.open || replyLocked(view.state)) return
     findHistory.commit(findState.search)
     const query = createFindQuery(findState, findState.replace)
     if (scope === 'all') {

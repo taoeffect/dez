@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField, Transaction, type ChangeSpec, type EditorState, type Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { replyLocked } from './replyLock'
 
 export interface DocRange {
   from: number
@@ -112,15 +113,20 @@ export function followShownRange<T extends DocRange>(
    *  bring back text that names a file that is gone. An `undoable` change
    *  changes no file (the removal of a linked file's text), so it is a
    *  normal edit, in its own undo step. `userEvent` marks a change that the
-   *  user asked for (a trash), as against one that Dez makes (a save). */
+   *  user asked for (a trash), as against one that Dez makes (a save).
+   *  A reply that started during the work locks the doc (replyLock.ts),
+   *  and the lock drops a change of the user. The callers check the lock
+   *  before they change a file, so a change then tells of a file change
+   *  that is done: it goes in as a write of Dez, with no `userEvent`. */
   const end = (change?: ChangeSpec, { undoable = false, userEvent }: { undoable?: boolean, userEvent?: string } = {}): void => {
     // In another state, or while another tab is active, there is no range.
     if (!pendingRange(view.state, rangeId)) return
+    const byUser = userEvent !== undefined && !replyLocked(view.state)
     view.dispatch({
       ...(change && {
         changes: change,
         annotations: undoable ? isolateHistory.of('full') : Transaction.addToHistory.of(false),
-        ...(userEvent !== undefined && { userEvent }),
+        ...(byUser && { userEvent }),
       }),
       effects: removePendingRange(rangeId),
     })

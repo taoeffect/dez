@@ -1078,11 +1078,12 @@ export const roleSeparatorAtomicRanges: Extension = [
  *  linked path counts only in a user section, so in an agent section its
  *  images and players would show as source text and go to no request. The
  *  role of the first section follows its text (`sectionsField`), so a
- *  press on the pill of a compaction section does nothing. */
+ *  press on the pill of a compaction section does nothing. Nor does a
+ *  press while a reply runs (src/view/editor/replyLock.ts, which makes the
+ *  doc read-only). */
 function toggleSectionRole(view: EditorView, index: number): void {
   const section = view.state.field(sectionsField)[index]
-  if (!section) return
-  if (index === 0) return
+  if (!section || index === 0 || view.state.readOnly) return
   if (section.role === 'user' && holdsLinkedFile(splitDocBySeparator(view.state.doc.toString())[index] ?? '')) {
     sbp('dez.ui/toast', 'app-global', {
       title: 'Message not switched to Agent',

@@ -20,6 +20,7 @@ import { seriesText } from '../../utils/seriesText'
 import { SECTION_SEP, sectionsField } from '../thread/cmEditor'
 import { focusKeepingScroll } from './focus'
 import { addPendingRange, pendingRange, pendingRanges, removePendingRange, type DocRange } from './pendingRanges'
+import { replyLocked, showReplyLockToast } from './replyLock'
 
 interface StorableImage {
   bytes: Uint8Array
@@ -436,13 +437,20 @@ function kindsText(files: readonly AddedFile[]): string {
   return seriesText(words, 'and')
 }
 
+/** The title of a toast about added files that a paste or a drop did not
+ *  insert, worded for the kinds of the files. */
+function notInsertedTitle(stored: readonly AddedFile[]): string {
+  const what = kindsText(stored)
+  return `${what[0].toUpperCase()}${what.slice(1)} not inserted`
+}
+
 /** The warning for added files that a paste or a drop did not insert,
  *  worded for the kinds of the files. */
 function showNotInsertedToast(stored: readonly AddedFile[], userEvent: 'input.paste' | 'input.drop'): void {
   const what = kindsText(stored)
   const one = stored.length === 1
   sbp('dez.ui/toast', 'app-global', {
-    title: `${what[0].toUpperCase()}${what.slice(1)} not inserted`,
+    title: notInsertedTitle(stored),
     message: `The conversation changed while the ${what} ${one ? 'was' : 'were'} being added, so Dez did not insert ${one ? 'it' : 'them'}. `
       + `${userEvent === 'input.paste' ? 'Paste' : 'Drop'} ${one ? 'it' : 'them'} again.`,
     variant: 'warning',
@@ -458,8 +466,9 @@ function showNotInsertedToast(stored: readonly AddedFile[], userEvent: 'input.pa
  *  follows the edits made meanwhile (`addPendingRange`), and when its text
  *  changed, the files go after it and the new text stays. When the view no
  *  longer shows the doc of the paste or drop (another tab, or a rebuilt
- *  state), the stored files stay stored (and linked files where they are)
- *  but are not inserted, and a toast says so. Each image, clip, and font
+ *  state), or when a reply started meanwhile (`replyLocked`), the stored
+ *  files stay stored (and linked files where they are) but are not
+ *  inserted, and a toast says so. Each image, clip, and font
  *  gets its id at the dispatch (`newMediaIds`, from the doc as it is then),
  *  as a tag with no id is no tag; so two inserts in flight never take the
  *  same id. */
@@ -472,8 +481,9 @@ async function insertFiles(view: EditorView, stores: ReadonlyArray<Promise<Added
     if (stored.length > 0) showNotInsertedToast(stored, userEvent)
     return
   }
-  if (stored.length === 0) {
+  if (stored.length === 0 || replyLocked(view.state)) {
     view.dispatch({ effects: removePendingRange(id) })
+    if (stored.length > 0) showReplyLockToast(view.dom, notInsertedTitle(stored))
     return
   }
   // An edit during the save that replaced the selection (typing, a text
@@ -546,6 +556,8 @@ function filesToAdd<T>(items: readonly T[], planOf: (item: T) => AddPlan | null)
  *  CodeMirror's own) takes it. Other paste data is left to CodeMirror. With
  *  many selections only the main one gets the files. */
 export function pasteFiles(event: ClipboardEvent, view: EditorView): boolean {
+  // CodeMirror's own paste takes it, and does nothing.
+  if (replyLocked(view.state)) return false
   const data = event.clipboardData
   if (!data || data.getData('text/plain')) return false
   const { adds, tabId, refused } = filesToAdd(transferredFiles(data), filePlan)
@@ -569,8 +581,11 @@ function showUnsupportedDropToast(): void {
  *  drag with no files (text dragged in the editor) is CodeMirror's. The
  *  drop event gives no paths, so they are read once per drop, and only
  *  when the drop has an image or a clip and may link it (`dropMayLink`,
- *  `dez.controller/images/droppedFilePaths`). */
+ *  `dez.controller/images/droppedFilePaths`). While a reply runs, the
+ *  window refuses a file drag (`dragover` of `filePasteAndDrop`). */
 export function dropFiles(event: DragEvent, view: EditorView): boolean {
+  // CodeMirror's own drop takes it, and does nothing.
+  if (replyLocked(view.state)) return false
   const data = event.dataTransfer
   if (!hasFiles(data)) return false
   const files = transferredFiles(data)
@@ -598,9 +613,10 @@ export function dropFiles(event: DragEvent, view: EditorView): boolean {
  *  linked (in a user section only: `dropMayLink`), or read by path
  *  (`dropPath`). wry passes a URI that is not a `file://` URI as it is: a
  *  drop with no local path (a link dragged from a browser) goes in as
- *  text, as WebKit's own drop does. */
+ *  text, as WebKit's own drop does. While a reply runs, a drop does
+ *  nothing, as a drop on a read-only doc. */
 export function dropFilePaths(view: EditorView, paths: readonly string[], point: { x: number, y: number }): void {
-  if (paths.length === 0) return
+  if (paths.length === 0 || replyLocked(view.state)) return
   const pos = view.posAtCoords(point, false)
   focusKeepingScroll(view)
   const localPaths = paths.filter((path) => path.startsWith('/'))
@@ -628,9 +644,10 @@ export function filePasteAndDrop(): Extension {
     EditorView.domEventHandlers({
       paste: pasteFiles,
       // Accepts a file drag over the text. The window refuses the ones that
-      // no handler accepts.
-      dragover(event) {
-        if (!hasFiles(event.dataTransfer)) return false
+      // no handler accepts, and so the drags of a conversation whose reply
+      // runs.
+      dragover(event, view) {
+        if (replyLocked(view.state) || !hasFiles(event.dataTransfer)) return false
         event.dataTransfer.dropEffect = 'copy'
         return true
       },

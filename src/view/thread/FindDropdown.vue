@@ -8,7 +8,7 @@ import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { useModelState } from '../modelState'
 import { matchShortcut, shortcutKeyText } from '../../model/shortcuts'
 
-const { shortcuts } = useModelState()
+const { shortcuts, activeTabStreaming } = useModelState()
 const findFieldShortcuts = computed(() => shortcuts.value.filter((shortcut) => shortcut.scope === 'findField'))
 
 const searchRef = ref<HTMLTextAreaElement | null>(null)
@@ -235,9 +235,12 @@ watch(() => findState.focusRequest, focusSearch, { flush: 'post' })
         @keydown="onReplaceKeydown"
       />
       <div class="find-controls">
+        <!-- While a reply runs, the user cannot change the conversation
+             (src/view/editor/replyLock.ts). -->
         <button
           class="find-btn find-btn--text"
-          title="Replace (Enter)"
+          :disabled="activeTabStreaming"
+          :title="activeTabStreaming ? 'A reply runs: replace after it ends' : 'Replace (Enter)'"
           @mousedown.prevent
           @click="sbp('dez.editor/replaceFindMatches', 'current')"
         >
@@ -245,6 +248,8 @@ watch(() => findState.focusRequest, focusSearch, { flush: 'post' })
         </button>
         <button
           class="find-btn find-btn--text"
+          :disabled="activeTabStreaming"
+          :title="activeTabStreaming ? 'A reply runs: replace after it ends' : undefined"
           @mousedown.prevent
           @click="sbp('dez.editor/replaceFindMatches', 'all')"
         >
@@ -350,6 +355,13 @@ watch(() => findState.focusRequest, focusSearch, { flush: 'post' })
 .find-btn:hover {
   opacity: 0.9;
   background: var(--color-border);
+}
+
+.find-btn:disabled,
+.find-btn:disabled:hover {
+  opacity: 0.3;
+  background: transparent;
+  cursor: default;
 }
 
 .find-btn--active,

@@ -12,18 +12,26 @@ import { IMAGE_MAX_HEIGHT_PX, MEDIA_CARD_BORDER_PX, PILL_OPEN, SECTION_SEP, sect
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import { editsAgentText } from './agentTextEdits'
 import { deleteSavedClip, markdownMedia, renderedMedia } from './media'
+import { replyLock, setReplyLock } from './replyLock'
 import { applyEdits, conversationEdits, createState as createThreadState, drawnAssetHeights, drawnAssetModels, longConversation, sameAsNewState, stubEditorFontSize, withSectionModels } from './testing'
 
 let confirmMessages: string[] = []
 let deletedPaths: string[] = []
+let toasts: Array<{ title?: string, variant?: string }> = []
+// Runs while the prompt is open, before its answer.
+let duringPrompt: () => void = () => {}
 
 sbp('sbp/selectors/register', {
   async 'dez.ui/confirm' ({ message }: { message: string }): Promise<boolean> {
     confirmMessages.push(message)
+    duringPrompt()
     return true
   },
   async 'dez.controller/media/delete' (path: string): Promise<void> {
     deletedPaths.push(path)
+  },
+  'dez.ui/toast' (_area: string, toast: { title?: string, variant?: string }): void {
+    toasts.push(toast)
   },
   'dez.model/tabs/activeId' (): string {
     return 'tab-1'
@@ -33,6 +41,8 @@ sbp('sbp/selectors/register', {
 beforeEach(() => {
   confirmMessages = []
   deletedPaths = []
+  toasts = []
+  duringPrompt = () => {}
 })
 
 afterEach(() => {
@@ -172,8 +182,9 @@ describe('deleteSavedClip (the trash of a player)', () => {
   /** Deletes the clip `clip`, whose tag is the middle line of a section of
    *  `role` (after a user section for an agent section), after a typed `!`
    *  that undo can take back. The view and the player root are stand-ins.
-   *  Returns the state at the end. */
-  async function deleteClip(clip: MediaTagData, role: Role = 'user'): Promise<EditorState> {
+   *  A reply starts at `replyStart`: before the press, or while the prompt
+   *  is open (none unless given). Returns the state at the end. */
+  async function deleteClip(clip: MediaTagData, role: Role = 'user', replyStart?: 'the press' | 'the prompt'): Promise<EditorState> {
     const text = mediaTagText(clip)
     const before = role === 'agent' ? `ask\n${SECTION_SEP}\nbefore\n` : 'before\n'
     let state = EditorState.create({
@@ -182,6 +193,7 @@ describe('deleteSavedClip (the trash of a player)', () => {
         sectionsField.init(() => (role === 'agent' ? [{ id: 's0', role: 'user' }, { id: 's1', role: 'agent' }] : [{ id: 's0', role: 'user' }])),
         markdownMedia(),
         history(),
+        replyLock(false),
       ],
     })
     state = state.update({ changes: { from: state.doc.length, insert: '!' }, userEvent: 'input.type' }).state
@@ -198,6 +210,8 @@ describe('deleteSavedClip (the trash of a player)', () => {
       hasFocus: false,
     } as unknown as EditorView
     vi.stubGlobal('document', { fullscreenElement: null })
+    if (replyStart === 'the press') setReplyLock(view, true)
+    if (replyStart === 'the prompt') duringPrompt = () => setReplyLock(view, true)
     await deleteSavedClip(view, { contains: () => false } as unknown as HTMLElement, () => before.length, clip)
     return state
   }
@@ -266,5 +280,21 @@ describe('deleteSavedClip (the trash of a player)', () => {
       'Are you sure you want to delete the saved file of this clip?',
     ])
     expect(deletedPaths).toStrictEqual([path, path])
+  })
+
+  it('deletes nothing while a reply runs, also one that starts while the prompt is open, and says so', async () => {
+    const path = '/home/u/.config/dez/assets/video/x.mp4'
+    const clip: MediaTagData = { kind: 'video', id: 'b', type: 'video/mp4', src: path, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+    for (const replyStart of ['the press', 'the prompt'] as const) {
+      confirmMessages = []
+      toasts = []
+
+      const state = await deleteClip(clip, 'user', replyStart)
+
+      expect(confirmMessages, replyStart).toHaveLength(replyStart === 'the press' ? 0 : 1)
+      expect(deletedPaths, replyStart).toStrictEqual([])
+      expect(state.doc.toString(), replyStart).toBe(`before\n${mediaTagText(clip)}\nafter!`)
+      expect(toasts, replyStart).toStrictEqual([expect.objectContaining({ title: 'Clip not deleted', variant: 'warning' })])
+    }
   })
 })

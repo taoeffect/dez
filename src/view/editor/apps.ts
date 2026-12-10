@@ -17,6 +17,7 @@ import { insertSavedFile } from './imageInsert'
 import { linesRemovalRange } from './images'
 import { lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
 import { followShownRange, pendingRanges } from './pendingRanges'
+import { replyLocked, showReplyLockToast } from './replyLock'
 import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon, trashIcon, type IconShapes } from './svgIcon'
 
@@ -382,17 +383,24 @@ export function showAppDeleted(view: EditorView | null, name: string): void {
  *  The doc can change while the prompt is open or the folder is being
  *  deleted (a stream), so the tag is followed (`followShownRange`). When
  *  the tag is gone after the prompt, no file is deleted, and a toast tells
- *  the user. A failed delete (the controller has shown a toast) keeps the
+ *  the user. While a reply runs (`replyLocked`), before or after the
+ *  prompt, nothing is deleted, and a toast tells the user. A failed delete
+ *  (the controller has shown a toast) keeps the
  *  tag. If the tag goes while the folder is being deleted, its text stays,
  *  and its card tells that the app is gone. */
 export async function deleteApp(view: EditorView, from: number): Promise<void> {
   const tag = renderedApps(view.state).find((app) => app.from === from)
   if (!tag) return
   const { name } = tag
+  if (replyLocked(view.state)) {
+    showReplyLockToast(view.dom, 'App not deleted')
+    return
+  }
   const followed = followShownRange(view, tag, renderedApps, (other) => other.name === name)
   // The prompt is outside of an app that fills the screen.
   const [facts] = await Promise.all([readAppFacts(name), leaveFullscreen(view.dom)])
   const gone = facts.state === 'missing'
+  const notDoneTitle = gone ? 'Card not removed' : 'App not deleted'
   const message = gone
     ? `Are you sure you want to remove the card of the app ${name} from the conversation? The app is gone, so Dez deletes no file.`
     : appDeleteQuestion(name)
@@ -401,10 +409,15 @@ export async function deleteApp(view: EditorView, from: number): Promise<void> {
     followed.end()
     return
   }
+  if (replyLocked(view.state)) {
+    followed.end()
+    showReplyLockToast(view.dom, notDoneTitle)
+    return
+  }
   if (!followed.current()) {
     followed.end()
     sbp('dez.ui/toast', 'app-global', {
-      title: gone ? 'Card not removed' : 'App not deleted',
+      title: notDoneTitle,
       message: 'The conversation changed while the prompt was open. Try again.',
       variant: 'warning',
       duration: 8000,
@@ -440,10 +453,12 @@ function shownSections(state: EditorState): Section[] {
 // `runId` now; null when it can. The app can have stopped while Dez stored
 // the file (a Stop, a tab switch). A save goes into the message that the
 // user writes, the last section: while a reply runs, the last section is
-// that reply, and the user can make the last section an agent section.
+// that reply, and the user cannot change the conversation
+// (`replyLocked`). The user can also make the last section an agent
+// section.
 function saveProblem(view: EditorView, runId: string): string | null {
   if (!appRuns(view.state).some((run) => run.id === runId)) return APP_STOPPED_TEXT
-  return view.state.field(sectionsField).at(-1)?.role === 'user' ? null : SAVE_NEEDS_DRAFT_TEXT
+  return !replyLocked(view.state) && view.state.field(sectionsField).at(-1)?.role === 'user' ? null : SAVE_NEEDS_DRAFT_TEXT
 }
 
 // What the controls of the bar of a run and the calls of its page do in

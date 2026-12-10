@@ -876,9 +876,8 @@ export default sbp('sbp/selectors/register', {
   // `sections` are the sections that the compaction gave. Their part up to
   // the section of the reply that runs (`replySectionId`) takes the place
   // of the tab's sections up to that section. The sections of the tab
-  // after it stay as the tab has them now: the user can type in them while
-  // the compaction request runs. `tokens` is the context size that the
-  // compaction replaced, and `model` the model of the reply.
+  // after it stay as the tab has them now. `tokens` is the context size
+  // that the compaction replaced, and `model` the model of the reply.
   //
   // The counted context of the tab goes: it is a count of the text that is
   // gone, and the size of the new, small text would be near 0 with it. So

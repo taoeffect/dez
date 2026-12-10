@@ -1,5 +1,5 @@
 import { undo } from '@codemirror/commands'
-import { EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorState, StateEffect, type Transaction, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import type { AppCardFacts } from '../../model/tools/appShow'
 import { PILL_OPEN, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
 import { editsAgentText } from './agentTextEdits'
 import { appRuns, carriedAppRuns, changesReachAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, showAppDeleted, stopAppEffect, type CarriedAppRun } from './apps'
+import { replyLock, setReplyLock } from './replyLock'
 import { applyEdits, conversationEdits, createState, joinSections, longConversation, sameAsNewState } from './testing'
 
 // The line rules of the cards have their tests in `lineBlocks.test.ts`.
@@ -390,5 +391,26 @@ describe('deleteApp (the trash of an app)', () => {
 
     expect(deletedApps).toStrictEqual(['notes'])
     expect(sectionText()).toBe(`before\n${NOTES}\n${TIMER}\nafter!`)
+  })
+
+  it('deletes nothing while a reply runs, also one that starts while the prompt is open, and tells the user', async () => {
+    state = state.update({ effects: StateEffect.appendConfig.of(replyLock(false)) }).state
+    const before = sectionText()
+    setReplyLock(view, true)
+
+    await trash(0)
+    expect(confirmMessages).toStrictEqual([])
+
+    setReplyLock(view, false)
+    answer = () => {
+      setReplyLock(view, true)
+      return true
+    }
+    await trash(0)
+
+    expect(confirmMessages).toHaveLength(1)
+    expect(deletedApps).toStrictEqual([])
+    expect(toastTitles).toStrictEqual(['App not deleted', 'App not deleted'])
+    expect(sectionText()).toBe(before)
   })
 })

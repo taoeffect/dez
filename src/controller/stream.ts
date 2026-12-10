@@ -247,8 +247,8 @@ function takeJobs(tabId: string, reply: ReplyRuntime): TabJobs {
   return tabJobs
 }
 
-// A stop or a new submit cut `reply`, or the user deleted its running tool
-// blocks (it ends as a stop does): its jobs go on, and the tab holds them
+// A stop or a new submit cut `reply`, or its running tool blocks are gone
+// (it ends as a stop does): its jobs go on, and the tab holds them
 // for its next chat reply. Nothing for a reply that holds no jobs (a media
 // reply), or that handed them on before.
 function handOverJobs(tabId: string, reply: ReplyRuntime): void {
@@ -495,7 +495,7 @@ function updateStreamThinking(tabId: string, sectionId: string, change: () => Se
 
 // Puts `text` in place of the group of `run`, in the store and in the
 // visible editor, and keeps it as the text of the group. False when the
-// section no longer holds the group: the user changed or deleted it.
+// section no longer holds the group.
 function replaceToolRun(tabId: string, sectionId: string, run: ToolRun, text: string): boolean {
   if (!replaceStreamTailInTabSection(tabId, sectionId, run.groupText, text)) return false
   sbp('dez.editor/replaceStreamTailIfVisible', tabId, sectionId, run.groupText, text)
@@ -622,7 +622,7 @@ function replyPictureParts(base: readonly StreamMessage[], model: ModelRef): Req
 // tool that reads it, and `messages` the request that gave the calls, for
 // the picture budget. Returns the reply after the round, or null when the
 // run did not end here: the user stopped the reply, or a submit ended its
-// output (stopToolRun wrote the blocks), or the user changed or deleted
+// output (stopToolRun wrote the blocks), or the section no longer holds
 // the group (no later call starts then).
 //
 // The reference of a tool's image or the tag of its clip goes after the
@@ -729,8 +729,8 @@ function paragraphGap(replyText: string): string {
 // end of the reply's section, as a paragraph of its own; `lineText` gives
 // its text from the sections of the tab as they are now, in the tick of
 // the write. Returns false, and writes nothing, when the section takes no
-// text: the user merged it into the one before, or the stream ended. The
-// model text that comes next starts a new paragraph (`writeModelText`).
+// text: it is gone, or the stream ended. The model text that comes next
+// starts a new paragraph (`writeModelText`).
 // Right after a compaction, the reply text is empty, so the line starts on
 // the line after the end line of the block.
 function writeOwnParagraph(tabId: string, reply: ReplyRuntime, lineText: (sections: readonly Section[]) => string): boolean {
@@ -818,15 +818,13 @@ async function writeReplyClip(tabId: string, reply: ReplyRuntime, clip: Generate
 // Returns the jobs that failed or timed out, for the error toast
 // (`unreadJobsMessage`); null when the reply ended meanwhile.
 async function settleJobs(tabId: string, reply: ReplyRuntime, { tabJobs, lease }: TakenJobs): Promise<EndedJob[] | null> {
-  // A section that is gone (the user merged it into the one before) takes
-  // no asset, so nothing is worth the wait.
+  // A section that is gone takes no asset, so nothing is worth the wait.
   if (!streamingReply(tabId, reply.sectionId)) tabJobs.stopAll()
   // When the reply ended in another way meanwhile, the writers give null,
   // which deletes the files.
   const write = (job: JobAssets) => writeJobAssets(job, toolAssetWriters(tabId, reply, job.tool, () => replyIsCurrent(tabId, reply)))
-  // While the user has merged the section into the one before, a job keeps
-  // its assets: a stop then hands them on to the next reply, which writes
-  // them.
+  // While the section is gone, a job keeps its assets: a stop then hands
+  // them on to the next reply, which writes them.
   const ended = await tabJobs.settle(lease, (job) => (streamingReply(tabId, reply.sectionId) === null ? null : write(job)))
   if (ended === null) return null
   // The assets that the section did not take: it is gone, so the writes
@@ -1069,8 +1067,8 @@ async function compactIfDue(args: StreamStartArgs, reply: ReplyRuntime, jobs: Ta
     kept,
   })
   // The sections that the compaction reads, and that tell which files it
-  // leaves with no text. A reply's section that is gone (the user merged it
-  // into the one before) takes no compaction: the rounds end such a reply.
+  // leaves with no text. A reply's section that is gone takes no
+  // compaction: the rounds end such a reply.
   const sections = (sbp('dez.model/tab', tabId) as Tab | null)?.sections ?? []
   if (reason === null || !sections.some((section) => section.id === sectionId)) return NO_COMPACTION
 
@@ -1103,16 +1101,15 @@ async function compactIfDue(args: StreamStartArgs, reply: ReplyRuntime, jobs: Ta
   const tab = swapped ? sbp('dez.model/tab', tabId) as Tab | null : null
   const base = tab && messagesBefore(tab.sections, sectionId, model, args.sendTools)
   if (!base) {
-    // The user merged the reply's section into the one before while the
-    // request ran, so the tab stays as it is. With no section, the reply
-    // cannot go on: it ends as a stop does.
+    // The tab no longer holds the reply's section, so the tab stays as it
+    // is. With no section, the reply cannot go on: it ends as a stop does.
     void discardShownPictures(result.pictures)
     finalizeStream(tabId, cancelStreamSession(tabId))
     return REPLY_ENDED
   }
   // In the tick of the swap: an editor that still holds the old doc puts
-  // the old text back into the tab at its next write-back (a user edit, a
-  // blur, a tab switch).
+  // the old text back into the tab at its next write-back (a blur, a tab
+  // switch).
   sbp('dez.editor/rebuildIfVisible', tabId)
   // The reply text is empty again, so its text state starts new.
   reply.escaper = new ModelTextEscaper()
@@ -1274,8 +1271,8 @@ async function runChatRounds(args: StreamStartArgs, reply: ReplyRuntime): Promis
 
     // A request that offers no tools gets no calls. Calls that a server
     // sends anyway are left out: the next request could not send them
-    // back with no tool definitions. A section that is gone (the user
-    // merged it into the one before) takes no blocks.
+    // back with no tool definitions. A section that is gone takes no
+    // blocks.
     const streamedCalls = tools.length > 0 ? result.toolCalls ?? [] : []
     const replied = streamingReply(args.tabId, args.sectionId)
     // The tokens of this request are the size of the conversation with
@@ -1296,7 +1293,7 @@ async function runChatRounds(args: StreamStartArgs, reply: ReplyRuntime): Promis
     const calls = checkToolCalls(streamedCalls, findToolBlocks(replied.text).map((block) => block.id))
     const replySoFar = await runToolRound(args.tabId, args.conversationId, reply, jobs, args.model, calls, replied.text, messages)
     if (!replySoFar) {
-      // Still current only when the user changed or deleted the blocks of
+      // Still current only when the section no longer holds the blocks of
       // the round: with no calls to send back, the reply cannot go on, so
       // it ends as a stop does, and its jobs go on for the next reply.
       if (replyIsCurrent(args.tabId, reply)) {
@@ -1309,12 +1306,12 @@ async function runChatRounds(args: StreamStartArgs, reply: ReplyRuntime): Promis
     // Only up to the results of the newest group, and the pictures that
     // its calls showed (`agentSectionMessages` puts their `user` message
     // right after the results; `replyPictureParts` counts them as every
-    // later request does). The text after that group (text that the user
-    // typed while the tools ran, or an asset that no result names) is the
-    // start of the next round's message. A request that ends with an
-    // agent message asks the model to go on from that text, and many
-    // providers refuse it. Every later request sends that text at the start
-    // of the message of the next round, after these same bytes.
+    // later request does). The text after that group (an asset that no
+    // result names) is the start of the next round's message. A request
+    // that ends with an agent message asks the model to go on from that
+    // text, and many providers refuse it. Every later request sends that
+    // text at the start of the message of the next round, after these same
+    // bytes.
     const soFar = agentSectionMessages(replySoFar.section, args.model, true, replyPictureParts(base, args.model), replySoFar.text)
     const lastTool = soFar.findLastIndex((message) => message.role === 'tool')
     const end = soFar[lastTool + 1]?.role === 'user' ? lastTool + 2 : lastTool + 1
@@ -1475,9 +1472,9 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
     saved = false
   }
 
-  // While the files were saved, the reply could end, or the user could
-  // merge its section into the one before (as in a chat round). Files that
-  // no reference names are deleted; images/delete shows its own failures.
+  // While the files were saved, the reply could end, or its section could
+  // go (as in a chat round). Files that no reference names are deleted;
+  // images/delete shows its own failures.
   const sections = (sbp('dez.model/tab', args.tabId) as Tab | null)?.sections ?? []
   const texts = sections.map(sectionPlainText)
   const sectionText = texts[sections.findIndex((section) => section.id === args.sectionId)]
@@ -1509,7 +1506,6 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
   // reply (`ModelTextEscaper`), so that a text that spells a tag forms no
   // tool block and no media tag. An empty one writes nothing.
   const written = [...references, reply.escaper.push(text.trim()) + reply.escaper.flush()].filter((part) => part !== '')
-  // The user can type in the section while a clip is made.
   if (written.length > 0) receiveToken(args.tabId, args.sectionId, paragraphGap(sectionText) + written.join('\n\n'))
   finalizeStream(args.tabId, finishStreamSession(args.tabId))
 }

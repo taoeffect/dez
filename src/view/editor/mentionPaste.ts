@@ -8,6 +8,7 @@ import { syncDomSelection } from './focus'
 import { lineBlockRanges, sectionTexts } from './lineBlocks'
 import { shownMentions } from './mentions'
 import { addPendingRange, pendingRange, removePendingRange, type DocRange } from './pendingRanges'
+import { replyLocked, showReplyLockToast } from './replyLock'
 
 // A paste of `@id` mentions that were copied in another conversation
 // (src/model/chat/mentionPaste.ts has the rules). The clipboard holds only
@@ -151,8 +152,8 @@ function showNotPastedToast(): void {
  *  prompt closes, and returns true; else it does nothing and returns false,
  *  for the plain paste. While the prompt is open, the paste place follows
  *  the edits (`addPendingRange`). When the view no longer shows the doc of
- *  the paste (another tab, a rebuilt state), it pastes nothing, and a toast
- *  says so. */
+ *  the paste (another tab, a rebuilt state), or when a reply started
+ *  (`replyLocked`), it pastes nothing, and a toast says so. */
 export function pasteMentions(view: EditorView, text: string, conversationId: string | null): boolean {
   const record = lastCopy
   if (record === null || record.text !== text || conversationId === null || record.conversationId === conversationId) return false
@@ -166,6 +167,11 @@ export function pasteMentions(view: EditorView, text: string, conversationId: st
     const pending = pendingRange(view.state, rangeId)
     if (!pending) {
       showNotPastedToast()
+      return
+    }
+    if (replyLocked(view.state)) {
+      view.dispatch({ effects: removePendingRange(rangeId) })
+      showReplyLockToast(view.dom, 'Text not pasted')
       return
     }
     // As in `insertFiles` (imageInsert.ts): an edit while the prompt was

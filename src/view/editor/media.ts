@@ -20,6 +20,7 @@ import { HiddenAssetWidget, hiddenAssetOwnerKinds } from './hiddenAssets'
 import { linesRemovalRange } from './images'
 import { assetModelsChanged, lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
 import { followShownRange, pendingRanges } from './pendingRanges'
+import { replyLocked, showReplyLockToast } from './replyLock'
 import { sectionSpansField } from './sectionSpans'
 
 // The audio and video clips of every section (media tags,
@@ -484,14 +485,21 @@ async function saveClip(view: EditorView, root: HTMLElement, place: AssetPlace, 
  *  only the tag's line out, in a normal edit that an undo takes back (the
  *  other changes are not in the undo history, see `followShownRange`).
  *  When the tag is gone after the prompt (see `followClip`), no file is
- *  deleted, and a toast tells the user. A failed delete (the controller has
+ *  deleted, and a toast tells the user. While a reply runs
+ *  (`replyLocked`), before or after the prompt, nothing is deleted, and a
+ *  toast tells the user. A failed delete (the controller has
  *  shown a toast) keeps the tag. */
 export async function deleteSavedClip(view: EditorView, root: HTMLElement, place: AssetPlace, clip: MediaTagData): Promise<void> {
   const { src } = clip
   if (src === null || busyClips.has(src)) return
+  const linked = isLinkedMediaPath(src)
+  const notDoneTitle = linked ? 'Clip not removed' : 'Clip not deleted'
+  if (replyLocked(view.state)) {
+    showReplyLockToast(root, notDoneTitle)
+    return
+  }
   const followed = followClip(view, place, clip)
   if (!followed) return
-  const linked = isLinkedMediaPath(src)
   const pasted = isPastedMediaPath(src)
   await leaveFullscreen(root)
   let message = 'Are you sure you want to delete the saved file of this clip?'
@@ -504,10 +512,15 @@ export async function deleteSavedClip(view: EditorView, root: HTMLElement, place
     followed.end()
     return
   }
+  if (replyLocked(view.state)) {
+    followed.end()
+    showReplyLockToast(root, notDoneTitle)
+    return
+  }
   const current = followed.current()
   if (!current) {
     followed.end()
-    warnClipChanged(root, linked ? 'Clip not removed' : 'Clip not deleted', 'The conversation changed while the prompt was open. Try again.')
+    warnClipChanged(root, notDoneTitle, 'The conversation changed while the prompt was open. Try again.')
     return
   }
   if (linked) {
