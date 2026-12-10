@@ -54,6 +54,10 @@ const COMPACTED = [
 // The facts of the files. The ones of `b` are not the ones of its notes line.
 const FACTS = new Map([['b', 'PNG | 10x10 | 1 KB'], ['c', 'PNG | 512x512 | 300 KB'], ['d', 'WAV | 2.0 s | mono'], ['e', 'PNG | 640x480 | 80 KB']])
 
+// The font `f`, and the facts of its file.
+const FONT = fontTagText({ id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] })
+const FONT_FACTS = new Map([['f', 'TTF | Foco Bold | 105 KB']])
+
 // The `field` of each asset of `assets`, by id.
 function byId<K extends keyof CompactionAsset>(assets: readonly CompactionAsset[], field: K): Record<string, CompactionAsset[K]> {
   return Object.fromEntries(assets.map((asset) => [asset.asset.id, asset[field]]))
@@ -320,9 +324,10 @@ describe('compactionAssets', () => {
     })
   })
 
-  it('tells a font of the user as a font that no call made, and gives it a row with its kind', () => {
-    const font = fontTagText({ id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] })
-    const assets = assetsOf([...PLAIN, user('u2', `Use this font:\n${font}`)], new Map([['f', 'TTF | Foco Bold | 105 KB']]))
+  // A drop into a reply, or a mention paste, can put a font tag in an agent
+  // section, but no model and no tool writes one.
+  it.each([['a user section', user], ['an agent section', reply]])('tells a font in %s as a font of the user that no call made, and gives it a row with its kind', (_name, section) => {
+    const assets = assetsOf([...PLAIN, section('s2', `Use this font:\n${FONT}`)], FONT_FACTS)
 
     expect(assets.find(({ asset }) => asset.id === 'f')).toMatchObject({ kind: 'font', fromUser: true, intermediate: false, facts: 'TTF, Foco Bold, 105 KB' })
     expect(assetTableText(assets).split('\n').find((row) => row.startsWith('@f | '))).toMatch(/^@f \| font \| TTF, Foco Bold, 105 KB \| from the user \| user \| - \| - \| - \| -$/)
@@ -586,6 +591,8 @@ describe('assetDecisions', () => {
   const EARLIER = assetOf('b')
   const OWN = assetOf('c')
   const OTHER = assetOf('d')
+  // A font that the user dropped into an earlier reply.
+  const FONT_IN_REPLY = assetsOf([user('u1', 'Use this font.'), reply('r1', FONT), user('u2', 'Now a title.'), reply('r', '')], FONT_FACTS, { replySectionId: 'r' })[0]
   const NO_GUARDS: Guards = { keptTexts: [] }
 
   function answer(assets: AnswerAsset[], notes: Partial<CompactionAnswer> = {}): CompactionAnswer {
@@ -638,6 +645,7 @@ describe('assetDecisions', () => {
     ['an asset that a file of an app or of the work folder names', { ...EARLIER, fileInput: true }, NO_GUARDS, {}],
     ['an asset that the requirements name', EARLIER, NO_GUARDS, { requirements: 'Keep the fur of @b.' }],
     ['an asset that a kept message of the user names', EARLIER, { keptTexts: ['Make it run like @b.'] }, {}],
+    ['a font that the user put in a reply', FONT_IN_REPLY, NO_GUARDS, {}],
   ])('keeps %s that the answer drops or has no line for, and shows it when the answer shows it', (_name, asset, guards, notes) => {
     expect(decision(asset, 'drop', guards, notes)).toBe('keep')
     expect(unnamed(asset, guards, notes)).toBe('keep')

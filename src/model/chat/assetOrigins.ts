@@ -94,10 +94,9 @@ function toolOrigin(id: string, marks: ToolMarks, blocks: readonly ToolBlock[], 
   return { kind: 'call', tool, label: call ? callLabel(call.name, call.arguments) : '' }
 }
 
-// The tool marks of `asset`; null for an asset that no Dez tool made. No
-// Dez tool makes a font.
-function toolMarks(asset: FoundAsset): ToolMarks | null {
-  if (asset.kind === 'font') return null
+// The tool marks of an image or a clip; null for one that no Dez tool
+// made. No Dez tool makes a font.
+function toolMarks(asset: Exclude<FoundAsset, { kind: 'font' }>): ToolMarks | null {
   const marked = asset.kind === 'image' ? asset.reference : asset.tag
   const tool = assetMark(marked, IMAGE_TOOL_KEY, MEDIA_TOOL_ATTRIBUTE)
   if (tool === null) return null
@@ -111,8 +110,10 @@ const NO_JOB_LINES: ReadonlyMap<string, NotesJobLine> = new Map()
 /** The place of each asset of `assets`, in its order: the assets that
  *  `conversationAssets` (streams/mediaRequest.ts) found in `sections`, a
  *  whole conversation. An asset of a user section is from the user, and
- *  one of an agent section with no tool mark is from the model of that
- *  section.
+ *  so is a font in any section: a drop or a mention paste can put a font
+ *  tag in an agent section, but no model and no tool writes one
+ *  (`MODEL_TEXT_TAGS`, toolBlocks.ts). Another asset of an agent section
+ *  with no tool mark is from the model of that section.
  *
  *  In a compacted conversation, an asset of the compaction block has the
  *  origin of its line in the notes. An asset in a message part of the
@@ -174,7 +175,7 @@ export function assetPlaces(sections: readonly Section[], assets: readonly Found
   return assets.map((asset): AssetPlace => {
     const section = sections[asset.section]
     const from = foundAssetFrom(asset)
-    if (section.role === 'user') return { origin: { kind: 'user' }, hidden: isKept(asset, from) }
+    if (section.role === 'user' || asset.kind === 'font') return { origin: { kind: 'user' }, hidden: isKept(asset, from) }
     const { blocks, hiddenFrom } = agentText(asset.section)
     const hidden = hiddenFrom.has(from) || isKept(asset, from)
     const inNotes = block !== null && asset.section === 0 && from < block.to

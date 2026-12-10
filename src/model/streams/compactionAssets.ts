@@ -235,8 +235,9 @@ export interface CompactionAsset {
   /** Who made it, as the notes hold it: `assetOriginText`, as a cell of
    *  the notes (`notesCellText`). */
   origin: string
-  /** The user gave it (`assetPlaces`): it is in a user section, in a
-   *  message part of the notes, or its line in the notes tells so. */
+  /** The user gave it (`assetPlaces`): it is a font, it is in a user
+   *  section or in a message part of the notes, or its line in the notes
+   *  tells so. */
   fromUser: boolean
   /** A call made it as a part of its work (the `hidden` mark). */
   intermediate: boolean
