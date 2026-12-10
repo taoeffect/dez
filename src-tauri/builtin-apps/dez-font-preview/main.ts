@@ -32,7 +32,7 @@
 // the run goes on with the next font.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { parse, Path } from 'opentype.js'
+import { parse, Path, type Glyph } from 'opentype.js'
 
 export const APP = 'dez-font-preview'
 
@@ -95,6 +95,7 @@ export interface PreviewLine {
 export type FontPreviewFile = { size: number, sample: PreviewLine, specimen: PreviewLine[] } | { error: string }
 
 type Font = ReturnType<typeof parse>
+type FontGlyph = InstanceType<typeof Glyph>
 type LinePath = ReturnType<Font['getPath']>
 type PathCommand = LinePath['commands'][number]
 
@@ -204,7 +205,13 @@ export function previewTexts(font: Font): { sample: LineText, specimen: LineText
 function linePath(font: Font, { text, shaped }: LineText): { path: LinePath, advance: number } {
   if (shaped) {
     try {
-      return { path: font.getPath(text, 0, 0, PREVIEW_SIZE, RENDER_OPTIONS), advance: font.getAdvanceWidth(text, PREVIEW_SIZE, RENDER_OPTIONS) }
+      // One `forEachGlyph` gives both: `getPath` and `getAdvanceWidth` of
+      // opentype.js would each shape the line again.
+      const path = new Path()
+      const advance = font.forEachGlyph(text, 0, 0, PREVIEW_SIZE, RENDER_OPTIONS, (glyph: FontGlyph, x: number, y: number, size: number) => {
+        path.extend(glyph.getPath(x, y, size, RENDER_OPTIONS, font))
+      })
+      return { path, advance }
     } catch (error) {
       if (!(error instanceof Error && UNKNOWN_LOOKUP.test(error.message))) throw error
     }
