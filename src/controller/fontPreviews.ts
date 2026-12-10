@@ -20,7 +20,7 @@ import { REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
 import { endOf, startOf } from '../utils/textCut'
 import { moduleRun, writeRunFiles } from './appInvoke'
 import type { BundledToolInput, FileTree } from './nativeTypes'
-import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, runProgram, shippedFontSource } from './programRuns'
+import { fontInputFile, inWorkFolder, isNotConfined, runProgram, shippedFontSource } from './programRuns'
 
 // The previews of the fonts (src/model/chat/fontPreviews.ts), for the font
 // cards and the zoom: `dez.controller/fonts/preview`. A font is a stored
@@ -232,7 +232,8 @@ interface PreviewRun {
 
 // One run of dez-font-preview for the fonts of `batch`. A font that
 // cannot go gets its result (`runInputFile`), and the run goes without it.
-// Throws for a run that did not start (`ToolError`).
+// Throws for a run that did not start: a native error, or the `ToolError`
+// of a run helper, whose `cause` is the native error.
 function previewRun(batch: readonly Request[]): Promise<PreviewRun> {
   return inWorkFolder(async (folder) => {
     const results = new Map<Request, FontPreviewResult>()
@@ -254,17 +255,19 @@ function previewRun(batch: readonly Request[]): Promise<PreviewRun> {
     }
     if (sent.length === 0) return { results, failedTogether: [] }
 
-    // The first write of the run: it makes the run folder too, so the
-    // folder is there when Dez asks for its real path.
-    try {
-      await sbp('dez.native/createFolder', `${folder}/${APP_OUTPUT_FOLDER}`, 'cache')
-    } catch (error) {
-      throw new ToolError(NOT_STARTED, '', { cause: error })
-    }
-    const runFolder = await folderPathForms(folder, 'cache', TOOL_NAME)
-    const apps = await folderPathForms(BUILT_IN_APPS_FOLDER, 'resource', TOOL_NAME)
-    const fonts = await folderPathForms(FONT_FOLDER, 'resource', TOOL_NAME)
-    const description = appRunDescription({ parameters: {}, inputs }, { run: runFolder.joined, fonts: fonts.joined, app: `${apps.joined}/${PREVIEW_APP}` })
+    // The first write of the run: it makes the run folder for the user
+    // only. No text of this run goes to a model, so the description takes
+    // the joined paths, with no real path (`folderPathForms`).
+    await sbp('dez.native/createFolder', `${folder}/${APP_OUTPUT_FOLDER}`, 'cache')
+    const [cacheDir, resourceDir] = await Promise.all([
+      sbp('dez.native/getAppDir', 'cache'),
+      sbp('dez.native/getAppDir', 'resource'),
+    ]) as [string, string]
+    const description = appRunDescription({ parameters: {}, inputs }, {
+      run: `${cacheDir}/${folder}`,
+      fonts: `${resourceDir}/${FONT_FOLDER}`,
+      app: `${resourceDir}/${BUILT_IN_APPS_FOLDER}/${PREVIEW_APP}`,
+    })
     await writeRunFiles(folder, description, [], NO_STOP, TOOL_NAME)
 
     const output = new JsEvalOutput()
@@ -280,7 +283,8 @@ function previewRun(batch: readonly Request[]): Promise<PreviewRun> {
   })
 }
 
-// The result of every font of a run that did not start (`previewRun`).
+// The result of every font of a run that did not start (`previewRun`): the
+// reason tells the native error.
 function startFailure(error: unknown): FontPreviewResult {
   console.error('Failed to start the previews of fonts:', error)
   const cause = error instanceof ToolError && error.cause !== undefined ? error.cause : error

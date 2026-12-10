@@ -221,6 +221,18 @@ describe('dez.controller/fonts/preview', () => {
     expect(consoleError).toHaveBeenCalled()
   })
 
+  it('fails every font of a run whose folder Dez cannot make, with the native error in the reason', async () => {
+    const srcs = newFonts(2)
+    storeFonts(srcs)
+    native.createFolder = async () => {
+      throw new Error('Failed to make the folder: Permission denied (os error 13)')
+    }
+
+    const notStarted = { kind: 'failed', reason: expect.stringMatching(/^Dez could not start the program that draws the previews of fonts\.[^]*\n\nDetails: Failed to make the folder: Permission denied \(os error 13\)$/) }
+    expect(await Promise.all(srcs.map(preview))).toStrictEqual([notStarted, notStarted])
+    expect(native.runs).toStrictEqual([])
+  })
+
   it('runs each font of a run that failed as a whole again alone, so only the bad font keeps the failure', async () => {
     const srcs = newFonts(3)
     storeFonts(srcs)
