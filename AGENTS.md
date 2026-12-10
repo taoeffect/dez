@@ -96,7 +96,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/mentionPaste.ts`, `model/chat/mentionPaste.ts`: a paste of `@id` mentions copied in another conversation brings along the assets that they name.
 - `view/editor/focus.ts`: focus the editor and keep its scroll and caret; use `focusKeepingScroll`, not `view.focus()`.
 - `view/editor/viewPlace.ts`: read and show the view place (scroll and caret) of the active tab, which the next start of Dez shows again.
-- `view/editor/images.ts`, `imageInsert.ts`, `pendingRanges.ts`: images shown in place of their references; image and clip paste and drop.
+- `view/editor/images.ts`, `imageInsert.ts`, `pendingRanges.ts`: images shown in place of their references; the paste and the drop of images, clips, fonts, and data files.
 - `view/editor/imageZoom.ts`, `coverBox.ts`: the image zoom (the magnifier of an image's or a font's toolbar shows the image, or the specimen of the font, over the conversation view, or over the Help panel for a shipped font), and the box that it and the expanded view of an app cover.
 - `view/editor/fonts.ts`, `assetOverlay.ts`: `<dez:font>` tags shown as font cards (one card builder for a stored and a shipped font); the toolbar, the tooltips, and the asset menu of a drawn image or font.
 - `model/chat/fontTags.ts`, `fontNames.ts`, `controller/fonts.ts`: the font tag, the name of a font from its own tables, and `dez.controller/fonts/*` (save, delete, and the facts of a stored font).
@@ -107,7 +107,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/fullscreen.ts`, `view/panels.ts`, `view/focusBack.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and the Escape that closes the top one; the focus that goes back when the prompt or History closes.
 - `view/editor/toolCalls.ts`: `<dez:tool>` blocks shown as chips, each with a panel.
 - `view/editor/hiddenAssets.ts`, `compactionChip.ts`, `AssetList.vue`: the hidden assets of a chip, the two compaction chips (assets, summary) with their panels, and the long list of kept assets.
-- `view/editor/lineBlocks.ts`, `compaction.ts`, `compactionBlock.ts`, `lineCommands.ts`: the edit rules of whole-line blocks (chips, players, app cards, the compaction block).
+- `view/editor/lineBlocks.ts`, `compaction.ts`, `compactionBlock.ts`, `lineCommands.ts`: the edit rules of whole-line blocks (chips, players, font cards, app cards, the compaction block).
 - `view/editor/sectionSpans.ts`: the place and the key of each section of the doc (`sectionSpansField`); the editor fields keep what they read of a section by its key.
 - `view/editor/agentTextEdits.ts`: whether a user edit changed the text of a reply (the edited mark of a tab).
 - `view/editor/costReset.ts`: Select All, then a delete, sets the cost numbers of the tab back to those of a new tab, as one undo step.
@@ -319,12 +319,12 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 ### Conversation text and assets
 
 - **Image references, media tags, font tags, app tags, and tool calls are plain text** in a section; each has one writer and recognizer (`images.ts`, `mediaTags.ts`, `fontTags.ts`, `appTags.ts`, `toolBlocks.ts` in `src/model/chat/`).
-- **Model text never forms a tag or a block**: `ModelTextEscaper` covers the tool blocks, the media tags, the app tags, the compaction block, and the message parts of its notes (`toolBlocks.ts`).
+- **Model text never forms a tag or a block**: `ModelTextEscaper` covers the tool blocks, the media tags, the font tags, the app tags, the compaction block, and the message parts of its notes (`toolBlocks.ts`).
 - **Find tool blocks in one agent section at a time**, never in the whole doc (`src/model/chat/toolBlocks.ts`).
 - **A linked path counts only in a user section, or in the compaction block when its tag lists it** (`linkedRuleParts`, `src/model/chat/compaction.ts`), so that a model's text never makes Dez read a file of the computer.
-- **One id sequence for images and clips** (`src/model/chat/mediaIds.ts`): never renumber an id that is in the doc, and never give an id that the conversation used before.
+- **One id sequence for images, clips, and fonts** (`src/model/chat/mediaIds.ts`): never renumber an id that is in the doc, and never give an id that the conversation used before.
 - **`@id` mentions** (`src/model/chat/assetMentions.ts`): the request builder and the editor chips find mentions in the same text pieces (`assetTextPieces`); keep the two on that one rule.
-- **Code is text** (`src/model/chat/codeRanges.ts`): no reader takes an image, a clip, an app, or a mention in Markdown code, but the id sequence counts its ids (`mediaIds.ts`), and a request sends a tag in code in its request form.
+- **Code is text** (`src/model/chat/codeRanges.ts`): no reader takes an image, a clip, a font, an app, or a mention in Markdown code, but the id sequence counts its ids (`mediaIds.ts`), and a request sends a tag in code in its request form.
 - **An app is no asset**: an app tag holds only the name of the app, with no id and no path (`src/model/chat/appTags.ts`).
 - **A hidden asset and a kept asset are normal assets with a mark**: only the view hides them (`src/model/chat/hiddenAssets.ts`, `compaction.ts`); the compaction block is out of view as a whole, and its assets show in the assets chip.
 - **The notes of a compaction section are read back** (`src/model/chat/compactionNotes.ts`): a change of a line's form needs a reader of the old form.
@@ -341,7 +341,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **Provider role mapping**: internal role `agent` maps to API role `assistant` in both formats.
 - **An incognito request has no Dez system prompt, no Dez tools, and no compaction**, by one rule that every reader takes (`requestParts`, `src/model/chat/incognito.ts`). Incognito goes on only before the first request of a tab, and never off (`canTurnOnIncognito`).
 - **No stored file path to providers**: every request text goes through `withoutStoredFilePaths` (`src/model/chat/storedFilePaths.ts`); a new request text needs the same.
-- **A request holds at most the request form of a media tag** (`mediaTagsForRequest`), so a Save, a Delete, or an expiry changes no request bytes.
+- **A request holds at most the request form of a media tag or a font tag** (`mediaTagsForRequest`, `fontTagsForRequest`), so a Save, a Delete, or an expiry changes no request bytes.
 - **A provider's link of a clip is a secret** (`url`, `fetch-url` of `src/model/chat/mediaTags.ts`): Dez never plays a clip from its `fetch-url`, only the media request that sends the clip by it holds a link (`clipLink`, `src/model/providers/clipInputs.ts`), and error texts drop it (`withoutLinks`, `errors.ts`; `ClipRun.hiddenLinks`).
 - **The system prompt and the tools are in the cached prefix**: never put a value that changes between requests (a date, a running count, a random value) into `systemPrompt.md`, its placeholder values, or a tool definition. A constant of the code, such as a limit, is fine.
 - **The pictures of `asset_view` stay until the next compaction**, as the same bytes in every request (`src/model/chat/shownPictures.ts`).
