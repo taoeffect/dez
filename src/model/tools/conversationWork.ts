@@ -52,6 +52,12 @@ export function isCompactionHistoryPath(virtual: string): boolean {
  *  refuse a change there. */
 export const COMPACTION_HISTORY_HOLDS = `${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ holds the text of this conversation before each of its compactions`
 
+/** What the code of a run reads of the compaction history, for the
+ *  `dez.workFolder` texts of the tools that run code (`js_eval`, `apps
+ *  invoke`). The OS rule of a run lets code change the history, so only
+ *  this text asks it not to. */
+export const COMPACTION_HISTORY_CODE_TEXT = `Its folder \`${COMPACTION_HISTORY_FOLDER}/\` holds the text of this conversation before each of its compactions: read it, but change nothing there.`
+
 /** How a model reads a file that a tool wrote into the work folder, for
  *  the texts of the tools that write one. This module imports nothing, so
  *  the alias subcommands of the `audio` and the `video` tools take it too

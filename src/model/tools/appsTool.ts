@@ -8,7 +8,7 @@ import { APP_HANDLER_EXAMPLE, APP_READ_ASSET, APP_RUN_FRAME_SIZE, APP_SAVE_ASSET
 import { APP_KINDS, BUILT_IN_APP_PREFIX, isAppName, isBuiltInApp, MANIFEST_FILE, MANIFEST_MAX_BYTES, MAX_DESCRIPTION_LENGTH, NATIVE_CANVAS_LIBRARY, NATIVE_FIELD_EXAMPLE, parseAppManifest, UNKNOWN_APP_KIND, type AppKind, type AppManifest, type ListedAppKind } from './appManifest'
 import { appTemplateFiles, DENO_ONLY_NAMES, SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE, UI_LIBS_ROUTE, UI_OWN_SCRIPT_TAG } from './appTemplates'
 import { unknownValuesText } from './arguments'
-import { COMPACTION_HISTORY_HOLDS, conversationWorkFolder, isCompactionHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
+import { COMPACTION_HISTORY_CODE_TEXT, COMPACTION_HISTORY_HOLDS, conversationWorkFolder, isCompactionHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { GREP_LINE_MAX_CHARACTERS, GREP_MAX_CHARACTERS, GREP_MAX_CONTEXT, GREP_MAX_MATCHES, GREP_TIME_LIMIT_SECONDS } from './grepMatch'
 import { INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobTimeoutParameter } from './jobs'
 import { linesName, textLines, textOfBytes } from './lineEdits'
@@ -271,7 +271,8 @@ const INVOKE_HELP = `Runs the code of an app on the user's computer, with the pa
   + `it draws with ${NATIVE_CANVAS_LIBRARY}, so the ${MANIFEST_FILE} of the app needs the field \`${NATIVE_FIELD_EXAMPLE}\` (below).\n`
   + '- `dez.appFolder`: the path of the folder of the app. The code reads and writes the files of its app there, and they stay for the next run: '
   + 'keep the state of an app in a file of this folder.\n'
-  + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the file subcommands name ${WORK_VIRTUAL_ROOT}/. Its files stay for the next run and for the other tools.\n`
+  + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the file subcommands name ${WORK_VIRTUAL_ROOT}/. Its files stay for the next run and for the other tools. `
+  + `${COMPACTION_HISTORY_CODE_TEXT}\n`
   + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file, with `display: true` for a poster font.\n'
   + '- `dez.sbp`: calls a Dez tool, as `await dez.sbp("dez.tools/<tool>", { …arguments })`, or `await dez.sbp("dez.tools/<tool>/<subcommand>", { …parameters })` for a subcommand, '
   + 'as in `await dez.sbp("dez.tools/image/flip", { image: dez.inputs[0].id, direction: "horizontal" })`. '
@@ -326,6 +327,7 @@ export const APPS_TOOL: SubcommandTool<SubcommandParameter> = {
     + 'The apps stay from one conversation to the next, and a script app keeps its own files from one run to the next. '
     + `The file subcommands also work in two more folders: ${LIBS_VIRTUAL_ROOT}/ holds the libraries that Dez ships, which you can only read, `
     + `and ${WORK_VIRTUAL_ROOT}/ is the work folder of this conversation, which Dez deletes with the conversation. `
+    + `${COMPACTION_HISTORY_HOLDS}, which Dez saved there: grep and read find the details of earlier work in it, and no subcommand changes a file of it. `
     + `Every path of a call starts with ${APPS_VIRTUAL_ROOT}/, ${LIBS_VIRTUAL_ROOT}/, or ${WORK_VIRTUAL_ROOT}/. `
     + `The code of an app imports the libraries by name: ${LIBRARIES_TEXT}`,
   subcommands: [

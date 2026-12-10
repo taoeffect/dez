@@ -190,6 +190,13 @@ describe('compactionInstruction', () => {
     expect(instruction({ tools: false })).not.toContain('asset_view')
   })
 
+  // Only a request with the Dez tools can read the history later.
+  it('tells of the compaction history only in a request that offers the Dez tools', () => {
+    expect(instruction({ tools: true })).toContain('in a file of /work/compaction-history/: ')
+    expect(instruction({ tools: true })).toContain('search it with apps grep')
+    expect(instruction({ tools: false })).not.toContain('compaction-history')
+  })
+
   it('holds no path of a stored file from the asset table', () => {
     const assetTable = [
       'The images and the clips of the conversation (id | kind | facts).',

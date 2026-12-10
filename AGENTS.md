@@ -133,7 +133,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `model/streams/`: the pure parts of a reply: `messages.ts` (request messages), `toolRound.ts`, `mediaRequest.ts`, `pictureBudget.ts`.
 - `model/chat/contextSize.ts`, `model/streams/contextEstimate.ts`: the context size of a tab (the provider's count, plus Dez's estimate; no tokenizer).
 - `model/chat/moneyLimit.ts`: the money limit of a tab, the one rule that each paid request path checks (`moneyProblem`; the gates are in `controller/stream.ts`).
-- Compaction (a model's notes take the place of the conversation): `controller/compaction.ts`, `compactionApps.ts`, `model/streams/compaction*.ts`, `compactedSections.ts`; `compactIfDue` (`controller/stream.ts`) runs it.
+- Compaction (a model's notes take the place of the conversation): `controller/compaction.ts`, `compactionApps.ts`, `compactionHistory.ts`, `model/streams/compaction*.ts`, `compactedSections.ts`; `compactIfDue` (`controller/stream.ts`) runs it. The compaction history (`model/streams/compactionHistory.ts`): the text before each compaction, which a model searches in `/work/compaction-history/`.
 - `model/tools/`: the Dez tools (Dez runs them for a model; not a provider's own tools): `registry.ts` (`TOOL_DEFINITIONS`), `arguments.ts`, `subcommands.ts`, and one module per tool.
 - `controller/tools.ts`: `dez.controller/tools/run`, the runner of each tool (`ToolRunContext`).
 - `controller/modelInvoke.ts`, `videoTool.ts`, `audioTool.ts`, `assetInfo.ts`, `assetView.ts`, `jsEval.ts`: the work of a tool; they register no selector.
@@ -273,7 +273,7 @@ The JSON and conversation files go through `dez.persistence/*` only; the asset f
 - `assets/generated/images/`, `audio/`, `video/`: files that models and Dez tools made, and clips that the user saved.
 - `assets/generated/views/`: the copies of the pictures that Dez showed a model (`src/model/chat/shownPictures.ts`).
 - `apps/<name>/`: the files of an app, which the `apps` tool makes and changes (`src/model/tools/appsTool.ts`), and a script app those of its own folder. The trash of an app deletes the folder (`dez.controller/apps/delete`), and Delete Unreferenced Apps deletes an app that no text names (`src/model/chat/appNames.ts`).
-- `work/<conversation-id>/`: the work folder of a conversation (`/work` to a model; `src/model/tools/conversationWork.ts`): the files of its runs, its data files, and the word times of its transcriptions. It goes with its conversation (a History delete, the close of an empty tab), and Delete Unreferenced Files deletes the folder of a conversation that is gone.
+- `work/<conversation-id>/`: the work folder of a conversation (`/work` to a model; `src/model/tools/conversationWork.ts`): the files of its runs, its data files, the word times of its transcriptions, and its compaction history (`compaction-history/`). It goes with its conversation (a History delete, the close of an empty tab), and Delete Unreferenced Files deletes the folder of a conversation that is gone.
 - `<OS cache>/dez/media/`: temp copies of clips that are not saved (`src/model/chat/mediaFiles.ts`).
 - `<OS cache>/dez/work/<id>/`: the run folder of one call of a bundled tool (`/run` to a model; `src/model/tools/workFolders.ts`).
 - `<OS cache>/dez/font-previews/`: the kept previews of the stored fonts (`src/model/chat/fontPreviews.ts`). A shipped font has no kept preview.
@@ -337,6 +337,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **An app stays only while a text names it** (`namedApps`, `src/model/chat/appNames.ts`): Delete Unreferenced Apps deletes an app that no text names (Delete Unreferenced Files never does), so a compaction lists the apps of its conversation in its notes (`src/model/streams/compactionApps.ts`).
 - **Long work in the cache root holds its entry** with `holdingCachePath` (`src/controller/cacheHolds.ts`), or the cleanup deletes it.
 - **The work folder goes with its conversation** (`src/model/tools/conversationWork.ts`): a new path that deletes a conversation deletes its folder too. A model sees it only as `/work`, and a run folder of the cache root only as `/run`.
+- **The compaction history is no text place**: the mention scan of a compaction and the cleanups do not read it, so a name in it keeps no asset and no app (`workMentionFolder`, `src/model/streams/compactionApps.ts`). No Dez tool changes it (`isCompactionHistoryPath`, `src/model/tools/conversationWork.ts`).
 - **A data file is no asset** (`src/model/chat/dataFiles.ts`): it has no id and no tag, and its copy has a neutral name (`data-<n>`), so that no request holds the name of the user's file. A font is an asset: its name comes from its own tables, never from the name of its file (`fontNames.ts`).
 - **The webview never parses a font** (no `FontFace`, no `@font-face` of a user or shipped font): the built-in app `dez-font-preview` draws every preview in Deno, and Dez checks its output (`src/model/chat/fontPreviews.ts`).
 

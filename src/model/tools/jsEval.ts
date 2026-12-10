@@ -6,7 +6,7 @@ import { regExpSource } from '../../utils/regExpSource'
 import { endOf, startOf } from '../../utils/textCut'
 import { NATIVE_CANVAS_LIBRARY } from './appManifest'
 import { APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APPS_INVOKE, APPS_SHOW, APPS_TOOL, APPS_VIRTUAL_ROOT, LIBRARIES_TEXT, LIBS_VIRTUAL_ROOT, STORED_TYPES } from './appsTool'
-import { WORK_VIRTUAL_ROOT } from './conversationWork'
+import { COMPACTION_HISTORY_CODE_TEXT, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { jobStartedText, MAX_JOB_TIMEOUT_SECONDS } from './jobs'
 import RUNNER from './jsEvalRunner.js?raw'
 import { withoutLocalPaths } from './localPaths'
@@ -141,7 +141,7 @@ export const JS_EVAL_TOOL: ToolDefinition = {
     + 'A folder `<name>.frames` directly in the output folder is a frame sequence, which Dez encodes into one clip after the run: '
     + '`FrameWriter` of `dez-media/frames` writes one, and `renderScene` of `dez-media/scene` writes the frames of a scene of Wanim into one (the SKILL.md of dez-media tells how).\n'
     + `- \`dez.workFolder\`: the path of the work folder of this conversation, which the \`${APPS_TOOL.name}\` tool names \`${WORK_VIRTUAL_ROOT}/\`. `
-    + 'Its files stay from one call to the next.\n'
+    + `Its files stay from one call to the next. ${COMPACTION_HISTORY_CODE_TEXT}\n`
     + '- `dez.fonts`: the fonts that Dez ships, one `{ file, family, weight, scripts, path }` for each font file, with `display: true` for a poster font.\n'
     + '- `dez.sbp`: calls the other Dez tools: `await dez.sbp("dez.tools/<tool>", { …arguments })`, '
     + 'and `await dez.sbp("dez.tools/<tool>/<subcommand>", { …parameters })` for a subcommand, '

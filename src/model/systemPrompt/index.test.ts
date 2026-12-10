@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { historyFileName } from '../streams/compactionHistory'
 import { APP_READ_ASSET, APP_RUN_FRAME_SIZE, APP_SAVE_ASSET } from '../tools/appBridge'
 import { APPS_INVOKE, APPS_SHOW, APPS_TOOL, APPS_VIRTUAL_ROOT } from '../tools/appsTool'
 import { SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE, UI_OWN_SCRIPT_TAG } from '../tools/appTemplates'
+import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
 import { JS_EVAL_TOOL } from '../tools/jsEval'
 import { TOOL_DEFINITIONS } from '../tools/registry'
 import type { ToolDefinition } from '../tools/types'
@@ -51,6 +53,8 @@ describe('the built-in template', () => {
       `dez.sbp('${APP_READ_ASSET}', `,
       `dez.sbp('${APP_SAVE_ASSET}', `,
       `${APP_RUN_FRAME_SIZE.width} by ${APP_RUN_FRAME_SIZE.height} CSS pixels`,
+      `\`${COMPACTION_HISTORY_VIRTUAL_FOLDER}/\``,
+      `\`${historyFileName(1)}\``,
     ]) expect(BUILT_IN_SYSTEM_PROMPT).toContain(text)
 
     const subcommands = APPS_TOOL.subcommands.map(({ name }) => name)

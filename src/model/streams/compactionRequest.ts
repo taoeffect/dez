@@ -6,6 +6,7 @@ import { IMAGE_ID_SOURCE } from '../chat/images'
 import { withoutStoredFilePaths } from '../chat/storedFilePaths'
 import type { ModelRef, Section } from '../chat/types'
 import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
+import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
 import { jobsListText, type JobInfo } from '../tools/jobs'
 import type { PictureBudget } from './pictureBudget'
 
@@ -182,13 +183,25 @@ function appsList(apps: readonly NotesApp[]): string {
   return `\n\n${[head, ...lines].join('\n')}`
 }
 
+// The paragraph of the instruction on the compaction history
+// (streams/compactionHistory.ts), for a request that offers the Dez tools:
+// with them, a later reply can search the history, so the notes can point
+// there in place of every detail. Dez saves the history after the answer,
+// and names its files in the notes by itself (`historyText`,
+// chat/compactionNotes.ts).
+const HISTORY_NOTE = `Dez also saves the messages above, word for word, in a file of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/: `
+  + 'each message of the user, and each of your replies with its tool calls and their results as text, but not your thinking. '
+  + 'Dez names that file in your notes by itself, and later you can search it with apps grep and read it with apps read. '
+  + 'So your notes need not hold every detail of long work: keep in them what the work at hand needs, '
+  + 'and for the other details (how a part was made, the values and the commands that worked, the tries that failed) tell what to search for there.'
+
 /** The instruction of a compaction request: the text of its last user
  *  message. The answer has the layout that `readCompactionAnswer` reads.
  *  It holds no path of a stored file. */
 export function compactionInstruction({ middleMessages, assetTable, apps, jobs, cost, tools }: CompactionInstruction): string {
   const text = `[Request from Dez, not a message of the user]
 
-The conversation is near the limit of what one request can hold. So Dez now takes every message above out of the conversation and puts your answer to this request in their place, as notes. The work goes on right after that, from the notes alone: the next request holds only your notes and the messages of the user that Dez quotes in them word for word (the first message, the middle messages that you keep, and the newest message), and your last reply before the newest message, with no tool call. So your notes need not repeat these texts. The tool calls and their results are gone then, and so is your thinking.
+The conversation is near the limit of what one request can hold. So Dez now takes every message above out of the conversation and puts your answer to this request in their place, as notes. The work goes on right after that, from the notes alone: the next request holds only your notes and the messages of the user that Dez quotes in them word for word (the first message, the middle messages that you keep, and the newest message), and your last reply before the newest message, with no tool call. So your notes need not repeat these texts. The tool calls and their results are gone then, and so is your thinking.${tools ? `\n\n${HISTORY_NOTE}` : ''}
 
 Write only the notes, as plain text, with these three headings and nothing before or after them.${tools ? ' Call no tool in this answer: Dez does not run it.' : ''}
 

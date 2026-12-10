@@ -17,12 +17,13 @@ import { DOCS_LIFETIME_MS } from '../../model/providers/modelDocs'
 import { CHAT_IMAGE_SIDE } from '../../model/providers/imageSize'
 import { DEFAULT_MEDIA_REQUESTS_AT_ONCE } from '../../model/providers/mediaTurns'
 import { NANOGPT_MAX_INPUT_BYTES, NANOGPT_TRANSCRIBE_MAX_BYTES } from '../../model/providers/nanogptFormat'
+import { historyFileName } from '../../model/streams/compactionHistory'
 import { AUDIO_ALIASES, VIDEO_ALIASES, aliasCallText } from '../../model/tools/appAliases'
 import { APP_RUN_FRAME_SIZE } from '../../model/tools/appBridge'
 import { BUILT_IN_APP_PREFIX, MANIFEST_FILE } from '../../model/tools/appManifest'
-import { APP_RUN_DEFAULT_SECONDS, APP_RUN_MAX_DECODED_BYTES, APP_RUN_MAX_FRAMES, APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APP_RUN_MAX_TOOL_CALLS, APPS_MAX_BYTES, APPS_MAX_ENTRIES, APPS_ROOT, APPS_VIRTUAL_ROOT, FRAMES_MAX_FPS, FRAMES_MAX_SIDE, FRAMES_MIN_FPS, LIBS_VIRTUAL_ROOT, SHIPPED_LIBRARIES } from '../../model/tools/appsTool'
+import { APP_RUN_DEFAULT_SECONDS, APP_RUN_MAX_DECODED_BYTES, APP_RUN_MAX_FRAMES, APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APP_RUN_MAX_TOOL_CALLS, APPS_MAX_BYTES, APPS_MAX_ENTRIES, APPS_MAX_FILE_BYTES, APPS_ROOT, APPS_VIRTUAL_ROOT, FRAMES_MAX_FPS, FRAMES_MAX_SIDE, FRAMES_MIN_FPS, LIBS_VIRTUAL_ROOT, SHIPPED_LIBRARIES } from '../../model/tools/appsTool'
 import { SCRIPT_MAIN_FILE, UI_INDEX_FILE } from '../../model/tools/appTemplates'
-import { CONVERSATION_WORK_ROOT, WORK_VIRTUAL_ROOT } from '../../model/tools/conversationWork'
+import { COMPACTION_HISTORY_VIRTUAL_FOLDER, CONVERSATION_WORK_ROOT, WORK_VIRTUAL_ROOT } from '../../model/tools/conversationWork'
 import { JS_EVAL_CALL_WAIT_MS, JS_EVAL_DEFAULT_SECONDS, JS_EVAL_MAX_SECONDS, JS_EVAL_MAX_TOOL_CALLS, JS_EVAL_OUTPUT_BYTES } from '../../model/tools/jsEval'
 import { MAX_SAVED_WORK_FILES } from '../../model/tools/videoTool'
 import { WORK_FOLDER_LIFETIME_MS, WORK_ROOT } from '../../model/tools/workFolders'
@@ -93,6 +94,12 @@ const MAX_DATA_FILE_SIZE = byteSizeText(MAX_DATA_FILE_BYTES)
 const FIRST_DATA_FILE = nextDataFileName(DATA_FILE_EXTENSIONS[0], [], [])
 const MAX_SAVED_WORK_FILES_TEXT = countText(MAX_SAVED_WORK_FILES)
 const MAX_FONT_FILE_SIZE = byteSizeText(MAX_FONT_FILE_BYTES)
+
+// The compaction history of the Assets page: the names of its first two
+// files, and the most bytes of one file, past which a text goes into parts
+// (model/streams/compactionHistory.ts).
+const HISTORY_FILES = [historyFileName(1), historyFileName(2)] as const
+const HISTORY_FILE_SIZE = byteSizeText(APPS_MAX_FILE_BYTES)
 
 // The limits of the apps and of the code that a model runs, as the Apps
 // page writes them. They come from the constants of the code, so the page
@@ -382,7 +389,11 @@ function onOverlayClick(event: MouseEvent) {
               their images. The model chooses which of the messages between them to keep, and the
               notes tell how many of them Dez left out so far. The notes also keep the reply right
               before your newest message, so that an answer such as "yes, but…" still makes sense.
-              The bottom bar shows "Compacting…"
+              Dez also saves the text that the notes take the place of in the work folder of the
+              conversation (see the
+              <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
+              page), so that the model can search it later for the details that the notes leave
+              out. The bottom bar shows "Compacting…"
               while the model writes the notes. A compacted
               conversation starts with one Agent message: first two chips, then the reply, which
               goes on under the chips. Click the summary chip to read the notes and the messages of
@@ -592,7 +603,8 @@ function onOverlayClick(event: MouseEvent) {
               of earlier replies that the work does not use. Dez never drops an asset of yours, an
               asset that a job still uses, an asset that the notes name, or an asset that a file of
               an app of the conversation or of its work folder names with <code>@</code> and its
-              id. An asset that a message
+              id, but for a file of the compaction history (see The work folder below). An asset
+              that a message
               of yours names stays too, when the notes keep that message. So to keep an asset
               of an earlier reply, name it in your message with <code>@</code> and its id. A dropped
               asset leaves the conversation. Dez deletes the file of a dropped intermediate asset at
@@ -738,6 +750,28 @@ function onOverlayClick(event: MouseEvent) {
               compaction keeps it. Delete Unreferenced Files deletes the work folder of a
               conversation that is gone, for example when you deleted the file of a conversation
               yourself. Nothing limits how much a work folder holds.
+            </p>
+            <!-- The compaction history: src/model/streams/compactionHistory.ts
+                 (the text and the names), src/controller/compactionHistory.ts
+                 (the save), `isCompactionHistoryPath`
+                 (src/model/tools/conversationWork.ts: no Dez tool changes
+                 it), and `workMentionFolder`
+                 (src/model/streams/compactionApps.ts: the mention scan
+                 of a compaction leaves it out). -->
+            <p>
+              At each compaction (see the
+              <button type="button" class="help-link" @click="page = 'general'">General</button>
+              page), Dez saves the text that the notes take the place of into the folder
+              <code>{{ COMPACTION_HISTORY_VIRTUAL_FOLDER }}/</code> of the work folder, as
+              <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
+              on: each message of yours, and each reply with its tool calls and their results as
+              text, as the model read them. It holds no thinking, and no path of the files of your
+              assets. A text of more than {{ HISTORY_FILE_SIZE }} goes into several files. So the
+              model can search the earlier work with the <code>apps</code> tool for the details
+              that the notes leave out. No Dez tool changes or deletes these files, but the code
+              that a model runs can, as it can change every file of the work folder. A file of the
+              history keeps no asset: the next compaction can drop an asset that only the history
+              names.
             </p>
 
             <h3>Copy or link</h3>
@@ -890,7 +924,7 @@ function onOverlayClick(event: MouseEvent) {
               <code>{{ LIBS_VIRTUAL_ROOT }}/</code>, and reads and writes the files of the work folder
               of the conversation (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button> page)
-              in <code>{{ WORK_VIRTUAL_ROOT }}/</code>.
+              in <code>{{ WORK_VIRTUAL_ROOT }}/</code>, where it only reads the compaction history.
             </p>
             <p>
               There are two kinds of app. A UI app is a web page
