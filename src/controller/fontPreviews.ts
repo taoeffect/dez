@@ -20,7 +20,7 @@ import { REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
 import { endOf } from '../utils/textCut'
 import { moduleRun, writeRunFiles } from './appInvoke'
 import type { BundledToolInput, FileTree } from './nativeTypes'
-import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, readableFileSize, runProgram } from './programRuns'
+import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, runProgram, shippedFontSource } from './programRuns'
 
 // The previews of the fonts (src/model/chat/fontPreviews.ts), for the font
 // cards and the zoom: `dez.controller/fonts/preview`. A font is a stored
@@ -203,15 +203,10 @@ async function runInputFile(request: Request, id: string, name: string): Promise
       return MISSING
     }
   }
-  const resource = `${FONT_FOLDER}/${font.file}`
-  try {
-    const source = await sbp('dez.native/resourcePath', resource) as string
-    if (await readableFileSize(source) !== null) return { name, source }
-    console.error(`The font ${font.file} is not at ${source}, or Dez may not read it.`)
-  } catch (error) {
-    console.error(`Failed to find the resource folder of the font ${font.file}:`, error)
-  }
-  return failed(SHIPPED_FONT_NOT_FOUND, `The install of Dez has no file ${resource}.`)
+  const source = await shippedFontSource(font.file)
+  return source === null
+    ? failed(SHIPPED_FONT_NOT_FOUND, `The install of Dez has no file ${FONT_FOLDER}/${font.file}.`)
+    : { name, source }
 }
 
 // One run of dez-font-preview for the fonts of `batch`: the result of

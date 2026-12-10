@@ -18,6 +18,7 @@ import {
 } from '../model/tools/programRuns'
 import { clipReadProblemText, unreadableFontText } from '../model/tools/toolInputs'
 import { ToolError } from '../model/tools/types'
+import { FONT_FOLDER } from '../model/tools/videoFonts'
 import { FFMPEG_OUTPUT_BYTES } from '../model/tools/videoTool'
 import { workFolderPath } from '../model/tools/workFolders'
 import { rawErrorText } from '../utils/errorText'
@@ -87,7 +88,7 @@ export function inWorkFolder<T>(work: (folder: string) => Promise<T>): Promise<T
 
 /** The size of the file at `path`; null for a file that Dez cannot read
  *  (it is gone, or the system does not let Dez read it). */
-export async function readableFileSize(path: string): Promise<number | null> {
+async function readableFileSize(path: string): Promise<number | null> {
   try {
     return await sbp('dez.controller/images/fileSize', path) as number | null
   } catch (error) {
@@ -157,6 +158,19 @@ export async function fontInputFile({ id, name, path }: { id: string, name: stri
   }
   if (path === null || facts === null) throw new ToolError(unreadableFontText(id))
   return { name, source: path }
+}
+
+/** The path of the font `file` that Dez ships; null when the install
+ *  lacks it, or Dez may not read it (logged). */
+export async function shippedFontSource(file: string): Promise<string | null> {
+  try {
+    const source = await sbp('dez.native/resourcePath', `${FONT_FOLDER}/${file}`) as string
+    if (await readableFileSize(source) !== null) return source
+    console.error(`The font ${file} is not at ${source}, or Dez may not read it.`)
+  } catch (error) {
+    console.error(`Failed to find the resource folder of the font ${file}:`, error)
+  }
+  return null
 }
 
 /** The file of an input clip for the program, from the first source of

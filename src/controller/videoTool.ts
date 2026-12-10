@@ -47,7 +47,7 @@ import {
 } from '../model/tools/videoTool'
 import type { JobOutcome } from './jobs'
 import type { AppFileEntry, BundledToolInput, BundledToolOutput, BundledToolRun, FileTree } from './nativeTypes'
-import { clipInputFile, fontInputFile, imageInputAsIs, inWorkFolder, readableFileSize, runProgram, storeOutputs } from './programRuns'
+import { clipInputFile, fontInputFile, imageInputAsIs, inWorkFolder, runProgram, shippedFontSource, storeOutputs } from './programRuns'
 
 // The work of the `video` tool (model/tools/videoTool.ts): the runs of
 // ffmpeg and ffprobe, the programs that Dez ships. This module registers
@@ -176,19 +176,9 @@ async function shippedFontInputs(fonts: readonly RunFont[], signal: AbortSignal)
   const copies: BundledToolInput[] = []
   for (const { file } of fonts.filter((font) => font.kind === 'shipped')) {
     signal.throwIfAborted()
-    const name = `${FONT_FOLDER}/${file}`
-    let source: string
-    try {
-      source = await sbp('dez.native/resourcePath', name) as string
-    } catch (error) {
-      console.error(`Failed to find the resource folder of the font ${file}:`, error)
-      throw new ToolError(fontNotFoundText(file, VIDEO_TOOL.name), '', { cause: error })
-    }
-    if (await readableFileSize(source) === null) {
-      console.error(`The font ${file} is not at ${source}, or Dez may not read it.`)
-      throw new ToolError(fontNotFoundText(file, VIDEO_TOOL.name))
-    }
-    copies.push({ name, source })
+    const source = await shippedFontSource(file)
+    if (source === null) throw new ToolError(fontNotFoundText(file, VIDEO_TOOL.name))
+    copies.push({ name: `${FONT_FOLDER}/${file}`, source })
   }
   signal.throwIfAborted()
   return copies
