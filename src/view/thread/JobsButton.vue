@@ -50,7 +50,7 @@ function cancelJob(id: string): void {
 async function cancelAll(): Promise<void> {
   const tabId = popupTabId.value
   if (!tabId) return
-  const confirmed = await sbp('dez.ui/confirm', { message: CANCEL_ALL_JOBS_QUESTION, confirmLabel: 'Cancel Jobs', cancelLabel: 'Keep Jobs' }) as boolean
+  const confirmed = await sbp('dez.ui/confirm', { message: CANCEL_ALL_JOBS_QUESTION, confirmLabel: 'Cancel Jobs', cancelLabel: 'Keep Jobs' }) as boolean | null
   if (confirmed) sbp('dez.stream/cancelJobs', tabId, 'all')
 }
 

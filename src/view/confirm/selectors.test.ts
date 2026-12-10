@@ -4,8 +4,8 @@ import { answerConfirm, answerDefault, confirmRequest } from './request'
 import './selectors'
 import type { ConfirmOptions } from './selectors'
 
-function confirm(options: ConfirmOptions): Promise<boolean> {
-  return sbp('dez.ui/confirm', options) as Promise<boolean>
+function confirm(options: ConfirmOptions): Promise<boolean | null> {
+  return sbp('dez.ui/confirm', options) as Promise<boolean | null>
 }
 
 afterEach(() => {
@@ -39,10 +39,12 @@ describe('dez.ui/confirm', () => {
     await expect(read).resolves.toBe(true)
   })
 
-  it('answers an open prompt No when a new prompt takes its place', async () => {
+  // The user picked no button of the first prompt: a caller that remembers
+  // a no must not take it for one.
+  it('closes an open prompt with no answer when a new prompt takes its place', async () => {
     const first = confirm({ message: 'First?' })
     const second = confirm({ message: 'Second?' })
-    await expect(first).resolves.toBe(false)
+    await expect(first).resolves.toBeNull()
     expect(confirmRequest.value?.message).toBe('Second?')
 
     answerConfirm(true)

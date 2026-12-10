@@ -163,7 +163,7 @@ export function pasteMentions(view: EditorView, text: string, conversationId: st
   const replacedText = view.state.sliceDoc(from, to)
   const rangeId = addPendingRange(view, { from, to })
   void (async () => {
-    const confirmed = await sbp('dez.ui/confirm', { message: promptMessage(plan, beforePrompt) }) as boolean
+    const confirmed = await sbp('dez.ui/confirm', { message: promptMessage(plan, beforePrompt) }) as boolean | null
     const pending = pendingRange(view.state, rangeId)
     if (!pending) {
       showNotPastedToast()

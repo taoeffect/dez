@@ -511,7 +511,7 @@ export async function deleteSavedClip(view: EditorView, root: HTMLElement, place
   else if (pasted) message = 'Are you sure you want to delete this clip?'
   else if (clip.url === null) message += ' The clip cannot be played again after that.'
   else if (expiryNotice(clip.expires, Date.now(), null)?.expired) message += ' The web address of the clip has expired, so the clip can stop playing after that.'
-  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
+  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean | null
   if (!confirmed) {
     followed.end()
     return

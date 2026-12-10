@@ -404,7 +404,7 @@ export async function deleteApp(view: EditorView, from: number): Promise<void> {
   const message = gone
     ? `Are you sure you want to remove the card of the app ${name} from the conversation? The app is gone, so Dez deletes no file.`
     : appDeleteQuestion(name)
-  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
+  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean | null
   if (!confirmed) {
     followed.end()
     return

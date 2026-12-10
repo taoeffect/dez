@@ -31,14 +31,15 @@ export function isPanelOpen(): boolean {
 }
 
 export default sbp('sbp/selectors/register', {
-  /** Escape for the top one of them: answers the confirm prompt `false`,
-   *  as its cancel button does (the prompt can be over Settings or
-   *  History; a prompt with only an OK button closes too), or closes the
-   *  zoom over Help (`isZoomOverPanel`), or Settings, History, or Help
-   *  (only one of them is open at a time), or else the image zoom of the
-   *  conversation, which is under them. Returns whether one was open. */
+  /** Escape for the top one of them: closes the confirm prompt with no
+   *  answer (`null`, not the answer of its cancel button; the prompt can be
+   *  over Settings or History; a prompt with only an OK button closes too),
+   *  or closes the zoom over Help (`isZoomOverPanel`), or Settings, History,
+   *  or Help (only one of them is open at a time), or else the image zoom
+   *  of the conversation, which is under them. Returns whether one was
+   *  open. */
   'dez.ui/closeTopPanel' (): boolean {
-    if (confirmRequest.value) answerConfirm(false)
+    if (confirmRequest.value) answerConfirm(null)
     else if (isZoomOverPanel()) closeImageZoom()
     else if (sbp('dez.model/settings/isOpen') as boolean) sbp('dez.model/settings/close')
     else if (sbp('dez.model/settings/isHistoryOpen') as boolean) sbp('dez.model/settings/historyClose')

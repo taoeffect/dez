@@ -13,12 +13,13 @@ import { seriesText } from '../utils/seriesText'
 // it. The editor tells which starts an edit took out
 // (`goneJobStarts`, view/editor/jobStartEdits.ts).
 
-// The checks take turns in one queue: a prompt that opens answers the open
-// one `false` (`dez.ui/confirm`).
+// The checks take turns in one queue: a prompt that opens closes the open
+// one with no answer (`dez.ui/confirm`).
 const QUEUE = 'dez.controller/jobs/checkGone'
 
-// The jobs of each tab that the user chose to keep after their start went,
-// by tab id: an undo and a redo of the edit ask no second time.
+// The jobs of each tab that the user chose to keep (the Keep button) after
+// their start went, by tab id: an undo and a redo of the edit ask no second
+// time.
 const keptByTab = new Map<string, Set<string>>()
 
 /** The question after an edit that took out the start of the open jobs
@@ -63,18 +64,22 @@ export default sbp('sbp/selectors/register', {
   // of the jobs `ids` in the tab `tabId`, once the store holds that edit.
   // It asks whether to end the open ones (`goneJobsQuestion`). It checks
   // the jobs again after the answer: Yes ends the ones that are still open
-  // and still have no start (`dez.stream/cancelJobs`), No keeps them, with
-  // no second question for them.
+  // and still have no start (`dez.stream/cancelJobs`), Keep keeps them,
+  // with no second question for them. A prompt that closes with no answer
+  // (Esc, Close Tab, a click outside it, or another prompt that takes its
+  // place) keeps them too, but the user chose nothing, so the next edit
+  // that takes out their start asks again.
   'dez.controller/jobs/checkGone' (tabId: string, ids: readonly string[]): Promise<void> {
     return sbp('okTurtles.eventQueue/queueEvent', QUEUE, async (): Promise<void> => {
       const tabIds = sbp('dez.model/tabs/ids') as string[]
       for (const keptTab of keptByTab.keys()) if (!tabIds.includes(keptTab)) keptByTab.delete(keptTab)
       const gone = goneOpenJobs(tabId, ids)
       if (gone.length === 0) return
-      const cancel = await sbp('dez.ui/confirm', goneJobsQuestion(gone)) as boolean
+      const answer = await sbp('dez.ui/confirm', goneJobsQuestion(gone)) as boolean | null
+      if (answer === null) return
       const still = goneOpenJobs(tabId, gone.map((job) => job.id)).map((job) => job.id)
       if (still.length === 0) return
-      if (cancel) {
+      if (answer) {
         sbp('dez.stream/cancelJobs', tabId, still)
         return
       }

@@ -282,7 +282,7 @@ export async function trashAsset<T extends DocRange>(view: EditorView, asset: T,
   const message = linked
     ? `Are you sure you want to remove this ${kind} from the conversation? Its file stays where it is.`
     : `Are you sure you want to delete this ${kind}?`
-  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
+  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean | null
   if (confirmed && replyLocked(view.state)) {
     showReplyLockToast(view.dom, notDoneTitle)
   } else if (confirmed && !followed.current()) {

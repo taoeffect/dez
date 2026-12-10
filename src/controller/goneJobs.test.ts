@@ -13,14 +13,15 @@ import { goneJobsQuestion } from './goneJobs'
 // What the stubs saw: the questions of the confirm prompt, and the cancels.
 let questions: { message: string, confirmLabel?: string, cancelLabel?: string }[] = []
 let cancels: string[][] = []
-// The answer of the prompt, and what the user does while it is open.
-let confirmed = false
+// The answer of the prompt (`null`: it closed with no button), and what the
+// user does while it is open.
+let confirmed: boolean | null = false
 let whileAsked: () => void = () => {}
 
 sbp('sbp/selectors/register', {
   async 'dez.persistence/saveAppState' (): Promise<void> {},
   async 'dez.persistence/saveConversation' (): Promise<void> {},
-  async 'dez.ui/confirm' (question: { message: string, confirmLabel?: string, cancelLabel?: string }): Promise<boolean> {
+  async 'dez.ui/confirm' (question: { message: string, confirmLabel?: string, cancelLabel?: string }): Promise<boolean | null> {
     questions.push(question)
     whileAsked()
     return confirmed
@@ -82,6 +83,21 @@ describe('dez.controller/jobs/checkGone', () => {
     await sbp('dez.controller/jobs/checkGone', tab.id, ['j-aaaa'])
 
     expect(questions).toStrictEqual([goneJobsQuestion([job('j-aaaa', 1), job('j-bbbb', 2, 'video')])])
+    expect(cancels).toStrictEqual([])
+  })
+
+  // Esc, Close Tab, or another prompt closed the question: the user chose
+  // nothing, so an undo and a redo of the edit ask again.
+  it('keeps the jobs when the prompt closes with no answer, and asks again for them', async () => {
+    const tab = tabWithJobs([])
+    confirmed = null
+
+    await sbp('dez.controller/jobs/checkGone', tab.id, ['j-aaaa'])
+    confirmed = false
+    await sbp('dez.controller/jobs/checkGone', tab.id, ['j-aaaa'])
+    await sbp('dez.controller/jobs/checkGone', tab.id, ['j-aaaa'])
+
+    expect(questions).toStrictEqual([goneJobsQuestion([job('j-aaaa', 1)]), goneJobsQuestion([job('j-aaaa', 1)])])
     expect(cancels).toStrictEqual([])
   })
 

@@ -68,7 +68,7 @@ export async function deleteUnreferenced(kind: CleanupKind): Promise<void> {
       sbp('dez.ui/toast', 'app-global', { message: `No unreferenced ${kind} found`, duration: 5000 })
       return
     }
-    const confirmed = await sbp('dez.ui/confirm', { message: deleteQuestion(unused) }) as boolean
+    const confirmed = await sbp('dez.ui/confirm', { message: deleteQuestion(unused) }) as boolean | null
     if (!confirmed) return
     const result = await sbp('dez.controller/unusedFiles/delete', unused) as UnusedFilesDeleted
     sbp('dez.ui/toast', 'app-global', deletedToast(kind, result))

@@ -12,7 +12,8 @@ let opener: Element | null = null
 
 // Whether the last press started on the overlay itself. A drag that starts
 // in the dialog (a text selection) and ends outside it also gives the
-// overlay a click; only a press that started outside cancels.
+// overlay a click; only a press that started outside closes the prompt,
+// with no answer, as Esc does.
 let pressOnOverlay = false
 
 // `post`: the dialog is in the DOM when this runs, so its default button
@@ -54,7 +55,7 @@ function onOverlayMouseDown(event: MouseEvent) {
 }
 
 function onOverlayClick(event: MouseEvent) {
-  if (pressOnOverlay && event.target === event.currentTarget) answerConfirm(false)
+  if (pressOnOverlay && event.target === event.currentTarget) answerConfirm(null)
   pressOnOverlay = false
 }
 </script>

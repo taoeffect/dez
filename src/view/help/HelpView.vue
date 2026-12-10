@@ -309,9 +309,11 @@ function onOverlayClick(event: MouseEvent) {
               counts. When the job had ended, its result is lost, and the images and clips that it
               made are deleted.
               When your edit takes out the chip of the call that started an open job (or the notes
-              of a compaction that name the job), Dez asks whether to cancel the job. When you keep
-              it, an undo or a redo of that edit does not ask again. A close of the tab ends all its
-              jobs. When you quit Dez while jobs run, the next start picks them up: a job at a
+              of a compaction that name the job), Dez asks whether to cancel the job. When you click
+              Keep, an undo or a redo of that edit does not ask again. When you close the question
+              with Escape, the job runs on, and the next edit that takes out its chip asks again. A
+              close of the tab ends all its jobs. When you quit Dez while jobs run, the next start
+              picks them up: a job at a
               provider (an image or a clip that the provider makes over time) goes on, and its
               result comes with your next message; the work of any other job is lost. A reply of an
               image or clip model that waits for its result at the provider goes on too.

@@ -175,7 +175,7 @@ export default sbp('sbp/selectors/register', {
     await sbp('dez.stream/stop', tabId)
     const tab = sbp('dez.model/tab', tabId) as Tab | null
     if (!tab || !tabCloses(tabId)) return
-    if (!(await sbp('dez.model/tabs/save', tabId) as boolean) && !(await sbp('dez.ui/confirm', { message: unsavedCloseQuestion(tab.title), confirmLabel: 'Close Tab', cancelLabel: 'Keep Open' }) as boolean)) return
+    if (!(await sbp('dez.model/tabs/save', tabId) as boolean) && !(await sbp('dez.ui/confirm', { message: unsavedCloseQuestion(tab.title), confirmLabel: 'Close Tab', cancelLabel: 'Keep Open' }) as boolean | null)) return
     if (!tabCloses(tabId)) return
     const deleted: string | null = sbp('dez.model/tabs/close', tabId)
     await sbp('dez.stream/stop', tabId, { endJobs: true })
@@ -203,7 +203,7 @@ export default sbp('sbp/selectors/register', {
   // the conversation by that title: a menu item acts at once, and the
   // delete cannot be undone. History asks in its own row.
   async 'dez.controller/deleteConversation' (id: string, { confirmTitle }: { confirmTitle?: string } = {}): Promise<boolean> {
-    if (confirmTitle !== undefined && !(await sbp('dez.ui/confirm', { message: deleteQuestion(confirmTitle), confirmLabel: 'Delete', cancelLabel: 'Cancel' }) as boolean)) return false
+    if (confirmTitle !== undefined && !(await sbp('dez.ui/confirm', { message: deleteQuestion(confirmTitle), confirmLabel: 'Delete', cancelLabel: 'Cancel' }) as boolean | null)) return false
     const tabIds = (sbp('dez.model/tabs/list') as Tab[]).filter((tab) => tab.conversationId === id).map((tab) => tab.id)
     try {
       await sbp('dez.model/tabs/deleteConversation', id)

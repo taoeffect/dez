@@ -18,11 +18,14 @@ export interface ConfirmOptions {
 export default sbp('sbp/selectors/register', {
   /** Asks the user a yes-or-no question in the app's own dialog, or shows
    *  a notice with only its confirm button (`cancelLabel: null`). Resolves
-   *  `true` for the confirm button, and `false` for the cancel button, Esc,
-   *  or a click outside the dialog. A new prompt while one is open answers
-   *  the open one `false` and takes its place. */
-  'dez.ui/confirm' ({ message, confirmLabel = 'Yes', cancelLabel = 'No', defaultButton = 'confirm' }: ConfirmOptions): Promise<boolean> {
-    answerConfirm(false)
+   *  `true` for the confirm button, `false` for the cancel button, and
+   *  `null` when the prompt closes with no button: Esc, Close Tab, a click
+   *  outside the dialog, or a new prompt, which takes the place of the open
+   *  one. A caller that acts only on a yes reads `null` as a no; a caller
+   *  that remembers a no tells the two apart, as the user picked nothing
+   *  (`dez.controller/jobs/checkGone`). */
+  'dez.ui/confirm' ({ message, confirmLabel = 'Yes', cancelLabel = 'No', defaultButton = 'confirm' }: ConfirmOptions): Promise<boolean | null> {
+    answerConfirm(null)
     return new Promise((resolve) => {
       confirmRequest.value = { message, confirmLabel, cancelLabel, defaultButton, resolve }
     })

@@ -58,7 +58,7 @@ async function restoreDefault() {
     message: 'Are you sure you want to restore the default system prompt? This deletes your own prompt.',
     confirmLabel: 'Restore Default',
     cancelLabel: 'Cancel',
-  }) as boolean
+  }) as boolean | null
   if (confirmed) sbp('dez.model/settings/setSystemPrompt', null)
 }
 </script>
