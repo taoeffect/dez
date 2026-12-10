@@ -4153,6 +4153,39 @@ describe('dez.stream/start jobs', () => {
     expect(callResult('c3', 'a2')).toBe(NO_OPEN_JOBS_TEXT)
   })
 
+  // The image of the first job is in the reply while the wait still waits
+  // for the other job, so the user cannot cancel the first job any more,
+  // and the wait gives its result. The record that leaves the first job
+  // out reaches the app state only after a save of the file with the
+  // image: a quit before that save makes the job again.
+  it('keeps a job whose image a jobs_wait call put into the reply out of the open jobs and of a cancel of the user, and the call gives its result', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1'), invokeCall('c2', FILMER)] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
+      async (input) => ({ requestId: input.requestId as string }),
+    ])
+    const openIds = () => (sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null)?.jobs?.map(({ id }) => id)
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    const [first, second] = [jobId('c1'), jobId('c2')]
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+
+    expect(openIds()).toStrictEqual([second])
+    const dropped = appStateSaves.find(({ openJobs }) => openJobs?.[activeTab().conversationId]?.jobs?.every(({ id }) => id !== first))
+    expect(dropped).toBeDefined()
+    expect(JSON.stringify(savedConversations.slice(0, dropped?.conversationSaves).at(-1)?.sections)).toContain(`made-by=${first}`)
+    expect(sbp('dez.stream/cancelJobs', activeTab().id, 'all')).toStrictEqual([second])
+    await stream
+
+    expect(jobs[1].signal.aborted).toBe(true)
+    expect(callResult('c3')).toBe(jobsWaitText([{ id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 }], 0, 0, [second]))
+    expect(openIds()).toBeUndefined()
+    expect(deletedImages).toStrictEqual([])
+    expect(toasts).toStrictEqual([])
+  })
+
   it('cancels nothing for a tab with no jobs', () => {
     expect(sbp('dez.stream/cancelJobs', activeTab().id, 'all')).toStrictEqual([])
   })

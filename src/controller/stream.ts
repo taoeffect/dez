@@ -227,11 +227,13 @@ const heldJobsByTab = new Map<string, TabJobs>()
 // record of the conversation of the tab (`dez.model/openJobs/set`), so
 // that the next start of Dez finds them (`dez.stream/restoreJobs`); a tab
 // keeps its conversation id. The record of a new job waits for a save of
-// the file, which holds the running block of the call that started it.
+// the file, which holds the running block of the call that started it; a
+// record that leaves out a job whose assets a wait put into the reply
+// waits for a save of the file, which holds them (`TabJobs`).
 function newTabJobs(tabId: string): TabJobs {
   const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
-  return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs) => {
-    if (conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs })
+  return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs, wroteAssets) => {
+    if (conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs, holdUntilSaved: wroteAssets })
   })
 }
 

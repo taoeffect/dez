@@ -301,8 +301,9 @@ function onOverlayClick(event: MouseEvent) {
               stop does not end the jobs of a reply: the next reply of the tab can wait for them and
               get their results. While a tab has open jobs, the bottom bar shows how many, for
               example <code>2 jobs</code>. An open job runs, or it ended and its result waits for a
-              reply of the tab. Click the count to see each job: its tool and its model, how its
-              call begins, its status, and its time. To end a job that you no longer need, click its
+              reply of the tab. A job whose images or clips are already in the reply is not open.
+              Click the count to see each job: its tool and its model, how its call begins, its
+              status, and its time. To end a job that you no longer need, click its
               X there, or click Cancel All, which asks first. You can also ask the model to cancel
               it. A cancelled job gives no result, but the price of a request that it sent still
               counts. When the job had ended, its result and the images and clips that it made go.

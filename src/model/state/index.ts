@@ -547,10 +547,14 @@ async function writeConversationFile(tabId: string): Promise<boolean> {
 }
 
 // A change of the record of the open jobs of a conversation
-// (`dez.model/openJobs/set`).
+// (`dez.model/openJobs/set`). `holdUntilSaved`: the conversation file holds
+// a part of the change only after its next save (`holdJobRecordUntilSaved`):
+// a job leaves the record when a wait put its assets into the reply (see
+// `TabJobs`, controller/jobs.ts).
 interface OpenJobsChange {
   jobs?: StoredJob[]
   mediaReply?: StoredMediaReply | null
+  holdUntilSaved?: boolean
 }
 
 // Whether `change` gives the record `current` a job that it did not have: a
@@ -566,13 +570,16 @@ function addsJob(current: ConversationJobs | undefined, change: OpenJobsChange):
 // no record.
 const heldJobRecords = new Map<string, { record: ConversationJobs | undefined, saves: number }>()
 
-// app_state.json keeps `record`, the record of the conversation before a new
-// job, until the conversation file holds what started the job: a save of
-// the tab `tabId` in the file queue, which writes the text of its turn. So
-// a quit never leaves a record whose job the next start shows with no call.
-// Then, also when the save failed (a quit would lose the job), the app
-// state saves the record of now. Each new job before that adds a save, and
-// the hold lasts until the last one ends.
+// app_state.json keeps `record`, the record of the conversation before a
+// change, until the conversation file holds what the change needs: a save
+// of the tab `tabId` in the file queue, which writes the text of its turn.
+// For a new job, that is what started it: so a quit never leaves a record
+// whose job the next start shows with no call. For a job that a wait put
+// into the reply, that is its assets: so a quit never drops a job whose
+// assets the file does not hold. Then, also when the save failed (a quit
+// would lose the job), the app state saves the record of now. Each such
+// change before that adds a save, and the hold lasts until the last one
+// ends.
 function holdJobRecordUntilSaved(conversationId: string, tabId: string, record: ConversationJobs | undefined): void {
   const hold = heldJobRecords.get(conversationId) ?? { record, saves: 0 }
   hold.saves++
@@ -1315,7 +1322,8 @@ export default sbp('sbp/selectors/register', {
   // once, as no code runs at a quit, but only when the record changed: a
   // job that reports its state often changes no record. A record with a new
   // job reaches the app state only after the conversation file holds what
-  // started it, the call of a tool or the section of a media reply
+  // started it, the call of a tool or the section of a media reply, and a
+  // change with `holdUntilSaved` only after the next save of the file
   // (`holdJobRecordUntilSaved`); the record in memory changes at once.
   'dez.model/openJobs/set' (conversationId: string, change: OpenJobsChange): void {
     const tabStore = useTabStore()
@@ -1330,7 +1338,7 @@ export default sbp('sbp/selectors/register', {
     if (json === JSON.stringify(current ?? {})) return
     if (next.jobs || next.mediaReply) openJobs.set(conversationId, JSON.parse(json) as ConversationJobs)
     else openJobs.delete(conversationId)
-    const tab = addsJob(current, change) ? tabStore.tabs.find((candidate) => candidate.conversationId === conversationId) : undefined
+    const tab = change.holdUntilSaved || addsJob(current, change) ? tabStore.tabs.find((candidate) => candidate.conversationId === conversationId) : undefined
     if (tab) holdJobRecordUntilSaved(conversationId, tab.id, current)
     else void sbp('dez.model/appState/save')
   },

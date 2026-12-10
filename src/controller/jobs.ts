@@ -244,7 +244,10 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   providerJob?: StoredProviderJob
   // What a wait of the model put into the reply of its assets
   // (`EndedJob.written`); null until a writer took them. A text names these
-  // files, so no discard of an unread result deletes them (`stopAll`).
+  // files, so no discard of an unread result deletes them (`stopAll`). A
+  // job with an asset in the reply (`inReply`) is no open job for the user:
+  // it leaves the record (`changed`), and no cancel of the user takes its
+  // result (`discard`), which the wait gives at its end.
   written: WrittenJobAsset[] | null
   // The agent section of the reply that held the jobs at the start of the
   // job (`take`); for a job of the code of a script run, that of its run,
@@ -260,6 +263,13 @@ type NumberedJob = Job & { number: number }
 
 function isNumbered(job: Job): job is NumberedJob {
   return job.number !== null
+}
+
+// A wait put an asset of `job` into the reply (`Job.written`): a text names
+// it. A job whose writer took no asset (`written` with no id: a job with no
+// asset, or a reply that took none) is not in the reply.
+function inReply(job: Job): boolean {
+  return job.written?.some(({ id }) => id !== null) === true
 }
 
 // How long `job` ran (`EndedJob.durationMs`): to its end, or to `now` while
@@ -402,11 +412,12 @@ const ALL_JOBS: JobView = () => true
  *    it: the next request sends its text as text of the model
  *    (`roundRequestText`), and the result of the job in the next reply
  *    names it again. The model reads of the asset twice.
- *  - The record of the open jobs (`changed`) holds no writes: after a quit
- *    of Dez, the next start asks the provider again, and the next reader
- *    writes the asset again. When the conversation file held the first
- *    write before the quit (a save of an edit of the user), the reply
- *    then holds the asset twice. */
+ *  - The record of the open jobs (`changed`) leaves out a job from the
+ *    write of its assets, but its result goes into the reply only at the
+ *    end of the wait. The app state keeps the record of before the write
+ *    until the conversation file holds the assets (`onChange`): a quit
+ *    before that save makes the job again (`restore`), and a quit after it
+ *    keeps the assets in the reply, but loses the result. */
 export class TabJobs implements ToolJobs {
   // In the order of the starts.
   private readonly jobs = new Map<string, Job>()
@@ -437,21 +448,25 @@ export class TabJobs implements ToolJobs {
    *  (`JobInfo.cost`) once, at the end of the job: the last price that its
    *  work reported before that end. `onChange` gets the open jobs as
    *  records (`StoredJob`) at each change of them: the caller stores them,
-   *  so that the next start of Dez finds them (`restore`). */
+   *  so that the next start of Dez finds them (`restore`). `wroteAssets`:
+   *  the change leaves out a job whose assets a wait put into the reply
+   *  just now (`inReply`), and the conversation file holds them only after
+   *  its next save, so the stored record keeps the job until then. */
   constructor(
     private readonly onCost: (usd: number | null) => void = () => {},
-    private readonly onChange: (jobs: StoredJob[]) => void = () => {},
+    private readonly onChange: (jobs: StoredJob[], wroteAssets: boolean) => void = () => {},
   ) {}
 
   // Gives `onChange` the open numbered jobs, in the order of the starts:
   // the jobs that run, and those whose result waits for a reader, with
-  // their end and its status. A job with no number is in no view, so in no
-  // record (`Job.number`). The record holds the price only of a job that
-  // runs and waits for a provider: an ended job counted its price (`end`),
-  // and the work of any other job is lost at a quit.
-  private changed(): void {
+  // their end and its status, except a job with an asset in the reply
+  // (`inReply`). A job with no number is in no view, so in no record
+  // (`Job.number`). The record holds the price only of a job that runs and
+  // waits for a provider: an ended job counted its price (`end`), and the
+  // work of any other job is lost at a quit. `wroteAssets`: see `onChange`.
+  private changed(wroteAssets = false): void {
     if (this.changesHeld > 0) return
-    const open = [...this.jobs.values()].filter((job): job is NumberedJob => isNumbered(job) && (job.status === 'running' || this.unread.includes(job)))
+    const open = [...this.jobs.values()].filter((job): job is NumberedJob => isNumbered(job) && (job.status === 'running' || (this.unread.includes(job) && !inReply(job))))
     this.onChange(open.map((job) => ({
       id: job.id,
       number: job.number,
@@ -466,7 +481,7 @@ export class TabJobs implements ToolJobs {
       ...(hasJobResult(job.status) && { status: job.status }),
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
-    })))
+    })), wroteAssets)
   }
 
   /** Makes the open jobs of the tab at an earlier start of Dez again, from
@@ -847,13 +862,17 @@ export class TabJobs implements ToolJobs {
   // as that result has it. The job keeps what was written (`Job.written`)
   // in the tick of the write, so no later reader writes it again. A job
   // whose assets `write` did not take (null) keeps no record, so the next
-  // pass, or a later reader, tries again.
+  // pass, or a later reader, tries again. A job with an asset in the reply
+  // leaves the record of the open jobs (`inReply`, `changed`).
   private writeUnread(view: JobView, reader: string | null, ids: readonly string[] | undefined, write: JobAssetWriter): void {
+    let wroteAssets = false
     for (const job of this.unread) {
       if (job.written === null && view(job) && (!ids || ids.includes(job.id))) {
         job.written = write(this.fromEarlierReply(job, reader) ? { ...job, earlierReply: true } : job)
+        if (inReply(job)) wroteAssets = true
       }
     }
+    if (wroteAssets) this.changed(true)
   }
 
   // Resolves at the next end of a job; rejects with the reason of `signal`
@@ -1019,10 +1038,10 @@ export class TabJobs implements ToolJobs {
    *  code of a run that goes on. A job that runs ends as `cancel` ends it.
    *  An ended job whose result no reader took loses that result
    *  (`discard`). So a model that waits for either job later gets the
-   *  result of a cancelled job. A job whose result a reader took, and a
-   *  job with no number (`startWithWait`), stay as they are. The record
-   *  changes once. Gives the ids of the jobs that it ended, in the order of
-   *  the starts. */
+   *  result of a cancelled job. A job whose result a reader took, a job
+   *  with an asset in the reply (`inReply`), and a job with no number
+   *  (`startWithWait`) stay as they are. The record changes once. Gives
+   *  the ids of the jobs that it ended, in the order of the starts. */
   cancelOpen(ids: readonly string[] | 'all'): string[] {
     const named = ids === 'all' ? null : new Set(ids)
     const ended: string[] = []
@@ -1043,13 +1062,15 @@ export class TabJobs implements ToolJobs {
 
   // The result of `job` that no reader took goes, as if a cancel had ended
   // the job first: it counts as cancelled, with no text, and the files of
-  // its assets go, except the ones that a wait put into the reply
-  // (`written`): a text names them. Its end and its counted price stay. No
-  // wait wakes: one that sleeps waits for a job that runs, and this one does
-  // not. False for a job with no unread result.
+  // its assets go, unless a writer took them (`written`: it deleted the
+  // ones that the reply did not take). Its end and its counted price stay.
+  // No wait wakes: one that sleeps waits for a job that runs, and this one
+  // does not. False for a job with no unread result, and for a job with an
+  // asset in the reply (`inReply`): the user cannot take that asset back,
+  // and the wait that wrote it gives the result.
   private discard(job: NumberedJob): boolean {
     const index = this.unread.indexOf(job)
-    if (index < 0) return false
+    if (index < 0 || inReply(job)) return false
     this.unread.splice(index, 1)
     if (job.written === null) void discardMadeAssets(job.assets)
     job.status = 'cancelled'

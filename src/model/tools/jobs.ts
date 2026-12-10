@@ -27,10 +27,11 @@ import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefin
  *  work gave an error. `timed out`: its work did not end within its time
  *  limit. `cancelled`: a `job_cancel` call of a model, or the user
  *  (`dez.stream/cancelJobs`), ended it first; a cancel of the user also
- *  takes the result of an ended job that no reader took. `stopped`: Dez
- *  ended it first (its reply ended on its own, or its tab closed), so no
- *  model reads this one. A stop of the user does not end a job: the next
- *  reply of the tab gets it (`TabJobs`, controller/jobs.ts). */
+ *  takes the result of an ended job that no reader took, unless a wait put
+ *  its images or clips into the reply. `stopped`: Dez ended it first (its
+ *  reply ended on its own, or its tab closed), so no model reads this one.
+ *  A stop of the user does not end a job: the next reply of the tab gets it
+ *  (`TabJobs`, controller/jobs.ts). */
 export type JobStatus = 'running' | JobResultStatus | 'cancelled' | 'stopped'
 
 /** The statuses of a job that ended with a result for `jobs_wait`. A job

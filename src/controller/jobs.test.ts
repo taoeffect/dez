@@ -866,20 +866,35 @@ describe('TabJobs', () => {
       expect(records).toHaveLength(before + 1)
     })
 
-    // A text of the reply names them. The wait goes on for the other job.
-    it('keeps the files of an ended job that a wait put into the reply', async () => {
-      const first = heldWork()
-      const second = heldWork()
-      const { id } = jobs.start('model_invoke', first.work, LONG)
-      jobs.start('model_invoke', second.work, LONG)
+    // A text of the reply names its files, and the wait gives its result:
+    // the user cannot take it back. A job with no asset in the reply stays
+    // open until a reader takes its result. The wait goes on for the last
+    // job.
+    it('keeps an ended job whose image a wait put into the reply, with its files and its result, out of the record', async () => {
+      const records: Array<[string[], boolean]> = []
+      jobs = new TabJobs(() => {}, (open, wroteAssets) => records.push([open.map((job) => job.id), wroteAssets]))
+      const drawn = heldWork()
+      const told = heldWork()
+      const last = heldWork()
+      const drawnId = jobs.start('model_invoke', drawn.work, LONG).id
+      const toldId = jobs.start('model_invoke', told.work, LONG).id
+      const lastId = jobs.start('model_invoke', last.work, LONG).id
       const wait = jobs.wait(running(), { all: true, write: assetWriter().write })
-      first.finish({ assets: [image] })
+      drawn.finish({ assets: [image] })
+      await settled()
+      told.finish({ text: 'Told.' })
       await settled()
 
-      expect(jobs.cancelOpen([id])).toStrictEqual([id])
-      second.finish({ text: 'Done.' })
+      // The end of each job, and the write of the image.
+      expect(records.slice(-3)).toStrictEqual([[[drawnId, toldId, lastId], false], [[toldId, lastId], true], [[toldId, lastId], false]])
+      expect(jobs.cancelOpen([drawnId, toldId])).toStrictEqual([toldId])
+      last.finish({ text: 'Done.' })
 
-      expect((await wait).map((job) => job.text)).toStrictEqual(['Done.'])
+      expect((await wait).map((job) => [job.id, job.status, job.written])).toStrictEqual([
+        [drawnId, 'finished', [{ kind: 'image', id: drawnId }]],
+        [lastId, 'finished', []],
+      ])
+      expect(jobs.list().map((job) => [job.id, job.status])).toStrictEqual([[drawnId, 'finished'], [toldId, 'cancelled'], [lastId, 'finished']])
       await settled()
       expect(deletedImages).toStrictEqual([])
     })
