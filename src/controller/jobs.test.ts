@@ -808,6 +808,97 @@ describe('TabJobs', () => {
     })
   })
 
+  // A cancel of the user (`dez.stream/cancelJobs`).
+  describe('cancelOpen', () => {
+    it('ends a job that runs as a cancel does, and takes the result of an ended job that no reader took, with its files', async () => {
+      const counted: (number | null)[] = []
+      const records: StoredJob[][] = []
+      jobs = new TabJobs((usd) => counted.push(usd), (open) => records.push(open))
+      const held = heldWork()
+      const ended = heldWork()
+      const other = heldWork()
+      const runningId = jobs.start('model_invoke', held.work, LONG).id
+      const endedId = jobs.start('model_invoke', ended.work, LONG).id
+      const otherId = jobs.start('model_invoke', other.work, LONG).id
+      held.reportCost(0.2)
+      ended.finish({ text: 'Done.', assets: [image, clip(TEMP_CLIP)] })
+      await settled()
+      const wait = jobs.wait(running(), { ids: [runningId] })
+      const before = records.length
+
+      expect(jobs.cancelOpen([endedId, runningId, 'j-none'])).toStrictEqual([runningId, endedId])
+      await settled()
+
+      expect(await wait).toStrictEqual([])
+      expect(held.signal().aborted).toBe(true)
+      expect(other.signal().aborted).toBe(false)
+      expect(counted).toStrictEqual([0.2])
+      expect(deletedImages).toStrictEqual([IMAGE])
+      expect(native.deletedFiles).toStrictEqual([{ root: 'cache', path: 'media/made.mp4', folder: false }])
+      expect(jobs.madeAssetSources()).toStrictEqual([])
+      expect(jobs.list().map((job) => [job.id, job.status, job.delivered])).toStrictEqual([[runningId, 'cancelled', false], [endedId, 'cancelled', false], [otherId, 'running', false]])
+      expect(records.slice(before).map((open) => open.map((job) => job.id))).toStrictEqual([[otherId]])
+      expect([jobs.running, jobs.ready]).toStrictEqual([1, 0])
+      expect(await jobs.wait(running(), { ids: [runningId, endedId] })).toStrictEqual([])
+      // A second cancel changes nothing.
+      expect(jobs.cancelOpen([runningId, endedId])).toStrictEqual([])
+      expect(records).toHaveLength(before + 1)
+    })
+
+    // A text of the reply names them. The wait goes on for the other job.
+    it('keeps the files of an ended job that a wait put into the reply', async () => {
+      const first = heldWork()
+      const second = heldWork()
+      const { id } = jobs.start('model_invoke', first.work, LONG)
+      jobs.start('model_invoke', second.work, LONG)
+      const wait = jobs.wait(running(), { all: true, write: assetWriter().write })
+      first.finish({ assets: [image] })
+      await settled()
+
+      expect(jobs.cancelOpen([id])).toStrictEqual([id])
+      second.finish({ text: 'Done.' })
+
+      expect((await wait).map((job) => job.text)).toStrictEqual(['Done.'])
+      await settled()
+      expect(deletedImages).toStrictEqual([])
+    })
+
+    it('ends a job of the code of a run that goes on, which a cancel of the model does not see', () => {
+      const run = heldWork()
+      jobs.start('apps', run.work, LONG)
+      const inner = heldWork()
+      const { id } = run.jobs().start('model_invoke', inner.work, LONG)
+
+      expect(jobs.cancelOpen([id])).toStrictEqual([id])
+
+      expect(inner.signal().aborted).toBe(true)
+      expect(run.signal().aborted).toBe(false)
+      expect(run.jobs().list().map((job) => job.status)).toStrictEqual(['cancelled'])
+    })
+
+    it('ends every open job with `all`, but not a job whose result a reader took, nor one whose call waits for it', async () => {
+      const taken = heldWork()
+      const takenId = jobs.start('video', taken.work, LONG).id
+      taken.finish({ text: 'Taken.' })
+      await settled()
+      await jobs.wait(running())
+      const ended = heldWork()
+      const endedId = jobs.start('video', ended.work, LONG).id
+      ended.finish({ text: 'Unread.' })
+      await settled()
+      const openId = jobs.start('model_invoke', heldWork().work, LONG).id
+      const waited = heldWork()
+      const call = jobs.startWithWait('js_eval', waited.work, LONG, 1000)
+
+      expect(jobs.cancelOpen('all')).toStrictEqual([endedId, openId])
+
+      expect(waited.signal().aborted).toBe(false)
+      expect(jobs.list().map((job) => [job.id, job.status])).toStrictEqual([[takenId, 'finished'], [endedId, 'cancelled'], [openId, 'cancelled']])
+      waited.finish({ text: 'Ran.' })
+      expect(await call).toMatchObject({ ended: { text: 'Ran.' } })
+    })
+  })
+
   describe('stopAll', () => {
     it('ends every job that runs with no result, aborts its work, and ends the waits', async () => {
       const held = heldWork()

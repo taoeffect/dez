@@ -251,14 +251,14 @@ describe('jobsWaitText', () => {
     expect(jobsWaitText([], 0, 1)).toContain('The result of 1 other job is ready')
   })
 
-  // A call that names a cancelled job must not say that the model has its
-  // result: a cancelled job has none.
-  it('names each cancelled job of `jobs` as one with no result', () => {
+  // A call that waited for a cancelled job must not say that the model has
+  // its result: a cancelled job has none.
+  it('names each cancelled job that the call waited for as one with no result', () => {
     expect(jobsWaitText([], 0, 0, ['j-bbbb'])).toBe(
-      'The job j-bbbb that `jobs` names was cancelled with job_cancel, so it gives no result. You already have the result of any other job that `jobs` names. No job still runs.',
+      'The job j-bbbb was cancelled, with job_cancel or by the user, so it gives no result. You already have the result of any other job that this call waited for. No job still runs.',
     )
     expect(jobsWaitText([made], 1, 0, ['j-bbbb', 'j-cccc']).split('\n')[0]).toBe(
-      '1 job ended. The jobs j-bbbb and j-cccc that `jobs` names were cancelled with job_cancel, so they give no result. 1 job still runs: call jobs_wait again to get its result.',
+      '1 job ended. The jobs j-bbbb and j-cccc were cancelled, with job_cancel or by the user, so they give no result. 1 job still runs: call jobs_wait again to get its result.',
     )
   })
 })

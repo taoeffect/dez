@@ -985,6 +985,51 @@ export class TabJobs implements ToolJobs {
     return cancelled
   }
 
+  /** For a cancel of the user (`dez.stream/cancelJobs`): ends each open job
+   *  of `ids`, or every open job with `'all'`, of every view: the jobs that
+   *  the record of the open jobs holds (`changed`), also the jobs of the
+   *  code of a run that goes on. A job that runs ends as `cancel` ends it.
+   *  An ended job whose result no reader took loses that result
+   *  (`discard`). So a model that waits for either job later gets the
+   *  result of a cancelled job. A job whose result a reader took, and a
+   *  job with no number (`startWithWait`), stay as they are. The record
+   *  changes once. Gives the ids of the jobs that it ended, in the order of
+   *  the starts. */
+  cancelOpen(ids: readonly string[] | 'all'): string[] {
+    const named = ids === 'all' ? null : new Set(ids)
+    const ended: string[] = []
+    this.changesHeld++
+    try {
+      for (const job of this.jobs.values()) {
+        if (!isNumbered(job) || (named && !named.has(job.id))) continue
+        if (job.status === 'running') this.end(job, 'cancelled')
+        else if (!this.discard(job)) continue
+        ended.push(job.id)
+      }
+    } finally {
+      this.changesHeld--
+    }
+    if (ended.length > 0) this.changed()
+    return ended
+  }
+
+  // The result of `job` that no reader took goes, as if a cancel had ended
+  // the job first: it counts as cancelled, with no text, and the files of
+  // its assets go, except the ones that a wait put into the reply
+  // (`written`): a text names them. Its end and its counted price stay. No
+  // wait wakes: one that sleeps waits for a job that runs, and this one does
+  // not. False for a job with no unread result.
+  private discard(job: NumberedJob): boolean {
+    const index = this.unread.indexOf(job)
+    if (index < 0) return false
+    this.unread.splice(index, 1)
+    if (job.written === null) void discardMadeAssets(job.assets)
+    job.status = 'cancelled'
+    job.text = ''
+    job.assets = []
+    return true
+  }
+
   /** Ends every job at once: at the end of a reply that ended on its own,
    *  and at a close of the tab. The results that no reader took are thrown
    *  away with their files, as the output of a media request that the user

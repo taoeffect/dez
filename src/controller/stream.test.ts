@@ -29,7 +29,7 @@ import { STOPPED_TOOL_RESULT, stoppedToolResult } from '../model/streams/toolRou
 import { showResultText } from '../model/tools/appShow'
 import { systemPromptErrorText } from '../model/systemPrompt'
 import { PICTURE_ROUND_FULL_NOTE, pictureBudgetLeftText } from '../model/tools/assetView'
-import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, startedJobId } from '../model/tools/jobs'
+import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, NO_OPEN_JOBS_TEXT, startedJobId } from '../model/tools/jobs'
 import { INVOCATION_READS_INPUTS, invocationFailedText } from '../model/tools/modelInvoke'
 import { NO_MODELS_TEXT } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unknownToolText } from '../model/tools/registry'
@@ -4103,6 +4103,56 @@ describe('dez.stream/start jobs', () => {
     await settled()
     expect(native.deletedFiles).toStrictEqual([{ root: 'cache', path: 'media/run.mp4', folder: false }])
     expect(toasts).toStrictEqual([])
+  })
+
+  // A cancel of the user, from the jobs tag of the bottom bar.
+  it('ends a job of the reply that runs when the user cancels it, and the jobs_wait call that waits for it tells the cancel', async () => {
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1')] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c2', name: 'jobs_wait', argumentsText: '{}' }] }),
+      async (input) => {
+        await input.onToken('It was cancelled.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    // The call waits for the job.
+    expect(requests).toHaveLength(2)
+    const id = jobId('c1')
+    expect(sbp('dez.stream/cancelJobs', activeTab().id, 'all')).toStrictEqual([id])
+    await stream
+
+    expect(jobs[0].signal.aborted).toBe(true)
+    expect(callResult('c2')).toBe(jobsWaitText([], 0, 0, [id]))
+    expect(sbp('dez.model/openJobs/get', activeTab().conversationId)).toBeNull()
+    expect(toasts).toStrictEqual([])
+  })
+
+  it('takes the result of a job that a stopped reply left when the user cancels it, with its file, and the next reply gets no result of it', async () => {
+    replyRounds([
+      ...stoppedRounds(invokeCall('c1')),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{}' }] }),
+      async (input) => ({ requestId: input.requestId as string }),
+    ])
+    await startStream({ sendTools: true })
+    jobs[0].end({ media: [png], clips: [] })
+    await settled()
+    expect(sbp('dez.stream/unnamedMadeFiles')).toStrictEqual([fox])
+
+    expect(sbp('dez.stream/cancelJobs', activeTab().id, [jobId('c1')])).toStrictEqual([jobId('c1')])
+    await settled()
+
+    expect(deletedImages).toStrictEqual([fox])
+    expect(sbp('dez.stream/unnamedMadeFiles')).toStrictEqual([])
+    expect(sbp('dez.model/openJobs/get', activeTab().conversationId)).toBeNull()
+    await nextReply('a2')
+    expect(callResult('c3', 'a2')).toBe(NO_OPEN_JOBS_TEXT)
+  })
+
+  it('cancels nothing for a tab with no jobs', () => {
+    expect(sbp('dez.stream/cancelJobs', activeTab().id, 'all')).toStrictEqual([])
   })
 
   // A job adds its price at its end, also when no reply runs. A job that a

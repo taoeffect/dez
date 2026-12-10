@@ -1259,6 +1259,30 @@ describe('dez.controller/tools/run', () => {
       expect((await jobTool('jobs_wait', { jobs: cancelledId })).content).toBe(jobsWaitText([], 0, 0, [cancelledId]))
     })
 
+    // With no `jobs`, the call waits for the jobs that were open at its
+    // start, so a job of them that the user cancels during the wait
+    // (`dez.stream/cancelJobs`) has no result to give.
+    it('jobs_wait with no `jobs` tells that a job that the user cancelled during the wait has no result', async () => {
+      // Lets the call start its wait, before the cancel.
+      const waitStarted = () => new Promise((resolve) => setTimeout(resolve, 0))
+      const slow = heldWork()
+      const cancelledId = jobs.start('model_invoke', heldWork().work, LONG).id
+      const slowId = jobs.start('model_invoke', slow.work, LONG).id
+
+      const wait = jobTool('jobs_wait', { all: true })
+      await waitStarted()
+      jobs.cancelOpen([cancelledId])
+      slow.finish({ text: 'Done.' })
+
+      expect(withoutJobDurations((await wait).content)).toBe(jobsWaitText([{ id: slowId, tool: 'model_invoke', status: 'finished', text: 'Done.', call: { number: 2, label: '' } }], 0, 0, [cancelledId]))
+
+      const alone = jobs.start('model_invoke', heldWork().work, LONG).id
+      const next = jobTool('jobs_wait')
+      await waitStarted()
+      jobs.cancelOpen('all')
+      expect((await next).content).toBe(jobsWaitText([], 0, 0, [alone]))
+    })
+
     describe('model_invoke', () => {
       const PAINTER: ModelInfo = { id: 'painter', name: 'Painter', provider: 'venice', outputs: ['image'], request: 'image', images: { maxImages: 2 } }
       const FILMER: ModelInfo = { id: 'filmer', name: 'Filmer', provider: 'venice', outputs: ['video'], request: 'video' }

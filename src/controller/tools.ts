@@ -24,7 +24,7 @@ import { APPS_TOOL } from '../model/tools/appsTool'
 import { AUDIO_TOOL, audioClipId, audioClipOf, audioCutPart, audioCutRequest, audioCutResultText, audioLengthText } from '../model/tools/audioTool'
 import { conversationInfoText } from '../model/tools/conversationInfo'
 import { brightnessPlan, contrastPlan, convertPlan, cropPlan, flipPlan, IMAGE_TOOL, imageIdArgument, imageOf, imageResultText, invertPlan, rotatePlan, saturationPlan, scalePlan, unreadableImageText, unwritableFormatError, type ImagePlan } from '../model/tools/imageTool'
-import { cancelledJobIds, isIntermediate, jobCancelText, jobInspectText, jobResultText, jobsListText, jobStartedText, jobsWaitText, unknownJobText, waitedJobIds, type AwaitedJob, type JobResult } from '../model/tools/jobs'
+import { cancelledJobIds, isIntermediate, isOpenJob, jobCancelText, jobInspectText, jobResultText, jobsListText, jobStartedText, jobsWaitText, unknownJobText, waitedJobIds, type AwaitedJob, type JobResult } from '../model/tools/jobs'
 import { namedModelTarget, parameterValuesArgument, type ModelTarget } from '../model/tools/modelArguments'
 import { modelCost, modelInfoSelection, modelInfoText, modelInfoTarget, type ModelInfoFacts } from '../model/tools/modelInfo'
 import { invocationInputsText, invocationLabel, MODEL_INVOKE_TOOL, modelInvocation } from '../model/tools/modelInvoke'
@@ -441,20 +441,24 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // after the wait then deletes the files, or the next reply writes them
   // after a stop. The wait of the code of a script run writes them only
   // after it (`TabJobs.scoped`). Its result is never an error result: each
-  // part tells in words whether its job failed, and a named job that
-  // `job_cancel` cancelled is named as one with no result. Each part tells
-  // how long its job ran, from its start to its end, also for a call long
-  // after that end.
+  // part tells in words whether its job failed, and a job that the call
+  // waited for and that was cancelled is named as one with no result: a
+  // job that it names, or with no `jobs`, an open job at its start, which
+  // the user can cancel during the wait (`dez.stream/cancelJobs`). Each part
+  // tells how long its job ran, from its start to its end, also for a call
+  // long after that end.
   // Its chip names the jobs that it waits on (`showAwaitedJobs`).
   async jobs_wait (args, signal, context) {
-    const ids = waitedJobIds(args, context.jobs.list().map((job) => job.id)) ?? undefined
+    const jobs = context.jobs.list()
+    const ids = waitedJobIds(args, jobs.map((job) => job.id)) ?? undefined
+    const awaited = ids ?? jobs.filter(isOpenJob).map((job) => job.id)
     const write = (job: JobAssets) => writeJobAssets(job, context)
     const writeEarly = (job: JobAssets) => (context.takesAssets() ? write(job) : null)
     const results: JobResult[] = []
     for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs, write: writeEarly })) {
       results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, job.written ?? write(job)), call: job.call, durationMs: job.durationMs })
     }
-    const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && ids?.includes(job.id)).map((job) => job.id)
+    const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && awaited.includes(job.id)).map((job) => job.id)
     return jobsWaitText(results, context.jobs.running, context.jobs.ready, cancelled)
   },
   async jobs_list (_args, _signal, context) {

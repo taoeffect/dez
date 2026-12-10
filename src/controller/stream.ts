@@ -1680,6 +1680,16 @@ export default sbp('sbp/selectors/register', {
     }
   },
 
+  // A cancel of the user (the jobs tag of the bottom bar, the prompt after
+  // an edit that took out the start of a job): ends the open jobs `ids` of
+  // the tab, or all of them, as `TabJobs.cancelOpen` does, whether the tab
+  // holds them or its reply that runs does. It asks nothing: a caller that
+  // must ask does it first. Gives the ids of the jobs that it ended.
+  'dez.stream/cancelJobs' (tabId: string, ids: readonly string[] | 'all'): string[] {
+    const tabJobs = heldJobsByTab.get(tabId) ?? repliesByTab.get(tabId)?.jobs?.tabJobs
+    return tabJobs?.cancelOpen(ids) ?? []
+  },
+
   // Picks up what ran in each tab when Dez quit (`dez.model/openJobs/*`):
   // its open jobs (`restoreTabJobs`) and its media reply
   // (`resumeMediaReply`). `dez.controller/app/init` calls it after the

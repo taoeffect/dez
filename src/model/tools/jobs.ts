@@ -24,10 +24,12 @@ import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefin
 
 /** The state of a job. `finished`: its work gave a result. `failed`: its
  *  work gave an error. `timed out`: its work did not end within its time
- *  limit. `cancelled`: a `job_cancel` call of a model ended it first.
- *  `stopped`: Dez ended it first (its reply ended on its own, or its tab
- *  closed), so no model reads this one. A stop of the user does not end a
- *  job: the next reply of the tab gets it (`TabJobs`, controller/jobs.ts). */
+ *  limit. `cancelled`: a `job_cancel` call of a model, or the user
+ *  (`dez.stream/cancelJobs`), ended it first; a cancel of the user also
+ *  takes the result of an ended job that no reader took. `stopped`: Dez
+ *  ended it first (its reply ended on its own, or its tab closed), so no
+ *  model reads this one. A stop of the user does not end a job: the next
+ *  reply of the tab gets it (`TabJobs`, controller/jobs.ts). */
 export type JobStatus = 'running' | JobResultStatus | 'cancelled' | 'stopped'
 
 /** The statuses of a job that ended with a result for `jobs_wait`. A job
@@ -440,10 +442,11 @@ function wordList(words: readonly string[]): string {
  *      </job>
  *
  *  `results` is empty when no job runs and no result waits
- *  (`NO_OPEN_JOBS_TEXT`), or when a call names jobs (`jobs`) whose results
- *  an earlier call gave, or that were cancelled. `cancelled` are the ids
- *  of the jobs that the call names and that a `job_cancel` call cancelled:
- *  the first line tells that they give no result. */
+ *  (`NO_OPEN_JOBS_TEXT`), when a call names jobs (`jobs`) whose results
+ *  an earlier call gave, or when each job that the call waited for was
+ *  cancelled. `cancelled` are the ids of the jobs that the call waited for
+ *  and that a `job_cancel` call or the user cancelled: the first line tells
+ *  that they give no result. */
 export function jobsWaitText(results: readonly JobResult[], running: number, ready = 0, cancelled: readonly string[] = []): string {
   if (results.length === 0 && running === 0 && ready === 0 && cancelled.length === 0) return NO_OPEN_JOBS_TEXT
   let rest = 'No job still runs.'
@@ -452,9 +455,9 @@ export function jobsWaitText(results: readonly JobResult[], running: number, rea
   if (ready === 1) rest += ' The result of 1 other job is ready: call jobs_wait to get it.'
   else if (ready > 1) rest += ` The results of ${ready} other jobs are ready: call jobs_wait to get them.`
   let named = ''
-  if (cancelled.length === 1) named = `The job ${cancelled[0]} that \`jobs\` names was cancelled with job_cancel, so it gives no result. `
-  else if (cancelled.length > 1) named = `The jobs ${wordList(cancelled)} that \`jobs\` names were cancelled with job_cancel, so they give no result. `
-  if (results.length === 0) return `${named}You already have the result of ${cancelled.length === 0 ? 'each' : 'any other'} job that \`jobs\` names. ${rest}`
+  if (cancelled.length === 1) named = `The job ${cancelled[0]} was cancelled, with job_cancel or by the user, so it gives no result. `
+  else if (cancelled.length > 1) named = `The jobs ${wordList(cancelled)} were cancelled, with job_cancel or by the user, so they give no result. `
+  if (results.length === 0) return `${named}You already have the result of ${cancelled.length === 0 ? 'each' : 'any other'} job that this call waited for. ${rest}`
   return [`${countOf(results.length, 'job')} ended. ${named}${rest}`, ...results.map(jobPart)].join('\n\n')
 }
 
