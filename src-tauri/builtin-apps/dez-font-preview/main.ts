@@ -12,32 +12,55 @@
 //
 // For each font it writes output/<id>.json, with the fields:
 // - size: the em size of the lines, in the units of the paths.
-// - sample: the line of the card (SAMPLE_TEXT).
-// - specimen: the lines of the zoom (SPECIMEN_TEXTS), in their order.
+// - sample: the line of the card.
+// - specimen: the lines of the zoom, 1 to 4, in their order.
+// A font that has each character of the Latin texts gets them: SAMPLE_TEXT,
+// and the two SPECIMEN_PANGRAMS, SPECIMEN_DIGITS, and the SPECIMEN_SIGNS
+// that it has. Another font (Hebrew, Arabic, symbols) gets its own
+// characters in their place (`ownCharacters`), and the digits when it has
+// all ten. So no line draws the .notdef box of a character that the font
+// lacks.
 // Each line is { d, x, y, width, height }: `d` is the SVG path data of its
 // glyphs, with the baseline at y 0, the line start at x 0, and y down. The
 // other fields are the box that holds the advance of the line and the line
 // box of the font (from its ascender to its descender), grown to hold each
-// glyph: the viewBox of the line. A glyph that the font lacks draws as its
-// .notdef glyph.
+// glyph: the viewBox of the line.
 // A font that does not parse gets { error } in place of the preview, and
 // the run goes on with the next font.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { parse } from 'opentype.js'
+import { parse, Path } from 'opentype.js'
 
 export const APP = 'dez-font-preview'
 
-// The texts of the previews. A change of a text needs a new version of the
-// previews that Dez keeps (src/controller/fontPreviews.ts).
+// The texts of the previews. A change of a text, or of the way that the app
+// picks and draws the lines, needs a new version of the previews that Dez
+// keeps (FONT_PREVIEW_VERSION, src/model/chat/fontPreviews.ts).
 export const SAMPLE_TEXT = 'A quick brown fox jumped...'
 // "jumps", not "jumped" as in the sample: "jumped" lacks the letter "s".
-export const SPECIMEN_TEXTS = [
+export const SPECIMEN_PANGRAMS = [
   'A quick brown fox jumps over the lazy dog',
   'A QUICK BROWN FOX JUMPS OVER THE LAZY DOG',
-  '0123456789',
-  '! ? & @ # $ % * ( ) [ ] { } . , ; : \' " - + = / \\ < > _ ~',
 ] as const
+export const SPECIMEN_DIGITS = '0123456789'
+export const SPECIMEN_SIGNS = '! ? & @ # $ % * ( ) [ ] { } . , ; : \' " - + = / \\ < > _ ~'
+
+// The most characters of a font in its sample, and in each of its specimen
+// lines, when it shows its own characters; and the most such lines.
+const SAMPLE_CHARACTERS = 16
+const SPECIMEN_CHARACTERS = 22
+const SPECIMEN_CHARACTER_LINES = 2
+// The kinds of the characters that stand in for the Latin texts, in order: a
+// font shows the first kind that it has. Letters, but no modifier letter
+// (such as "ʼ", which looks like a sign); then symbols, for a font of
+// symbols; then digits and punctuation.
+const OWN_CHARACTER_KINDS = [/[\p{Lu}\p{Ll}\p{Lt}\p{Lo}]/u, /\p{S}/u, /[\p{N}\p{P}]/u]
+// The scripts that run from right to left.
+const RIGHT_TO_LEFT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
+// opentype.js has no code yet for some lookups of the layout features
+// (JetBrains Mono, Noto Sans Arabic). It throws on them with any options,
+// and its error text says so.
+const UNKNOWN_LOOKUP = / not (?:yet )?supported/
 
 /** The em size of the lines: a size of 100 with two decimals keeps a
  *  point within a ten-thousandth of the em. */
@@ -64,7 +87,15 @@ export interface PreviewLine {
 export type FontPreviewFile = { size: number, sample: PreviewLine, specimen: PreviewLine[] } | { error: string }
 
 type Font = ReturnType<typeof parse>
-type PathCommand = ReturnType<Font['getPath']>['commands'][number]
+type LinePath = ReturnType<Font['getPath']>
+type PathCommand = LinePath['commands'][number]
+
+/** The text of a line, and whether it is drawn with the layout features
+ *  and the kerning of the font (`linePath`). */
+export interface LineText {
+  text: string
+  shaped: boolean
+}
 
 const rounded = (value: number) => Math.round(value * 100) / 100
 
@@ -99,15 +130,95 @@ function pathData(commands: readonly PathCommand[]): string {
   return d
 }
 
-// One line of `text` in `font` at the em size PREVIEW_SIZE, with its box.
-function previewLine(font: Font, text: string): PreviewLine {
-  const path = font.getPath(text, 0, 0, PREVIEW_SIZE, RENDER_OPTIONS)
+// Whether the font has a glyph for each character of `text` but its spaces.
+function hasEach(font: Font, text: string): boolean {
+  for (const char of text) if (char !== ' ' && !font.hasChar(char)) return false
+  return true
+}
+
+// The first `count` characters of the font, in the order of their code
+// points, of the first kind of OWN_CHARACTER_KINDS that it has; none for a
+// font that maps no such character. A compatibility form (an Arabic or
+// Hebrew presentation form, a ligature such as "ﬁ", a full-width letter) is
+// left out: its plain character is in the list.
+function ownCharacters(font: Font, count: number): string[] {
+  const glyphIndexMap: Record<number, number> = font.tables.cmap.glyphIndexMap
+  const codes = Object.keys(glyphIndexMap).map(Number).filter((code) => code <= 0x10ffff && glyphIndexMap[code] > 0).sort((a, b) => a - b)
+  const found: string[][] = OWN_CHARACTER_KINDS.map(() => [])
+  for (const code of codes) {
+    const char = String.fromCodePoint(code)
+    if (char.normalize('NFKC') !== char) continue
+    const kind = OWN_CHARACTER_KINDS.findIndex((pattern) => pattern.test(char))
+    if (kind < 0 || found[kind].length === count) continue
+    found[kind].push(char)
+    if (kind === 0 && found[0].length === count) break
+  }
+  return found.find((chars) => chars.length > 0) ?? []
+}
+
+// The characters `chars` of a font as lines of at most `perLine`, spaced,
+// and at most `lines` lines. The characters of a script that runs from
+// right to left go so, as a browser shows them: the app draws such a line
+// glyph by glyph, with no bidi of opentype.js.
+function characterLines(chars: readonly string[], perLine: number, lines: number): LineText[] {
+  const rightToLeft = RIGHT_TO_LEFT.test(chars[0])
+  const result: LineText[] = []
+  for (let start = 0; start < chars.length && result.length < lines; start += perLine) {
+    const line = chars.slice(start, start + perLine)
+    result.push({ text: (rightToLeft ? line.reverse() : line).join(' '), shaped: false })
+  }
+  return result
+}
+
+// The lines of the sample and of the specimen of a font (see the top of
+// this file).
+export function previewTexts(font: Font): { sample: LineText, specimen: LineText[] } {
+  const shaped = (text: string): LineText => ({ text, shaped: true })
+  const digits = hasEach(font, SPECIMEN_DIGITS) ? [shaped(SPECIMEN_DIGITS)] : []
+  if ([SAMPLE_TEXT, ...SPECIMEN_PANGRAMS].every((text) => hasEach(font, text))) {
+    const signs = SPECIMEN_SIGNS.split(' ').filter((sign) => font.hasChar(sign)).join(' ')
+    return { sample: shaped(SAMPLE_TEXT), specimen: [...SPECIMEN_PANGRAMS.map(shaped), ...digits, ...(signs ? [shaped(signs)] : [])] }
+  }
+  const chars = ownCharacters(font, SPECIMEN_CHARACTERS * SPECIMEN_CHARACTER_LINES)
+  if (chars.length === 0) throw new RangeError('the font maps no letter, digit, sign, or symbol to a glyph')
+  return {
+    sample: characterLines(chars.slice(0, SAMPLE_CHARACTERS), SAMPLE_CHARACTERS, 1)[0],
+    specimen: [...characterLines(chars, SPECIMEN_CHARACTERS, SPECIMEN_CHARACTER_LINES), ...digits],
+  }
+}
+
+// The path of a line, and its advance, at the em size PREVIEW_SIZE. A shaped
+// line gets the layout features and the kerning of the font. A line that is
+// not shaped, or whose features opentype.js cannot apply (UNKNOWN_LOOKUP),
+// gets the glyph of each character after the advance of the one before.
+function linePath(font: Font, { text, shaped }: LineText): { path: LinePath, advance: number } {
+  if (shaped) {
+    try {
+      return { path: font.getPath(text, 0, 0, PREVIEW_SIZE, RENDER_OPTIONS), advance: font.getAdvanceWidth(text, PREVIEW_SIZE, RENDER_OPTIONS) }
+    } catch (error) {
+      if (!(error instanceof Error && UNKNOWN_LOOKUP.test(error.message))) throw error
+    }
+  }
+  const scale = PREVIEW_SIZE / font.unitsPerEm
+  const path = new Path()
+  let advance = 0
+  for (const char of text) {
+    const glyph = font.charToGlyph(char)
+    path.extend(glyph.getPath(advance, 0, PREVIEW_SIZE, {}, font))
+    advance += (glyph.advanceWidth ?? 0) * scale
+  }
+  return { path, advance }
+}
+
+// One line of a font at the em size PREVIEW_SIZE, with its box.
+function previewLine(font: Font, line: LineText): PreviewLine {
+  const { path, advance } = linePath(font, line)
   const d = pathData(path.commands)
   // The box of the glyphs; (0, 0) for a line that draws nothing.
   const glyphs = path.getBoundingBox()
   const scale = PREVIEW_SIZE / font.unitsPerEm
   const left = Math.min(0, glyphs.x1)
-  const right = Math.max(font.getAdvanceWidth(text, PREVIEW_SIZE, RENDER_OPTIONS), glyphs.x2)
+  const right = Math.max(advance, glyphs.x2)
   // The ascender is above the baseline and the descender below it, so a
   // font that gives either the other sign gets its line box from the
   // glyphs alone.
@@ -139,7 +250,8 @@ async function fontPreview(path: string): Promise<FontPreviewFile> {
     // CJK font parsed in full takes about 250 MB of the 512 MB heap of a
     // run.
     const font = parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { lowMemory: true })
-    return { size: PREVIEW_SIZE, sample: previewLine(font, SAMPLE_TEXT), specimen: SPECIMEN_TEXTS.map((text) => previewLine(font, text)) }
+    const { sample, specimen } = previewTexts(font)
+    return { size: PREVIEW_SIZE, sample: previewLine(font, sample), specimen: specimen.map((line) => previewLine(font, line)) }
   } catch (error) {
     return { error: errorText(error) }
   }
@@ -159,7 +271,7 @@ export default async function main(parameters: Record<string, unknown>, dez: Dez
     await writeFile(`${dez.outputFolder}/${file}`, JSON.stringify(preview))
     lines.push('error' in preview
       ? `@${id}: no preview (${preview.error}), in output/${file}.`
-      : `@${id}: the sample and ${SPECIMEN_TEXTS.length} specimen lines, in output/${file}.`)
+      : `@${id}: the sample and ${preview.specimen.length} specimen line${preview.specimen.length === 1 ? '' : 's'}, in output/${file}.`)
   }
   return lines.join('\n')
 }

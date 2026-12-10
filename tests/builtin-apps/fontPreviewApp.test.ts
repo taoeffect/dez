@@ -2,14 +2,28 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import preview, { PREVIEW_SIZE, SPECIMEN_TEXTS, type FontPreviewFile, type PreviewLine } from '../../src-tauri/builtin-apps/dez-font-preview/main'
+import { parse } from 'opentype.js'
+import preview, { PREVIEW_SIZE, SAMPLE_TEXT, SPECIMEN_DIGITS, SPECIMEN_PANGRAMS, SPECIMEN_SIGNS, previewTexts, type FontPreviewFile, type PreviewLine } from '../../src-tauri/builtin-apps/dez-font-preview/main'
 import { input, testRun, type TestInput, type TestRun } from './testing'
 
 // The fonts that Dez ships: Bebas Neue has TrueType outlines, and
-// Montserrat CFF outlines.
+// Montserrat CFF outlines. JetBrains Mono has layout features that
+// opentype.js cannot apply; Noto Sans Hebrew, Arabic, and Symbols 2 have no
+// Latin letters.
 const shippedFont = (file: string) => fileURLToPath(new URL(`../../src-tauri/fonts/${file}`, import.meta.url))
 const BEBAS = shippedFont('BebasNeue-Regular.ttf')
 const MONTSERRAT = shippedFont('Montserrat-Black.otf')
+const JETBRAINS_MONO = shippedFont('JetBrainsMono-Regular.ttf')
+const HEBREW = shippedFont('NotoSansHebrew-Regular.ttf')
+const ARABIC = shippedFont('NotoSansArabic-Regular.ttf')
+const SYMBOLS = shippedFont('NotoSansSymbols2-Regular.ttf')
+
+const parsedFont = async (path: string) => {
+  const bytes = await readFile(path)
+  return parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { lowMemory: true })
+}
+// The characters of the code points `from` to `to`.
+const codePoints = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String.fromCodePoint(from + index))
 
 let run: TestRun
 beforeEach(async () => {
@@ -64,12 +78,63 @@ describe('dez-font-preview', () => {
     // starts 1.9 before the start of the line.
     expect(montserrat.sample).toMatchObject({ x: -1.9, y: -96.8, width: 1536.9, height: 121.9 })
     for (const { sample, specimen } of [bebas, montserrat]) {
-      expect(specimen).toHaveLength(SPECIMEN_TEXTS.length)
+      expect(specimen).toHaveLength(4)
       for (const line of [sample, ...specimen]) expectGlyphsInBox(line)
     }
     // The lowercase line and the uppercase line differ: each line is drawn
     // from its own text.
     expect(montserrat.specimen[0].d).not.toBe(montserrat.specimen[1].d)
+  })
+
+  it('gives a font that has the Latin texts the sample, the pangrams, the digits, and the signs', async () => {
+    expect(previewTexts(await parsedFont(BEBAS))).toStrictEqual({
+      sample: { text: SAMPLE_TEXT, shaped: true },
+      specimen: [...SPECIMEN_PANGRAMS, SPECIMEN_DIGITS, SPECIMEN_SIGNS].map((text) => ({ text, shaped: true })),
+    })
+  })
+
+  it('gives a font that lacks the Latin texts its own letters, from right to left for Hebrew, and the digits only when it has all ten', async () => {
+    // Noto Sans Hebrew: the letters U+05D0 to U+05EA, then four more; no
+    // digit.
+    const hebrew = previewTexts(await parsedFont(HEBREW))
+    expect(hebrew.sample).toStrictEqual({ text: codePoints(0x05d0, 0x05df).reverse().join(' '), shaped: false })
+    expect(hebrew.specimen.map(({ text }) => text.split(' ').length)).toStrictEqual([22, 9])
+    expect(hebrew.specimen[0]).toStrictEqual({ text: codePoints(0x05d0, 0x05e5).reverse().join(' '), shaped: false })
+
+    // Noto Sans Arabic has the digits. No presentation form (U+FB50 on) is
+    // in the list of letters.
+    const arabic = previewTexts(await parsedFont(ARABIC))
+    expect(arabic.specimen.map(({ text }) => text.split(' ').length)).toStrictEqual([22, 22, 1])
+    expect(arabic.specimen[2]).toStrictEqual({ text: SPECIMEN_DIGITS, shaped: true })
+    for (const { text } of [arabic.sample, ...arabic.specimen.slice(0, 2)]) {
+      expect(text).toMatch(/^[\u0620-\u06ff ]+$/)
+    }
+    // From right to left: the first letter of the font ends the line.
+    expect(arabic.sample.text.at(-1)).toBe(arabic.specimen[0].text.at(-1))
+
+    // Noto Sans Symbols 2 has no letter: its symbols stand in for them.
+    const symbols = previewTexts(await parsedFont(SYMBOLS))
+    expect(symbols.sample.text).toMatch(/^\p{S}( \p{S}){15}$/u)
+    expect(symbols.specimen.at(-1)).toStrictEqual({ text: SPECIMEN_DIGITS, shaped: true })
+  })
+
+  it('draws a line glyph by glyph when opentype.js cannot apply the layout features of the font, and a line of the letters of a font', async () => {
+    const text = await preview({}, run.dez([font('f', JETBRAINS_MONO), font('g', HEBREW), font('h', ARABIC)]))
+    expect(text).toBe([
+      '@f: the sample and 4 specimen lines, in output/f.json.',
+      '@g: the sample and 2 specimen lines, in output/g.json.',
+      '@h: the sample and 3 specimen lines, in output/h.json.',
+    ].join('\n'))
+    const mono = await previewFile('f')
+    if ('error' in mono) throw new Error(mono.error)
+    // JetBrains Mono: 1000 units per em, and an advance of 600 for each of
+    // the 27 characters of the sample.
+    expect(mono.sample).toMatchObject({ x: 0, width: 27 * 60 })
+    for (const id of ['f', 'g', 'h']) {
+      const file = await previewFile(id)
+      if ('error' in file) throw new Error(file.error)
+      for (const line of [file.sample, ...file.specimen]) expectGlyphsInBox(line)
+    }
   })
 
   it('gives a file that is no font an error, and goes on with the next font', async () => {

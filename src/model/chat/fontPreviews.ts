@@ -18,9 +18,10 @@ import { fileNameOf } from '../../utils/fileName'
 // trash of a font deletes its preview (`dez.controller/fonts/delete`).
 
 /** The version of the previews that Dez keeps. A change of the app or of
- *  its texts (`SAMPLE_TEXT`, `SPECIMEN_TEXTS` of the app) raises it, so
- *  that each font gets a new preview. */
-export const FONT_PREVIEW_VERSION = 1
+ *  its texts (`SAMPLE_TEXT`, `SPECIMEN_PANGRAMS`, … of the app) raises it,
+ *  so that each font gets a new preview. Version 2: a font that lacks the
+ *  Latin texts shows its own characters. */
+export const FONT_PREVIEW_VERSION = 2
 
 /** The folder of the kept previews, in Dez's folder in the OS cache. */
 export const FONT_PREVIEW_CACHE_FOLDER = 'font-previews'
@@ -29,8 +30,9 @@ export const FONT_PREVIEW_CACHE_FOLDER = 'font-previews'
  *  long path data (Foco Bold gives 81 KB). */
 export const FONT_PREVIEW_MAX_BYTES = 4 * 1024 ** 2
 
-/** The count of the specimen lines (`SPECIMEN_TEXTS` of the app). */
-export const FONT_SPECIMEN_LINES = 4
+// The most specimen lines: the two pangrams, the digits, and the signs. A
+// font that lacks some of them has fewer (see the app).
+const FONT_SPECIMEN_MAX_LINES = 4
 
 // The most characters of the error text of a font that did not parse (the
 // app cuts its texts to 300).
@@ -55,7 +57,7 @@ const lineSchema = z.strictObject({
 const previewSchema = z.strictObject({
   size: length,
   sample: lineSchema,
-  specimen: z.array(lineSchema).length(FONT_SPECIMEN_LINES),
+  specimen: z.array(lineSchema).min(1).max(FONT_SPECIMEN_MAX_LINES),
 })
 const outputSchema = z.union([previewSchema, z.strictObject({ error: z.string().max(MAX_ERROR_LENGTH) })])
 

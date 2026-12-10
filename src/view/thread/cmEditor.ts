@@ -1755,6 +1755,15 @@ export const FONT_CARD_PADDING_PX = 6
  *  in px at the default font size. */
 const FONT_SAMPLE_HEIGHT_PX = 36
 
+// The fill of a font card: the tint of an app card.
+const FONT_CARD_FILL = 'color-mix(in srgb, var(--color-text) 5%, var(--color-bg))'
+
+// The text of a font card with no sample, and the name of the font on the
+// paper of its zoom. `--color-muted` on the fill of a card gives only about
+// 3:1 in the light theme, and small text needs 4.5:1 (WCAG AA). This mix
+// gives about 5.2:1 there, and 6.3:1 in the dark theme.
+const FONT_MUTED_TEXT = 'color-mix(in srgb, var(--color-text) 65%, var(--color-bg))'
+
 /** The parts of the height of a media player (`src/view/editor/media.ts`)
  *  that do not come from its clip, for the height that the editor takes
  *  for a player that it has not drawn (`fallbackPlayerHeight`). Each is a
@@ -1785,6 +1794,10 @@ const IMAGE_TOOLBAR_GLASS = {
   WebkitBackdropFilter: 'blur(14px) saturate(130%)',
   backdropFilter: 'blur(14px) saturate(130%)',
 }
+
+// The drop shadow of the zoomed image and of the paper of a font's
+// specimen, in layers: a near shadow, and a wide soft one.
+const ZOOM_DROP_SHADOW = '0 2px 6px rgba(0, 0, 0, 0.24), 0 14px 36px rgba(0, 0, 0, 0.34), 0 36px 90px rgba(0, 0, 0, 0.42)'
 
 // The surface of the CM tooltips and of the preview box of a mention chip.
 const POPUP_SURFACE = {
@@ -2654,15 +2667,15 @@ export const dezTheme = EditorView.theme({
   },
   // The module gives the place and the size of the zoomed image, or of the
   // paper of a font's specimen. The page color behind the image shows a
-  // transparent image as it is in the text. The shadow is deep, in layers:
-  // a hairline edge, a near shadow, and a wide soft one. The FLIP of the
-  // module scales them from their top-left corner.
+  // transparent image as it is in the text. The shadow is deep: a hairline
+  // edge, then `ZOOM_DROP_SHADOW`. The FLIP of the module scales them from
+  // their top-left corner.
   '.dez-image-zoom__img, .dez-image-zoom__paper': {
     position: 'absolute',
     boxSizing: 'border-box',
     borderRadius: '8px',
     background: 'var(--color-bg)',
-    boxShadow: '0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.24), 0 14px 36px rgba(0, 0, 0, 0.34), 0 36px 90px rgba(0, 0, 0, 0.42)',
+    boxShadow: `0 0 0 1px rgba(255, 255, 255, 0.08), ${ZOOM_DROP_SHADOW}`,
     transformOrigin: '0 0',
     cursor: 'default',
   },
@@ -2672,19 +2685,23 @@ export const dezTheme = EditorView.theme({
   },
   // The paper: the name of the font as a small heading, and the specimen
   // under it in the room that the padding and the name leave. The numbers
-  // are the module's, which sizes the paper by them (`PAPER_CHROME`).
+  // are the module's, which sizes the paper by them (`PAPER_CHROME`). The
+  // paper has the color of the page, so in the dark theme its edge is the
+  // border color: the faint edge of an image would leave it lost on the
+  // dark backdrop.
   '.dez-image-zoom__paper': {
     display: 'flex',
     flexDirection: 'column',
     padding: `${ZOOM_PAPER_PADDING_PX}px`,
     color: 'var(--color-text)',
+    boxShadow: `0 0 0 1px var(--color-border, #3a3a3a), ${ZOOM_DROP_SHADOW}`,
   },
   '.dez-image-zoom__font-name': {
     flex: 'none',
     height: `${ZOOM_FONT_NAME_LINE_PX}px`,
     marginBottom: `${ZOOM_FONT_NAME_GAP_PX}px`,
     overflow: 'hidden',
-    color: 'var(--color-muted, #888)',
+    color: FONT_MUTED_TEXT,
     fontSize: '13px',
     fontWeight: '600',
     lineHeight: `${ZOOM_FONT_NAME_LINE_PX}px`,
@@ -3292,11 +3309,18 @@ export const dezTheme = EditorView.theme({
     padding: editorSize(0, 12),
     border: '1px solid var(--color-border, #d0d0d0)',
     borderRadius: editorSize(8),
-    background: 'color-mix(in srgb, var(--color-text) 5%, var(--color-bg))',
+    background: FONT_CARD_FILL,
   },
   '.dez-font__card > .dez-image__overlay-row': {
     top: '50%',
     transform: 'translateY(-50%)',
+  },
+  // WebKitGTK draws no backdrop blur, so the large glyphs of a sample show
+  // through the glass of a pill, under its text. Over a font card, the
+  // glass lies on the fill of the card: the pill has the color that it has
+  // over an empty part of the card, and hides the glyphs under it.
+  '.dez-font__card .dez-image__overlay': {
+    background: `linear-gradient(${IMAGE_TOOLBAR_GLASS.background}, ${IMAGE_TOOLBAR_GLASS.background}), ${FONT_CARD_FILL}`,
   },
   '.dez-font__icon': {
     display: 'inline-flex',
@@ -3349,7 +3373,7 @@ export const dezTheme = EditorView.theme({
   '.dez-font__note': {
     minWidth: '0',
     overflow: 'hidden',
-    color: 'var(--color-muted, #888)',
+    color: FONT_MUTED_TEXT,
     fontSize: editorSize(13),
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',

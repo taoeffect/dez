@@ -29,10 +29,17 @@ describe('checkedFontPreview', () => {
     ['a field that the app does not write', { sample: { ...previewLine(50), fill: 'red' } }],
     ['a box with no width', { sample: { ...previewLine(50), width: 0 } }],
     ['a box far out of range', { sample: { ...previewLine(50), x: -2e6 } }],
-    ['three specimen lines', { specimen: [previewLine(1), previewLine(2), previewLine(3)] }],
+    ['no specimen line', { specimen: [] }],
+    ['five specimen lines', { specimen: [1, 2, 3, 4, 5].map((width) => previewLine(width)) }],
     ['no em size', { size: 0 }],
   ])('refuses a preview with %s', (_, change) => {
     expect(() => checkedFontPreview(bytesOf({ ...fontPreview(), ...change }))).toThrow('The preview file is not of the form that Dez reads')
+  })
+
+  // A font that lacks the Latin texts has fewer lines (dez-font-preview).
+  it('takes a specimen of one line', () => {
+    const preview = { ...fontPreview(), specimen: [previewLine(30)] }
+    expect(checkedFontPreview(bytesOf(preview))).toStrictEqual(preview)
   })
 
   it('refuses a number that JSON writes as an infinite one', () => {

@@ -159,7 +159,7 @@ function zoomButton(view: EditorView, card: HTMLElement, id: string, src: string
 function zoomTooltip(): HTMLElement {
   return tooltipContent(
     'Zoom',
-    'Shows the font as large as the conversation view: a pangram in lower and upper case, the digits, and common signs. Press Escape or click next to it to close it.',
+    'Shows the font as large as the conversation view: a pangram in lower and upper case, the digits, and common signs, or the characters of the font when it has no Latin letters. Press Escape or click next to it to close it.',
   )
 }
 
@@ -170,8 +170,9 @@ function zoomTooltip(): HTMLElement {
  *  magnifier that shows its specimen (`zoomButton`; only on a card with a
  *  sample), and a trash that deletes it (`deleteFont`). The card states
  *  (`data-state`) are `pending` while Dez makes the sample, `ready`,
- *  `failed` ("No preview", with the reason in a tooltip), and `missing`
- *  ("Font not found": no file at `src`, or no `src`). A missing font has
+ *  `failed` ("No preview: <name>", with the reason in a tooltip), and
+ *  `missing` ("Font not found: <name>": no file at `src`, or no `src`); a
+ *  font with no name has the plain texts. A missing font has
  *  no facts, and its menu items are disabled.
  *
  *  `place` tells where the tag of the font is in the doc now, for the trash
@@ -234,12 +235,12 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
       glyphs.style.setProperty('--dez-font-sample-height', String(height))
       sample.replaceChildren(glyphs)
     } else if (state.kind === 'failed') {
-      const note = sampleNote('No preview')
+      const note = sampleNote(name === null ? 'No preview' : `No preview: ${name}`)
       addTooltip(view, fontTooltipKey, placeNow, note, () => tooltipContent('No preview', state.reason))
       sample.replaceChildren(note)
     } else if (state.kind === 'missing') {
       facts.remove()
-      sample.replaceChildren(sampleNote('Font not found'))
+      sample.replaceChildren(sampleNote(name === null ? 'Font not found' : `Font not found: ${name}`))
     } else {
       sample.replaceChildren()
     }
