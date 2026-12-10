@@ -3120,27 +3120,28 @@ export const dezTheme = EditorView.theme({
   // call that failed has the red word and the red field of a failed chip.
   // The tool has its own class: a name of the chip turns red with the
   // chip (`.dez-tool-call__name`), and a call of code that failed can
-  // have passed.
-  '.dez-tool-call__bridged': {
+  // have passed. The job results of a call (`createJobResult`) have the
+  // same look: the id of the job in place of the tool.
+  '.dez-tool-call__bridged, .dez-tool-call__jobs': {
     display: 'flex',
     flexDirection: 'column',
     alignSelf: 'stretch',
     gap: editorSize(10),
     minWidth: '0',
   },
-  '.dez-tool-call__bridged-call': {
+  '.dez-tool-call__bridged-call, .dez-tool-call__job': {
     display: 'flex',
     flexDirection: 'column',
     gap: editorSize(4),
     minWidth: '0',
   },
-  '.dez-tool-call__bridged-title': {
+  '.dez-tool-call__bridged-title, .dez-tool-call__job-title': {
     display: 'flex',
     alignItems: 'baseline',
     gap: editorSize(8),
     minWidth: '0',
   },
-  '.dez-tool-call__bridged-name': {
+  '.dez-tool-call__bridged-name, .dez-tool-call__job-id': {
     minWidth: '0',
     overflowWrap: 'anywhere',
     color: 'var(--color-text)',
@@ -3158,6 +3159,45 @@ export const dezTheme = EditorView.theme({
   '.dez-tool-call__bridged-call[data-status="cut"] .dez-tool-call__bridged-state, .dez-tool-call__bridged-more': {
     color: 'inherit',
     fontStyle: 'italic',
+  },
+  // The Job result part of a panel (`renderJobResults` in toolCalls.ts)
+  // is always in the panel, and empty when the call has no job result.
+  // Its heading is its first child, so the part itself has the space
+  // above a heading.
+  '.dez-tool-call__job-results': {
+    display: 'flex',
+    flexDirection: 'column',
+    alignSelf: 'stretch',
+    gap: editorSize(4),
+    minWidth: '0',
+    marginTop: editorSize(6),
+  },
+  '.dez-tool-call__job-results:empty': {
+    display: 'none',
+  },
+  // Every job result has a status word, in the panel's muted color; a job
+  // that failed or timed out has the red word and the red field of a
+  // failed call. The time has the look of the time of a chip.
+  '.dez-tool-call__job-state, .dez-tool-call__job-time': {
+    flex: 'none',
+    fontSize: editorSize(11.5),
+  },
+  '.dez-tool-call__job[data-status="failed"] .dez-tool-call__job-state, .dez-tool-call__job[data-status="timed out"] .dez-tool-call__job-state': {
+    color: 'var(--color-error, #d9534f)',
+  },
+  '.dez-tool-call__job-time': {
+    fontVariantNumeric: 'tabular-nums',
+  },
+  // The ids of the assets that the reply took from the job, as `@id`
+  // words in a row.
+  '.dez-tool-call__job-assets': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: editorSize(4, 10),
+    minWidth: '0',
+    color: 'var(--color-text)',
+    fontFamily: MONO_FONT_FAMILY,
+    fontSize: editorSize(12.5),
   },
   // The pictures that a call showed its model (`createPictures` in
   // toolCalls.ts): each one under the text that went before it in the

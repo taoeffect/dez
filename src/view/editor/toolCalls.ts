@@ -3,7 +3,7 @@ import { StateEffect, StateField, type EditorState, type Extension } from '@code
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { createApp, h, shallowRef, type App, type ShallowRef } from 'vue'
 import type { BridgedCalls, BridgedCallStatus } from '../../model/chat/bridgedCalls'
-import { findJobResults, type ChipSection, type HiddenAsset } from '../../model/chat/hiddenAssets'
+import { findJobResults, type BlockJobResult, type ChipSection, type HiddenAsset } from '../../model/chat/hiddenAssets'
 import type { FontTagData } from '../../model/chat/fontTags'
 import type { MediaTagData } from '../../model/chat/mediaTags'
 import { parseModelRefKey } from '../../model/chat/modelRef'
@@ -14,12 +14,12 @@ import { isRecord } from '../../model/providers/modelParsing'
 import type { ModelDisplayNames, ModelInfo } from '../../model/providers/types'
 import { isRoundLimitResult } from '../../model/streams/toolRound'
 import type { LiveTimes } from '../../model/streams/types'
-import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
+import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, jobResultParts, NO_JOB_OUTPUT_TEXT, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
 import { JS_EVAL_CODE_PARAMETER, JS_EVAL_TOOL } from '../../model/tools/jsEval'
 import { awaitedJobsText, isIntermediateCall, toolDefinition } from '../../model/tools/registry'
 import type { ToolArguments, ToolArgumentValue } from '../../model/tools/types'
 import { countOf } from '../../utils/countText'
-import { longDuration } from '../../utils/durationText'
+import { longDuration, shortDuration } from '../../utils/durationText'
 import { sameItems } from '../../utils/sameItems'
 import { assetIcon } from '../assetIcons'
 import { assetModelLabel } from '../assetModelLabel'
@@ -157,6 +157,12 @@ export interface RenderedToolCall extends ToolBlock {
   source: string
   /** Null for a call that is not intermediate. */
   intermediate: IntermediateCall | null
+  /** The results of the jobs that the call started, in start order, from
+   *  the `jobs_wait` blocks of its section and of later ones
+   *  (`findJobResults`). The open panel shows them under the result of
+   *  the call. None for an intermediate call: its own part shows what its
+   *  job made. */
+  jobResults: readonly BlockJobResult[]
   /** The chip's short form of the arguments (`toolCallSummaries`). */
   summary: string
 }
@@ -395,6 +401,7 @@ function sectionCallParts(section: ChipSection): readonly CallParts[] {
 }
 
 const NO_HIDDEN_ASSETS: readonly HiddenDocAsset[] = []
+const NO_JOB_RESULTS: readonly BlockJobResult[] = []
 
 /** What the chip of `call` shows as an intermediate call, or null
  *  (`IntermediateCall`). `parts` are the `CallParts` of the call,
@@ -460,13 +467,16 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
     const parts = sectionCallParts(chipSection)
     chips.forEach((block, index) => {
       const callState = toolCallState(block, section.id === streamingSectionId)
+      const blockResults = results[sectionIndex][index]
+      const intermediate = intermediateCall(block, callState, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, blockResults[0] ?? null, names)
       calls.push({
         ...block,
         from: from + block.from,
         to: from + block.to,
         source: parts[index].source,
         state: callState,
-        intermediate: intermediateCall(block, callState, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, results[sectionIndex][index][0] ?? null, names),
+        intermediate,
+        jobResults: intermediate === null && blockResults.length > 0 ? blockResults : NO_JOB_RESULTS,
         summary: parts[index].summary,
       })
     })
@@ -539,6 +549,7 @@ const SUMMARY_CLASS = 'dez-tool-call__summary'
 export const PANEL_CLASS = 'dez-tool-call__panel'
 export const HEADING_CLASS = 'dez-tool-call__heading'
 const RESULT_CLASS = 'dez-tool-call__result'
+const JOB_RESULTS_CLASS = 'dez-tool-call__job-results'
 const RESULT_TEXT_CLASS = 'dez-tool-call__result-text'
 const INTERMEDIATE_CLASS = 'dez-tool-call__intermediate'
 const HIDDEN_PART_CLASS = 'dez-tool-call__hidden'
@@ -857,8 +868,47 @@ export function drawnAssetKey(asset: PanelAsset): string {
   return asset.kind === 'clip' ? `${assetKey(asset)}:${asset.linkedSrc}` : assetKey(asset)
 }
 
-/** The key (`PanelAssetRow.key`) of each row that a panel draws. */
+/** The key (`DrawnRow.key`) of each row that a panel draws. */
 const drawnRowKeys = new WeakMap<Element, string>()
+
+/** One row of a list that `drawRows` draws. */
+interface DrawnRow {
+  /** Tells the row from the others of its list, and stays the same while
+   *  its element can stay. */
+  key: string
+  /** Makes the element of the row. */
+  create: () => HTMLElement
+  /** Gives the drawn element of the row, which `create` made for a row of
+   *  the same key, the new data of the row. */
+  update?: (element: HTMLElement) => void
+}
+
+/** Draws `rows` in `list`. A drawn row whose key is still there keeps its
+ *  element, and a kept element moves only when the order changed: a
+ *  player that leaves the document stops, and a field loses its focus.
+ *  `takeDown` runs on each element whose key is gone, before it goes. */
+function drawRows(list: HTMLElement, rows: readonly DrawnRow[], takeDown?: (element: HTMLElement) => void): void {
+  const drawn = new Map<string, HTMLElement>()
+  for (const element of list.children) drawn.set(drawnRowKeys.get(element) ?? '', element as HTMLElement)
+  const next = rows.map((row) => {
+    const kept = drawn.get(row.key)
+    if (kept) {
+      drawn.delete(row.key)
+      row.update?.(kept)
+      return kept
+    }
+    const element = row.create()
+    drawnRowKeys.set(element, row.key)
+    return element
+  })
+  for (const gone of drawn.values()) {
+    takeDown?.(gone)
+    gone.remove()
+  }
+  next.forEach((element, index) => {
+    if (list.children[index] !== element) list.insertBefore(element, list.children[index] ?? null)
+  })
+}
 
 /** A chip whose panel shows hidden assets: the chip of the call `callId`,
  *  which started the jobs `jobIds` (`IntermediateCall.jobIds`), or the
@@ -944,26 +994,7 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
  *  The list has no scroll box of its own: it scrolls with the text, so a
  *  player loads its clip when it comes near the view of the editor. */
 function renderAssets(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[]): void {
-  const drawn = new Map<string, HTMLElement>()
-  for (const element of list.children) drawn.set(drawnRowKeys.get(element) ?? '', element as HTMLElement)
-  const next = panelAssetRows(view, chip, assets, view.scrollDOM).map((row) => {
-    const kept = drawn.get(row.key)
-    if (kept) {
-      drawn.delete(row.key)
-      row.update(kept)
-      return kept
-    }
-    const element = row.create()
-    drawnRowKeys.set(element, row.key)
-    return element
-  })
-  for (const gone of drawn.values()) {
-    destroyPlayer(gone)
-    gone.remove()
-  }
-  next.forEach((element, index) => {
-    if (list.children[index] !== element) list.insertBefore(element, list.children[index] ?? null)
-  })
+  drawRows(list, panelAssetRows(view, chip, assets, view.scrollDOM), destroyPlayer)
 }
 
 interface MountedAssetList {
@@ -1140,6 +1171,63 @@ function createBridgedCalls({ calls, more }: BridgedCalls): HTMLElement[] {
   return [span(HEADING_CLASS, 'Tool calls of the code'), list]
 }
 
+// The key of the drawn element of a job result (`DrawnRow.key`): each
+// part of the result that `createJobResult` draws.
+function jobResultKey({ id, status, text, durationMs }: JobResult): string {
+  return JSON.stringify([id, status, text, durationMs ?? null])
+}
+
+/** The element of one job result in the Job result part of a panel: a
+ *  title with the id of the job, its status, and how long it ran (when the
+ *  result tells it); then its text in a field, and the ids of the assets
+ *  that the reply took (`jobResultParts`). The field is left out when the
+ *  job gave only assets. */
+function createJobResult(result: JobResult): HTMLElement {
+  const item = span('dez-tool-call__job')
+  item.setAttribute('data-status', result.status)
+  const title = span('dez-tool-call__job-title')
+  title.append(span('dez-tool-call__job-id', result.id), span('dez-tool-call__job-state', result.status))
+  if (result.durationMs !== undefined) {
+    const time = span('dez-tool-call__job-time', shortDuration(result.durationMs))
+    time.title = `Ran for ${longDuration(result.durationMs)}`
+    title.appendChild(time)
+  }
+  item.appendChild(title)
+  const { text, assetIds } = jobResultParts(result.text)
+  if (text.trim() !== '' || assetIds.length === 0) {
+    const field = createField(text, `Result of job ${result.id}`, NO_JOB_OUTPUT_TEXT)
+    if (result.status !== 'finished') field.setAttribute('data-error', '')
+    item.appendChild(field)
+  }
+  if (assetIds.length > 0) {
+    const assets = span('dez-tool-call__job-assets')
+    for (const id of assetIds) {
+      const asset = span('dez-tool-call__job-asset', `@${id}`)
+      asset.setAttribute('data-asset-id', id)
+      assets.appendChild(asset)
+    }
+    item.appendChild(assets)
+  }
+  return item
+}
+
+/** Draws `results`, the job results of a call
+ *  (`RenderedToolCall.jobResults`), in `part`, the Job result part of its
+ *  open panel: a heading, then each result (`createJobResult`). A result
+ *  that stays keeps its element (`drawRows`), so a result that comes
+ *  during the reply leaves the selection and the focus of the fields of
+ *  the others. With no result the part is empty, and its CSS hides it. */
+function renderJobResults(part: HTMLElement, results: readonly JobResult[]): void {
+  if (results.length === 0) {
+    part.replaceChildren()
+    return
+  }
+  if (part.childElementCount === 0) part.append(span(HEADING_CLASS), span('dez-tool-call__jobs'))
+  const [heading, list] = part.children
+  heading.textContent = results.length > 1 ? 'Job results' : 'Job result'
+  drawRows(list as HTMLElement, results.map((result) => ({ key: jobResultKey(result), create: () => createJobResult(result) })))
+}
+
 function createPanel(view: EditorView, call: RenderedToolCall): HTMLElement {
   const panel = span(PANEL_CLASS)
   // The code of a `js_eval` call shows as code, in a field: it has many
@@ -1151,7 +1239,11 @@ function createPanel(view: EditorView, call: RenderedToolCall): HTMLElement {
   if (parameters.length > 0) panel.append(span(HEADING_CLASS, 'Parameters'), createParameters(parameters))
   const result = createField(call.state === 'interrupted' ? INTERRUPTED_TOOL_RESULT : call.result, 'Result', call.state === 'running' ? 'Running…' : EMPTY_TOOL_RESULT)
   if (call.state === 'error' || call.state === 'interrupted') result.setAttribute('data-error', '')
-  panel.append(span(HEADING_CLASS, 'Result'), result)
+  // The Job result part is always there, as a result can come while the
+  // panel is open (`ToolCallWidget.updateDOM`).
+  const jobResults = span(JOB_RESULTS_CLASS)
+  renderJobResults(jobResults, call.jobResults)
+  panel.append(span(HEADING_CLASS, 'Result'), result, jobResults)
   if (call.pictures) panel.append(...createPictures(view, call.pictures, call.pictures.length > 1 ? 'Pictures' : 'Picture', callPictureChip(view, call)))
   if (call.bridged) panel.append(...createBridgedCalls(call.bridged))
   renderIntermediatePart(view, panel, call)
@@ -1188,12 +1280,12 @@ function renderCallOpenState(view: EditorView, root: HTMLElement, call: Rendered
   return renderOpenState(root, open, open ? 'Hide tool call' : 'Show tool call', () => createPanel(view, call))
 }
 
-// Every part of a call that the chip draws, but its intermediate data and
-// its summary, and the live time of a call that runs (`liveTimes.ts`).
-// The block gives each of those parts but the state, and all of them are
-// read from its text (`RenderedToolCall.source`): the id, the name, the
-// arguments, the result, the time, the pictures, and the tool calls of
-// the code. So one text compare stands for them all.
+// Every part of a call that the chip draws, but its intermediate data, its
+// job results, and its summary, and the live time of a call that runs
+// (`liveTimes.ts`). The block gives each of those parts but the state, and
+// all of them are read from its text (`RenderedToolCall.source`): the id,
+// the name, the arguments, the result, the time, the pictures, and the
+// tool calls of the code. So one text compare stands for them all.
 function sameCall(a: RenderedToolCall, b: RenderedToolCall): boolean {
   return a.state === b.state && a.source === b.source
 }
@@ -1203,6 +1295,12 @@ function sameCall(a: RenderedToolCall, b: RenderedToolCall): boolean {
 function sameIntermediate(a: IntermediateCall | null, b: IntermediateCall | null): boolean {
   if (!a || !b) return a === b
   return a.text === b.text && a.status === b.status && sameItems(a.jobIds, b.jobIds, (id, other) => id === other) && sameItems(a.assets, b.assets, samePanelAsset)
+}
+
+// Whether two chips show the same job results: each part that
+// `createJobResult` draws.
+function sameJobResults(a: readonly JobResult[], b: readonly JobResult[]): boolean {
+  return sameItems(a, b, (result, other) => result.id === other.id && result.status === other.status && result.text === other.text && result.durationMs === other.durationMs)
 }
 
 /** A chip and, while open, its panel. The open state is not part of the
@@ -1219,7 +1317,7 @@ class ToolCallWidget extends WidgetType {
   // text of a call: it reads the fields, and stops at the first
   // difference.
   eq(other: WidgetType): boolean {
-    return other instanceof ToolCallWidget && sameCall(this.call, other.call) && this.call.summary === other.call.summary && sameIntermediate(this.call.intermediate, other.call.intermediate)
+    return other instanceof ToolCallWidget && sameCall(this.call, other.call) && this.call.summary === other.call.summary && sameIntermediate(this.call.intermediate, other.call.intermediate) && sameJobResults(this.call.jobResults, other.call.jobResults)
   }
   toDOM(view: EditorView): HTMLElement {
     const root = span(ROOT_CLASS)
@@ -1230,13 +1328,15 @@ class ToolCallWidget extends WidgetType {
     root.addEventListener('mousedown', cancelChipPress)
     return root
   }
-  // Two parts of a call change while its chip is drawn. Its hidden assets:
-  // the job's result comes, a Save or a Delete changes the tag of a hidden
-  // clip, or the trash takes a hidden image out of the doc. Its summary: a
-  // new call of the same tool in the section (`toolCallSummaries`). A new
-  // chip would make new players (a clip that plays would stop, with no
-  // Save animation, as `MediaWidget.updateDOM` tells), and take the focus
-  // from the chip, so the drawn chip takes the new data in place. Any other
+  // Three parts of a call change while its chip is drawn. Its hidden
+  // assets: the job's result comes, a Save or a Delete changes the tag of
+  // a hidden clip, or the trash takes a hidden image out of the doc. Its
+  // job results: a `jobs_wait` block of a later round gives the result of
+  // a job that it started (`findJobResults`). Its summary: a new call of
+  // the same tool in the section (`toolCallSummaries`). A new chip would
+  // make new players (a clip that plays would stop, with no Save
+  // animation, as `MediaWidget.updateDOM` tells), and take the focus from
+  // the chip, so the drawn chip takes the new data in place. Any other
   // change of the call makes a new chip.
   updateDOM(dom: HTMLElement, view: EditorView, from: ToolCallWidget): boolean {
     const chip = dom.querySelector<HTMLElement>(`.${CHIP_CLASS}`)
@@ -1247,7 +1347,11 @@ class ToolCallWidget extends WidgetType {
     // This also draws the chip's accessible name, which holds the summary.
     renderIntermediate(chip, this.call, chip.getAttribute('aria-expanded') === 'true')
     const panel = dom.querySelector<HTMLElement>(`.${PANEL_CLASS}`)
-    if (panel) renderIntermediatePart(view, panel, this.call)
+    if (panel) {
+      renderIntermediatePart(view, panel, this.call)
+      const jobResults = panel.querySelector<HTMLElement>(`:scope > .${JOB_RESULTS_CLASS}`)
+      if (jobResults) renderJobResults(jobResults, this.call.jobResults)
+    }
     // The panel can have a new height.
     measureLineHeights(view)
     return true

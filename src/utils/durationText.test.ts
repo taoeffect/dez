@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liveDuration, longDuration, longLiveDuration, shortDuration } from './durationText'
+import { liveDuration, longDuration, longDurationMs, longLiveDuration, shortDuration } from './durationText'
 
 describe('final time forms', () => {
   it('shows tenths under 10 seconds', () => {
@@ -27,6 +27,19 @@ describe('final time forms', () => {
   it('spells out each nonzero unit in the long form', () => {
     expect([1000, 61_000, 120_000, 3_600_000, 3_725_000, 7_201_000].map(longDuration))
       .toEqual(['1.0 seconds', '1 minute 1 second', '2 minutes', '1 hour', '1 hour 2 minutes 5 seconds', '2 hours 1 second'])
+  })
+})
+
+// A text of a model holds the long form (the part of a job result): the
+// reader gives the time back as the words round it.
+describe('longDurationMs', () => {
+  it('reads back each long form', () => {
+    expect([0, 420, 4213, 9950, 59_500, 65_400, 3_725_000, 7_201_000].map((ms) => longDurationMs(longDuration(ms))))
+      .toEqual([0, 400, 4200, 10_000, 60_000, 65_000, 3_725_000, 7_201_000])
+  })
+
+  it('gives null for a text that is no long form', () => {
+    expect(['', 'soon', '5', '5 parsecs', '1.25 seconds', '-1 seconds', '5 constructor', '1 minute 5'].map(longDurationMs)).toEqual(Array(8).fill(null))
   })
 })
 

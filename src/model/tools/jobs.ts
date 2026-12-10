@@ -1,5 +1,5 @@
 import { countOf } from '../../utils/countText'
-import { longDuration } from '../../utils/durationText'
+import { longDuration, longDurationMs } from '../../utils/durationText'
 import { oneLineCut } from '../../utils/oneLineCut'
 import type { AssetKind } from '../chat/assetMentions'
 import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
@@ -302,6 +302,7 @@ export function madeAssetText(kind: JobAssetKind, id: string): string {
 // `madeAssetText`, with the id as its one group.
 const MADE_ASSET_SOURCE = `Made the (?:${ASSET_NAME_SOURCE}) @([a-z]+)`
 const MADE_ASSET_LINE_START = new RegExp(`^${MADE_ASSET_SOURCE}\\b`, 'gm')
+const MADE_ASSET_LINE = new RegExp(`^${MADE_ASSET_SOURCE}\\b`)
 
 /** The ids of the assets that a tool result names with `madeAssetText`, in
  *  text order. Only that sentence start counts, not any `@id` word: a
@@ -337,14 +338,46 @@ export function jobResultText(text: string, assets: readonly WrittenJobAsset[]):
 // One line of `assetLine`, of either form, with a handle or with none.
 const ASSET_LINE = new RegExp(`^(?:${MADE_ASSET_SOURCE}(?: \\(handle &\\d+\\))?\\.|The reply stopped before Dez could add the (${ASSET_NAME_SOURCE})(?: &\\d+)? of this job to it, so there is no new \\2\\.)$`)
 
+// The index of the first of the lines of the assets (`assetLine`) at the
+// end of `lines`.
+function assetLinesStart(lines: readonly string[]): number {
+  let start = lines.length
+  while (start > 0 && ASSET_LINE.test(lines[start - 1])) start--
+  return start
+}
+
 /** The job's own text of a `jobResultText`: the text without the lines of
  *  its assets. Blank when the job gave only assets. A last line of the
  *  job's own text that reads as an asset line is lost too; the editor,
  *  which shows this text to the user, takes that risk. */
 export function jobOwnText(resultText: string): string {
   const lines = resultText.split('\n')
-  while (lines.length > 0 && ASSET_LINE.test(lines[lines.length - 1])) lines.pop()
-  return lines.join('\n')
+  return lines.slice(0, assetLinesStart(lines)).join('\n')
+}
+
+/** A `jobResultText` in two parts, for a reader that shows the assets that
+ *  the reply took by their ids. */
+export interface JobResultParts {
+  /** The job's own text (`jobOwnText`), then the lines of the assets that
+   *  the reply did not take. */
+  text: string
+  /** The ids of the assets that the reply took, in text order. */
+  assetIds: string[]
+}
+
+/** The `JobResultParts` of `resultText`. Only the lines of the assets at
+ *  its end count, as for `jobOwnText`. */
+export function jobResultParts(resultText: string): JobResultParts {
+  const lines = resultText.split('\n')
+  const start = assetLinesStart(lines)
+  const kept = lines.slice(0, start)
+  const assetIds: string[] = []
+  for (const line of lines.slice(start)) {
+    const id = MADE_ASSET_LINE.exec(line)?.[1]
+    if (id === undefined) kept.push(line)
+    else assetIds.push(id)
+  }
+  return { text: kept.join('\n'), assetIds }
 }
 
 /** The result of one job, as a `jobs_wait` result gives it. */
@@ -357,16 +390,18 @@ export interface JobResult {
   text: string
   call: JobCall
   /** How long the job ran (`EndedJob.durationMs`, controller/jobs.ts).
-   *  The part tells it in words, so `jobsWaitResults` does not give it
-   *  back. Absent in a result that an older Dez wrote. */
+   *  The part tells it in words (`longDuration`), so `jobsWaitResults`
+   *  gives it back as those words round it. Absent in a result that an
+   *  older Dez wrote. */
   durationMs?: number
 }
 
 /** The result of a `jobs_wait` call when no job runs and no result waits. */
 export const NO_OPEN_JOBS_TEXT = 'No job of this reply runs, and you already have the result of every job that ended. Call jobs_wait again only after you start a new job.'
 
-// The body of a part when its job gave no text and no asset.
-const NO_JOB_OUTPUT_TEXT = 'The job gave no output.'
+/** The body of a part when its job gave no text and no asset; the panel of
+ *  a chip shows it too. */
+export const NO_JOB_OUTPUT_TEXT = 'The job gave no output.'
 
 // A job's text is free text (the answer of another model, the log of a
 // program), so it can hold a `</job>` line or a whole part of another job.
@@ -457,21 +492,26 @@ export function cancelledJobIds(args: ToolArguments, knownIds: readonly string[]
 // is the end of the part, and a part inside a body does not start one. A
 // part that an older Dez wrote has no `duration`.
 const JOB_PART = new RegExp(
-  `<job id="(${JOB_ID_SOURCE})" number="(\\d+)" tool="([^"\\n]*)" status="(${JOB_RESULT_STATUSES.join('|')})"(?: duration="[^"\\n]*")?(?: call="([^"\\n]*)")?>\\n([\\s\\S]*?)\\n</job>`,
+  `<job id="(${JOB_ID_SOURCE})" number="(\\d+)" tool="([^"\\n]*)" status="(${JOB_RESULT_STATUSES.join('|')})"(?: duration="([^"\\n]*)")?(?: call="([^"\\n]*)")?>\\n([\\s\\S]*?)\\n</job>`,
   'g',
 )
 
 /** The results in the result text of a `jobs_wait` call (`jobsWaitText`),
  *  in order, each with the text that `jobResultText` gave (blank for a job
- *  with no output), and with no `durationMs`. None for any other text. */
+ *  with no output), and with the time that the words of its part tell
+ *  (`JobResult.durationMs`). None for any other text. */
 export function jobsWaitResults(resultText: string): JobResult[] {
-  return [...resultText.matchAll(JOB_PART)].map(([, id, number, tool, status, label, body]) => ({
-    id,
-    tool,
-    status: status as JobResultStatus,
-    text: body === NO_JOB_OUTPUT_TEXT ? '' : jobTextEscape.unescape(body),
-    call: { number: Number(number), label: label ?? '' },
-  }))
+  return [...resultText.matchAll(JOB_PART)].map(([, id, number, tool, status, duration, label, body]) => {
+    const durationMs = duration === undefined ? null : longDurationMs(duration)
+    return {
+      id,
+      tool,
+      status: status as JobResultStatus,
+      text: body === NO_JOB_OUTPUT_TEXT ? '' : jobTextEscape.unescape(body),
+      call: { number: Number(number), label: label ?? '' },
+      ...(durationMs === null ? {} : { durationMs }),
+    }
+  })
 }
 
 /** One job of a reply, as `jobs_list` and `job_inspect` tell it: a job

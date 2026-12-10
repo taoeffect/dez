@@ -18,14 +18,41 @@ export function liveDuration(elapsedMs: number): string {
   return wholeUnits(seconds, Math.floor(seconds / 60))
 }
 
+const LESS_THAN_A_TENTH = 'less than 0.1 seconds'
+
 /** A time in words, for a tooltip, a screen reader, or a model: "4.2
  *  seconds", "1 minute 5 seconds", "1 hour 2 minutes 5 seconds". It rounds
- *  as `shortDuration` does, but keeps the seconds of a time over an hour. */
+ *  as `shortDuration` does, but keeps the seconds of a time over an hour.
+ *  `longDurationMs` reads it back. */
 export function longDuration(durationMs: number): string {
   const tenths = Math.round(durationMs / 100)
-  if (tenths < 1) return 'less than 0.1 seconds'
+  if (tenths < 1) return LESS_THAN_A_TENTH
   if (tenths < 100) return `${(tenths / 10).toFixed(1)} seconds`
   return secondsInWords(Math.round(durationMs / 1000))
+}
+
+const UNIT_MS = new Map([
+  ['hour', 3_600_000], ['hours', 3_600_000],
+  ['minute', 60_000], ['minutes', 60_000],
+  ['second', 1000], ['seconds', 1000],
+])
+
+const WORD_COUNT = /^\d+(?:\.\d)?$/
+
+/** The time that the words of `longDuration` tell, in milliseconds, as
+ *  those words round it ("less than 0.1 seconds" gives 0); null for any
+ *  other text. */
+export function longDurationMs(words: string): number | null {
+  if (words === LESS_THAN_A_TENTH) return 0
+  const parts = words.split(' ')
+  if (parts.length % 2 !== 0) return null
+  let total = 0
+  for (let index = 0; index < parts.length; index += 2) {
+    const unitMs = UNIT_MS.get(parts[index + 1])
+    if (unitMs === undefined || !WORD_COUNT.test(parts[index])) return null
+    total += Number(parts[index]) * unitMs
+  }
+  return Math.round(total)
 }
 
 /** A time that still runs, in words: "12 seconds", "1 minute 5 seconds".

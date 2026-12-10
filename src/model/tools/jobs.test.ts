@@ -6,6 +6,7 @@ import {
   jobCancelText,
   jobInspectText,
   jobOwnText,
+  jobResultParts,
   jobResultState,
   jobResultText,
   jobsListText,
@@ -182,6 +183,23 @@ describe('jobOwnText', () => {
   })
 })
 
+describe('jobResultParts', () => {
+  it('gives the ids of the assets that the reply took, and keeps the lines of the ones that it did not after the text', () => {
+    const assets = [{ kind: 'image', id: 'c' }, { kind: 'audio', id: null }, { kind: 'video', id: 'd', handle: '&2' }] as const
+
+    expect(jobResultParts(jobResultText('Done.\nTwo lines.', assets))).toStrictEqual({
+      text: 'Done.\nTwo lines.\nThe reply stopped before Dez could add the audio clip of this job to it, so there is no new audio clip.',
+      assetIds: ['c', 'd'],
+    })
+    expect(jobResultParts(jobResultText('', [{ kind: 'image', id: 'c' }]))).toStrictEqual({ text: '', assetIds: ['c'] })
+    expect(jobResultParts(jobResultText('A long answer.', []))).toStrictEqual({ text: 'A long answer.', assetIds: [] })
+  })
+
+  it('reads no line of the text that only looks like the line of an asset', () => {
+    expect(jobResultParts('Made the image @c.\nIt is blue.')).toStrictEqual({ text: 'Made the image @c.\nIt is blue.', assetIds: [] })
+  })
+})
+
 describe('jobsWaitText', () => {
   const made: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'Made the image @c.', call: { number: 2, label: 'A red fox in the snow' } }
 
@@ -259,11 +277,12 @@ describe('jobsWaitResults', () => {
 
   // The part tells the duration in words, and an older Dez wrote parts
   // with none.
-  it('reads a part with a duration as one with none, and gives no duration back', () => {
+  it('gives back the duration that the words of a part tell, as they round it', () => {
     const result: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'Made the image @c.', call: { number: 3, label: 'A fox' } }
 
-    expect(jobsWaitResults(jobsWaitText([{ ...result, durationMs: 5000 }], 0))).toStrictEqual([result])
-    expect(jobsWaitResults(jobsWaitText([{ ...result, call: { number: 3, label: '' }, durationMs: 5000 }], 0))).toStrictEqual([{ ...result, call: { number: 3, label: '' } }])
+    expect(jobsWaitResults(jobsWaitText([{ ...result, durationMs: 65_400 }], 0))).toStrictEqual([{ ...result, durationMs: 65_000 }])
+    expect(jobsWaitResults(jobsWaitText([{ ...result, call: { number: 3, label: '' }, durationMs: 4213 }], 0))).toStrictEqual([{ ...result, call: { number: 3, label: '' }, durationMs: 4200 }])
+    expect(jobsWaitResults(jobsWaitText([result], 0))).toStrictEqual([result])
   })
 
   it('gives none for a text with no part of a job', () => {
