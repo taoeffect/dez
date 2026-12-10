@@ -8,16 +8,14 @@ import type { ShippedFont } from '../../model/tools/videoFonts'
 import { assetFactsText } from '../assetFacts'
 import { assetIcon } from '../assetIcons'
 import { FONT_CARD_HEIGHT_PX, FONT_CARD_PADDING_PX, editorSizePx } from '../thread/cmEditor'
-import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type AssetMenu, type OverlayAssetKey } from './assetOverlay'
+import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, trashAsset, trashTooltip, zoomIcon, type AssetMenu, type OverlayAssetKey } from './assetOverlay'
 import { selectedAssetLook } from './assetSelection'
 import { compactionBlockEnd } from './compactionBlock'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
-import { syncDomSelection } from './focus'
-import { hiddenAssetLines } from './hiddenAssets'
 import { openImageZoom, zoomFollow, type ZoomRequest } from './imageZoom'
 import { linesRemovalRange } from './images'
 import { lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
-import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
+import { pendingRanges } from './pendingRanges'
 import { sectionSpansField } from './sectionSpans'
 import { trashIcon } from './svgIcon'
 
@@ -126,17 +124,6 @@ function nameTooltip(name: string | null): HTMLElement {
   return name === null
     ? tooltipContent('Font', 'The font file gives no name.')
     : tooltipContent(name, 'The name of the font, from its file.')
-}
-
-/** The trash's tooltip. A missing font has no file to delete, so its text
- *  says that only the font's text goes. */
-function trashTooltip(missing: boolean): HTMLElement {
-  return tooltipContent(
-    'Delete font',
-    missing
-      ? 'The font file is not found, so this removes only the font from the conversation. Dez asks you first. You cannot undo this.'
-      : 'Removes the font from the conversation and deletes its file from the Dez folder. Dez asks you first. You cannot undo this.',
-  )
 }
 
 /** The drawn card of the font with `src` and `id` in `view`; null when the
@@ -329,7 +316,7 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
     tooltipKey: fontTooltipKey,
     place,
     zoomArea: 'the conversation view',
-    trash: { run: (from) => void deleteFont(view, from, src), tooltip: trashTooltip },
+    trash: { run: (from) => void deleteFont(view, from, src), tooltip: (missing) => trashTooltip('font', missing) },
     menu: (missing) => src === null || missing ? { file: null, export: null } : { file: src, export: fontExport(src, id) },
   })
   if (src !== null && !fileSizes.has(src)) {
@@ -473,43 +460,23 @@ const fontTooltipKey: OverlayAssetKey = (state, from) => {
   return font ? JSON.stringify([font.src, font.id]) : null
 }
 
-/** The font trash: asks whether to delete the font whose tag starts at
- *  `from` and has the `src` `src`, and on "Yes" deletes its file
- *  (`dez.controller/fonts/delete`; a tag with no `src` has none), then takes
- *  the tag's line out of the doc (`linesRemovalRange`; a font of the
- *  compaction block goes with the lines that it takes out of view,
- *  `hiddenAssetLines`). The doc can change while the prompt is open (a
- *  stream), so the tag is followed (`followShownRange`); in a new state of
- *  the same tab it is found again by its id and `src`. When the tag is gone,
- *  no file is deleted, and a toast tells the user. A failed file delete
- *  (the controller has shown a toast) keeps the tag. The removal is not in
- *  the undo history: the file is gone, so an undo could only bring back a
- *  missing font. */
+/** The font trash (`trashAsset`) of the tag that starts at `from` and has
+ *  the `src` `src`: it deletes the file (`dez.controller/fonts/delete`; a
+ *  tag with no `src` has none), and takes out the tag's line
+ *  (`linesRemovalRange`). In a new state of the same tab the tag is found
+ *  again by its id and `src`. */
 export async function deleteFont(view: EditorView, from: number, src: string | null): Promise<void> {
   const font = renderedFonts(view.state).find((tag) => tag.from === from && tag.src === src)
   if (!font) return
-  const followed = followShownRange(view, font, renderedFonts, (other) => other.id === font.id && other.src === src)
-  let range: DocRange | null = null
-  const confirmed = await sbp('dez.ui/confirm', { message: 'Are you sure you want to delete this font?' }) as boolean
-  if (confirmed && !followed.current()) {
-    sbp('dez.ui/toast', 'app-global', {
-      title: 'Font not deleted',
-      message: 'The conversation changed while the prompt was open. Try again.',
-      variant: 'warning',
-      duration: 8000,
-    })
-  } else if (confirmed) {
-    try {
+  await trashAsset(view, font, {
+    kind: 'font',
+    shown: renderedFonts,
+    isSame: (other) => other.id === font.id && other.src === src,
+    deleteFile: async () => {
       if (src !== null) await sbp('dez.controller/fonts/delete', src)
-      range = followed.current()
-    } catch {
-      // The controller has logged the failure and shown a toast.
-    }
-  }
-  const removal = range ? linesRemovalRange(view.state.doc, hiddenAssetLines(view.state, range.from) ?? range) : undefined
-  followed.end(removal, { userEvent: 'delete' })
-  // The prompt gave the focus back a few ms ago (`syncDomSelection`).
-  if (range) syncDomSelection(view)
+    },
+    removalRange: linesRemovalRange,
+  })
 }
 
 /** Fonts for the thread editor (`buildState()` in `ThreadEditor.vue`): the

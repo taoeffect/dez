@@ -1,20 +1,25 @@
 import sbp from '@sbp/sbp'
-import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
+import { StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
 import { ViewPlugin, showTooltip, type EditorView, type PluginValue, type Rect, type Tooltip } from '@codemirror/view'
 import type { AssetExport } from '../../model/chat/assetExport'
 import { isMacPlatform } from '../../utils/platform'
 import { assetIcon, type AssetIconKind } from '../assetIcons'
 import type { AssetPlace } from './drawnAssets'
+import { syncDomSelection } from './focus'
+import { hiddenAssetLines } from './hiddenAssets'
+import { linesRemovalRange } from './images'
+import { followShownRange, type DocRange } from './pendingRanges'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
 
 // The overlay of a drawn asset in the editor: the toolbar of an image
 // (images.ts) and of a font card (fonts.ts). Its items are two pills
 // (`.dez-image__overlay` in `dezTheme`): the info (the id badge, and the
-// facts of the asset) and the actions (buttons). Each item can have a
-// tooltip of Dez (`addTooltip`), and a context click on the asset pops up
-// the asset menu (`addAssetMenu`). The classes keep the `dez-image` names:
-// the overlay was the overlay of an image first, and the players use its
-// tooltip classes too (MediaPlayer.vue).
+// facts of the asset) and the actions (buttons, with the trash of
+// `trashAsset`). Each item can have a tooltip of Dez (`addTooltip`), and a
+// context click on the asset pops up the asset menu (`addAssetMenu`). The
+// classes keep the `dez-image` names: the overlay was the overlay of an
+// image first, and the players use its tooltip classes too
+// (MediaPlayer.vue).
 
 /** Tells the key of the asset whose text starts at `from` in `state`, for
  *  the tooltip of an overlay item (`AssetTooltip`); null when no asset of
@@ -210,6 +215,88 @@ export function idTooltip(kind: OverlayAssetKind, id: string): HTMLElement {
   const source = document.createElement('code')
   source.textContent = `${kind} @${id}`
   return tooltipContent(`${OVERLAY_NOUNS[kind]} id: ${id}`, `Refer to this ${kind} in a message as `, source, '.')
+}
+
+/** The trash's tooltip. A missing asset (its file is not found) has no
+ *  file to delete, and Dez never deletes a linked file (linkedFiles.ts), so
+ *  their texts say that only the asset's text goes. */
+export function trashTooltip(kind: OverlayAssetKind, missing: boolean, linked = false): HTMLElement {
+  if (linked) {
+    return tooltipContent(
+      `Remove ${kind}`,
+      `Removes the ${kind} from the conversation. Its file stays where it is. Dez asks you first.`,
+    )
+  }
+  return tooltipContent(
+    `Delete ${kind}`,
+    missing
+      ? `The ${kind} file is not found, so this removes only the ${kind} from the conversation. Dez asks you first. You cannot undo this.`
+      : `Removes the ${kind} from the conversation and deletes its file from the Dez folder. Dez asks you first. You cannot undo this.`,
+  )
+}
+
+/** What the trash of a drawn asset (`trashAsset`) needs of its kind. */
+export interface AssetTrash<T extends DocRange> {
+  kind: OverlayAssetKind
+  /** The assets of the kind that a state shows, and which of them is the
+   *  asset of the trash (`followShownRange`). */
+  shown: (state: EditorState) => readonly T[]
+  isSame: (asset: T) => boolean
+  /** Deletes the file of the asset. It rejects on a failure, after the
+   *  controller has logged it and shown a toast. Null for a linked file
+   *  (linkedFiles.ts), which stays where it is. */
+  deleteFile: (() => Promise<void>) | null
+  /** The doc range to delete to take the text of the asset at `range` out
+   *  of `doc`, for an asset that is not hidden. */
+  removalRange: (doc: Text, range: DocRange) => DocRange
+}
+
+/** The trash of a drawn asset: asks whether to delete `asset`, and on
+ *  "Yes" deletes its file (`deleteFile`), then takes its text out of the
+ *  doc (`removalRange`; a hidden asset, or an asset of the compaction
+ *  block, goes with the lines that it takes out of view,
+ *  `hiddenAssetLines`). The doc can change while the prompt is open or the
+ *  file is being deleted (a stream), so the asset is followed
+ *  (`followShownRange`). When the asset is gone after the prompt, no file
+ *  is deleted, and a toast tells the user. A failed file delete keeps the
+ *  text. If the text goes while its file is being deleted, the text stays,
+ *  and its asset shows that its file is not found. The removal is not in
+ *  the undo history: the file is gone, so an undo could only bring back
+ *  an asset with no file. The prompt of a linked file says that the file
+ *  stays, and the removal of its text is a normal edit that an undo takes
+ *  back. */
+export async function trashAsset<T extends DocRange>(view: EditorView, asset: T, trash: AssetTrash<T>): Promise<void> {
+  const { kind, deleteFile } = trash
+  const linked = deleteFile === null
+  const followed = followShownRange(view, asset, trash.shown, trash.isSame)
+  let range: DocRange | null = null
+  const message = linked
+    ? `Are you sure you want to remove this ${kind} from the conversation? Its file stays where it is.`
+    : `Are you sure you want to delete this ${kind}?`
+  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
+  if (confirmed && !followed.current()) {
+    sbp('dez.ui/toast', 'app-global', {
+      title: `${OVERLAY_NOUNS[kind]} not ${linked ? 'removed' : 'deleted'}`,
+      message: 'The conversation changed while the prompt was open. Try again.',
+      variant: 'warning',
+      duration: 8000,
+    })
+  } else if (confirmed) {
+    try {
+      if (deleteFile) await deleteFile()
+      range = followed.current()
+    } catch {
+      // The controller has logged the failure and shown a toast.
+    }
+  }
+  let removal: DocRange | undefined
+  if (range) {
+    const hiddenLines = hiddenAssetLines(view.state, range.from)
+    removal = hiddenLines ? linesRemovalRange(view.state.doc, hiddenLines) : trash.removalRange(view.state.doc, range)
+  }
+  followed.end(removal, { undoable: linked, userEvent: 'delete' })
+  // The prompt gave the focus back a few ms ago (`syncDomSelection`).
+  if (range) syncDomSelection(view)
 }
 
 /** A button of the actions pill (`.dez-image__zoom`, `.dez-image__trash`

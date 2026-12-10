@@ -12,15 +12,14 @@ import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, editorSizePx, sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
-import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type OverlayAssetKey } from './assetOverlay'
+import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, trashAsset, trashTooltip, zoomIcon, type OverlayAssetKey } from './assetOverlay'
 import { selectedAssetLook } from './assetSelection'
-import { syncDomSelection } from './focus'
 import { compactionBlockEnd } from './compactionBlock'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
-import { HiddenAssetWidget, hiddenAssetLines, hiddenAssetOwnerKinds } from './hiddenAssets'
+import { HiddenAssetWidget, hiddenAssetOwnerKinds } from './hiddenAssets'
 import { hideIfZoomed, openImageZoom, zoomFollow } from './imageZoom'
 import { assetModelsChanged, sectionRolesChanged } from './lineBlocks'
-import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
+import { pendingRanges, type DocRange } from './pendingRanges'
 import { endsOnSeparatorLine, sectionMemo, sectionSpans, sectionSpansField, startsOnSeparatorLine } from './sectionSpans'
 import { trashIcon } from './svgIcon'
 import { tableRowStarts, type TableRowStarts } from './tables'
@@ -146,25 +145,6 @@ function zoomTooltip(): HTMLElement {
   return tooltipContent('Zoom', 'Shows the image as large as the conversation view. Press Escape or click next to the image to close it.')
 }
 
-/** The trash's tooltip. The "Image not found" box has no file to delete
- *  (`dez.controller/images/delete` deletes none), and Dez never deletes a
- *  linked file (linkedFiles.ts), so their texts say that only the image's
- *  text goes. */
-function trashTooltip(missing: boolean, linked: boolean): HTMLElement {
-  if (linked) {
-    return tooltipContent(
-      'Remove image',
-      'Removes the image from the conversation. Its file stays where it is. Dez asks you first.',
-    )
-  }
-  return tooltipContent(
-    'Delete image',
-    missing
-      ? 'The image file is not found, so this removes only the image from the conversation. Dez asks you first. You cannot undo this.'
-      : 'Removes the image from the conversation and deletes its file from the Dez folder. Dez asks you first. You cannot undo this.',
-  )
-}
-
 /** The key of the image whose reference starts at `from` in `state`
  *  (`OverlayAssetKey`): its path and its id. */
 export const imageTooltipKey: OverlayAssetKey = (state, from) => {
@@ -229,7 +209,7 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   const zoom = zoomButton(view, img, path, id)
   addTooltip(view, imageTooltipKey, placeNow, zoom, zoomTooltip)
   const trash = trashButton(view, placeNow, path, linked)
-  addTooltip(view, imageTooltipKey, placeNow, trash, () => trashTooltip(trash.closest('.dez-image-missing') !== null, linked))
+  addTooltip(view, imageTooltipKey, placeNow, trash, () => trashTooltip('image', trash.closest('.dez-image-missing') !== null, linked))
   actions.append(zoom, trash)
   // The names of the models can come in after the draw: the label changes
   // in place (`updateImageModel`), so the image does not load again.
@@ -557,59 +537,22 @@ export function imageRemovalRange(doc: Text, { from, to }: DocRange): DocRange {
   return linesRemovalRange(doc, line)
 }
 
-/** The image trash (`trashButton`): asks whether to delete the image whose
- *  reference starts at `from`, and on "Yes" deletes its file
- *  (`dez.controller/images/delete`), then takes the reference out of the
- *  doc (`imageRemovalRange`; a hidden image goes with the lines that it
- *  takes out of view, `hiddenAssetLines`). A linked image (linkedFiles.ts)
- *  keeps its file: its prompt says so, and only its reference goes. The
- *  doc can change while the prompt is open or the file is being deleted (a
- *  stream), so the reference is followed (`followShownRange`). A new state
- *  of the same tab (a compaction, a tab switch and back) has no pending
- *  ranges: there the reference is found again by its path and id, when
- *  exactly one shown image has them. When the reference is gone (its text
- *  changed, another tab, no single match), no file is deleted, and a toast
- *  tells the user. A failed file delete (the controller has shown a toast)
- *  keeps the reference. If the reference goes while its file is being
- *  deleted, its text stays and shows "Image not found". The removal of a
- *  stored image is not in the undo history: the file is gone, so an undo
- *  could only bring back a broken reference. A linked image's file stays,
- *  so its removal is a normal edit that an undo takes back. Other
- *  references to the same file are left as they are. */
+/** The image trash (`trashButton`; `trashAsset`) of the reference that
+ *  starts at `from`: it deletes the file (`dez.controller/images/delete`),
+ *  but keeps the file of a linked image (linkedFiles.ts), and takes out
+ *  only the reference (`imageRemovalRange`). In a new state of the same
+ *  tab the reference is found again by its path and id. Other references
+ *  to the same file are left as they are. */
 export async function deleteImage(view: EditorView, from: number, path: string): Promise<void> {
   const image = renderedImages(view.state).find((image) => image.from === from && image.path === path)
   if (!image) return
-  const followed = followShownRange(view, image, renderedImages, (other) => other.path === path && other.id === image.id)
-  let range: DocRange | null = null
-  const message = image.linked
-    ? 'Are you sure you want to remove this image from the conversation? Its file stays where it is.'
-    : 'Are you sure you want to delete this image?'
-  const confirmed = await sbp('dez.ui/confirm', { message }) as boolean
-  if (confirmed && !followed.current()) {
-    sbp('dez.ui/toast', 'app-global', {
-      title: image.linked ? 'Image not removed' : 'Image not deleted',
-      message: 'The conversation changed while the prompt was open. Try again.',
-      variant: 'warning',
-      duration: 8000,
-    })
-  } else if (confirmed && image.linked) {
-    range = followed.current()
-  } else if (confirmed) {
-    try {
-      await sbp('dez.controller/images/delete', path)
-      range = followed.current()
-    } catch {
-      // The controller has logged the failure and shown a toast.
-    }
-  }
-  let removal: DocRange | undefined
-  if (range) {
-    const hiddenLines = hiddenAssetLines(view.state, range.from)
-    removal = hiddenLines ? linesRemovalRange(view.state.doc, hiddenLines) : imageRemovalRange(view.state.doc, range)
-  }
-  followed.end(removal, { undoable: image.linked, userEvent: 'delete' })
-  // The prompt gave the focus back a few ms ago (`syncDomSelection`).
-  if (range) syncDomSelection(view)
+  await trashAsset(view, image, {
+    kind: 'image',
+    shown: renderedImages,
+    isSame: (other) => other.path === path && other.id === image.id,
+    deleteFile: image.linked ? null : () => sbp('dez.controller/images/delete', path),
+    removalRange: imageRemovalRange,
+  })
 }
 
 /** Images for the thread editor (`buildState()` in `ThreadEditor.vue`).
