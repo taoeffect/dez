@@ -15,8 +15,14 @@
 //   change, and a toast tells the user (`showReplyLockToast`).
 //
 // The writes of Dez have no `userEvent` and go through: the stream, the end
-// of the reply, the Save of a clip. The user can still select, copy, find,
-// open the chips, and stop the reply.
+// of the reply, the Save of a clip. So does a click that opens or closes a
+// prompt pill (`promptPillMouseHandler`, cmEditor.ts). It changes the doc
+// text of the pill body (each line break to `PILL_NL`, or back, so no text
+// moves), but not the conversation: the body of the store, of the file, and
+// of a request stays the same, and Dez does not save `expanded`. With a
+// `userEvent`, `editsAgentText` would take the click for an edit of a
+// reply. The user can still select, copy, find, open the chips and the
+// prompt pills, and stop the reply.
 import sbp from '@sbp/sbp'
 import { Compartment, EditorState, Facet, Prec, Transaction, type Extension, type StateCommand } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
