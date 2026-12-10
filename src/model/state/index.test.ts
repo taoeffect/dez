@@ -30,7 +30,7 @@ import { appendThinkingToTabSection, appendTokenToTabSection, finalizeStreamSect
 import { BUILT_IN_SYSTEM_PROMPT } from '../systemPrompt'
 import { modelFamily } from '../providers/modelFamilies'
 import { TOOL_DEFINITIONS } from '../tools/registry'
-import type { JobRow, JobRows } from '../tools/jobs'
+import type { JobRow, JobRows, JobTimes } from '../tools/jobs'
 
 // Conversation ids that the stub disk load below was asked for. Reset in
 // beforeEach.
@@ -773,6 +773,20 @@ describe('the rows of the jobs popup of a conversation', () => {
     setActivePinia(createPinia())
     await sbp('dez.model/appState/restore', savedAppStates.at(-1))
     expect(get(tab.conversationId)).toBeNull()
+  })
+
+  // The chip of a call keeps the time and the status of its job after the
+  // batch of the jobs popup ends; a job that left the rows while it ran
+  // (a cancel) has no time to keep.
+  it('keeps the times of the ended jobs after their rows go, and gives the times of the rows', () => {
+    const times = (conversationId: string) => [...(sbp('dez.model/jobTimes/get', conversationId) as Map<string, JobTimes>)]
+    const running: JobRow = { ...row, id: 'j-runs', endedAt: null, status: 'running', assets: [] }
+    set('c', { rows: [{ ...row, status: 'failed' }, running], earlierDone: 0 })
+    expect(times('c')).toStrictEqual([['j-abcd', { startedAt: 1000, endedAt: 2000, status: 'failed' }], ['j-runs', { startedAt: 1000, endedAt: null, status: 'running' }]])
+
+    set('c', { rows: [], earlierDone: 0 })
+    expect(times('c')).toStrictEqual([['j-abcd', { startedAt: 1000, endedAt: 2000, status: 'failed' }]])
+    expect(times('other')).toStrictEqual([])
   })
 })
 

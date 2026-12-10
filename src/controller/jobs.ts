@@ -477,11 +477,15 @@ export class TabJobs implements ToolJobs {
    *  holds them only after its next save, so the stored record keeps the
    *  job until then. `onRows` gets the rows of the jobs popup after each
    *  change (`JobRows`): they hold local paths, so the caller keeps them
-   *  in memory only. */
+   *  in memory only. `startedIds` gives the ids of the jobs whose start
+   *  the conversation holds (`conversationJobStartIds`): a new job takes
+   *  none of them, so the chip of an earlier call never shows the time of
+   *  a new job (`dez.model/jobTimes/get`). */
   constructor(
     private readonly onCost: (usd: number | null) => void = () => {},
     private readonly onChange: (jobs: StoredJob[], doneJobs: number, wroteAssets: boolean) => void = () => {},
     private readonly onRows: (rows: JobRows) => void = () => {},
+    private readonly startedIds: () => ReadonlySet<string> = () => new Set(),
   ) {}
 
   // Gives `onChange` the open numbered jobs, in the order of the starts:
@@ -772,6 +776,13 @@ export class TabJobs implements ToolJobs {
     return this.lastNumber
   }
 
+  // A new job id: no job of the tab has it, and no start in the
+  // conversation names it (`startedIds`).
+  private newId(): string {
+    const started = this.startedIds()
+    return newJobId((id) => this.jobs.has(id) || started.has(id))
+  }
+
   // Throws the `ToolError` of a start that `start` refuses.
   private checkStart(signal: AbortSignal | undefined): void {
     if (this.stopped || signal?.aborted) throw new ToolError('The reply stopped, so Dez started no job. This is not a fault of the call.')
@@ -792,7 +803,7 @@ export class TabJobs implements ToolJobs {
   ): Job {
     const { timeoutMs, hidesAssets = false, model, label = '', inputs = [], request, timedOutText = jobTimedOutText } = options
     const job: Job = {
-      id: restored?.id ?? newJobId((id) => this.jobs.has(id)),
+      id: restored?.id ?? this.newId(),
       tool,
       hidesAssets,
       ...(model && { model }),

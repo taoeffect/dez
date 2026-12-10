@@ -112,6 +112,18 @@ describe('TabJobs', () => {
     expect(await jobs.wait(running())).toStrictEqual([])
   })
 
+  // The chip of an earlier call reads the job of its id: a new job with
+  // that id would give it the time of the new job.
+  it('gives a new job no id that a job start in the conversation has', () => {
+    // 0 gives `j-aaaa`, then 0.99 gives `j-9999`.
+    let draws = 0
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => (draws++ < 4 ? 0 : 0.99))
+    jobs = new TabJobs(undefined, undefined, undefined, () => new Set(['j-aaaa']))
+
+    expect(jobs.start('model_invoke', heldWork().work, LONG).id).toBe('j-9999')
+    random.mockRestore()
+  })
+
   it('gives no result at once when the reply has no job', async () => {
     expect(await jobs.wait(running())).toStrictEqual([])
     expect(await jobs.settle(running(), assetWriter().write)).toStrictEqual([])

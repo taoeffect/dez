@@ -342,7 +342,11 @@ function onOverlayClick(event: MouseEvent) {
               long the reply took. Each tool call of a reply shows as a chip: click it to see the
               call and its result. The chip of a call that runs longer than a second counts its time
               too, and then keeps the time that the call took. Dez tells the model how long such a
-              call took. While the model waits for its jobs, the chip of the wait names the jobs
+              call took. A call that starts a job ends at once, so its chip shows the time of the
+              job: it counts with a spinner while the job runs, also after you stop the reply, and
+              then keeps the time that the job ran. When the job failed or timed out, the chip says
+              so. After a restart of Dez, only the chip of a job whose result the model got keeps
+              this. While the model waits for its jobs, the chip of the wait names the jobs
               that still run, for example <code>waiting on ffmpeg</code>. An image or a clip that a
               job makes shows in a reply when that reply waits for the job: when the model waits
               for it, or at the end of the reply, where Dez waits for all the jobs that still run.

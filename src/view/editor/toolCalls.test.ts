@@ -12,7 +12,7 @@ import type { ToolArguments } from '../../model/tools/types'
 import { PILL_OPEN, SECTION_SEP, sectionsField, setSectionsEffect, setSectionThinkingEffect } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect, setStreamingSectionEffect, streamingSectionField } from '../thread/modelChip'
 import { PLAYER, RED, applyEdits, conversationEdits, createState as createThreadState, drawnDecorations, drawnWidgets, longConversation, sameAsNewState, withSectionModels } from './testing'
-import { intermediateLabel, intermediateSymbols, markdownToolCalls, renderedToolCalls, toolCallLabel, toolCallSummaries, type IntermediateCall } from './toolCalls'
+import { chipJob, intermediateLabel, intermediateSymbols, markdownToolCalls, renderedToolCalls, toolCallLabel, toolCallSummaries, type ChipJob, type IntermediateCall, type OwnJob } from './toolCalls'
 
 function block(id: string, status: ToolBlockStatus = 'success', result = 'ok'): string {
   return toolBlockText({ id, name: 'model_list', status, arguments: { filter: 'gemini' }, result: status === 'running' ? '' : result })
@@ -231,6 +231,20 @@ describe('the compare of two chips (ToolCallWidget.eq)', () => {
 
     expect(notDrawnAgain(base, changed)).toStrictEqual([])
     expect(notDrawnAgain(base, kept)).toStrictEqual(Object.keys(kept))
+  })
+
+  // An intermediate call whose job finished gets no job results, and its
+  // intermediate data tells only the status: the time is only in the own
+  // job of the call.
+  it('draws a new chip for a change of the result of the job that the call started', () => {
+    const result: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
+    const waited = (each: JobResult) => reply(`${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([each], 0))}`)
+    const changed = {
+      'the time': waited({ ...result, durationMs: 5200 }),
+      'no time': waited({ ...result, durationMs: undefined }),
+    }
+
+    expect(notDrawnAgain(waited(result), changed)).toStrictEqual([])
   })
 })
 
@@ -467,9 +481,89 @@ describe('the job results of a call (RenderedToolCall.jobResults)', () => {
     ])
   })
 
-  // Its own part shows what its job made (`RenderedToolCall.intermediate`).
-  it('gives an intermediate call none', () => {
+  // Its own part shows what a finished job made
+  // (`RenderedToolCall.intermediate`), but not the error of a job that did
+  // not finish.
+  it('gives an intermediate call only the results of the jobs that did not finish', () => {
+    const failed: JobResult = { ...dog, id: 'j-aaaa' }
+
     expect(results(['ask', `${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([cat], 0))}`])).toStrictEqual([['call_1', []], ['call_w', []]])
+    expect(results(['ask', `${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([failed], 0))}`])).toStrictEqual([
+      ['call_1', [{ ...failed, waitCallId: 'call_w' }]],
+      ['call_w', []],
+    ])
+  })
+})
+
+describe('the job that a call started (RenderedToolCall.ownJob)', () => {
+  const START = invokeBlock('j-aaaa')
+  const cat: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
+
+  /** The id and the own job of each chip of a reply of the text `text`. */
+  function ownJobs(text: string): [string, OwnJob | null][] {
+    return renderedToolCalls(createState(['ask', text], ['user', 'agent'])).map((call) => [call.id, call.ownJob])
+  }
+
+  it('gives a call that started a job its id, and the status and the time of its result once a jobs_wait block gives it', () => {
+    expect(ownJobs(START)).toStrictEqual([['call_1', { id: 'j-aaaa', status: null, durationMs: null }]])
+    expect(ownJobs(`${START}\n${waitBlock(jobsWaitText([cat], 0))}`)).toStrictEqual([
+      ['call_1', { id: 'j-aaaa', status: 'finished', durationMs: 4200 }],
+      ['call_w', null],
+    ])
+    expect(ownJobs(`${START}\n${waitBlock(jobsWaitText([{ ...cat, status: 'timed out', durationMs: undefined }], 0))}`)[0]).toStrictEqual(['call_1', { id: 'j-aaaa', status: 'timed out', durationMs: null }])
+  })
+
+  // The chip of the js_eval call shows the jobs of its code under Job
+  // result; its time is the time of its own run.
+  it('gives none to a js_eval call for the jobs of the tool calls of its code, also when the code returned the start text of one', () => {
+    const returned = toolBlockText({ id: 'call_e', name: 'js_eval', status: 'success', arguments: { code: 'return 1' }, result: jobStartedText('j-aaaa', 1), bridged: { calls: [bridgedInvoke('j-aaaa')], more: 0 } })
+
+    expect(ownJobs(evalBlock([bridgedInvoke('j-aaaa')]))).toStrictEqual([['call_e', null]])
+    expect(ownJobs(returned)).toStrictEqual([['call_e', null]])
+  })
+
+  it('gives a js_eval call whose code ran on as a job that job', () => {
+    const ranOn = toolBlockText({ id: 'call_e', name: 'js_eval', status: 'success', arguments: { code: 'return 1' }, result: jobStartedText('j-cccc', 1), durationMs: 1000 })
+
+    expect(ownJobs(ranOn)).toStrictEqual([['call_e', { id: 'j-cccc', status: null, durationMs: null }]])
+  })
+
+  it('gives none to a call that started no job', () => {
+    expect(ownJobs(block('a'))).toStrictEqual([['a', null]])
+    expect(ownJobs(block('a', 'error', 'No model has the id "p/m".'))).toStrictEqual([['a', null]])
+  })
+})
+
+describe('what the chip of a call shows of its job (chipJob)', () => {
+  const T = 1_000_000
+  const OWN: OwnJob = { id: 'j-aaaa', status: null, durationMs: null }
+  const runs = (run: { endedAt: number | null, status: 'running' | JobResultStatus }) => new Map([['j-aaaa', { startedAt: T, ...run }]])
+
+  it('counts the time of a job that runs from its row, from the first second on', () => {
+    expect(chipJob(OWN, runs({ endedAt: null, status: 'running' }), T + 999)).toStrictEqual({ status: 'running', time: null })
+    expect(chipJob(OWN, runs({ endedAt: null, status: 'running' }), T + 2500)).toStrictEqual({ status: 'running', time: { ms: 2500, live: true } })
+  })
+
+  it('keeps the time that an ended job ran, from its row, before a reply reads its result', () => {
+    expect(chipJob(OWN, runs({ endedAt: T + 4200, status: 'failed' }), T + 60_000)).toStrictEqual({ status: 'failed', time: { ms: 4200, live: false } })
+  })
+
+  it('takes the result in the doc over the row, and the time of the row when the result tells none', () => {
+    const running = runs({ endedAt: null, status: 'running' })
+
+    expect(chipJob({ ...OWN, status: 'finished', durationMs: 4200 }, running, T + 9000)).toStrictEqual({ status: 'finished', time: { ms: 4200, live: false } })
+    expect(chipJob({ ...OWN, status: 'timed out' }, runs({ endedAt: T + 3000, status: 'timed out' }), T + 9000)).toStrictEqual({ status: 'timed out', time: { ms: 3000, live: false } })
+    expect(chipJob({ ...OWN, status: 'finished' }, new Map(), T)).toStrictEqual({ status: 'finished', time: null })
+  })
+
+  it('shows no time for a job that ran less than a second', () => {
+    expect(chipJob({ ...OWN, status: 'finished', durationMs: 400 }, new Map(), T)).toStrictEqual({ status: 'finished', time: null })
+  })
+
+  // A cancelled job has no row, and nor has a job of an earlier start of
+  // Dez that no jobs_wait block gave the result of.
+  it('tells nothing of a job with no row and no result', () => {
+    expect(chipJob(OWN, new Map(), T)).toStrictEqual({ status: null, time: null })
   })
 })
 
@@ -725,6 +819,20 @@ describe('toolCallLabel', () => {
     expect(toolCallLabel('model_list', '"gemini"', 'success', '', 4213)).toBe('Tool call model_list, "gemini", took 4.2 seconds')
     expect(toolCallLabel('model_list', '', 'error', '', 61_000)).toBe('Tool call model_list, failed, took 1 minute 1 second')
     expect(toolCallLabel('model_invoke', '"studio/paint"', 'success', 'intermediate asset hidden', 2500)).toBe('Tool call model_invoke, "studio/paint", took 2.5 seconds, intermediate asset hidden')
+  })
+
+  // The job of the call is what takes long: its time takes the place of
+  // the time of the call. A live time is left out.
+  it('tells the status of the job that the call started, and the time that the job ran in place of the time of the call', () => {
+    const label = (durationMs: number | undefined, job: ChipJob | null, note = '') => toolCallLabel('model_invoke', '"studio/paint"', 'success', note, durationMs, null, job)
+
+    expect(label(1000, { status: 'running', time: { ms: 5000, live: true } })).toBe('Tool call model_invoke, "studio/paint", job running')
+    expect(label(1200, { status: 'finished', time: { ms: 64_000, live: false } })).toBe('Tool call model_invoke, "studio/paint", job took 1 minute 4 seconds')
+    expect(label(1200, { status: 'failed', time: { ms: 2500, live: false } })).toBe('Tool call model_invoke, "studio/paint", job failed after 2.5 seconds')
+    expect(label(1200, { status: 'timed out', time: null })).toBe('Tool call model_invoke, "studio/paint", took 1.2 seconds, job timed out')
+    expect(label(undefined, { status: 'finished', time: null })).toBe('Tool call model_invoke, "studio/paint"')
+    expect(label(1200, { status: null, time: null })).toBe('Tool call model_invoke, "studio/paint", took 1.2 seconds')
+    expect(label(undefined, { status: 'finished', time: { ms: 4200, live: false } }, 'intermediate asset hidden')).toBe('Tool call model_invoke, "studio/paint", job took 4.2 seconds, intermediate asset hidden')
   })
 })
 

@@ -20,7 +20,8 @@ export interface ToolChipView {
   unrecognized: string | null
   name: string
   summary: string | null
-  /** "failed", "interrupted", or "not run"; null for a call that succeeded
+  /** "failed", "interrupted", or "not run"; or "failed" or "timed out" for
+   *  a call whose own job did not finish; null for a call that succeeded
    *  or runs. */
   stateWord: string | null
   spinner: boolean
@@ -400,8 +401,9 @@ export async function pressToolChip (browser: E2EBrowser, index: number): Promis
 
 /** The part of a chip that tells that its call is intermediate. */
 export interface IntermediatePartView {
-  /** The eye that the part draws. */
-  eye: 'open' | 'closed'
+  /** The eye that the part draws; null for a call whose job ended with
+   *  nothing to hide. */
+  eye: 'open' | 'closed' | null
   /** Whether the eye has another color than the rest of the chip. */
   lit: boolean
   /** The type of each type symbol, in order. */
@@ -437,12 +439,12 @@ export function modelListBlock (id: string, filter: string, result: string): str
 export async function intermediateParts (browser: E2EBrowser): Promise<Array<IntermediatePartView | null>> {
   return browser.execute(() => Array.from(document.querySelectorAll<HTMLElement>('.cm-content .dez-tool-call__chip'), (chip) => {
     const part = chip.querySelector('.dez-tool-call__intermediate')
-    const eye = part?.querySelector('.dez-tool-call__eye')
-    if (!part || !eye) return null
+    if (!part) return null
+    const eye = part.querySelector('.dez-tool-call__eye')
     return {
       // Only the open eye has a pupil.
-      eye: eye.querySelector('circle') ? 'open' as const : 'closed' as const,
-      lit: getComputedStyle(eye).color !== getComputedStyle(chip).color,
+      eye: eye ? (eye.querySelector('circle') ? 'open' as const : 'closed' as const) : null,
+      lit: eye ? getComputedStyle(eye).color !== getComputedStyle(chip).color : false,
       types: Array.from(part.querySelectorAll('.dez-tool-call__type'), (type) => type.getAttribute('data-type') ?? ''),
       text: part.querySelector('.dez-tool-call__intermediate-label')?.textContent ?? '',
     }

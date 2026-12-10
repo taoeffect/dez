@@ -51,7 +51,7 @@ import { findExtension, findMatchStatus, findNextMatch, findQueryField, selectMa
 import { markdownTables } from '../editor/tables'
 import { deleteImageBang, deleteImageParen, markdownImages } from '../editor/images'
 import { markdownToolCalls, openToolCalls } from '../editor/toolCalls'
-import { liveTimesSource } from '../editor/liveTimes'
+import { jobRunsField, liveTimesSource, setJobRunsEffect, type JobRuns } from '../editor/liveTimes'
 import { markdownMedia } from '../editor/media'
 import { markdownFonts } from '../editor/fonts'
 import { carriedAppRuns, markdownApps, syncAppFrames, type CarriedAppRun } from '../editor/apps'
@@ -83,6 +83,7 @@ const {
   activeConversationId,
   activeSections,
   activeSectionsIdentity,
+  activeJobTimes,
   modelDisplayNames,
   prompts,
   activeTabStreaming,
@@ -901,6 +902,7 @@ function buildState(carried?: CarriedState): EditorState {
       modelDisplayNamesField.init(() => modelDisplayNames.value),
       streamingSectionField.init(() => activeTabStreamingSectionId.value),
       liveTimesSource.of(() => sbp('dez.model/streams/liveTimes', stateTabId) as LiveTimes | null),
+      jobRunsField.init(() => sbp('dez.model/jobTimes/get', activeConversationId.value) as JobRuns),
       tabCostSource.of(() => sbp('dez.model/tabs/costNumbers', stateTabId) as TabCostNumbers),
       pillsField.init(() => content.pills),
       thinkingExpandedField.init(() => carried?.thinking ?? new Set()),
@@ -1405,6 +1407,18 @@ watch(
   () => activeTabStreamingSectionId.value,
   (sectionId) => {
     if (view) view.dispatch({ effects: setStreamingSectionEffect.of(sectionId) })
+  },
+)
+
+// The chips of the calls that started jobs count the time of each job that
+// runs, and keep the time of each job that ended (`jobRunsField`,
+// liveTimes.ts). `buildState` seeds the runs. The view holds the old tab
+// for a tick after a tab switch: the new state that it gets then has the
+// runs of its own tab.
+watch(
+  () => activeJobTimes.value,
+  (times) => {
+    if (view && view.state.facet(stateTab) === activeTabId.value) view.dispatch({ effects: setJobRunsEffect.of(times) })
   },
 )
 

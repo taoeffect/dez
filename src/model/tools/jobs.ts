@@ -166,6 +166,15 @@ export function blockJobStarts(block: Pick<ToolBlockData, 'name' | 'arguments' |
   return starts
 }
 
+/** The id of the job that the call of `block` itself started, from its
+ *  result text (`startedJob`); null for a call that started none. A job of
+ *  a tool call of the code of a `js_eval` block is not its own, even when
+ *  the code returned the result text of that call (`blockJobStarts`). */
+export function ownJobId(block: Pick<ToolBlockData, 'result' | 'bridged'>): string | null {
+  const id = startedJobId(block.result)
+  return id !== null && !block.bridged?.calls.some((call) => startedJobId(call.result) === id) ? id : null
+}
+
 // What an open job is (`MAX_OPEN_JOBS`), in each text that tells the limit.
 const OPEN_JOB_MEANING = 'a job that runs, or an ended job whose result no jobs_wait call gave yet'
 
@@ -633,6 +642,10 @@ export interface JobRows {
    *  row (`TabJobs.restore`). */
   earlierDone: number
 }
+
+/** The times and the status of a job, which the chip of the call that
+ *  started it shows (`dez.model/jobTimes/get`). */
+export type JobTimes = Pick<JobRow, 'startedAt' | 'endedAt' | 'status'>
 
 /** The result of a `jobs_list` call for a reply with no job. */
 export const NO_JOBS_TEXT = 'This reply has started no job.'

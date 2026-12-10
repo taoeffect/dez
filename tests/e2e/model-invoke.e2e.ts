@@ -3,7 +3,8 @@ import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { stoppedToolResult } from '../../src/model/streams/toolRound'
-import { JOB_LOST_AT_QUIT_TEXT, jobCancelText, jobStartedText, jobsWaitResults, jobsWaitText, startedJobId, type JobInfo } from '../../src/model/tools/jobs'
+import { JOB_LOST_AT_QUIT_TEXT, jobCancelText, jobStartedText, jobsWaitResults, jobsWaitText, startedJobId, type JobInfo, type JobRows } from '../../src/model/tools/jobs'
+import { longDuration, longLiveDuration, shortDuration } from '../../src/utils/durationText'
 import { invocationAnswerText } from '../../src/model/tools/modelInvoke'
 import { click, consoleErrors, movePointer, pointerClick, pointerClickAt, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { appFilePath, conversationFilePath, filesIn, mediaTempDir, newFileIn, readAppState, readModelCache, storedFileName } from './harness/fixtures'
@@ -13,8 +14,8 @@ import { finishVeniceJob, shownPlayers, silentWav, type ShownPlayer } from './ha
 import { startMockProviderApp, takeRequestTo, type MockProviderApp } from './harness/mockProviderApp'
 import { answerHeld, mockChatPath, mockModelKey, openAiToolCall, replyText, sendChatReply, sendToolCalls, startEventStream, toolResult, writeChatFrame, type HeldRequest, type MockProvider } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeConversationId, activeTabCost, activeTabStreaming, assetModelLabels, assetPartPoint, busyDotsShown, docPos, editorDoc, endedReply, focusEditor, newTab, openToasts, setCaret, submit, threadSections, waitForThread } from './harness/thread'
-import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolChip, revealingPart, toolChips, toolPanel } from './harness/toolChips'
+import { activeConversationId, activeTabCost, activeTabStreaming, assetModelLabels, assetPartPoint, busyDotsShown, docPos, editorDoc, endedReply, focusEditor, newTab, openToasts, sbpCall, setCaret, submit, threadSections, waitForThread } from './harness/thread'
+import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolChip, revealingPart, toolChipTimes, toolChips, toolPanel, type ToolChipTimeView } from './harness/toolChips'
 
 // The `model_invoke` tool, driven through the real app against a mock chat
 // model (the caller), a mock of Venice's media API
@@ -74,6 +75,9 @@ import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolC
 //   fails with a text that tells of the quit, a toast tells the user, and
 //   the next reply takes the results. The price counts once, and no record
 //   is left.
+// - a call that starts a job ends at once: its chip counts the time of the
+//   job with a spinner, also after a stop, and then keeps the time that
+//   the job ran. The chip of a job that failed says so.
 // No request holds a path of the test HOME.
 //
 // One app session serves the whole file; each test starts in a new tab.
@@ -680,6 +684,12 @@ describe('model_invoke', () => {
 
     const reply = await endedReply(browser)
     expect(reply.endsWith(replyText(CALLER.modelName))).toBe(true)
+    // The chip of the call tells that its job failed, though the call
+    // itself started the job with no error.
+    await waitForValue(browser, 'chip of the failed job', async () => {
+      const [{ state, stateWord, spinner, label }] = await toolChips(browser)
+      return { state, stateWord, spinner, label }
+    }, { state: 'success', stateWord: 'failed', spinner: false, label: `Tool call model_invoke, "${mockModelKey(STUDIO)}" "${PAINT_PROMPT}", job failed` })
     await waitForValue(browser, 'error toast', async () => (await openToasts(browser, 'error')).map((toast) => toast.title), ['Job failed'])
     const [{ message }] = await openToasts(browser, 'error')
     expect(message).toContain(`The model_invoke job ${jobId} failed.`)
@@ -689,6 +699,58 @@ describe('model_invoke', () => {
     // Closed, so that it is not open in the next test.
     await click(browser, '.toast-card--error:not(.toast-card--closing) .toast-close')
     await waitForValue(browser, 'error toast closed', () => openToasts(browser, 'error'), [])
+  })
+
+  // A job tool returns at once, and its job runs on: the time that the
+  // call took is no help.
+  it('counts the time of the job of a call on its chip, also after a stop, and keeps the time that the job ran', async () => {
+    await submit(browser, 'Make a picture.')
+    const conversationId = await activeConversationId(browser)
+    const first = await requestTo(CHAT_PATH)
+    sendToolCalls(first.reply, [paintCall('call_paint')])
+    const paint = await requestTo(GENERATE_PATH, PAINT_BODY)
+    const second = await requestTo(CHAT_PATH)
+    const jobId = startedJob(second, 'call_paint')
+    const chipTime = async (): Promise<ToolChipTimeView> => (await toolChipTimes(browser))[0]
+    const chipLabel = async (): Promise<string | null> => (await toolChips(browser))[0].label
+    const runs = (seconds: number): ToolChipTimeView => ({ phase: null, lead: 'spinner', time: { text: `${seconds}s`, live: true, title: `The job of this call has run for ${longLiveDuration(seconds * 1000)}` } })
+    const ran = (ms: number): ToolChipTimeView => ({ phase: null, lead: 'triangle', time: { text: shortDuration(ms), live: false, title: `The job of this call ran for ${longDuration(ms)}` } })
+    const label = `Tool call model_invoke, "${mockModelKey(STUDIO)}" "${PAINT_PROMPT}"`
+    await waitForValue(browser, 'job at 1s', chipTime, runs(1))
+    // The name of the chip holds no live time.
+    expect(await chipLabel()).toBe(`${label}, job running`)
+
+    // The job goes on after a stop, with no reply, and so does its time.
+    await focusEditor(browser)
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
+    await waitForValue(browser, 'job at 2s with no reply', chipTime, runs(2))
+    answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
+
+    // Before a reply reads its result, the row of the job tells its time.
+    const ended = async (): Promise<number | null> => {
+      const row = (await sbpCall(browser, 'dez.model/jobRows/get', conversationId) as JobRows | null)?.rows.find(({ id }) => id === jobId)
+      return row?.endedAt == null ? null : row.endedAt - row.startedAt
+    }
+    await waitForValue(browser, 'job ended', async () => (await ended()) !== null, true)
+    const rowMs = await ended() as number
+    await waitForValue(browser, 'chip of the ended job', chipTime, ran(rowMs))
+    expect(await chipLabel()).toBe(`${label}, job took ${longDuration(rowMs)}`)
+
+    // The next reply reads the result, with the time that the job ran, and
+    // the chip shows the same time.
+    await submit(browser, 'Go on.')
+    const third = await requestTo(CHAT_PATH)
+    sendToolCalls(third.reply, [waitCall('call_wait')])
+    const fourth = await requestTo(CHAT_PATH)
+    const [{ durationMs }] = jobsWaitResults(toolResult(fourth, 'call_wait'))
+    expect(shortDuration(durationMs ?? NaN)).toBe(shortDuration(rowMs))
+    await sendChatReply(fourth.reply, CALLER.modelName)
+    await endedReply(browser, 3)
+    await waitForValue(browser, 'chip after the next reply', chipTime, ran(durationMs ?? NaN))
+    expect(await chipLabel()).toBe(`${label}, job took ${longDuration(durationMs ?? NaN)}`)
+    expect(await openToasts(browser, 'error')).toStrictEqual([])
+    expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
   const imageSizes = async (): Promise<Array<{ width: number, height: number }>> => (await shownImages(browser)).map(({ width, height }) => ({ width, height }))
@@ -940,7 +1002,8 @@ describe('model_invoke', () => {
     sendToolCalls(third.reply, [openAiToolCall('call_again', 'model_invoke', { model, prompt: 'A slow song for a rainy day with @z' })])
     const fourth = await requestTo(CHAT_PATH)
     await waitForValue(browser, 'summaries', async () => (await toolChips(browser)).map((chip) => chip.summary), [`"${model}" "…night"`, null, `"${model}" "…day with @z"`])
-    expect((await toolChips(browser))[0].label).toBe(`Tool call model_invoke, "${model}" "…night", intermediate asset`)
+    const [{ durationMs }] = jobsWaitResults(toolResult(third, 'call_wait'))
+    expect((await toolChips(browser))[0].label).toBe(`Tool call model_invoke, "${model}" "…night", job took ${longDuration(durationMs ?? NaN)}, intermediate asset`)
     expect(await browser.execute(() => ({
       player: document.querySelector('.cm-content .media-player')?.hasAttribute('data-e2e-kept') ?? false,
       focus: document.activeElement?.matches('.dez-tool-call__chip[data-e2e-kept]') ?? false,
@@ -1012,8 +1075,9 @@ describe('model_invoke', () => {
     await waitForValue(browser, 'reply after the trash', async () => (await threadSections(browser))[1].text, reply.replace(reference, ''))
     await waitForValue(browser, 'files after the trash', () => filesIn(generatedDir), before)
 
-    // The call stays, with its open panel, and its chip hides nothing.
-    await waitForValue(browser, 'chips after the trash', () => intermediateParts(browser), [{ eye: 'closed', lit: false, types: [], text: 'intermediate' }, null])
+    // The call stays, with its open panel, and its chip hides nothing: its
+    // job ended, so it has no eye.
+    await waitForValue(browser, 'chips after the trash', () => intermediateParts(browser), [{ eye: null, lit: false, types: [], text: 'intermediate' }, null])
     expect(await hiddenPart(browser, 0)).toBeNull()
     expect((await toolPanel(browser, 0))?.result).toBe(started)
     expect(await shownImages(browser)).toStrictEqual([])

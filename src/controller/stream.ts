@@ -8,6 +8,7 @@ import { compactionDueSize, type ContextSize } from '../model/chat/contextSize'
 import type { ConversationCost } from '../model/chat/conversationCost'
 import { EARLIER_REPLY_MARK_VALUE, IMAGE_EARLIER_REPLY_KEY, IMAGE_HIDDEN_KEY, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown } from '../model/chat/images'
 import { requestParts } from '../model/chat/incognito'
+import { conversationJobStartIds } from '../model/chat/jobStarts'
 import { modelRefKey, sameModelRef } from '../model/chat/modelRef'
 import { newMediaIds } from '../model/chat/mediaIds'
 import { MEDIA_EARLIER_REPLY_ATTRIBUTE, MEDIA_HIDDEN_ATTRIBUTE, MEDIA_JOB_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from '../model/chat/mediaTags'
@@ -231,14 +232,15 @@ const heldJobsByTab = new Map<string, TabJobs>()
 // of the call that started it; a record that leaves out a job whose assets
 // a wait put into the reply waits for a save of the file, which holds them
 // (`TabJobs`). The rows of the jobs popup go into memory only
-// (`dez.model/jobRows/set`).
+// (`dez.model/jobRows/set`). A new job takes no id that a job start in the
+// conversation has (`conversationJobStartIds`).
 function newTabJobs(tabId: string): TabJobs {
   const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
   return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs, doneJobs, wroteAssets) => {
     if (conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs, doneJobs, holdUntilSaved: wroteAssets })
   }, (rows) => {
     if (conversationId !== undefined) sbp('dez.model/jobRows/set', conversationId, rows)
-  })
+  }, () => conversationJobStartIds((sbp('dez.model/tab', tabId) as Tab | null)?.sections ?? []))
 }
 
 // A chat reply takes the jobs of its tab: the ones that a cut reply left,

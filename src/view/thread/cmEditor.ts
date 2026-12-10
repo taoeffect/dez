@@ -2240,9 +2240,11 @@ export const dezTheme = EditorView.theme({
     // stream ends. The left-slot spinner turns here too, and so do the
     // spinner and the name shimmer of the chip of a call that runs; the
     // chip of a call that waits for its turn in its group (`data-phase`,
-    // toolCalls.ts) stays still. The chip shares the green shimmer: during
-    // a tool round it runs a few lines under the streaming pill, and one
-    // reply that works shows one color.
+    // toolCalls.ts) stays still. The chip of a call whose job runs in the
+    // background has a spinner that turns, but no shimmer: the reply does
+    // not work on it now. The chip shares the green shimmer: during a tool
+    // round it runs a few lines under the streaming pill, and one reply
+    // that works shows one color.
     '.dez-role-separator__spinner, .dez-tool-call__chip:not([data-phase]) > .dez-tool-call__spinner': {
       animation: 'dez-role-pill-spin 0.9s linear infinite',
     },
@@ -2977,12 +2979,13 @@ export const dezTheme = EditorView.theme({
     fontFamily: MONO_FONT_FAMILY,
   },
   // Only a failed call, a call that the app stopped while it ran
-  // (`interrupted`, which requests send as an error), and a call that the
-  // round limit of an older Dez stopped (`notRun`) have a state word. The
-  // first two show the word, the wrench, and the name in the error color.
-  // A call that did not run is no failure: its word has the chip's muted
-  // color, in italics, so that it reads as a note and not as a part of
-  // the summary.
+  // (`interrupted`, which requests send as an error), a call that the
+  // round limit of an older Dez stopped (`notRun`), and a call whose own
+  // job failed or timed out (`data-job`, `renderJobParts` in toolCalls.ts)
+  // have a state word. All but `notRun` show the word, the wrench, and the
+  // name in the error color. A call that did not run is no failure: its
+  // word has the chip's muted color, in italics, so that it reads as a
+  // note and not as a part of the summary.
   '.dez-tool-call__state': {
     flex: 'none',
     color: 'var(--color-error, #d9534f)',
@@ -2992,7 +2995,7 @@ export const dezTheme = EditorView.theme({
     color: 'inherit',
     fontStyle: 'italic',
   },
-  '.dez-tool-call[data-state="error"] .dez-tool-call__icon, .dez-tool-call[data-state="error"] .dez-tool-call__name, .dez-tool-call[data-state="interrupted"] .dez-tool-call__icon, .dez-tool-call[data-state="interrupted"] .dez-tool-call__name': {
+  '.dez-tool-call[data-state="error"] .dez-tool-call__icon, .dez-tool-call[data-state="error"] .dez-tool-call__name, .dez-tool-call[data-state="interrupted"] .dez-tool-call__icon, .dez-tool-call[data-state="interrupted"] .dez-tool-call__name, .dez-tool-call__chip[data-job="failed"] .dez-tool-call__icon, .dez-tool-call__chip[data-job="failed"] .dez-tool-call__name, .dez-tool-call__chip[data-job="timed out"] .dez-tool-call__icon, .dez-tool-call__chip[data-job="timed out"] .dez-tool-call__name': {
     color: 'var(--color-error, #d9534f)',
   },
   // The time of a call (`renderCallTime` in toolCalls.ts) and the

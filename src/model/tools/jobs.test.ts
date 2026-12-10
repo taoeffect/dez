@@ -17,6 +17,7 @@ import {
   newJobId,
   NO_JOBS_TEXT,
   NO_OPEN_JOBS_TEXT,
+  ownJobId,
   startedJob,
   startedJobId,
   waitedJobIds,
@@ -132,6 +133,21 @@ describe('blockJobStarts', () => {
     }
 
     expect(blockJobStarts(block)).toStrictEqual([{ id: 'j-aaaa', number: 1, name: 'model_invoke', arguments: invoke }])
+  })
+})
+
+describe('ownJobId', () => {
+  const bridged = (jobId: string) => ({ calls: [{ name: 'model_invoke', arguments: { model: 'p/m', prompt: 'A fox' }, status: 'success' as const, result: jobStartedText(jobId, 1) }], more: 0 })
+
+  it('gives the job that the call of a block started itself', () => {
+    expect(ownJobId({ result: `${jobStartedText('j-aaaa', 3)}\nThe model takes about 2 minutes.` })).toBe('j-aaaa')
+    expect(ownJobId({ result: jobStartedText('j-cccc', 2), bridged: bridged('j-aaaa') })).toBe('j-cccc')
+  })
+
+  it('gives none for a block that started no job, and none for a job of a tool call of its code', () => {
+    expect(ownJobId({ result: 'No model has the id "p/m".' })).toBeNull()
+    expect(ownJobId({ result: 'The code gave: 1', bridged: bridged('j-aaaa') })).toBeNull()
+    expect(ownJobId({ result: jobStartedText('j-aaaa', 1), bridged: bridged('j-aaaa') })).toBeNull()
   })
 })
 

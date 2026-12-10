@@ -57,7 +57,7 @@ import { cloneJsonObject } from '../../utils/json'
 import { estimatedRequestTokens } from '../streams/contextEstimate'
 import { imageOptionsOf, sectionsToStreamMessages } from '../streams/messages'
 import { BUILT_IN_SYSTEM_PROMPT, buildSystemPrompt, systemPromptProblem, systemPromptTemplate } from '../systemPrompt'
-import type { JobRows } from '../tools/jobs'
+import type { JobRows, JobTimes } from '../tools/jobs'
 import { TOOL_DEFINITIONS } from '../tools/registry'
 import type { StreamedToolCall } from '../tools/types'
 import {
@@ -1389,8 +1389,22 @@ export default sbp('sbp/selectors/register', {
   // `TabJobs` tells the rows at each change of its record, which often
   // leaves them as they were: only a change sets them, so the popup draws
   // again only then. They live in memory only: no app state holds them.
+  // The times of their ended jobs stay after the rows go
+  // (`dez.model/jobTimes/get`).
   'dez.model/jobRows/set' (conversationId: string, rows: JobRows): void {
-    const jobRows = useTabStore().jobRows
+    const store = useTabStore()
+    let ended = store.endedJobTimes.get(conversationId)
+    for (const { id, startedAt, endedAt, status } of rows.rows) {
+      if (endedAt === null) continue
+      const kept = ended?.get(id)
+      if (kept && kept.startedAt === startedAt && kept.endedAt === endedAt && kept.status === status) continue
+      if (!ended) {
+        store.endedJobTimes.set(conversationId, new Map())
+        ended = store.endedJobTimes.get(conversationId) as Map<string, JobTimes>
+      }
+      ended.set(id, { startedAt, endedAt, status })
+    }
+    const jobRows = store.jobRows
     if (rows.rows.length === 0 && rows.earlierDone === 0) {
       jobRows.delete(conversationId)
       return
@@ -1398,6 +1412,17 @@ export default sbp('sbp/selectors/register', {
     const json = JSON.stringify(rows)
     const current = jobRows.get(conversationId)
     if (!current || JSON.stringify(current) !== json) jobRows.set(conversationId, JSON.parse(json) as JobRows)
+  },
+
+  // The times of the jobs of a conversation that this start of Dez knows,
+  // by job id: those of the rows of its jobs popup, and those of the
+  // ended jobs whose rows are gone (`dez.model/jobRows/set`). A copy.
+  'dez.model/jobTimes/get' (conversationId: string): Map<string, JobTimes> {
+    const store = useTabStore()
+    const times = new Map<string, JobTimes>()
+    for (const [id, { startedAt, endedAt, status }] of store.endedJobTimes.get(conversationId) ?? []) times.set(id, { startedAt, endedAt, status })
+    for (const { id, startedAt, endedAt, status } of store.jobRows.get(conversationId)?.rows ?? []) times.set(id, { startedAt, endedAt, status })
+    return times
   },
 
   // The place of the view of the conversation `conversationId`

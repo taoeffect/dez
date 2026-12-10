@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { Tab } from '../chat/types'
 import type { ConversationJobs, StoredViewPlace } from '../persistence/types'
-import type { JobRows } from '../tools/jobs'
+import type { JobRows, JobTimes } from '../tools/jobs'
 import { emptyContent } from '../chat/content'
 
 export const NEW_TAB_TITLE = 'New Tab'
@@ -67,6 +67,12 @@ export const useTabStore = defineStore('tabs', () => {
   // paths.
   const jobRows = ref(new Map<string, JobRows>())
 
+  // The ended jobs of each conversation that its rows held in this start
+  // of Dez, by conversation id, then by job id (`dez.model/jobTimes/get`).
+  // They stay after their rows leave the jobs popup, so that the chip of
+  // a call keeps the time and the status of its job. Session-only.
+  const endedJobTimes = ref(new Map<string, Map<string, JobTimes>>())
+
   // The place of the view of the active tab's conversation
   // (`dez.model/viewPlace/*`), which app_state.json keeps so that a
   // restart shows the conversation where the user left it.
@@ -81,6 +87,7 @@ export const useTabStore = defineStore('tabs', () => {
     closedTabs,
     openJobs,
     jobRows,
+    endedJobTimes,
     viewPlace,
   }
 })

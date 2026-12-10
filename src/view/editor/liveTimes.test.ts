@@ -1,6 +1,8 @@
+import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import type { LiveTimes } from '../../model/streams/types'
-import { awaitedJobs, callPhase, callTime, nextTickDelay, replyTime, timeText, timeWords } from './liveTimes'
+import type { JobTimes } from '../../model/tools/jobs'
+import { awaitedJobs, callPhase, callTime, jobRunsField, jobRunTime, nextTickDelay, readJobRuns, replyTime, setJobRunsEffect, timeText, timeWords } from './liveTimes'
 
 const START = 1_000_000
 
@@ -98,18 +100,68 @@ describe('nextTickDelay', () => {
   it('wakes at the next whole second of the reply or of a call that runs', () => {
     // 3.8 s into the reply (next second in 200 ms) and 0.6 s into `c3`
     // (next second in 400 ms).
-    expect(nextTickDelay(TIMES, START + 3800)).toBe(200)
+    expect(nextTickDelay(TIMES, [], START + 3800)).toBe(200)
     // 4.1 s into the reply (900 ms) and 0.9 s into `c3` (100 ms).
-    expect(nextTickDelay(TIMES, START + 4100)).toBe(100)
+    expect(nextTickDelay(TIMES, [], START + 4100)).toBe(100)
   })
 
   it('wakes at least every 250 ms, for a call that starts with no change of the doc', () => {
-    expect(nextTickDelay({ ...TIMES, calls: {} }, START + 4500)).toBe(250)
+    expect(nextTickDelay({ ...TIMES, calls: {} }, [], START + 4500)).toBe(250)
   })
 
   it('never sleeps 0 ms on a whole second, nor long on a clock that went back', () => {
-    expect(nextTickDelay({ ...TIMES, calls: {} }, START + 5000)).toBe(250)
-    expect(nextTickDelay({ ...TIMES, calls: {} }, START + 4999)).toBe(1)
-    expect(nextTickDelay({ ...TIMES, calls: {} }, START - 300)).toBe(250)
+    expect(nextTickDelay({ ...TIMES, calls: {} }, [], START + 5000)).toBe(250)
+    expect(nextTickDelay({ ...TIMES, calls: {} }, [], START + 4999)).toBe(1)
+    expect(nextTickDelay({ ...TIMES, calls: {} }, [], START - 300)).toBe(250)
+  })
+
+  // A reply that the user stopped hands its jobs to the next reply, and a
+  // start of Dez picks up the jobs of a provider: their chips count with
+  // no reply. A job that starts or ends sets `jobRunsField`, so a second
+  // is the longest sleep.
+  it('wakes at the next whole second of a job that runs, also with no reply, at most each second', () => {
+    expect(nextTickDelay(null, [START], START + 4300)).toBe(700)
+    expect(nextTickDelay(null, [START, START + 600], START + 4300)).toBe(300)
+    expect(nextTickDelay(null, [START], START + 5000)).toBe(1000)
+    expect(nextTickDelay(null, [START], START - 2700)).toBe(1000)
+  })
+
+  it('takes the nearest second of the reply, its calls, and the jobs', () => {
+    // 4.98 s into the job (20 ms), 4.9 s into the reply (100 ms).
+    expect(nextTickDelay({ ...TIMES, calls: {} }, [START - 80], START + 4900)).toBe(20)
+  })
+
+  it('stops when no reply runs and no job runs', () => {
+    expect(nextTickDelay(null, [], START)).toBeNull()
+  })
+})
+
+describe('the time of a job (jobRunTime)', () => {
+  it('counts while the job runs, from the first second on', () => {
+    expect(jobRunTime({ startedAt: START, endedAt: null, status: 'running' }, START + 999)).toBeNull()
+    expect(jobRunTime({ startedAt: START, endedAt: null, status: 'running' }, START + 2500)).toStrictEqual({ ms: 2500, live: true })
+  })
+
+  it('keeps the time that an ended job ran, from one second on', () => {
+    expect(jobRunTime({ startedAt: START, endedAt: START + 4213, status: 'failed' }, START + 60_000)).toStrictEqual({ ms: 4213, live: false })
+    expect(jobRunTime({ startedAt: START, endedAt: START + 400, status: 'finished' }, START + 60_000)).toBeNull()
+  })
+})
+
+describe('the job runs of a state (jobRunsField)', () => {
+  const runs = (...each: Array<[string, JobTimes]>): Map<string, JobTimes> => new Map(each)
+  const running: JobTimes = { startedAt: START, endedAt: null, status: 'running' }
+
+  // The ticker wakes for a new value; times that tell the same runs must
+  // not wake it.
+  it('keeps its value for the same runs, and takes other runs', () => {
+    const state = EditorState.create({ extensions: jobRunsField.init(() => runs(['j-aaaa', running])) })
+    const same = state.update({ effects: setJobRunsEffect.of(runs(['j-aaaa', { ...running }])) }).state
+    const ended = state.update({ effects: setJobRunsEffect.of(runs(['j-aaaa', { startedAt: START, endedAt: START + 2000, status: 'finished' }])) }).state
+
+    expect(readJobRuns(same)).toBe(readJobRuns(state))
+    expect(readJobRuns(ended).get('j-aaaa')).toStrictEqual({ startedAt: START, endedAt: START + 2000, status: 'finished' })
+    expect(readJobRuns(state.update({ effects: setJobRunsEffect.of(runs()) }).state).size).toBe(0)
+    expect(readJobRuns(EditorState.create({})).size).toBe(0)
   })
 })

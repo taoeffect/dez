@@ -15,7 +15,7 @@ import { isRecord } from '../../model/providers/modelParsing'
 import type { ModelDisplayNames, ModelInfo } from '../../model/providers/types'
 import { isRoundLimitResult } from '../../model/streams/toolRound'
 import type { LiveTimes } from '../../model/streams/types'
-import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, jobResultParts, NO_JOB_OUTPUT_TEXT, type JobAssetKind, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
+import { blockJobStarts, INTERMEDIATE_PARAMETER, jobOwnText, jobResultParts, NO_JOB_OUTPUT_TEXT, ownJobId, type JobAssetKind, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
 import { JS_EVAL_CODE_PARAMETER, JS_EVAL_TOOL } from '../../model/tools/jsEval'
 import { awaitedJobsText, isIntermediateCall, toolDefinition } from '../../model/tools/registry'
 import type { ToolArguments, ToolArgumentValue } from '../../model/tools/types'
@@ -34,7 +34,7 @@ import { chipSections, eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineSta
 import { createFontCard, fontTagData, sameFontFacts } from './fonts'
 import { createImage, createShownPicture, updateImageModel, type PictureChip } from './images'
 import { assetModelsChanged, lineBlocks, sectionRolesChanged } from './lineBlocks'
-import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
+import { awaitedJobs, callPhase, callTime, drawTime, finalTime, jobRunTime, liveTimes, readJobRuns, readLiveTimes, timeWords, type CallPhase, type JobRuns, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, updatePlayer } from './media'
 import { MENTION_CLASS } from './mentions'
 import type { DocRange } from './pendingRanges'
@@ -45,6 +45,10 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 // (`src/model/chat/toolBlocks.ts`) as a quiet one-line chip: a disclosure
 // triangle, a wrench, the tool name, a short form of its arguments, and
 // the time of a call that runs or ran a second or more (`liveTimes.ts`).
+// The chip of a call that started a job of its own (`OwnJob`) shows the
+// time of that job in place of the call's time, as the job is what takes
+// long: it counts with a spinner while the job runs, also after the reply
+// ended, and a job that failed or timed out says so (`renderJobParts`).
 // While a `jobs_wait` call sleeps, its chip names the jobs that it waits on
 // in place of its arguments (`awaitedJobs`, `liveTimes.ts`). A call to
 // a tool that Dez does not have says so before the name, with no
@@ -169,14 +173,29 @@ export interface RenderedToolCall extends ToolBlock {
   source: string
   /** Null for a call that is not intermediate. */
   intermediate: IntermediateCall | null
+  /** Null for a call that started no job of its own. */
+  ownJob: OwnJob | null
   /** The results of the jobs that the call started, in start order, from
    *  the `jobs_wait` blocks of its section and of later ones
    *  (`findJobResults`). The open panel shows them under the result of
-   *  the call. None for an intermediate call: its own part shows what its
-   *  job made. */
+   *  the call. An intermediate call gets only the results of the jobs that
+   *  did not finish: its own part shows what a finished job made, and the
+   *  error of the others shows only here. */
   jobResults: readonly BlockJobResult[]
   /** The chip's short form of the arguments (`toolCallSummaries`). */
   summary: string
+}
+
+/** The job that a call itself started (`ownJobId`): the job of a
+ *  `model_invoke`, `video`, `audio`, or `apps invoke` call, or of a
+ *  `js_eval` call whose code ran past its wait. `status` and `durationMs`
+ *  are those of its result in a `jobs_wait` block of the chip's section or
+ *  of a later one (`findJobResults`): null while no block has one, and the
+ *  time also for a result that does not tell it. */
+export interface OwnJob {
+  id: string
+  status: JobResultStatus | null
+  durationMs: number | null
 }
 
 /** How the editor spaces the lines of the chips. The text of a reply has
@@ -383,6 +402,8 @@ interface CallParts {
   source: string
   /** `IntermediateCall.jobIds`. */
   jobIds: readonly string[]
+  /** `OwnJob.id`. */
+  ownJobId: string | null
   /** Whether the call asks to hide what its job makes
    *  (`isIntermediateCall`), for a call that can be intermediate: its
    *  block runs, or it started a job. */
@@ -404,6 +425,7 @@ function sectionCallParts(section: ChipSection): readonly CallParts[] {
         summary: summaries[index],
         source: section.text.slice(block.from, block.to),
         jobIds,
+        ownJobId: ownJobId(block),
         asksToHide: (block.status === 'running' || jobIds.length > 0) && isIntermediateCall(block.name, block.arguments),
       }
     })
@@ -481,6 +503,9 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
       const callState = toolCallState(block, section.id === streamingSectionId)
       const blockResults = results[sectionIndex][index]
       const intermediate = intermediateCall(block, callState, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, blockResults[0] ?? null, names)
+      const shownResults = intermediate === null ? blockResults : blockResults.filter((result) => result.status !== 'finished')
+      const { ownJobId: ownId } = parts[index]
+      const ownResult = ownId === null ? undefined : blockResults.find((result) => result.id === ownId)
       calls.push({
         ...block,
         from: from + block.from,
@@ -488,7 +513,8 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
         source: parts[index].source,
         state: callState,
         intermediate,
-        jobResults: intermediate === null && blockResults.length > 0 ? blockResults : NO_JOB_RESULTS,
+        ownJob: ownId === null ? null : { id: ownId, status: ownResult?.status ?? null, durationMs: ownResult?.durationMs ?? null },
+        jobResults: shownResults.length > 0 ? shownResults : NO_JOB_RESULTS,
         summary: parts[index].summary,
       })
     })
@@ -596,7 +622,26 @@ export function span(className: string, text?: string): HTMLSpanElement {
   return element
 }
 
+const STATE_CLASS = 'dez-tool-call__state'
 const STATE_WORDS: Partial<Record<ToolCallState, string>> = { error: 'failed', interrupted: 'interrupted', notRun: 'not run' }
+
+/** The status of the own job of a call (`RenderedToolCall.ownJob`) as its
+ *  chip shows it: `running` while the times of the job tell so
+ *  (`dez.model/jobTimes/get`), else the status of its result. */
+export type ChipJobStatus = 'running' | JobResultStatus
+
+/** What the chip of a call shows of its own job: its status, and its time
+ *  from one second on. Each is null while nothing tells it: the job was
+ *  cancelled, or it ran in an earlier start of Dez and no `jobs_wait`
+ *  block gave its result. */
+export interface ChipJob {
+  status: ChipJobStatus | null
+  time: ShownTime | null
+}
+
+// The state words of a job that did not finish. A call whose job runs has
+// no word: its lead is the spinner.
+const JOB_STATE_WORDS: Partial<Record<ChipJobStatus, string>> = { failed: 'failed', 'timed out': 'timed out' }
 
 /** The chip's accessible name. Its `aria-label` replaces the text of the
  *  chip's parts, so it holds the summary and the state word too. For a
@@ -604,14 +649,28 @@ const STATE_WORDS: Partial<Record<ToolCallState, string>> = { error: 'failed', i
  *  readers skip: "running" for the spinner, or `phase`, where the call is
  *  in its group (`callPhase`): "waiting" for the still spinner. `note` is
  *  the label of an intermediate call (`intermediateLabel`), and
- *  `durationMs` the time that the call took (a live time would change the
- *  name each second). Empty parts are left out. A tool that Dez does not
+ *  `durationMs` the time that the call took. `job` is what the chip shows
+ *  of the call's own job (`chipJob`): its status, and the time of an ended
+ *  job. As on the chip, the job's time takes the place of the call's time,
+ *  also while the job runs. A live time is left out: it would change the
+ *  name each second. Empty parts are left out. A tool that Dez does not
  *  have is named as its chip names it. */
-export function toolCallLabel(name: string, summary: string, state: ToolCallState, note = '', durationMs?: number, phase: CallPhase | null = null): string {
+export function toolCallLabel(name: string, summary: string, state: ToolCallState, note = '', durationMs?: number, phase: CallPhase | null = null, job: ChipJob | null = null): string {
   const word = state === 'running' ? (phase ?? 'running') : STATE_WORDS[state]
   const tool = isUnrecognizedTool(name) ? `Tool call, ${UNRECOGNIZED_TOOL_TEXT} ${name}` : `Tool call ${name}`
-  const took = durationMs === undefined ? '' : `took ${longDuration(durationMs)}`
-  return [tool, summary, word, took, note].filter(Boolean).join(', ')
+  let took = durationMs === undefined ? '' : `took ${longDuration(durationMs)}`
+  let jobWords = ''
+  if (job?.status === 'running') {
+    jobWords = 'job running'
+    took = ''
+  } else if (job?.status) {
+    jobWords = job.status === 'finished' ? '' : `job ${job.status}`
+    if (job.time) {
+      jobWords = job.status === 'finished' ? `job took ${longDuration(job.time.ms)}` : `${jobWords} after ${longDuration(job.time.ms)}`
+      took = ''
+    }
+  }
+  return [tool, summary, word, took, jobWords, note].filter(Boolean).join(', ')
 }
 
 /** The time that a call took, as its block keeps it (`duration-ms`): only
@@ -623,8 +682,9 @@ function finalCallTime(call: RenderedToolCall): ShownTime | null {
 
 /** Draws the time part of `chip`, or takes it away for `time` null. It
  *  goes after the state word, and before the intermediate part, which
- *  `renderIntermediate` keeps at the end. */
-function renderCallTime(chip: HTMLElement, time: ShownTime | null): void {
+ *  `renderIntermediate` keeps at the end. `ofJob`: the time is that of the
+ *  call's own job, which its tooltip tells. */
+function renderCallTime(chip: HTMLElement, time: ShownTime | null, ofJob = false): void {
   let part = chip.querySelector<HTMLElement>(`:scope > .${TIME_CLASS}`)
   if (!time) {
     part?.remove()
@@ -634,7 +694,24 @@ function renderCallTime(chip: HTMLElement, time: ShownTime | null): void {
     part = span(TIME_CLASS)
     chip.insertBefore(part, chip.querySelector(`:scope > .${INTERMEDIATE_CLASS}`))
   }
-  drawTime(part, TIME_CLASS, time, time.live ? `Running for ${timeWords(time)}` : `Ran for ${timeWords(time)}`)
+  const words = timeWords(time)
+  const description = ofJob ? `The job of this call ${time.live ? 'has run' : 'ran'} for ${words}` : `${time.live ? 'Running' : 'Ran'} for ${words}`
+  drawTime(part, TIME_CLASS, time, description)
+}
+
+/** Draws the state word of `chip` after its summary, or takes it away for
+ *  no word. */
+function renderStateWord(chip: HTMLElement, word: string | undefined): void {
+  let part = chip.querySelector<HTMLElement>(`:scope > .${STATE_CLASS}`)
+  if (!word) {
+    part?.remove()
+    return
+  }
+  if (!part) {
+    part = span(STATE_CLASS)
+    chip.insertBefore(part, chip.querySelector(`:scope > .${TIME_CLASS}, :scope > .${INTERMEDIATE_CLASS}`))
+  }
+  if (part.textContent !== word) part.textContent = word
 }
 
 /** Shows on the chip of a `running` block whether its call waits for its
@@ -675,18 +752,74 @@ function renderRunningCallNow(view: EditorView, chip: HTMLElement, call: Rendere
   renderRunningCall(chip, call, view.state, readLiveTimes(view.state), streamingSectionId, Date.now())
 }
 
-// The live parts of each drawn chip of a call that runs, at each tick of
-// `liveTimes.ts`, and the chip's name when the phase or the summary
-// changed, as the name tells them (`toolCallLabel`). A call that ends gets
-// a new chip (`sameCall`), so the chips of the other states keep their
-// DOM.
+/** What the chip of a call shows of its own job `own` at `now`
+ *  (`ChipJob`): the result that the doc holds, else the times of the job
+ *  in `runs`. The two times round the same (`shortDuration`), so the chip
+ *  does not change when the result comes into the doc. */
+export function chipJob(own: OwnJob, runs: JobRuns, now: number): ChipJob {
+  const run = runs.get(own.id)
+  if (own.status !== null) {
+    const ms = own.durationMs ?? (run && run.endedAt !== null ? run.endedAt - run.startedAt : null)
+    return { status: own.status, time: ms === null ? null : finalTime(ms) }
+  }
+  return run ? { status: run.status, time: jobRunTime(run, now) } : { status: null, time: null }
+}
+
+// `chipJob` for the chip of `call` in `view` now; null for a call with no
+// own job.
+function chipJobNow(view: EditorView, call: RenderedToolCall): ChipJob | null {
+  return call.ownJob && chipJob(call.ownJob, readJobRuns(view.state), Date.now())
+}
+
+/** Swaps the lead of `chip` in place: the spinner while its job runs, else
+ *  the disclosure triangle. */
+function renderLead(chip: HTMLElement, spinning: boolean): void {
+  const lead = chip.firstElementChild
+  if (!lead || lead.classList.contains(SPINNER_CLASS) === spinning) return
+  const next = spinning ? span(SPINNER_CLASS) : disclosureTriangle()
+  next.setAttribute('aria-hidden', 'true')
+  lead.replaceWith(next)
+}
+
+// The parts of the chip of `call`, which does not run, that its own job
+// gives (`job`, from `chipJob`): the spinner while the job runs, the state
+// word of a job that did not finish, the time of the job in place of the
+// time of the call (which is a second at most), and `data-job`, which the
+// error look reads (`dezTheme`) and the ticker finds the chip by. For the
+// first draw of the chip and for each tick, so that the two agree. The
+// first second of a job that runs shows no time. A job that nothing tells
+// of (`ChipJob`) leaves the call's own time. Returns whether the status
+// changed: the chip's accessible name tells it (`renderIntermediate`).
+function renderJobParts(chip: HTMLElement, call: RenderedToolCall, job: ChipJob): boolean {
+  const status = job.status ?? ''
+  const changed = chip.dataset.job !== status
+  if (changed) chip.dataset.job = status
+  renderLead(chip, job.status === 'running')
+  renderStateWord(chip, job.status === null ? undefined : JOB_STATE_WORDS[job.status])
+  if (job.time || job.status === 'running') renderCallTime(chip, job.time, true)
+  else renderCallTime(chip, finalCallTime(call))
+  return changed
+}
+
+// The live parts of each drawn chip of a call that runs, and of a call
+// with a job of its own (`renderJobParts`), at each tick of `liveTimes.ts`,
+// and the chip's name when a part that the name tells changed
+// (`toolCallLabel`). A call that ends gets a new chip (`sameCall`), so the
+// chips of the other states keep their DOM.
 function renderLiveCallTimes(view: EditorView, times: LiveTimes | null, now: number): void {
   const streamingSectionId = view.state.field(streamingSectionField, false) ?? null
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>(`.${ROOT_CLASS}[data-state="running"]`)) {
     const call = drawnCalls.get(root)
     const chip = root.querySelector<HTMLElement>(`:scope > .${CHIP_CLASS}`)
     if (!call || !chip) continue
-    if (renderRunningCall(chip, call, view.state, times, streamingSectionId, now)) renderIntermediate(chip, call, chip.getAttribute('aria-expanded') === 'true')
+    if (renderRunningCall(chip, call, view.state, times, streamingSectionId, now)) renderIntermediate(chip, call, chip.getAttribute('aria-expanded') === 'true', null)
+  }
+  const runs = readJobRuns(view.state)
+  for (const chip of view.contentDOM.querySelectorAll<HTMLElement>(`.${ROOT_CLASS} > .${CHIP_CLASS}[data-job]`)) {
+    const call = chip.parentElement && drawnCalls.get(chip.parentElement)
+    if (!call?.ownJob) continue
+    const job = chipJob(call.ownJob, runs, now)
+    if (renderJobParts(chip, call, job)) renderIntermediate(chip, call, chip.getAttribute('aria-expanded') === 'true', job)
   }
 }
 
@@ -727,30 +860,45 @@ function namedModelOutputs(call: RenderedToolCall): readonly ModelOutput[] | nul
   return model ? effectiveOutputs(model) : null
 }
 
+// The intermediate data `intermediate` with the status of a job that its
+// times tell failed or timed out (`job`), while no `jobs_wait` block gave
+// its result: such a job makes nothing, so its chip hides nothing and
+// shows no type of what its model makes. A job that finished keeps the
+// data of the doc: its assets come when a reply takes its result.
+function withFailedJob(intermediate: IntermediateCall | null, job: ChipJob | null): IntermediateCall | null {
+  if (!intermediate || intermediate.status !== null || (job?.status !== 'failed' && job?.status !== 'timed out')) return intermediate
+  return { ...intermediate, status: job.status }
+}
+
 /** Draws the intermediate part of `chip`, at its end, for an open or a
  *  closed panel, and the chip's accessible name, which holds the part's
- *  label and the phase of the call (`renderCallPhase`): an eye, the type
+ *  label, the phase of the call (`renderCallPhase`), and what the chip
+ *  shows of the call's own job (`job`, from `chipJob`): an eye, the type
  *  symbols, and the label. The eye is closed while the chip hides
  *  something. It is open, and lit (`data-revealed`, `dezTheme`), while the
- *  open panel shows that. A call that is not intermediate has no such
- *  part. */
-function renderIntermediate(chip: HTMLElement, call: RenderedToolCall, open: boolean): void {
+ *  open panel shows that. A job that ended with nothing to hide gives no
+ *  eye: a closed eye would tell of a thing that is not there. A call that
+ *  is not intermediate has no such part. */
+function renderIntermediate(chip: HTMLElement, call: RenderedToolCall, open: boolean, job: ChipJob | null): void {
   chip.querySelector(`.${INTERMEDIATE_CLASS}`)?.remove()
-  const { intermediate } = call
+  const intermediate = withFailedJob(call.intermediate, job)
   const label = intermediate ? intermediateLabel(intermediate, open) : ''
   // Only `renderCallPhase` writes `data-phase`, so it holds a `CallPhase`.
   const phase = (chip.dataset.phase ?? null) as CallPhase | null
   // The drawn summary, not `call.summary`: a running wait shows the jobs
   // that it waits on in its place (`runningSummary`).
   const summary = chip.querySelector(`.${SUMMARY_CLASS}`)?.textContent ?? ''
-  chip.setAttribute('aria-label', toolCallLabel(call.name, summary, call.state, label, finalCallTime(call)?.ms, phase))
+  chip.setAttribute('aria-label', toolCallLabel(call.name, summary, call.state, label, finalCallTime(call)?.ms, phase, job))
   if (!intermediate) return
   const part = span(INTERMEDIATE_CLASS)
-  const revealed = open && (intermediate.assets.length > 0 || intermediate.text !== '')
+  const hides = intermediate.assets.length > 0 || intermediate.text !== ''
+  const revealed = open && hides
   if (revealed) part.setAttribute('data-revealed', '')
-  const eye = span('dez-tool-call__eye')
-  eye.appendChild(eyeIcon(revealed))
-  part.appendChild(eye)
+  if (hides || intermediate.status === null) {
+    const eye = span('dez-tool-call__eye')
+    eye.appendChild(eyeIcon(revealed))
+    part.appendChild(eye)
+  }
   // The model cache is read at each draw, not kept in the widget: a chip
   // that is drawn before the model list came has no symbol until its next
   // draw.
@@ -807,22 +955,25 @@ export function createChip(lead: HTMLElement | null, icon: SVGSVGElement, parts:
   return chip
 }
 
-function createCallChip(view: EditorView, call: RenderedToolCall): HTMLElement {
+// The chip of `call`, with what it shows of its own job (`job`, from
+// `chipJob`).
+function createCallChip(view: EditorView, call: RenderedToolCall, job: ChipJob | null): HTMLElement {
   // The spinner element stays as long as the widget, so its animation runs
-  // without restarts until the call ends.
-  const lead = call.state === 'running' ? span(SPINNER_CLASS) : disclosureTriangle()
+  // without restarts until the call ends; for a job that runs, until it
+  // ends (`renderLead`).
+  const lead = call.state === 'running' || job?.status === 'running' ? span(SPINNER_CLASS) : disclosureTriangle()
   // The words go in their own span, so the name keeps the name's look
   // (`dezTheme`) and the flex gap spaces the two.
   const words = isUnrecognizedTool(call.name) ? [span('dez-tool-call__unrecognized', UNRECOGNIZED_TOOL_TEXT)] : []
   const chip = createChip(lead, wrenchIcon(), [...words, span(NAME_CLASS, call.name)], () => view.dispatch({ effects: toggleToolCallOpenEffect.of(call.id) }))
-  const word = STATE_WORDS[call.state]
-  if (word) chip.appendChild(span('dez-tool-call__state', word))
+  renderStateWord(chip, STATE_WORDS[call.state])
   if (call.state === 'running') {
     renderRunningCallNow(view, chip, call)
     return chip
   }
   renderSummary(chip, call.summary)
-  renderCallTime(chip, finalCallTime(call))
+  if (job) renderJobParts(chip, call, job)
+  else renderCallTime(chip, finalCallTime(call))
   return chip
 }
 
@@ -1331,16 +1482,17 @@ export function renderOpenState(root: HTMLElement, open: boolean, title: string,
  *  which shows whether the panel shows what the chip hides. */
 function renderCallOpenState(view: EditorView, root: HTMLElement, call: RenderedToolCall, open: boolean): boolean {
   const chip = root.querySelector<HTMLElement>(`.${CHIP_CLASS}`)
-  if (chip && chip.getAttribute('aria-expanded') !== String(open)) renderIntermediate(chip, call, open)
+  if (chip && chip.getAttribute('aria-expanded') !== String(open)) renderIntermediate(chip, call, open, chipJobNow(view, call))
   return renderOpenState(root, open, open ? 'Hide tool call' : 'Show tool call', () => createPanel(view, call))
 }
 
 // Every part of a call that the chip draws, but its intermediate data, its
-// job results, and its summary, and the live time of a call that runs
-// (`liveTimes.ts`). The block gives each of those parts but the state, and
-// all of them are read from its text (`RenderedToolCall.source`): the id,
-// the name, the arguments, the result, the time, the pictures, and the
-// tool calls of the code. So one text compare stands for them all.
+// own job, its job results, and its summary, and the live time of a call
+// that runs or of its job (`liveTimes.ts`). The block gives each of those
+// parts but the state, and all of them are read from its text
+// (`RenderedToolCall.source`): the id, the name, the arguments, the
+// result, the time, the pictures, and the tool calls of the code. So one
+// text compare stands for them all.
 function sameCall(a: RenderedToolCall, b: RenderedToolCall): boolean {
   return a.state === b.state && a.source === b.source
 }
@@ -1350,6 +1502,12 @@ function sameCall(a: RenderedToolCall, b: RenderedToolCall): boolean {
 function sameIntermediate(a: IntermediateCall | null, b: IntermediateCall | null): boolean {
   if (!a || !b) return a === b
   return a.text === b.text && a.status === b.status && sameItems(a.jobIds, b.jobIds, (id, other) => id === other) && sameItems(a.assets, b.assets, samePanelAsset)
+}
+
+// Whether two chips show the same result of the call's own job.
+function sameOwnJob(a: OwnJob | null, b: OwnJob | null): boolean {
+  if (!a || !b) return a === b
+  return a.id === b.id && a.status === b.status && a.durationMs === b.durationMs
 }
 
 // Whether two chips show the same job results: each part that
@@ -1372,35 +1530,41 @@ class ToolCallWidget extends WidgetType {
   // text of a call: it reads the fields, and stops at the first
   // difference.
   eq(other: WidgetType): boolean {
-    return other instanceof ToolCallWidget && sameCall(this.call, other.call) && this.call.summary === other.call.summary && sameIntermediate(this.call.intermediate, other.call.intermediate) && sameJobResults(this.call.jobResults, other.call.jobResults)
+    return other instanceof ToolCallWidget && sameCall(this.call, other.call) && this.call.summary === other.call.summary && sameIntermediate(this.call.intermediate, other.call.intermediate) && sameOwnJob(this.call.ownJob, other.call.ownJob) && sameJobResults(this.call.jobResults, other.call.jobResults)
   }
   toDOM(view: EditorView): HTMLElement {
     const root = span(ROOT_CLASS)
     root.setAttribute('data-state', this.call.state)
-    root.appendChild(createCallChip(view, this.call))
+    root.appendChild(createCallChip(view, this.call, chipJobNow(view, this.call)))
     renderCallOpenState(view, root, this.call, openToolCalls(view.state).has(this.call.id))
     drawnCalls.set(root, this.call)
     root.addEventListener('mousedown', cancelChipPress)
     return root
   }
-  // Three parts of a call change while its chip is drawn. Its hidden
+  // Four parts of a call change while its chip is drawn. Its hidden
   // assets: the job's result comes, a Save or a Delete changes the tag of
   // a hidden clip, or the trash takes a hidden image out of the doc. Its
-  // job results: a `jobs_wait` block of a later round gives the result of
-  // a job that it started (`findJobResults`). Its summary: a new call of
-  // the same tool in the section (`toolCallSummaries`). A new chip would
-  // make new players (a clip that plays would stop, with no Save
-  // animation, as `MediaWidget.updateDOM` tells), and take the focus from
-  // the chip, so the drawn chip takes the new data in place. Any other
-  // change of the call makes a new chip.
+  // job results, and the result of its own job: a `jobs_wait` block of a
+  // later round gives the result of a job that it started
+  // (`findJobResults`). Its summary: a new call of the same tool in the
+  // section (`toolCallSummaries`). A new chip would make new players (a
+  // clip that plays would stop, with no Save animation, as
+  // `MediaWidget.updateDOM` tells), and take the focus from the chip, so
+  // the drawn chip takes the new data in place. Any other change of the
+  // call makes a new chip.
   updateDOM(dom: HTMLElement, view: EditorView, from: ToolCallWidget): boolean {
     const chip = dom.querySelector<HTMLElement>(`.${CHIP_CLASS}`)
     if (!chip || !drawnCalls.has(dom) || !sameCall(from.call, this.call)) return false
     drawnCalls.set(dom, this.call)
-    if (this.call.state === 'running') renderRunningCallNow(view, chip, this.call)
-    else renderSummary(chip, this.call.summary)
+    const job = chipJobNow(view, this.call)
+    if (this.call.state === 'running') {
+      renderRunningCallNow(view, chip, this.call)
+    } else {
+      renderSummary(chip, this.call.summary)
+      if (job) renderJobParts(chip, this.call, job)
+    }
     // This also draws the chip's accessible name, which holds the summary.
-    renderIntermediate(chip, this.call, chip.getAttribute('aria-expanded') === 'true')
+    renderIntermediate(chip, this.call, chip.getAttribute('aria-expanded') === 'true', job)
     const panel = dom.querySelector<HTMLElement>(`.${PANEL_CLASS}`)
     if (panel) {
       renderIntermediatePart(view, panel, this.call)

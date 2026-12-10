@@ -1,8 +1,8 @@
-import { Facet, type EditorState, type Extension } from '@codemirror/state'
+import { Facet, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { TIMED_CALL_MIN_MS } from '../../model/chat/duration'
 import type { CallTime, LiveTimes } from '../../model/streams/types'
-import type { AwaitedJob } from '../../model/tools/jobs'
+import type { AwaitedJob, JobTimes } from '../../model/tools/jobs'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { streamingSectionField } from '../thread/modelChip'
 
@@ -16,6 +16,12 @@ import { streamingSectionField } from '../thread/modelChip'
 // animations and takes the focus (read `pillThinkingUpdater`,
 // cmEditor.ts). So the `toDOM` of a pill or a chip reads the source at its
 // draw, and the ticker keeps the drawn ones up to date.
+//
+// The jobs of the conversation also count on the chips of the calls that
+// started them, also after the reply ended (a reply that the user stopped
+// hands its jobs to the next one). Their start and end stamps are in a
+// state field (`jobRunsField`): stamps are fixed values, not live times,
+// and change only when a job starts or ends. The ticker counts from them.
 
 /** A time that a pill or a chip shows. `live`: it still counts. */
 export interface ShownTime {
@@ -26,7 +32,8 @@ export interface ShownTime {
 export type LiveTimesSource = () => LiveTimes | null
 
 /** Draws the live times of one kind of widget in `view`, at `now`, from
- *  `times` (null when no reply runs: a drawn live time goes). */
+ *  `times` (null when no reply runs: a drawn live time goes), and from the
+ *  job runs of its state (`readJobRuns`). */
 export type LiveTimeRenderer = (view: EditorView, times: LiveTimes | null, now: number) => void
 
 const NO_LIVE_TIMES: LiveTimesSource = () => null
@@ -47,6 +54,60 @@ export function readLiveTimes(state: EditorState): LiveTimes | null {
 
 function liveAfterMinimum(ms: number): ShownTime | null {
   return ms >= TIMED_CALL_MIN_MS ? { ms, live: true } : null
+}
+
+/** The final time `ms`, which a chip shows only from one second on, as a
+ *  block keeps the time of a call (`duration-ms`). */
+export function finalTime(ms: number): ShownTime | null {
+  return ms >= TIMED_CALL_MIN_MS ? { ms, live: false } : null
+}
+
+/** The times of the jobs of a conversation, by job id
+ *  (`dez.model/jobTimes/get`). */
+export type JobRuns = ReadonlyMap<string, JobTimes>
+
+const NO_JOB_RUNS: JobRuns = new Map()
+
+function sameJobRuns(a: JobRuns, b: JobRuns): boolean {
+  if (a.size !== b.size) return false
+  for (const [id, run] of a) {
+    const other = b.get(id)
+    if (!other || other.startedAt !== run.startedAt || other.endedAt !== run.endedAt || other.status !== run.status) return false
+  }
+  return true
+}
+
+/** Gives the state the runs of the jobs of its conversation now. */
+export const setJobRunsEffect = StateEffect.define<JobRuns>()
+
+/** The runs of the jobs of the conversation of the state. ThreadEditor
+ *  seeds it, and sets it at each change of the times of the jobs. An
+ *  effect that changes no run keeps the old value, so the ticker does not
+ *  wake for it. */
+export const jobRunsField = StateField.define<JobRuns>({
+  create: () => NO_JOB_RUNS,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setJobRunsEffect) && !sameJobRuns(value, effect.value)) value = effect.value
+    }
+    return value
+  },
+})
+
+/** The job runs of `state`; none for a state without `jobRunsField`. */
+export function readJobRuns(state: EditorState): JobRuns {
+  return state.field(jobRunsField, false) ?? NO_JOB_RUNS
+}
+
+/** The time of the job `run` at `now`: it counts while the job runs, and
+ *  is the time that it ran after. Null under a second, as for a call. */
+export function jobRunTime(run: JobTimes, now: number): ShownTime | null {
+  return run.endedAt === null ? liveAfterMinimum(now - run.startedAt) : finalTime(run.endedAt - run.startedAt)
+}
+
+// The starts of the jobs of `runs` that run.
+function runningJobStarts(runs: JobRuns): number[] {
+  return Array.from(runs.values(), (run) => (run.endedAt === null ? run.startedAt : null)).filter((start) => start !== null)
 }
 
 /** The live time of the reply that streams into section `sectionId`, at
@@ -118,36 +179,43 @@ export function drawTime(part: HTMLElement, baseClass: string, time: ShownTime, 
 }
 
 const SECOND_MS = 1000
-/** The longest sleep of the ticker. A call that starts changes no doc text
- *  when its block is drawn already (the second call of a group), and nor
- *  does a change of the jobs that a wait waits on, so the ticker learns of
- *  them at its next read. */
+/** The longest sleep of the ticker while a reply runs. A call that starts
+ *  changes no doc text when its block is drawn already (the second call of
+ *  a group), and nor does a change of the jobs that a wait waits on, so the
+ *  ticker learns of them at its next read. A job that starts or ends sets
+ *  `jobRunsField`, which wakes the ticker. */
 const MAX_TICK_MS = 250
 
-/** The time until the next whole second of a time that counts in `times`,
- *  at most `MAX_TICK_MS`. */
-export function nextTickDelay(times: LiveTimes, now: number): number {
-  const starts = [times.startedAt, ...Object.values(times.calls).filter((time) => time.endedAt === null).map((time) => time.startedAt)]
+/** The time until the next whole second of a time that counts: of the
+ *  reply and its calls in `times` (null while no reply runs), at most
+ *  `MAX_TICK_MS`, or of a job of `jobStarts`, the starts of the jobs that
+ *  run. Null while nothing counts. */
+export function nextTickDelay(times: LiveTimes | null, jobStarts: readonly number[], now: number): number | null {
+  const callStarts = times ? [times.startedAt, ...Object.values(times.calls).filter((time) => time.endedAt === null).map((time) => time.startedAt)] : []
+  const starts = [...callStarts, ...jobStarts]
+  if (starts.length === 0) return null
   const untilChange = Math.min(...starts.map((start) => SECOND_MS - ((now - start) % SECOND_MS)))
-  return Math.min(Math.max(untilChange, 1), MAX_TICK_MS)
+  return Math.min(Math.max(untilChange, 1), times ? MAX_TICK_MS : SECOND_MS)
 }
 
-// One ticker for each view. It runs while a section of its state streams:
-// each tick reads the source once and runs every renderer, then sleeps to
-// the next whole second of a time (the text of a live time changes there)
-// or `MAX_TICK_MS`. A tick that reads no times runs the renderers once
-// more, so no live time stays, and sleeps until the streaming section
-// changes. A time part is one line of text in a line box that it does not
-// grow (`dezTheme`), so a tick moves no line height.
+// One ticker for each view. It runs while a section of its state streams,
+// or a job of `jobRunsField` runs: each tick reads the source once and
+// runs every renderer, then sleeps to the next whole second of a time (the
+// text of a live time changes there), or `MAX_TICK_MS` while a reply runs.
+// A tick that finds nothing that counts runs the renderers once more, so
+// no live time stays, and sleeps until the streaming section or the job
+// runs change. A time part is one line of text in a line box that it does
+// not grow (`dezTheme`), so a tick moves no line height.
 class LiveTimeTicker {
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly view: EditorView) {
-    if (this.streamingSection(view.state) !== null) this.tick()
+    const runs = readJobRuns(view.state)
+    if (this.streamingSection(view.state) !== null || runningJobStarts(runs).length > 0) this.tick()
   }
 
   update({ startState, state }: ViewUpdate): void {
-    if (this.streamingSection(startState) !== this.streamingSection(state)) this.tick()
+    if (this.streamingSection(startState) !== this.streamingSection(state) || readJobRuns(startState) !== readJobRuns(state)) this.tick()
   }
 
   destroy(): void {
@@ -169,7 +237,8 @@ class LiveTimeTicker {
     const times = this.streamingSection(state) === null ? null : readLiveTimes(state)
     const now = Date.now()
     for (const render of state.facet(liveTimeRenderers)) render(this.view, times, now)
-    if (times) this.timer = setTimeout(() => this.tick(), nextTickDelay(times, now))
+    const delay = nextTickDelay(times, runningJobStarts(readJobRuns(state)), now)
+    if (delay !== null) this.timer = setTimeout(() => this.tick(), delay)
   }
 }
 
