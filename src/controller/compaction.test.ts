@@ -127,6 +127,10 @@ function compactionInput(input: Partial<CompactionInput> = {}): CompactionInput 
   }
 }
 
+// The input of the compaction after `first`: its sections, with one more
+// message of the user, in a later reply (`r2`).
+const later = (first: Compaction) => compactionInput({ sections: [first.sections[0], user('u3', 'And now?'), reply('r2', '')], replySectionId: 'r2' })
+
 // The instruction of the compaction request `index`: its last message.
 function instruction(index = 0): string {
   const message = chatRequests[index].messages.at(-1)
@@ -317,9 +321,6 @@ describe('compactConversation', () => {
       ...SECTIONS.slice(2),
     ]
     const APPS = { ...appFiles('sheet', { 'main.js': 'export default () => 1' }), ...appFiles('viewer', {}, 'ui') }
-    // The sections after the compaction `first`, with one more message of
-    // the user, in a later reply (`r2`).
-    const later = (first: Compaction) => compactionInput({ sections: [first.sections[0], user('u3', 'And now?'), reply('r2', '')], replySectionId: 'r2' })
 
     it('are listed in the instruction when they have a folder, and each keeps a line in the notes, which still names it', async () => {
       fakeAppFiles({ ...APPS, ...appFiles('other') })
@@ -426,7 +427,7 @@ describe('compactConversation', () => {
       const files = fakeAppFiles()
       const first = await compactConversation(compactionInput())
 
-      const second = await compactConversation(compactionInput({ sections: [first.sections[0], user('u3', 'And now?'), reply('r2', '')], replySectionId: 'r2' }))
+      const second = await compactConversation(later(first))
 
       const path = `${HISTORY_FOLDER}/compaction-002.md`
       const saved = text(files, path)

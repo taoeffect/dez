@@ -3470,6 +3470,8 @@ describe('dez.stream/start jobs', () => {
   const jobId = (callId: string, sectionId = 'a1') => startedJobId(callResult(callId, sectionId)) as string
   // The block of a `model_invoke` call of the reply.
   const invokeBlock = (id: string, target = PAINTER) => `<dez:tool id="${id}" name="model_invoke" model="${target}" prompt="${PROMPT}">\n${callResult(id)}\n</dez:tool>\n`
+  // The record of the open jobs of the conversation of the active tab.
+  const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
 
   // Starts the next chat reply of the tab, in the section `sectionId`,
   // after the user message `text`, as a submit after a stop does.
@@ -4122,8 +4124,6 @@ describe('dez.stream/start jobs', () => {
       },
     ])
 
-    const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
-
     const stream = startStream({ sendTools: true })
     await settled()
     // The call waits for the job.
@@ -4145,7 +4145,6 @@ describe('dez.stream/start jobs', () => {
   // took over. The jobs tag of the bottom bar reads the record of the open
   // jobs, so each cancel changes the record at once.
   it('changes the record of the open jobs at each job_cancel of the reply that took the jobs of a stopped reply, and clears it with the last one', async () => {
-    const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
     const cancelCall = (id: string, callId: string) => ({ id, name: 'job_cancel', argumentsText: JSON.stringify({ jobs: jobId(callId) }) })
     // What the record and the requests of the jobs are after each cancel.
     const seen: Array<{ record: ConversationJobs | null, aborted: boolean[] }> = []
@@ -4206,7 +4205,7 @@ describe('dez.stream/start jobs', () => {
 
     expect(deletedImages).toStrictEqual([fox])
     expect(sbp('dez.stream/unnamedMadeFiles')).toStrictEqual([])
-    expect(sbp('dez.model/openJobs/get', activeTab().conversationId)).toBeNull()
+    expect(openJobs()).toBeNull()
     await nextReply('a2')
     expect(callResult('c3', 'a2')).toBe(jobsWaitText([], 0, 0, [jobId('c1')]))
   })
@@ -4222,7 +4221,7 @@ describe('dez.stream/start jobs', () => {
       async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{"all":true}' }] }),
       async (input) => ({ requestId: input.requestId as string }),
     ])
-    const openIds = () => (sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null)?.jobs?.map(({ id }) => id)
+    const openIds = () => openJobs()?.jobs?.map(({ id }) => id)
 
     const stream = startStream({ sendTools: true })
     await settled()
@@ -4315,7 +4314,6 @@ describe('dez.stream/start jobs', () => {
   // A quit of Dez loses no paid job of a provider: the record of the open
   // jobs is in the app state, and the next start picks it up.
   describe('after a quit of Dez', () => {
-    const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
     const PROVIDER_JOB = { providerId: model.providerId, modelId: 'filmer', kind: 'video', jobId: 'q-17', resume: { queue_id: 'q-17' }, quote: 0.5 } as const
     let mediaInputs: ProviderGenerateMediaInput[] = []
 

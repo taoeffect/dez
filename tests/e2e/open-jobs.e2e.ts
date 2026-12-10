@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Key } from 'webdriverio'
 import { goneJobsQuestion } from '../../src/controller/goneJobs'
 import { jobCallLabel, jobCancelText, type JobInfo } from '../../src/model/tools/jobs'
+import { jobInfo } from '../../src/model/tools/testing'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
 import { consoleErrors, pointerClick, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { filesIn, workDir } from './harness/fixtures'
@@ -227,8 +228,10 @@ describe('open jobs', () => {
       { id: 'call_done', code: DONE_CODE },
     ], { escape: true })
     const [a, b, done] = jobIds
-    // A job of the result of a `job_cancel` call, as it is after the call.
-    const jobInfo = (id: string, number: number, code: string, status: JobInfo['status']): JobInfo => ({ id, tool: 'js_eval', status, delivered: false, elapsedMs: 0, state: '', call: { number, label: jobCallLabel(code) }, inputs: [] })
+    // A job that a `job_cancel` result names (`jobCancelText` reads its id,
+    // number, status, and whether a wait gave its result).
+    const namedJob = (id: string, number: number, code: string, status: JobInfo['status']): JobInfo =>
+      jobInfo({ id, tool: 'js_eval', status, call: { number, label: jobCallLabel(code) } })
     await waitForValue(browser, 'the jobs tag once one job ended', tagText, '1 done · 2 running')
     expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.33 })
     await waitForValue(browser, 'run folders of the jobs that run', async () => (await filesIn(workRoot)).length, 2)
@@ -242,7 +245,7 @@ describe('open jobs', () => {
 
     sendToolCalls(third.reply, [openAiToolCall('call_cancel_a', 'job_cancel', { jobs: `${a} ${done}` })])
     const fourth = await chatRequest()
-    expect(toolResult(fourth, 'call_cancel_a')).toBe(jobCancelText([jobInfo(a, 1, LONG_CODE, 'cancelled'), jobInfo(done, 3, DONE_CODE, 'finished')], [a], 1))
+    expect(toolResult(fourth, 'call_cancel_a')).toBe(jobCancelText([namedJob(a, 1, LONG_CODE, 'cancelled'), namedJob(done, 3, DONE_CODE, 'finished')], [a], 1))
     await waitForValue(browser, 'the rows after the first job_cancel', jobRows, [bRow, doneRow])
     expect(await tagText()).toBe('1 done · 1 running')
     expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.5 })
@@ -251,7 +254,7 @@ describe('open jobs', () => {
 
     sendToolCalls(fourth.reply, [openAiToolCall('call_cancel_b', 'job_cancel', { jobs: b })])
     const fifth = await chatRequest()
-    expect(toolResult(fifth, 'call_cancel_b')).toBe(jobCancelText([jobInfo(b, 2, LONG_CODE, 'cancelled')], [b], 0))
+    expect(toolResult(fifth, 'call_cancel_b')).toBe(jobCancelText([namedJob(b, 2, LONG_CODE, 'cancelled')], [b], 0))
     await waitForValue(browser, 'the rows after the second job_cancel', jobRows, [doneRow])
     expect(await tagText()).toBe('1 done')
     expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
