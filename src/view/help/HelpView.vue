@@ -288,7 +288,7 @@ function onOverlayClick(event: MouseEvent) {
               the tab, and File › Save As Markdown… saves a copy in another folder.
               A context click on a tab shows Reveal in File Manager, which shows the file of its
               conversation, and Delete…, which deletes the conversation after a question. A tab
-              with no text has no file, so both are not available for it. Close Tab
+              with no text has no file, so neither is available for it. Close Tab
               (<kbd>{{ keys.closeTab }}</kbd>) first closes an open panel, as Escape does. Else it
               saves the conversation, then closes the tab. When the save fails, Dez asks whether to
               close the tab anyway.
@@ -390,8 +390,8 @@ function onOverlayClick(event: MouseEvent) {
               shows two sizes and two amounts, as in <code>~81.2k (1.2M) · $0.42 ($7.80)</code>:
               first the size and the cost of the conversation since its last compaction, and after
               each of them, in parentheses, the one of the whole conversation. In History, the row
-              of a compacted conversation shows how many times Dez compacted it, starts with your
-              first message, and its message count also counts each message of yours before a
+              of a compacted conversation shows how many times Dez compacted it and starts with
+              your first message. Its message count also counts each message of yours before a
               compaction.
             </p>
             <p>
