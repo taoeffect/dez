@@ -56,19 +56,31 @@ async function shownConversationFile(id: string): Promise<string | null> {
 // (`onConversationSave`).
 const saveErrorTexts = new Map<string, string>()
 
+function saveErrorGroup(conversationId: string): string {
+  return `conversation-save:${conversationId}`
+}
+
+// Closes the save error toast of `conversationId`: a save of it worked, or
+// no tab shows it any more (a delete, a close), so no save of it runs again
+// and the toast would wait for nothing.
+function forgetSaveError(conversationId: string): void {
+  if (saveErrorTexts.delete(conversationId)) sbp('dez.ui/closeToasts', 'app-global', saveErrorGroup(conversationId))
+}
+
 // One sticky error toast for each conversation whose save failed, until a
-// save of it works. A save that fails again with the same text keeps the
-// toast as it is: the editor saves at each pause of the typing, and a toast
-// that comes again each time is noise (a toast that the user closed stays
-// closed). A new text (other details, a new title) replaces the toast.
+// save of it works, or its last tab goes (`forgetSaveError`). A save that
+// fails again with the same text keeps the toast as it is: the editor saves
+// at each pause of the typing, and a toast that comes again each time is
+// noise (a toast that the user closed stays closed). A new text (other
+// details, a new title) replaces the toast.
 function onConversationSave(conversationId: string, title: string, error: unknown): void {
-  const group = `conversation-save:${conversationId}`
   if (error === null) {
-    if (saveErrorTexts.delete(conversationId)) sbp('dez.ui/closeToasts', 'app-global', group)
+    forgetSaveError(conversationId)
     return
   }
   const message = errorText(`The system did not let Dez write the file of the conversation "${title}", so its newest text is not on the disk. Keep Dez open: Dez still has the text. The details tell why (for example, the disk is full, or Dez has no permission to write to its folder). Fix that. Dez tries again at the next change of the conversation, and this message goes when a save works. To keep a copy in another folder now, use File › Save As Markdown… in its tab.`, rawErrorText(error))
   if (saveErrorTexts.get(conversationId) === message) return
+  const group = saveErrorGroup(conversationId)
   // A toast of a group does not replace the open one of that group.
   sbp('dez.ui/closeToasts', 'app-global', group)
   saveErrorTexts.set(conversationId, message)
@@ -154,16 +166,22 @@ export default sbp('sbp/selectors/register', {
     await sbp('dez.stream/stop', tabId, { endJobs: true })
     sbp('dez.model/openJobs/set', tab.conversationId, { jobs: [], mediaReply: null })
     const deleted: string | null = sbp('dez.model/tabs/close', tabId)
+    // A save of a tab that is gone writes nothing, so the toast of a save
+    // that failed would stay. An older app state can hold two tabs of one
+    // conversation: the other one still saves. The check of the open tabs
+    // copies every tab, so it runs only when there is a toast.
+    if (saveErrorTexts.has(tab.conversationId) && !(sbp('dez.model/tabs/list') as Tab[]).some((open) => open.conversationId === tab.conversationId)) forgetSaveError(tab.conversationId)
     if (deleted) await deleteWorkFolder(deleted)
   },
 
   // Deletes a saved conversation (History, and Delete… of the tab menu),
-  // its work folder, the record of its open jobs, and closes its tabs. The
-  // reply and the jobs of each tab that goes end too. The stop comes after
-  // the delete, so that a delete that failed keeps the reply; a stop of a
-  // tab that is gone saves nothing. The work folder goes after the stop, so
-  // that no late write of a job makes it again. A delete that failed keeps
-  // the tabs, their jobs, and the work folder, and shows a sticky error
+  // its work folder, the record of its open jobs, and the error toast of a
+  // save of it that failed, and closes its tabs. The reply and the jobs of
+  // each tab that goes end too. The stop comes after the delete, so that a
+  // delete that failed keeps the reply; a stop of a tab that is gone saves
+  // nothing. The work folder goes after the stop, so that no late write of
+  // a job makes it again. A delete that failed keeps the tabs, their jobs,
+  // the work folder, and the save error toast, and shows a sticky error
   // toast. Gives whether the conversation is gone, so that History keeps
   // the row of a conversation that is still there.
   //
@@ -190,6 +208,7 @@ export default sbp('sbp/selectors/register', {
       if (!sbp('dez.model/tab', tabId)) await sbp('dez.stream/stop', tabId, { endJobs: true })
     }
     sbp('dez.model/openJobs/set', id, { jobs: [], mediaReply: null })
+    forgetSaveError(id)
     await deleteWorkFolder(id)
     return true
   },

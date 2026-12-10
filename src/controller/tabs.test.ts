@@ -330,4 +330,34 @@ describe('the error toasts of the conversation saves', () => {
     expect(toasts.map((toast) => toast.group)).toStrictEqual([`conversation-save:${first.conversationId}`, `conversation-save:${second.conversationId}`])
     expect(toastGroups).toStrictEqual([`close app-global conversation-save:${first.conversationId}`])
   })
+
+  it('closes the toast when the conversation is deleted, as no save of it runs again', async () => {
+    const tab = newTab('Some notes.')
+    const group = `app-global conversation-save:${tab.conversationId}`
+    failSaves('No space left on device (os error 28)')
+    await sbp('dez.model/tabs/save', tab.id)
+
+    expect(await sbp('dez.controller/deleteConversation', tab.conversationId)).toBe(true)
+
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`, `close ${group}`])
+  })
+
+  it('keeps the toast on Keep Open, and closes it when the user closes the tab anyway', async () => {
+    const tab = newTab('Some notes.')
+    const group = `app-global conversation-save:${tab.conversationId}`
+    failSaves('No space left on device (os error 28)')
+
+    await sbp('dez.controller/closeTab', tab.id)
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`])
+
+    confirmed = true
+    await sbp('dez.controller/closeTab', tab.id)
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`, `close ${group}`])
+
+    // Dez forgot the toast: a save of the reopened tab that fails the same
+    // way shows it again.
+    sbp('dez.model/tabs/reopenClosed')
+    await sbp('dez.model/tabs/save', activeTab().id)
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`, `close ${group}`, `close ${group}`, `show ${group}`])
+  })
 })
