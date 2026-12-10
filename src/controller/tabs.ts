@@ -1,6 +1,7 @@
 import sbp from '@sbp/sbp'
 import type { Tab } from '../model/chat/types'
 import type { ConversationData } from '../model/persistence/types'
+import { CONVERSATION_SAVE_EVENT } from '../model/state/events'
 import { conversationWorkFolder } from '../model/tools/conversationWork'
 import { ExplainedError, errorText, rawErrorText } from '../utils/errorText'
 import { safeFileName } from '../utils/fileName'
@@ -26,6 +27,40 @@ async function deleteWorkFolder(conversationId: string): Promise<void> {
   } catch (error) {
     console.error('Failed to delete the work folder of a conversation:', error)
   }
+}
+
+// The text of the open save error toast of each conversation
+// (`onConversationSave`).
+const saveErrorTexts = new Map<string, string>()
+
+// One sticky error toast for each conversation whose save failed, until a
+// save of it works. A save that fails again with the same text keeps the
+// toast as it is: the editor saves at each pause of the typing, and a toast
+// that comes again each time is noise (a toast that the user closed stays
+// closed). A new text (other details, a new title) replaces the toast.
+function onConversationSave(conversationId: string, title: string, error: unknown): void {
+  const group = `conversation-save:${conversationId}`
+  if (error === null) {
+    if (saveErrorTexts.delete(conversationId)) sbp('dez.ui/closeToasts', 'app-global', group)
+    return
+  }
+  const message = errorText(`The system did not let Dez write the file of the conversation "${title}", so its newest text is not on the disk. Keep Dez open: Dez still has the text. The details tell why (for example, the disk is full, or Dez has no permission to write to its folder). Fix that. Dez tries again at the next change of the conversation, and this message goes when a save works. To keep a copy in another folder now, use File › Save As Markdown… in its tab.`, rawErrorText(error))
+  if (saveErrorTexts.get(conversationId) === message) return
+  // A toast of a group does not replace the open one of that group.
+  sbp('dez.ui/closeToasts', 'app-global', group)
+  saveErrorTexts.set(conversationId, message)
+  sbp('dez.ui/toast', 'app-global', { title: 'Could not save the conversation', message, variant: 'error', group })
+}
+
+/** Starts the error toasts of the conversation saves that fail
+ *  (`CONVERSATION_SAVE_EVENT`). */
+export function startSaveErrorToasts(): void {
+  sbp('okTurtles.events/on', CONVERSATION_SAVE_EVENT, onConversationSave)
+}
+
+export function stopSaveErrorToasts(): void {
+  sbp('okTurtles.events/off', CONVERSATION_SAVE_EVENT, onConversationSave)
+  saveErrorTexts.clear()
 }
 
 export default sbp('sbp/selectors/register', {

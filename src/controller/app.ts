@@ -3,6 +3,7 @@ import { watch, type WatchStopHandle } from 'vue'
 import type { AppStatePayload } from '../model/persistence/types'
 import type { ProviderConfig } from '../model/providers'
 import type { ModelSnapshot } from '../model/snapshot'
+import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 import { stopUpdateCheckerService } from './updates'
 import { readHomeFolder } from './utils'
 
@@ -79,7 +80,8 @@ export default sbp('sbp/selectors/register', {
       // Before the tabs: the players of a restored conversation show the
       // path of their file (`dez.controller/displayPath`) at once.
       await readHomeFolder()
-
+      // Before the restore: a save of a restored tab can fail too.
+      startSaveErrorToasts()
       if (Array.isArray(state.tabs)) {
         await sbp('dez.model/appState/restore', state)
       }
@@ -120,6 +122,7 @@ export default sbp('sbp/selectors/register', {
 
   'dez.controller/app/cleanup' (): void {
     stopUpdateCheckerService()
+    stopSaveErrorToasts()
     stopAppStateWatch?.()
     stopAppStateWatch = null
     sbp('dez.controller/window/stopTracking')

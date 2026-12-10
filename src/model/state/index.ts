@@ -4,8 +4,10 @@
 // through src/view/modelState.ts.
 import sbp from '@sbp/sbp'
 import '@sbp/okturtles.eventqueue'
+import '@sbp/okturtles.events'
 import { watch, type WatchStopHandle } from 'vue'
 import { debounce } from 'turtledash'
+import { CONVERSATION_SAVE_EVENT } from './events'
 import { streamIsStreaming } from './streams'
 import { useModelCacheStore } from './modelCache'
 import { usePromptsStore, type Prompt } from './prompts'
@@ -1037,7 +1039,8 @@ export default sbp('sbp/selectors/register', {
   // Saves the file of the conversation of the tab. The text is read when
   // the turn of the save comes (`queueConversationFileTask`), so each save
   // writes the newest text, and a save after a delete finds no tab and
-  // writes nothing. Never rejects: most callers do not await it.
+  // writes nothing. Never rejects: most callers do not await it. Each try
+  // that had a text emits `CONVERSATION_SAVE_EVENT`.
   async 'dez.model/tabs/save' (tabId: string): Promise<void> {
     const conversationId = useTabStore().tabs.find((candidate) => candidate.id === tabId)?.conversationId
     if (conversationId === undefined) return
@@ -1048,7 +1051,10 @@ export default sbp('sbp/selectors/register', {
         await sbp('dez.persistence/saveConversation', data)
       } catch (error) {
         console.error('Failed to save conversation', error)
+        sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, error)
+        return
       }
+      sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, null)
     })
   },
 

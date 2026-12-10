@@ -5,7 +5,7 @@ import type { Tab } from '../model/chat/types'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../model/state/index'
-import './tabs'
+import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 
 // The work folder of a conversation goes with the conversation, in both
 // delete paths of a conversation. The rules of the tabs themselves have
@@ -15,11 +15,17 @@ import './tabs'
 // of a conversation file, and the delete of a folder.
 let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
-let toasts: { area: string, title?: string, message: string, variant?: string, duration?: number }[] = []
+let saveConversation: () => Promise<void>
+let toasts: { area: string, title?: string, message: string, variant?: string, duration?: number, group?: string }[] = []
+// The shows and the closes of the toasts that have a group, in order.
+let toastGroups: string[] = []
 let consoleError: MockInstance<typeof console.error>
 
 sbp('sbp/selectors/register', {
   async 'dez.persistence/saveAppState' (): Promise<void> {},
+  async 'dez.persistence/saveConversation' (): Promise<void> {
+    await saveConversation()
+  },
   async 'dez.persistence/deleteConversation' (id: string): Promise<void> {
     await deleteConversation(id)
     events.push(`file ${id}`)
@@ -30,8 +36,12 @@ sbp('sbp/selectors/register', {
   async 'dez.native/deleteAppFile' (path: string, root: string, { folder }: { folder: boolean }): Promise<void> {
     events.push(`${folder ? 'folder' : 'file'} ${root}:${path}`)
   },
-  'dez.ui/toast' (area: string, toast: { title?: string, message: string, variant?: string, duration?: number }): void {
+  'dez.ui/toast' (area: string, toast: { title?: string, message: string, variant?: string, duration?: number, group?: string }): void {
     toasts.push({ area, ...toast })
+    if (toast.group) toastGroups.push(`show ${area} ${toast.group}`)
+  },
+  'dez.ui/closeToasts' (area: string, group: string): void {
+    toastGroups.push(`close ${area} ${group}`)
   },
 })
 
@@ -50,7 +60,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
   events = []
   toasts = []
+  toastGroups = []
   deleteConversation = async () => {}
+  saveConversation = async () => {}
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -120,5 +132,78 @@ describe('dez.controller/closeTab', () => {
     await sbp('dez.controller/closeTab', tab.id)
 
     expect(events).toStrictEqual([`stop ${tab.id}`])
+  })
+})
+
+// A save that fails tells it to the user, with no word more at each later
+// save that fails the same way, until a save of the conversation works.
+describe('the error toasts of the conversation saves', () => {
+  function failSaves(text: string): void {
+    saveConversation = async () => {
+      throw new Error(text)
+    }
+  }
+
+  beforeEach(() => {
+    startSaveErrorToasts()
+  })
+
+  afterEach(() => {
+    stopSaveErrorToasts()
+  })
+
+  it('shows one sticky toast while the saves fail the same way, and closes it after a save that works', async () => {
+    const tab = newTab('Some notes.')
+    const group = `app-global conversation-save:${tab.conversationId}`
+    failSaves('No space left on device (os error 28)')
+
+    await sbp('dez.model/tabs/save', tab.id)
+    await sbp('dez.model/tabs/save', tab.id)
+
+    expect(toasts).toStrictEqual([{
+      area: 'app-global',
+      title: 'Could not save the conversation',
+      message: expect.stringContaining('"Some notes."'),
+      variant: 'error',
+      group: `conversation-save:${tab.conversationId}`,
+    }])
+    expect(toasts[0].message.endsWith('\n\nDetails: No space left on device (os error 28)')).toBe(true)
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`])
+
+    saveConversation = async () => {}
+    await sbp('dez.model/tabs/save', tab.id)
+    await sbp('dez.model/tabs/save', tab.id)
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`, `close ${group}`])
+
+    failSaves('No space left on device (os error 28)')
+    await sbp('dez.model/tabs/save', tab.id)
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`, `close ${group}`, `close ${group}`, `show ${group}`])
+  })
+
+  it('replaces the toast when a save fails in a new way', async () => {
+    const tab = newTab('Some notes.')
+    const group = `app-global conversation-save:${tab.conversationId}`
+    failSaves('No space left on device (os error 28)')
+    await sbp('dez.model/tabs/save', tab.id)
+    failSaves('Permission denied (os error 13)')
+    await sbp('dez.model/tabs/save', tab.id)
+
+    expect(toastGroups).toStrictEqual([`close ${group}`, `show ${group}`, `close ${group}`, `show ${group}`])
+    expect(toasts.at(-1)?.message.endsWith('\n\nDetails: Permission denied (os error 13)')).toBe(true)
+  })
+
+  it('keeps the toast of each conversation apart', async () => {
+    const first = newTab('First notes.')
+    const second = newTab('Second notes.')
+    failSaves('No space left on device (os error 28)')
+    await sbp('dez.model/tabs/save', first.id)
+    await sbp('dez.model/tabs/save', second.id)
+    toastGroups = []
+
+    saveConversation = async () => {}
+    await sbp('dez.model/tabs/save', first.id)
+
+    expect(toasts.map((toast) => toast.group)).toStrictEqual([`conversation-save:${first.conversationId}`, `conversation-save:${second.conversationId}`])
+    expect(toastGroups).toStrictEqual([`close app-global conversation-save:${first.conversationId}`])
   })
 })
