@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import { assetPlaces } from '../model/chat/assetOrigins'
 import { fontNameFacts } from '../model/chat/fontNames'
-import { storedFontFile, type FontTagData, type StoredFontFacts } from '../model/chat/fontTags'
+import { storedFontFile, type FontTagData } from '../model/chat/fontTags'
 import type { DrawnImage, ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
 import { imageExtension, imageMediaType, isImageMediaType, type ImageMediaType } from '../model/chat/images'
 import { ClipReadError } from '../model/chat/mediaFiles'
@@ -117,8 +117,7 @@ async function readFontFacts(tag: FontTagData): Promise<string> {
   if (tag.src === null) return fontFactsText(tag.type, tag.name, null)
   try {
     const file = storedFontFile(tag.src, await sbp('dez.native/getAppDir') as string)
-    const stored = await sbp('dez.controller/fonts/facts', tag.src) as StoredFontFacts | null
-    if (file === null || stored === null) return fontFactsText(tag.type, tag.name, null)
+    if (file === null || await sbp('dez.controller/fonts/facts', tag.src) === null) return fontFactsText(tag.type, tag.name, null)
     const bytes = await sbp('dez.native/loadAppFileBytes', file) as Uint8Array
     return fontInfoFactsText(tag.type, fontNameFacts(bytes), tag.name, bytes.length)
   } catch (error) {
