@@ -146,7 +146,7 @@ function historyHeader(number: number, part: { index: number, count: number } | 
     'Dez saved this file when it compacted this conversation. It holds the text that the notes of the compaction took the place of, as the model read it: '
       + 'each message of the user, and each reply of the assistant with its tool calls and their results as text. It holds no thinking.',
     `Each message starts with a heading: "## <number>. User", "## <number>. Assistant", or "## 1. ${NOTES_HEADING}" for the notes of an earlier compaction. `
-      + 'The pattern "^## \\d+\\. " finds them.',
+      + `The pattern "^## \\d+\\. (User|Assistant|${NOTES_HEADING})" finds them.`,
     `The files of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the text before the earlier compactions.`,
     'An @id, an image reference, or a tag in this text can name an image, a clip, a font, or an app that is gone now: a name in this folder does not keep it.',
     `Dez broke each line of more than ${countText(lineCharacters)} characters into shorter lines.`,

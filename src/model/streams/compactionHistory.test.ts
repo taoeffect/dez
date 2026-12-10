@@ -90,6 +90,29 @@ describe('compactionHistoryFiles', () => {
     ].join('\n'))
   })
 
+  // A model searches the files with the pattern of the header to find where
+  // each message starts, and a reply often has numbered headings of its own.
+  it('tells a pattern that finds the heading of each message, and no numbered heading of a reply', () => {
+    const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
+    const ownHeadings = ['## 1. Setup', '## 2. Next steps']
+    const sections = [
+      reply('c', `${block}\nTyped after it.`),
+      user('u1', 'Plan the film.'),
+      reply('a1', `${ownHeadings[0]}\n\n${'Long step. '.repeat(600)}\n\n${ownHeadings[1]}`),
+    ]
+    const files = compactionHistoryFiles(sections, model, 2, { fileBytes: 4096, lineCharacters: 300 })
+    const lines = files.flatMap(({ text }) => text.split('\n'))
+    const found = files.flatMap(({ text }) => {
+      const pattern = new RegExp(/The pattern "([^"]+)" finds them\./.exec(text)?.[1] ?? '$^')
+      return text.split('\n').filter((line) => pattern.test(line))
+    })
+
+    expect(files.length).toBeGreaterThan(1)
+    expect(lines).toStrictEqual(expect.arrayContaining(ownHeadings))
+    expect(found).toContain('## 4. Assistant (continued)')
+    expect(found).toStrictEqual(lines.filter((line) => line.startsWith('## ') && !ownHeadings.includes(line)))
+  })
+
   // The `apps` tool reads and searches no file with a zero byte.
   it('writes a zero character as U+FFFD, so that the apps tool reads the file', () => {
     const call = toolBlockText({ id: 'call_1', name: 'js_eval', status: 'success', arguments: { code: 'header()' }, result: 'RIFF\u0000\u0000WAVE' })
