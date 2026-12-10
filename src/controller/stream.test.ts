@@ -3483,11 +3483,11 @@ describe('dez.stream/start jobs', () => {
     await startStream({ sectionId, sendTools: true, newestUserMessage: text })
   }
 
-  // A reply whose first round starts the job of `call`, and whose second
+  // A reply whose first round starts the jobs of `calls`, and whose second
   // request the user stops.
-  function stoppedRounds(call: ReturnType<typeof invokeCall>): Array<(input: ProviderStreamChatInput) => Promise<ProviderStreamChatResult>> {
+  function stoppedRounds(...calls: Array<ReturnType<typeof invokeCall>>): Array<(input: ProviderStreamChatInput) => Promise<ProviderStreamChatResult>> {
     return [
-      async (input) => ({ requestId: input.requestId as string, toolCalls: [call] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: calls }),
       async () => {
         await sbp('dez.stream/stop', activeTab().id)
         throw new Error('cancelled')
@@ -4137,6 +4137,53 @@ describe('dez.stream/start jobs', () => {
 
     expect(jobs[0].signal.aborted).toBe(true)
     expect(callResult('c2')).toBe(jobsWaitText([], 0, 0, [id]))
+    expect(toasts).toStrictEqual([])
+  })
+
+  // The case of the user: Escape stops the reply (`dez.stream/stop`), and
+  // the model of the reply to the next message cancels the jobs that it
+  // took over. The jobs tag of the bottom bar reads the record of the open
+  // jobs, so each cancel changes the record at once.
+  it('changes the record of the open jobs at each job_cancel of the reply that took the jobs of a stopped reply, and clears it with the last one', async () => {
+    const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
+    const cancelCall = (id: string, callId: string) => ({ id, name: 'job_cancel', argumentsText: JSON.stringify({ jobs: jobId(callId) }) })
+    // What the record and the requests of the jobs are after each cancel.
+    const seen: Array<{ record: ConversationJobs | null, aborted: boolean[] }> = []
+    const see = (): void => {
+      seen.push({ record: openJobs(), aborted: jobs.map(({ signal }) => signal.aborted) })
+    }
+    replyRounds([
+      ...stoppedRounds(invokeCall('c1'), invokeCall('c2')),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [cancelCall('c3', 'c1')] }),
+      async (input) => {
+        see()
+        return { requestId: input.requestId as string, toolCalls: [cancelCall('c4', 'c2')] }
+      },
+      async (input) => {
+        see()
+        await input.onToken('Only the hare now.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+    await startStream({ sendTools: true })
+    const tabId = activeTab().id
+    const [first, second] = [jobId('c1'), jobId('c2')]
+    expect(openJobs()?.jobs?.map(({ id }) => id)).toStrictEqual([first, second])
+    expect(jobs.map(({ signal }) => signal.aborted)).toStrictEqual([false, false])
+
+    // With a job that runs, the end of the reply would wait for it, and
+    // the still clock would never end the wait.
+    await nextReply('a2')
+
+    expect(seen).toHaveLength(2)
+    expect(seen[0].record?.jobs?.map(({ id }) => id)).toStrictEqual([second])
+    expect(seen[0].record?.doneJobs).toBeUndefined()
+    expect(seen[0].aborted).toStrictEqual([true, false])
+    expect(seen[1]).toStrictEqual({ record: null, aborted: [true, true] })
+    expect(callResult('c3', 'a2')).toContain(`Cancelled 1 job: ${first} (job 1).`)
+    expect(callResult('c4', 'a2')).toContain(`Cancelled 1 job: ${second} (job 2).`)
+    expect(sbp('dez.model/streams/isStreaming', tabId)).toBe(false)
+    expect(openJobs()).toBeNull()
     expect(toasts).toStrictEqual([])
   })
 

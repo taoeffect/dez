@@ -1,14 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { goneJobsQuestion } from '../../src/controller/goneJobs'
-import { jobCallLabel } from '../../src/model/tools/jobs'
+import { jobCallLabel, jobCancelText, type JobInfo } from '../../src/model/tools/jobs'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
 import { consoleErrors, pointerClick, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { filesIn, workDir } from './harness/fixtures'
 import { startedJob, waitCall } from './harness/jobs'
-import { evalCall, expectReplyEnd } from './harness/jsEval'
+import { evalCall, expectReplyEnd, expectRunsEnded } from './harness/jsEval'
 import { startMockProviderApp, takeRequest, type MockProviderApp } from './harness/mockProviderApp'
-import { mockChatPath, openAiToolCall, sendToolCalls, type HeldRequest, type MockProvider } from './harness/mockServer'
+import { mockChatPath, openAiToolCall, sendChatReply, sendToolCalls, toolResult, type HeldRequest, type MockProvider } from './harness/mockServer'
 import { processExists, runningProgram } from './harness/processes'
 import type { E2EBrowser } from './harness/session'
 import { activeTabId, editorDoc, endedReply, focusedArea, focusEditor, newTab, sbpCall, setCaret, submit } from './harness/thread'
@@ -19,12 +19,14 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 // the real Deno of the debug build for longer than the wait of its call,
 // so each one runs on as a job.
 //
-// - A Stop of the reply hands its jobs on to the next reply of the tab.
-//   While the active tab has open jobs, the jobs tag of the bottom bar
-//   shows how many jobs of the batch are done and how many run, with a
-//   wheel that fills as they end, and its popup lists the open ones, each
-//   with a cancel. One cancel asks nothing; Cancel All asks first. A panel
-//   over the popup gets Escape first.
+// - A Stop of the reply (the Stop button, or Escape) hands its jobs on to
+//   the next reply of the tab. While the active tab has open jobs, the
+//   jobs tag of the bottom bar shows how many jobs of the batch are done
+//   and how many run, with a wheel that fills as they end, and its popup
+//   lists the open ones, each with a cancel. The tag and the open popup
+//   follow each `job_cancel` of the model of that next reply. One cancel
+//   of the user asks nothing; Cancel All asks first. A panel over the
+//   popup gets Escape first.
 // - An edit of the user that takes out the start of an open job (the block
 //   of its call) asks whether to cancel the job, with the focus on Keep:
 //   the next key of a user who still types keeps the job. A job that the
@@ -65,8 +67,9 @@ describe('open jobs', () => {
 
   const chatRequest = (): Promise<HeldRequest> => takeRequest(setup, CHAT_PATH)
 
-  // The text of the jobs tag; null while it does not show.
+  // The text and the tooltip of the jobs tag; null while it does not show.
   const tagText = (): Promise<string | null> => browser.execute(() => document.querySelector('.jobs-tag')?.textContent?.trim() ?? null)
+  const tagTooltip = (): Promise<string | null> => browser.execute(() => document.querySelector('.jobs-tag')?.getAttribute('title') ?? null)
 
   // The progress wheel of the jobs tag: whether it is a ring with a hole
   // (a job runs), and its filled part, to two decimals; null while the tag
@@ -94,16 +97,25 @@ describe('open jobs', () => {
     }))
   })
 
+  // The row of the job `jobIds[at]`, which the call with the code `code`
+  // started.
+  const row = (jobIds: readonly string[], at: number, code: string, state: string, status: string): JobRow => ({ id: jobIds[at], state, title: `Job ${at + 1}`, tool: 'js_eval', label: jobCallLabel(code), status })
+
   // Sends the calls `calls` in the first round of a reply to `message`, and
-  // stops the reply once it sent the results. Gives the id of the job of
-  // each call.
-  async function stoppedReplyWithJobs (message: string, calls: Array<{ id: string, code: string, more?: Record<string, unknown> }>): Promise<string[]> {
+  // stops the reply once it sent the results: with the Stop button, or with
+  // Escape in the editor (`escape`). Gives the id of the job of each call.
+  async function stoppedReplyWithJobs (message: string, calls: Array<{ id: string, code: string, more?: Record<string, unknown> }>, { escape = false } = {}): Promise<string[]> {
     await submit(browser, message)
     const first = await chatRequest()
     sendToolCalls(first.reply, calls.map(({ id, code, more }) => evalCall(id, code, more)))
     const second = await chatRequest()
     const jobIds = calls.map(({ id }) => startedJob(second, id))
-    await pointerClick(browser, '.submit-button')
+    if (escape) {
+      await focusEditor(browser)
+      await browser.keys([Key.Escape])
+    } else {
+      await pointerClick(browser, '.submit-button')
+    }
     await endedReply(browser)
     return jobIds
   }
@@ -149,12 +161,11 @@ describe('open jobs', () => {
     await waitForValue(browser, 'the jobs tag once two jobs ended', tagText, '2 done · 1 running')
     expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.67 })
     await pointerClick(browser, '.jobs-tag')
-    const row = (at: number, code: string, state: string, status: string): JobRow => ({ id: jobIds[at], state, title: `Job ${at + 1}`, tool: 'js_eval', label: jobCallLabel(code), status })
-    const longRow = row(0, LONG_CODE, 'running', 'Running')
-    const failedRow = row(2, FAIL_CODE, 'failed', 'Failed · waits for a reply')
+    const longRow = row(jobIds, 0, LONG_CODE, 'running', 'Running')
+    const failedRow = row(jobIds, 2, FAIL_CODE, 'failed', 'Failed · waits for a reply')
     await waitForValue(browser, 'the rows once two jobs ended', jobRows, [
       longRow,
-      row(1, DONE_CODE, 'finished', 'Finished · waits for a reply'),
+      row(jobIds, 1, DONE_CODE, 'finished', 'Finished · waits for a reply'),
       failedRow,
     ])
     // The two jobs that ended deleted their run folders.
@@ -203,6 +214,56 @@ describe('open jobs', () => {
     expect(await jobRows()).toBeNull()
     await waitForValue(browser, 'the program of the long job runs', async () => processExists(program), false)
     await waitForValue(browser, 'run folders', () => filesIn(workRoot), [])
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  // The case of the user: Escape stops a reply, and the model of the reply
+  // to the next message cancels the jobs that it no longer needs. A named
+  // job that ended keeps its result, and stays done.
+  it('updates the jobs tag and its open popup at each job_cancel of the reply that took over the jobs of a reply stopped with Escape', async () => {
+    const jobIds = await stoppedReplyWithJobs('Run three.', [
+      { id: 'call_a', code: LONG_CODE, more: LONG_LIMIT },
+      { id: 'call_b', code: LONG_CODE, more: LONG_LIMIT },
+      { id: 'call_done', code: DONE_CODE },
+    ], { escape: true })
+    const [a, b, done] = jobIds
+    // A job of the result of a `job_cancel` call, as it is after the call.
+    const jobInfo = (id: string, number: number, code: string, status: JobInfo['status']): JobInfo => ({ id, tool: 'js_eval', status, delivered: false, elapsedMs: 0, state: '', call: { number, label: jobCallLabel(code) }, inputs: [] })
+    await waitForValue(browser, 'the jobs tag once one job ended', tagText, '1 done · 2 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.33 })
+    await waitForValue(browser, 'run folders of the jobs that run', async () => (await filesIn(workRoot)).length, 2)
+
+    await submit(browser, 'Only keep the second one.')
+    const third = await chatRequest()
+    await pointerClick(browser, '.jobs-tag')
+    const bRow = row(jobIds, 1, LONG_CODE, 'running', 'Running')
+    const doneRow = row(jobIds, 2, DONE_CODE, 'finished', 'Finished · waits for a reply')
+    await waitForValue(browser, 'the rows in the reply to the next message', jobRows, [row(jobIds, 0, LONG_CODE, 'running', 'Running'), bRow, doneRow])
+
+    sendToolCalls(third.reply, [openAiToolCall('call_cancel_a', 'job_cancel', { jobs: `${a} ${done}` })])
+    const fourth = await chatRequest()
+    expect(toolResult(fourth, 'call_cancel_a')).toBe(jobCancelText([jobInfo(a, 1, LONG_CODE, 'cancelled'), jobInfo(done, 3, DONE_CODE, 'finished')], [a], 1))
+    await waitForValue(browser, 'the rows after the first job_cancel', jobRows, [bRow, doneRow])
+    expect(await tagText()).toBe('1 done · 1 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.5 })
+    expect(await tagTooltip()).toBe('1 of 2 jobs done.\nOpen jobs of this tab: 1 running, 1 waiting for a reply.\nClick to see them, or to cancel them.')
+    await waitForValue(browser, 'run folders after the first job_cancel', async () => (await filesIn(workRoot)).length, 1)
+
+    sendToolCalls(fourth.reply, [openAiToolCall('call_cancel_b', 'job_cancel', { jobs: b })])
+    const fifth = await chatRequest()
+    expect(toolResult(fifth, 'call_cancel_b')).toBe(jobCancelText([jobInfo(b, 2, LONG_CODE, 'cancelled')], [b], 0))
+    await waitForValue(browser, 'the rows after the second job_cancel', jobRows, [doneRow])
+    expect(await tagText()).toBe('1 done')
+    expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
+    await waitForValue(browser, 'run folders after the second job_cancel', () => filesIn(workRoot), [])
+
+    // A reply that ends on its own ends its jobs: the tag goes, and the
+    // popup with it.
+    await sendChatReply(fifth.reply, CALLER.modelName)
+    await endedReply(browser, 3)
+    expect(await tagText()).toBeNull()
+    expect(await jobRows()).toBeNull()
+    await expectRunsEnded(setup)
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
