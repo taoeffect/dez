@@ -17,6 +17,7 @@
       "allow": [
         { "path": "$HOME/.config/dez" },
         { "path": "$HOME/.config/dez/apps/*" },
+        { "path": "$HOME/.config/dez/work/*" },
         { "path": "$RESOURCE/builtin-apps/*" }
       ]
     },

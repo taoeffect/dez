@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { appManifestText, MANIFEST_FILE, type AppManifest } from '../../src/model/tools/appManifest'
@@ -8,14 +7,14 @@ import { startApp, type RunningApp } from './harness/app'
 import { seedApp } from './harness/apps'
 import { consoleErrors, pointerClickAt, promptMessage, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, type Point } from './harness/dom'
 import { appFilePath, filesIn, seedAppState, writeTestFile } from './harness/fixtures'
+import { fakeOpener, openPathError, type FakeOpener } from './harness/opener'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { sbpCall } from './harness/thread'
 
 // Settings › Apps: the list of the apps of the user and of the built-in
 // apps, Open Folder, and the trash. Open Folder runs the real opener
-// plugin with its real scope: a fake `xdg-open`, first on the PATH of the
-// app, records each path that the plugin opens (the `open` crate tries
-// `xdg-open` first on Linux), and no file manager opens.
+// plugin with its real scope, and a fake `xdg-open` records each path
+// that it opens (`harness/opener.ts`).
 
 const NOTES: AppManifest = { name: 'notes', description: 'Keeps notes.', kind: 'ui' }
 const SUM: AppManifest = { name: 'sum', description: 'Adds numbers.', kind: 'script' }
@@ -36,8 +35,7 @@ interface ShownRow {
 describe('Settings › Apps', () => {
   let app: RunningApp
   let browser: E2EBrowser
-  let fakeBin: string
-  let openedLog: string
+  let opener: FakeOpener
   let appsDir: string
   let builtInDir: string
 
@@ -92,32 +90,9 @@ describe('Settings › Apps', () => {
     })
   }
 
-  async function openedPaths (): Promise<string[]> {
-    return fs.existsSync(openedLog) ? fs.readFileSync(openedLog, 'utf8').split('\n').filter((line) => line !== '') : []
-  }
-
-  // A call of the opener plugin with `target`, as the page of Dez can make
-  // one: the scope of the capabilities decides. Gives the error text, or
-  // null when the plugin opened the path.
-  async function openPathError (target: string): Promise<string | null> {
-    return browser.execute(async (wanted: string) => {
-      const internals = Reflect.get(window, '__TAURI_INTERNALS__') as {
-        invoke: (command: string, args: Record<string, unknown>) => Promise<unknown>
-      }
-      try {
-        await internals.invoke('plugin:opener|open_path', { path: wanted })
-        return null
-      } catch (error) {
-        return String(error)
-      }
-    }, target)
-  }
-
   beforeAll(async () => {
-    fakeBin = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dez-e2e-opener-'))
-    openedLog = path.join(fakeBin, 'opened.txt')
-    fs.writeFileSync(path.join(fakeBin, 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${openedLog}'\n`, { mode: 0o755 })
-    app = await startApp({ env: { PATH: `${fakeBin}:${process.env.PATH ?? ''}` } })
+    opener = await fakeOpener()
+    app = await startApp({ env: opener.env })
     try {
       await seedAppState(app.home)
       appsDir = appFilePath(app.home, 'apps')
@@ -149,7 +124,7 @@ describe('Settings › Apps', () => {
   afterAll(async () => {
     await destroySession(browser)
     await app?.stop()
-    await fs.promises.rm(fakeBin, { recursive: true, force: true })
+    await opener?.remove()
   })
 
   it('lists the apps of the user, then the built-in apps, each with its kind, description, and size; only an app of the user has a trash', async () => {
@@ -177,14 +152,15 @@ describe('Settings › Apps', () => {
 
   it('opens the folder of an app of the user and of a built-in app, and the opener takes no other path', async () => {
     await clickPart(rowPart('notes', '.app-open'))
-    await waitForValue(browser, 'the opened folders', openedPaths, [path.join(appsDir, 'notes')])
+    await waitForValue(browser, 'the opened folders', opener.openedPaths, [path.join(appsDir, 'notes')])
     await clickPart(rowPart('dez-beats', '.app-open'))
-    await waitForValue(browser, 'the opened folders', openedPaths, [path.join(appsDir, 'notes'), path.join(builtInDir, 'dez-beats')])
+    await waitForValue(browser, 'the opened folders', opener.openedPaths, [path.join(appsDir, 'notes'), path.join(builtInDir, 'dez-beats')])
 
-    // The scope of the opener: the Dez folder and the folder of each app,
-    // and nothing below or beside them. A link in the folder of the apps
-    // goes to its target, which is outside the scope. Each path is there,
-    // so only the scope refuses it.
+    // The scope of the opener: the Dez folder, the folder of each app, and
+    // the work folder of each conversation (tests/e2e/tab-menu.e2e.ts), and
+    // nothing below or beside them. A link in the folder of the apps goes
+    // to its target, which is outside the scope. Each path is there, so
+    // only the scope refuses it.
     const outside = path.join(app.home, 'outside')
     fs.mkdirSync(outside)
     fs.symlinkSync(outside, path.join(appsDir, 'escape'))
@@ -198,9 +174,9 @@ describe('Settings › Apps', () => {
       path.dirname(builtInDir),
     ]) {
       expect(fs.existsSync(refused), refused).toBe(true)
-      expect(await openPathError(refused), refused).toMatch(/^Not allowed to open path /)
+      expect(await openPathError(browser, refused), refused).toMatch(/^Not allowed to open path /)
     }
-    expect(await openedPaths()).toStrictEqual([path.join(appsDir, 'notes'), path.join(builtInDir, 'dez-beats')])
+    expect(await opener.openedPaths()).toStrictEqual([path.join(appsDir, 'notes'), path.join(builtInDir, 'dez-beats')])
   })
 
   it('deletes an app of the user only after a Yes, and keeps the focus in the list', async () => {

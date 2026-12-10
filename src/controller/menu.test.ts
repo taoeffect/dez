@@ -63,6 +63,9 @@ sbp('sbp/selectors/register', {
   'dez.controller/revealConversation' (tabId: string): void {
     tabCalls.push(`reveal ${tabId}`)
   },
+  'dez.controller/openAppFolder' ({ conversation }: { conversation?: string }): void {
+    tabCalls.push(`open the work folder of ${conversation}`)
+  },
   'dez.controller/deleteConversation' (id: string, { confirmTitle }: { confirmTitle?: string }): void {
     tabCalls.push(`delete ${id}, asking of "${confirmTitle}"`)
   },
@@ -157,7 +160,7 @@ describe('dez.controller/menu/popupTab', () => {
     return native.menus[0].items.map(({ text, item, enabled }) => ({ text: item === 'Separator' ? '—' : text, enabled: enabled ?? true }))
   }
 
-  it('reveals the file of the tab and deletes its conversation after a question', async () => {
+  it('reveals the file of the tab, opens its work folder, and deletes its conversation after a question', async () => {
     conversations.set('tab-2', { id: 'c-2', title: 'Trip notes' })
 
     await sbp('dez.controller/menu/popupTab', 'tab-2')
@@ -165,21 +168,38 @@ describe('dez.controller/menu/popupTab', () => {
     expect(native.menus[0].popups).toBe(1)
     expect(itemTexts()).toEqual([
       { text: 'Reveal in File Manager', enabled: true },
+      { text: 'Open Work Folder', enabled: true },
       { text: '—', enabled: true },
       { text: 'Delete…', enabled: true },
     ])
     native.menus[0].items[0].action?.('reveal')
-    native.menus[0].items[2].action?.('delete')
-    expect(tabCalls).toEqual(['reveal tab-2', 'delete c-2, asking of "Trip notes"'])
+    native.menus[0].items[1].action?.('open')
+    native.menus[0].items[3].action?.('delete')
+    expect(tabCalls).toEqual(['reveal tab-2', 'open the work folder of c-2', 'delete c-2, asking of "Trip notes"'])
   })
 
-  it('disables both items for a tab with no text, which has no file', async () => {
+  it('disables every item for a tab with no text, which has no file', async () => {
     await sbp('dez.controller/menu/popupTab', 'tab-1')
 
     expect(itemTexts()).toEqual([
       { text: 'Reveal in File Manager', enabled: false },
+      { text: 'Open Work Folder', enabled: false },
       { text: '—', enabled: true },
       { text: 'Delete…', enabled: false },
+    ])
+  })
+
+  it('disables Open Work Folder for a conversation id that can name no folder', async () => {
+    // Only a hand edit of app_state.json gives a tab such an id.
+    conversations.set('tab-3', { id: 'c 3', title: 'Odd id' })
+
+    await sbp('dez.controller/menu/popupTab', 'tab-3')
+
+    expect(itemTexts()).toEqual([
+      { text: 'Reveal in File Manager', enabled: true },
+      { text: 'Open Work Folder', enabled: false },
+      { text: '—', enabled: true },
+      { text: 'Delete…', enabled: true },
     ])
   })
 

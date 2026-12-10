@@ -294,8 +294,11 @@ function onOverlayClick(event: MouseEvent) {
               tells you, and it stays until a save of that conversation works. The text stays in
               the tab, and File › Save As Markdown… saves a copy in another folder.
               A context click on a tab shows Reveal in File Manager, which shows the file of its
-              conversation, and Delete…, which deletes the conversation after a question. A tab
-              with no text has no file, so neither is available for it. Close Tab
+              conversation, Open Work Folder, which opens the work folder of its conversation (see
+              The work folder on the
+              <button type="button" class="help-link" @click="page = 'assets'">Assets</button> page),
+              and Delete…, which deletes the conversation after a question. A tab with no text has
+              no file, so none of them is available for it. Close Tab
               (<kbd>{{ keys.closeTab }}</kbd>) first closes an open panel, as Escape does. Else it
               saves the conversation, then closes the tab. When the save fails, Dez asks whether to
               close the tab anyway.
@@ -727,7 +730,10 @@ function onOverlayClick(event: MouseEvent) {
               <button type="button" class="help-link" @click="page = 'apps'">Apps</button> page) and
               the <code>apps</code> tool read and write it. The <code>video</code> tool reads a copy
               of a file of it, and it can put the new files of a run there in place of the reply, at
-              most {{ MAX_SAVED_WORK_FILES_TEXT }} in one call.
+              most {{ MAX_SAVED_WORK_FILES_TEXT }} in one call. Open Work Folder of the context menu
+              of a tab opens the work folder of its conversation in your file manager. Dez makes the
+              folder first when the conversation has none yet, so you can put files there for the
+              code of its runs.
             </p>
             <p>
               Paste or drop a data file ({{ DATA_FILE_ENDINGS }}, at most

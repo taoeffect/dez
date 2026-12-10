@@ -159,7 +159,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/notifications.ts`, `view/sound.ts`, `assets/sounds/`: the reply-end alerts (sound, system notification).
 - `controller/diagnostics/`: `dez.diagnostics/*`: sanitized probes, and the developer's request log (`requestLog.ts`).
 - `model/shortcuts.ts`: the editable shortcut registry; user overrides are in the settings store.
-- `controller/menu.ts`: the native menubar and the context menus (Tauri only; the asset menu has Reveal in File Manager and Export; the tab menu has Reveal in File Manager and Delete…). `view/composables/useKeyboardShortcuts.ts`: app keys.
+- `controller/menu.ts`: the native menubar and the context menus (Tauri only; the asset menu has Reveal in File Manager and Export; the tab menu has Reveal in File Manager, Open Work Folder, and Delete…). `view/composables/useKeyboardShortcuts.ts`: app keys.
 - `controller/window.ts`, `windowFit.ts`: restore and save the window size and position.
 - `view/app/AppLayout.vue`: layout and bottom bar (`ModelSelector.vue`, `view/thread/UsageLabel.vue`, `view/thread/JobsButton.vue`, `view/thread/SubmitButton.vue`, `view/thread/IncognitoButton.vue`, the Help button).
 - `view/thread/UsageLabel.vue`, `tokenLabel.ts`, `costLabel.ts`, `moneyLimitLabel.ts`: the token count, the cost, and the money limit (with its popup) of the active tab's conversation.

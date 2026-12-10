@@ -1,10 +1,12 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { ConversationData } from '../../src/model/persistence/types'
 import { startApp, type RunningApp } from './harness/app'
 import { consoleErrors, pointerClick, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { appFilePath, conversationFilePath, filesIn, savedTextCount, seedAppState, writeTestFile } from './harness/fixtures'
 import { menuRecord, recordAssetMenus, recordTabMenus, resetMenuRecord, resetTabMenuRecord, tabMenuRecord } from './harness/menus'
+import { fakeOpener, openPathError, type FakeOpener } from './harness/opener'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { activeTabId, focusEditor, newTab, sbpCall } from './harness/thread'
 
@@ -14,16 +16,21 @@ import { activeTabId, focusEditor, newTab, sbpCall } from './harness/thread'
 // not the active tab, and switches no tab. WebDriver cannot drive the
 // native menu (`harness/menus.ts`), so the spec calls what its items call:
 // Reveal in File Manager saves the conversation first, then shows its
-// file; Delete… asks first, and deletes the file and the work folder of
-// the conversation, and closes its tab (`src/controller/tabs.ts`).
+// file; Open Work Folder makes the work folder of the conversation when it
+// is missing, then opens it with the real opener plugin and its real
+// scope, and a fake `xdg-open` records each path that it opens
+// (`harness/opener.ts`); Delete… asks first, and deletes the file and the
+// work folder of the conversation, and closes its tab
+// (`src/controller/tabs.ts`, `src/controller/utils.ts`).
 // `src/controller/menu.test.ts` covers the items of the menu, and that
-// both are disabled for a tab with no text.
+// they are disabled for a tab with no text.
 //
 // One app session serves the whole file. Each test makes its own tabs.
 
 describe('tab menu', () => {
   let app: RunningApp
   let browser: E2EBrowser
+  let opener: FakeOpener
 
   async function tabIds (): Promise<string[]> {
     const tabs = await sbpCall(browser, 'dez.model/tabs/list') as Array<{ id: string }>
@@ -81,7 +88,8 @@ describe('tab menu', () => {
   }
 
   beforeAll(async () => {
-    app = await startApp()
+    opener = await fakeOpener()
+    app = await startApp({ env: opener.env })
     try {
       await seedAppState(app.home)
       browser = await createSession(app.binary, app.port)
@@ -109,6 +117,7 @@ describe('tab menu', () => {
   afterAll(async () => {
     if (browser) await destroySession(browser)
     await app?.stop()
+    await opener?.remove()
   })
 
   it('asks for the menu of the tab under a right-click, also of a tab that is not active, and switches no tab', async () => {
@@ -134,6 +143,24 @@ describe('tab menu', () => {
     const file = conversationFilePath(app.home, data.id)
     expect(await tabMenuRecord(browser)).toStrictEqual({ tabs: [], reveals: [file] })
     expect(await fs.promises.readFile(file, 'utf8')).toContain('Words to reveal and more')
+  })
+
+  it('opens the work folder of the conversation of the tab, which Dez makes first, and the opener takes no path below or above it', async () => {
+    const { data } = await savedTab('Words with a work folder')
+    const workFolder = appFilePath(app.home, 'work', data.id)
+    expect(fs.existsSync(workFolder)).toBe(false)
+
+    await sbpCall(browser, 'dez.controller/openAppFolder', { conversation: data.id })
+    expect(fs.statSync(workFolder).isDirectory()).toBe(true)
+    await waitForValue(browser, 'the opened folders', opener.openedPaths, [workFolder])
+
+    // Each path is there, so only the scope refuses it.
+    await writeTestFile(path.join(workFolder, 'data-1.csv'), Buffer.from('a,b\n1,2\n'))
+    fs.mkdirSync(path.join(workFolder, 'frames'))
+    for (const refused of [appFilePath(app.home, 'work'), path.join(workFolder, 'data-1.csv'), path.join(workFolder, 'frames')]) {
+      expect(await openPathError(browser, refused), refused).toMatch(/^Not allowed to open path /)
+    }
+    expect(await opener.openedPaths()).toStrictEqual([workFolder])
   })
 
   it('deletes the conversation of the tab after a question: Cancel keeps it, Delete deletes its file and its work folder and closes its tab', async () => {

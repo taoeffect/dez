@@ -1,6 +1,7 @@
 import sbp from '@sbp/sbp'
 import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { appNamed } from '../model/tools/appsTool'
+import { conversationWorkFolder } from '../model/tools/conversationWork'
 import { errorText, rawErrorText } from '../utils/errorText'
 import { pathWithTilde } from '../utils/homePath'
 import type { AppFileRoot } from './nativeTypes'
@@ -32,17 +33,27 @@ export default sbp('sbp/selectors/register', {
     })
   },
 
-  // Opens the Dez folder in the file manager of the system, or with `app`
-  // the folder of that app (Settings › Apps): an app of the user is in
-  // `apps/`, and a built-in app in the folder of the program. The
-  // capabilities allow `openPath` only on these folders
-  // (`opener:allow-open-path` in src-tauri/capabilities/default.json), and
-  // the plugin refuses a path that is a link to another place.
-  // `get_app_dir` creates ~/.config/dez if it is missing.
-  async 'dez.controller/openAppFolder' ({ app }: { app?: string } = {}): Promise<void> {
+  // Opens a folder of Dez in the file manager of the system: the Dez
+  // folder; with `app`, the folder of that app (Settings › Apps): an app of
+  // the user is in `apps/`, and a built-in app in the folder of the
+  // program; with `conversation`, the work folder of that conversation
+  // (Open Work Folder of the tab menu). Dez makes a missing work folder
+  // first: a conversation whose code never ran has none yet, and the user
+  // can put files there for its runs. The capabilities allow `openPath`
+  // only on these folders (`opener:allow-open-path` in
+  // src-tauri/capabilities/default.json), and the plugin refuses a path
+  // that is a link to another place. `get_app_dir` creates ~/.config/dez
+  // if it is missing.
+  async 'dez.controller/openAppFolder' ({ app, conversation }: { app?: string, conversation?: string } = {}): Promise<void> {
     let folder: string | null = null
     try {
-      if (app === undefined) {
+      if (conversation !== undefined) {
+        const work = conversationWorkFolder(conversation)
+        // The tab menu disables its item for an id that names no folder.
+        if (work === null) return
+        folder = `${await sbp('dez.native/getAppDir') as string}/${work}`
+        await sbp('dez.native/createFolder', work)
+      } else if (app === undefined) {
         folder = await sbp('dez.native/getAppDir') as string
       } else {
         const path = appNamed(app)
@@ -50,7 +61,7 @@ export default sbp('sbp/selectors/register', {
       }
       await openPath(folder)
     } catch (error) {
-      if (app === undefined) {
+      if (app === undefined && conversation === undefined) {
         console.error('Failed to open the Dez folder:', error)
         sbp('dez.ui/toast', 'app-global', {
           title: 'Could not open the Dez folder',
@@ -59,9 +70,18 @@ export default sbp('sbp/selectors/register', {
         })
         return
       }
-      console.error(`Failed to open the folder of the app ${JSON.stringify(app)}:`, error)
       // The path tells the user where to find the folder by hand.
       const place = folder === null ? '' : ` It is at ${sbp('dez.controller/displayPath', folder) as string}.`
+      if (conversation !== undefined) {
+        console.error('Failed to open the work folder of a conversation:', error)
+        sbp('dez.ui/toast', 'app-global', {
+          title: 'Could not open the work folder',
+          message: errorText(`The system did not make the work folder of the conversation, or did not open it in a file manager. The details tell why. Open it by hand.${place}`, rawErrorText(error)),
+          variant: 'error',
+        })
+        return
+      }
+      console.error(`Failed to open the folder of the app ${JSON.stringify(app)}:`, error)
       sbp('dez.ui/toast', 'app-global', {
         title: `Could not open the folder of the app ${app}`,
         message: errorText(`The system did not open the folder of the app in a file manager. Open it by hand.${place}`, rawErrorText(error)),

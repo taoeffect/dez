@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { AssetExport } from '../model/chat/assetExport'
 import type { ConversationInfo } from '../model/state'
 import { currentShortcutPlatform, findShortcut, shortcutAccelerator, type Shortcut, type ShortcutId } from '../model/shortcuts'
+import { conversationWorkFolder } from '../model/tools/conversationWork'
 import { isMacPlatform } from '../utils/platform'
 import { DEZ_REPO_URL } from '../utils/dezLinks'
 import dezIconUrl from '../../src-tauri/icons/128x128.png'
@@ -372,20 +373,27 @@ export default sbp('sbp/selectors/register', {
 
   // The context menu of a tab, at the pointer. "Reveal in File Manager"
   // shows the file of the conversation of the tab
-  // (`dez.controller/revealConversation`), and "Delete…" deletes the
-  // conversation after a question (`dez.controller/deleteConversation`).
-  // Both act on the tab of the click, also when it is not the active tab:
-  // a context click switches no tab. A tab with no text has no file, so
-  // both items are disabled for it. Without Tauri there is no menu, as with
-  // `popupAsset`.
+  // (`dez.controller/revealConversation`), "Open Work Folder" opens its
+  // work folder (`dez.controller/openAppFolder`), and "Delete…" deletes
+  // the conversation after a question (`dez.controller/deleteConversation`).
+  // They act on the tab of the click, also when it is not the active tab:
+  // a context click switches no tab. A tab with no text has no file, and
+  // its close deletes its work folder, so every item is disabled for it.
+  // Open Work Folder is also disabled for a conversation id that names no
+  // folder (`conversationWorkFolder`). Without Tauri there is no menu, as
+  // with `popupAsset`.
   'dez.controller/menu/popupTab' (tabId: string): Promise<void> {
     if (!isTauri()) return Promise.resolve()
     const conversation = sbp('dez.model/tabs/conversationInfo', tabId) as ConversationInfo | null
+    const openWork = 'Open Work Folder'
     const remove = 'Delete…'
     return popupContextMenu('tab', conversation === null
-      ? [{ text: REVEAL_ITEM, enabled: false }, SEPARATOR, { text: remove, enabled: false }]
+      ? [{ text: REVEAL_ITEM, enabled: false }, { text: openWork, enabled: false }, SEPARATOR, { text: remove, enabled: false }]
       : [
           { text: REVEAL_ITEM, action: () => void sbp('dez.controller/revealConversation', tabId) },
+          conversationWorkFolder(conversation.id) === null
+            ? { text: openWork, enabled: false }
+            : { text: openWork, action: () => void sbp('dez.controller/openAppFolder', { conversation: conversation.id }) },
           SEPARATOR,
           { text: remove, action: () => void sbp('dez.controller/deleteConversation', conversation.id, { confirmTitle: conversation.title }) },
         ])
