@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
 import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
+import { FONT_PREVIEW_CACHE_FOLDER } from '../../model/chat/fontPreviews'
 import { FONT_FILE_ENDINGS_TEXT, MAX_FONT_FILE_BYTES, STORED_FONT_FOLDER } from '../../model/chat/fontTags'
 import { IMAGE_FOLDERS } from '../../model/chat/images'
 import { MEDIA_TEMP_LIFETIME_MS } from '../../model/chat/mediaFiles'
@@ -177,8 +178,9 @@ const keys = computed(() => ({
 
 // The Dez folder, Dez's cache folder (which the bundled programs can open),
 // the folder of the temp copies of clips, the folder of the run folders of
-// the bundled programs, the folder of the apps, and the folder of the work
-// folders of the conversations, as the Assets page and the Apps page show
+// the bundled programs, the folder of the kept pictures of the font cards,
+// the folder of the apps, and the folder of the work folders of the
+// conversations, as the Assets page, the Fonts page, and the Apps page show
 // them (`~` for the home folder). The cache folder differs by system, so
 // the page reads the folders and spells none. Null until the read ends,
 // and for a folder that cannot be read: the page then names the folder
@@ -187,6 +189,7 @@ const appDir = ref<string | null>(null)
 const cacheDir = ref<string | null>(null)
 const tempDir = ref<string | null>(null)
 const runFoldersDir = ref<string | null>(null)
+const fontPreviewsDir = ref<string | null>(null)
 const appsDir = ref<string | null>(null)
 const workFoldersDir = ref<string | null>(null)
 
@@ -203,6 +206,7 @@ onMounted(async () => {
   cacheDir.value = cache
   tempDir.value = cache === null ? null : `${cache}/${MEDIA_CACHE_FOLDER}`
   runFoldersDir.value = cache === null ? null : `${cache}/${WORK_ROOT}`
+  fontPreviewsDir.value = cache === null ? null : `${cache}/${FONT_PREVIEW_CACHE_FOLDER}`
   appsDir.value = app === null ? null : `${app}/${APPS_ROOT.file}`
   workFoldersDir.value = app === null ? null : `${app}/${CONVERSATION_WORK_ROOT}`
 })
@@ -709,9 +713,11 @@ function onOverlayClick(event: MouseEvent) {
                 Click Delete Unreferenced Files in Settings › General. Dez finds the stored files
                 that no conversation uses, and deletes them after you say yes. It also deletes the
                 work folders of the conversations that are gone, and in the cache folder, the
-                temporary copies of clips that no conversation uses, and the run folders and
-                downloads that Dez did not finish. It never deletes an app: Delete Unreferenced Apps
-                does that (see the
+                temporary copies of clips that no conversation uses, the pictures of the font cards
+                of fonts that no conversation uses or that this version of Dez does not use (see the
+                <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button>
+                page), and the run folders and downloads that Dez did not finish. It never deletes an
+                app: Delete Unreferenced Apps does that (see the
                 <button type="button" class="help-link" @click="page = 'apps'">Apps</button>
                 page).
               </li>
@@ -730,8 +736,10 @@ function onOverlayClick(event: MouseEvent) {
 
           <!-- This page tells the user the rules of the fonts: the fonts that
                Dez ships (their cards come from src-tauri/fonts/manifest.json,
-               src/view/help/shippedFontCards.ts), and the fonts of the user
-               (src/model/chat/fontTags.ts, src/view/editor/imageInsert.ts).
+               src/view/help/shippedFontCards.ts), the fonts of the user
+               (src/model/chat/fontTags.ts, src/view/editor/imageInsert.ts),
+               and the kept pictures of the cards and their deletes
+               (src/model/chat/fontPreviews.ts, unusedFiles.ts).
                A change to one of those rules must change this text too. -->
           <section v-if="page === 'fonts'" class="help-page help-page--fonts">
             <p>
@@ -757,6 +765,17 @@ function onOverlayClick(event: MouseEvent) {
               the name of its file. Its card shows a line of the font; point at the card to see its
               id and its facts. The magnifier of the card shows the whole font, and the trash
               deletes the font and its file.
+            </p>
+            <p>
+              Dez draws the line of the card and the whole font of the magnifier one time, and
+              keeps these pictures in
+              <code v-if="fontPreviewsDir">{{ fontPreviewsDir }}</code><template v-else>the cache folder of the system</template>,
+              so that it does not draw them again at its next start. The trash of the font deletes
+              its pictures too. Delete Unreferenced Files (see the
+              <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
+              page) deletes the pictures of a font that no conversation uses, and the pictures that
+              this version of Dez does not use. Dez keeps no such file for the fonts that come with
+              Dez.
             </p>
             <p>
               To use your font, name it by its id, for example: <code>Write the title of @a in
