@@ -169,6 +169,21 @@ describe('app state persistence format', () => {
     expect(parseSize(null)).toStrictEqual(defaultSize)
   })
 
+  it('rounds a hand-edited jobsPanelSize and raises it to the minimum, and reads a bad one as the default', () => {
+    const parseSize = (value: unknown) => parseAppStateJson(JSON.stringify({ jobsPanelSize: value })).jobsPanelSize
+    const defaultSize = { width: 440, maxHeight: 480 }
+    expect(parseAppStateJson('{}').jobsPanelSize).toStrictEqual(defaultSize)
+    expect(parseAppStateJson(serializeAppStateJson({ jobsPanelSize: { width: 600, maxHeight: 300 } })).jobsPanelSize)
+      .toStrictEqual({ width: 600, maxHeight: 300 })
+    expect(parseSize({ width: 360.4, maxHeight: 279.5 })).toStrictEqual({ width: 360, maxHeight: 280 })
+    expect(parseSize({ width: 100, maxHeight: 40 })).toStrictEqual({ width: 320, maxHeight: 260 })
+    expect(parseAppStateJson('{ "jobsPanelSize": { "width": 500, "maxHeight": 1e400 } }').jobsPanelSize).toStrictEqual(defaultSize)
+    expect(parseSize({ width: 500, maxHeight: null })).toStrictEqual(defaultSize)
+    expect(parseSize({ width: '500', maxHeight: 500 })).toStrictEqual(defaultSize)
+    expect(parseSize({ width: 500 })).toStrictEqual(defaultSize)
+    expect(parseSize(null)).toStrictEqual(defaultSize)
+  })
+
   it('rounds and clamps a hand-edited editorFontSize, and ignores a bad type', () => {
     const parseFontSize = (value: unknown) => parseAppStateJson(JSON.stringify({ editorFontSize: value })).editorFontSize
     expect(parseAppStateJson('{}').editorFontSize).toBe(15)
@@ -434,13 +449,27 @@ describe('open jobs in app state', () => {
     expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...job, cost: undefined, providerJob: undefined }] } })
   })
 
-  it('keeps the start, the end, and the status of a job, and drops only that field when it is bad', () => {
-    const timed = { ...job, startedAt: 1_700_000_000_000, endedAt: 1_700_000_005_000, status: 'timed out' }
+  it('keeps the start, the end, and the request of a job, and drops only that field when it is bad', () => {
+    const timed = { ...job, startedAt: 1_700_000_000_000, endedAt: 1_700_000_005_000, request: { prompt: 'make a video of @3', parameters: { duration: '5s', fps: 24, loop: false } } }
     expect(parseOpenJobs({ conversation: { jobs: [timed] } })).toStrictEqual({ conversation: { jobs: [timed] } })
 
-    // A job that a cancel ended has no result, so no record holds its status.
-    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...timed, startedAt: 'today' }, { ...timed, id: 'j-efgh', number: 2, endedAt: -1 }, { ...timed, id: 'j-ijkl', number: 3, status: 'cancelled' }] } })
-    expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...timed, startedAt: undefined }, { ...timed, id: 'j-efgh', number: 2, endedAt: undefined }, { ...timed, id: 'j-ijkl', number: 3, status: undefined }] } })
+    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...timed, startedAt: 'today' }, { ...timed, id: 'j-efgh', number: 2, endedAt: -1 }, { ...timed, id: 'j-ijkl', number: 3, request: { prompt: 7, parameters: {} } }] } })
+    expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...timed, startedAt: undefined }, { ...timed, id: 'j-efgh', number: 2, endedAt: undefined }, { ...timed, id: 'j-ijkl', number: 3, request: undefined }] } })
+  })
+
+  // An older Dez saved the status of an ended job, which no reader needs
+  // any more.
+  it('drops only a bad parameter value of a request, keeps a __proto__ parameter as a plain key, and drops the status of an older record', () => {
+    const parsed = parseAppStateJson(`{ "openJobs": { "c": { "jobs": [${JSON.stringify({ ...job, status: 'finished', request: { prompt: 'p', parameters: { size: ['a'], steps: 30, blank: '' } } }).replace('"size"', '"__proto__"')}] } } }`).openJobs ?? {}
+    const parameters = parsed.c?.jobs?.[0].request?.parameters ?? {}
+
+    expect(parsed.c?.jobs?.[0]).toStrictEqual({ ...job, request: { prompt: 'p', parameters: { steps: 30 } } })
+    expect(Object.getPrototypeOf(parameters)).toBe(Object.prototype)
+    expect(Object.keys(parameters)).toEqual(['steps'])
+
+    const proto = parseAppStateJson(`{ "openJobs": { "c": { "jobs": [${JSON.stringify({ ...job, request: { prompt: 'p', parameters: { size: 'big' } } }).replace('"size"', '"__proto__"')}] } } }`).openJobs?.c?.jobs?.[0].request?.parameters ?? {}
+    expect(Object.getPrototypeOf(proto)).toBe(Object.prototype)
+    expect(Object.keys(proto)).toEqual(['__proto__'])
   })
 
   it('gives no key to a conversation with nothing left, and keeps the jobs when only the media reply is bad', () => {

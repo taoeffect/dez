@@ -14,6 +14,10 @@ export interface TabPopupParts {
    *  do nothing more; else a press outside or a switch of the active tab
    *  closed it. */
   close: (byEscape: boolean) => void
+  /** Whether a press on `target`, out of `area`, is still for the popup:
+   *  in a layer of the popup that is not in its area (the preview box of a
+   *  chip of the jobs popup). */
+  keeps?: (target: EventTarget | null) => boolean
 }
 
 /** The close rules of a popup of the bottom bar that works on the tab that
@@ -21,17 +25,19 @@ export interface TabPopupParts {
  *  Escape, and a switch of the active tab close it.
  *
  *  A layer over the whole window (`isWindowCovered`: the confirm prompt,
- *  Settings, History, Help) gets the presses and Escape first: the popup
- *  stays open under it, as the user cannot see it. The image zoom of the
- *  conversation is under the popup, so the popup gets Escape before it.
+ *  the request dialog of a job, Settings, History, Help) gets the presses
+ *  and Escape first: the popup stays open under it, as the user cannot see
+ *  it. The image zoom of the conversation is under the popup, so the popup
+ *  gets Escape before it.
  *
  *  Escape gives the keyboard to the editor when it was in the area: the
  *  close removes the focused element of the popup. */
-export function useTabPopup({ area, tabId, close }: TabPopupParts): void {
+export function useTabPopup({ area, tabId, close, keeps }: TabPopupParts): void {
   const { activeTabId } = useModelState()
 
   function onMousedown(event: MouseEvent): void {
-    if (tabId.value && !isWindowCovered() && !area.value?.contains(event.target as Node)) close(false)
+    if (!tabId.value || isWindowCovered() || area.value?.contains(event.target as Node) || keeps?.(event.target)) return
+    close(false)
   }
 
   // On `document` in the capture phase, as the popups of ModelSelector.vue:

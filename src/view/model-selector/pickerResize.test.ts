@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { JOBS_PANEL_SIZE_MIN } from '../../model/jobsPanelSize'
 import { MODEL_PICKER_SIZE_DEFAULT } from '../../model/modelPickerSize'
 import { draggedPickerSize, fitPickerSize, pickerRoom, type BoxSize, type PickerDragStart, type PickerEdge } from './pickerResize'
 
@@ -21,6 +22,17 @@ function panelStart (
   size: BoxSize = { width: 250, maxHeight: Infinity },
 ): PickerDragStart {
   return { edge, rendered, size, room, min: { width: 250, maxHeight: 160 }, noLimitAtRoomTop: true }
+}
+
+// The start of a drag of the jobs popup, which keeps its right edge where
+// it is (the anchor `right`): its edges are the top, the left, and the top
+// left corner.
+function jobsStart (
+  edge: PickerEdge,
+  rendered = { width: 440, height: 480 },
+  size: BoxSize = { width: 440, maxHeight: 480 },
+): PickerDragStart {
+  return { edge, rendered, size, room, min: JOBS_PANEL_SIZE_MIN, noLimitAtRoomTop: false }
 }
 
 describe('draggedPickerSize', () => {
@@ -99,10 +111,38 @@ describe('draggedPickerSize of a box with no height limit', () => {
   })
 })
 
+describe('draggedPickerSize of a box with the anchor right', () => {
+  it('makes the box wider for a move to the left of the left edge or the top left corner', () => {
+    expect(draggedPickerSize(jobsStart('left'), -100, -40)).toStrictEqual({ width: 540, maxHeight: 480 })
+    expect(draggedPickerSize(jobsStart('left'), 60, 0)).toStrictEqual({ width: 380, maxHeight: 480 })
+    expect(draggedPickerSize(jobsStart('corner-left'), -100, -80)).toStrictEqual({ width: 540, maxHeight: 560 })
+    expect(draggedPickerSize(jobsStart('corner-left'), 30, 40)).toStrictEqual({ width: 410, maxHeight: 440 })
+    expect(draggedPickerSize(jobsStart('top'), -50, -20)).toStrictEqual({ width: 440, maxHeight: 500 })
+  })
+
+  it('stays between its minimum and the room', () => {
+    expect(draggedPickerSize(jobsStart('corner-left'), 1000, 1000)).toStrictEqual({ width: 320, maxHeight: 260 })
+    expect(draggedPickerSize(jobsStart('corner-left'), -1000, -1000)).toStrictEqual({ width: 1000, maxHeight: 700 })
+  })
+
+  // A short list: the popup is 300 px tall under a limit of 480. A narrow
+  // window draws the stored width of 440 at the room's 400 px.
+  it('keeps the stored size when a short list or a small window stops a move up and to the left', () => {
+    const stopped = { ...jobsStart('corner-left', { width: 400, height: 300 }), room: { width: 400, height: 700 } }
+    expect(draggedPickerSize(stopped, -30, -100)).toStrictEqual({ width: 440, maxHeight: 480 })
+    expect(draggedPickerSize(stopped, 30, 20)).toStrictEqual({ width: 370, maxHeight: 280 })
+  })
+})
+
 describe('pickerRoom', () => {
-  it('leaves the margin at the top and right edges of the window, in whole px', () => {
-    expect(pickerRoom({ left: 8, bottom: 668 }, 900)).toStrictEqual({ width: 884, height: 660 })
-    expect(pickerRoom({ left: 8.5, bottom: 668.6 }, 900)).toStrictEqual({ width: 883, height: 660 })
+  it('leaves the margin at the top and right edges of the window for the anchor left, in whole px', () => {
+    expect(pickerRoom({ left: 8, right: 400, bottom: 668 }, 900, 'left')).toStrictEqual({ width: 884, height: 660 })
+    expect(pickerRoom({ left: 8.5, right: 400, bottom: 668.6 }, 900, 'left')).toStrictEqual({ width: 883, height: 660 })
+  })
+
+  it('leaves the margin at the top and left edges of the window for the anchor right, in whole px', () => {
+    expect(pickerRoom({ left: 500, right: 900, bottom: 668 }, 1200, 'right')).toStrictEqual({ width: 892, height: 660 })
+    expect(pickerRoom({ left: 500, right: 900.6, bottom: 668.6 }, 1600, 'right')).toStrictEqual({ width: 892, height: 660 })
   })
 })
 

@@ -27,7 +27,7 @@ import { brightnessPlan, contrastPlan, convertPlan, cropPlan, flipPlan, IMAGE_TO
 import { cancelledJobIds, isIntermediate, jobCancelText, jobInspectText, jobResultText, jobsListText, jobStartedText, jobsWaitText, unknownJobText, waitedJobIds, type AwaitedJob, type JobResult } from '../model/tools/jobs'
 import { namedModelTarget, parameterValuesArgument, type ModelTarget } from '../model/tools/modelArguments'
 import { modelCost, modelInfoSelection, modelInfoText, modelInfoTarget, type ModelInfoFacts } from '../model/tools/modelInfo'
-import { invocationInputsText, invocationLabel, MODEL_INVOKE_TOOL, modelInvocation } from '../model/tools/modelInvoke'
+import { invocationInputsText, invocationLabel, invocationRequest, MODEL_INVOKE_TOOL, modelInvocation } from '../model/tools/modelInvoke'
 import { modelListArguments, modelListText } from '../model/tools/modelList'
 import { unexpectedToolErrorText, unknownToolText } from '../model/tools/registry'
 import { parseSubcommandCall, type SubcommandTool } from '../model/tools/subcommands'
@@ -543,6 +543,7 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
       hidesAssets: isIntermediate(args),
       model: { providerId: invocation.provider.id, modelId: invocation.model.id },
       label: invocationLabel(args),
+      request: invocationRequest(args, invocation),
     }, invocationInputsText(invocation.inputs))
   },
   // The `video` tool (model/tools/videoTool.ts): ffmpeg and ffprobe, the

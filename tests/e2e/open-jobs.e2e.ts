@@ -1,33 +1,49 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { goneJobsQuestion } from '../../src/controller/goneJobs'
+import { JOBS_PANEL_SIZE_DEFAULT, JOBS_PANEL_SIZE_MIN } from '../../src/model/jobsPanelSize'
 import { jobCallLabel, jobCancelText, type JobInfo } from '../../src/model/tools/jobs'
 import { jobInfo } from '../../src/model/tools/testing'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
-import { consoleErrors, pointerClick, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
-import { filesIn, workDir } from './harness/fixtures'
+import { boxRect, dragHandle, elementAtIs } from './harness/boxResize'
+import { consoleErrors, elementCenter, movePointer, pointerClick, pointerClickAt, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
+import { appFilePath, filesIn, readAppState, readModelCache, workDir, writeTestFile } from './harness/fixtures'
+import { solidPng } from './harness/images'
 import { startedJob, waitCall } from './harness/jobs'
 import { evalCall, expectReplyEnd, expectRunsEnded } from './harness/jsEval'
-import { startMockProviderApp, takeRequest, type MockProviderApp } from './harness/mockProviderApp'
-import { mockChatPath, openAiToolCall, sendChatReply, sendToolCalls, toolResult, type HeldRequest, type MockProvider } from './harness/mockServer'
+import { startMockProviderApp, takeRequest, takeRequestTo, type MockProviderApp } from './harness/mockProviderApp'
+import { answerHeld, mockChatPath, mockModelKey, openAiToolCall, sendChatReply, sendToolCalls, toolResult, type HeldRequest, type MockProvider } from './harness/mockServer'
 import { processExists, runningProgram } from './harness/processes'
 import type { E2EBrowser } from './harness/session'
-import { activeTabId, editorDoc, endedReply, focusedArea, focusEditor, newTab, sbpCall, setCaret, submit } from './harness/thread'
+import { activeConversationId, activeTabId, editorDoc, endedReply, focusedArea, focusEditor, newTab, sbpCall, setCaret, submit } from './harness/thread'
 import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 
-// The open jobs of a tab, driven through the real app against a mock chat
-// model in this process. The jobs are `js_eval` calls whose code runs in
-// the real Deno of the debug build for longer than the wait of its call,
-// so each one runs on as a job.
+// The jobs of a tab, driven through the real app against a mock chat model
+// and a mock of Venice's media API (`mediaApi: { format: 'venice' }`) in
+// this process. Most jobs are `js_eval` calls whose code runs in the real
+// Deno of the debug build for longer than the wait of its call, so each
+// one runs on as a job.
 //
 // - A Stop of the reply (the Stop button, or Escape) hands its jobs on to
-//   the next reply of the tab. While the active tab has open jobs, the
-//   jobs tag of the bottom bar shows how many jobs of the batch are done
-//   and how many run, with a wheel that fills as they end, and its popup
-//   lists the open ones, each with a cancel. The tag and the open popup
-//   follow each `job_cancel` of the model of that next reply. One cancel
-//   of the user asks nothing; Cancel All asks first. A panel over the
-//   popup gets Escape first.
+//   the next reply of the tab. While the active tab has jobs, the jobs tag
+//   of the bottom bar shows how many jobs of the batch are done and how
+//   many run, with a wheel that fills as they end, and its popup lists
+//   them, each open one with a cancel. The tag and the open popup follow
+//   each `job_cancel` of the model of that next reply. One cancel of the
+//   user asks nothing; Cancel All asks first. A panel over the popup gets
+//   Escape first.
+// - A job whose result a reply got stays in the popup, quiet and with no
+//   cancel, until the reply ends; then the tag goes.
+// - The assets of a job are `@id` chips in its row. The image of a job of
+//   the code of a `js_eval` run has a chip with no id until the result of
+//   the run goes into the reply. A rest of the pointer on a chip shows the
+//   asset next to the popup; a press in the box keeps it, and a press
+//   outside, Escape, and the close of the popup close it.
+// - The details button of a `model_invoke` row shows the prompt and the
+//   parameters of its request in a dialog over the popup, which Escape
+//   closes alone.
+// - A drag of the top, the left, or the top left handle of the popup
+//   resizes it. The size stays for the next popup, in app_state.json.
 // - An edit of the user that takes out the start of an open job (the block
 //   of its call) asks whether to cancel the job, with the focus on Keep:
 //   the next key of a user who still types keeps the job. A job that the
@@ -41,12 +57,37 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 const CALLER: MockProvider = { id: 'caller', name: 'Caller Mock', modelId: 'caller-model', modelName: 'Caller Model' }
 const CHAT_PATH = mockChatPath(CALLER)
 
+// An image model of a model list, as only a list entry gives a model its
+// parameters: here `aspect_ratio`.
+const STUDIO: MockProvider = { id: 'studio', name: 'Studio Mock', modelId: 'paint-model', modelName: 'Paint Model' }
+const STUDIO_LIST = {
+  object: 'list',
+  data: [{ id: STUDIO.modelId, name: STUDIO.modelName, type: 'image', model_spec: { constraints: { aspectRatios: ['1:1', '16:9'], defaultAspectRatio: '1:1' } } }],
+}
+const GENERATE_PATH = `/${STUDIO.id}/v1/image/generate`
+const PAINT_PROMPT = 'A fox in the snow'
+
 // Code that runs until the test ends it, with a time limit past the test.
 const LONG_CODE = 'await new Promise((resolve) => setTimeout(resolve, 280_000))'
 const LONG_LIMIT = { timeout_seconds: 300 }
 // Code that ends after the wait of its call: it gives a text, or throws.
 const DONE_CODE = 'await new Promise((resolve) => setTimeout(resolve, 2500))\nreturn "done"'
 const FAIL_CODE = 'await new Promise((resolve) => setTimeout(resolve, 2000))\nthrow new Error("broken")'
+// Code that starts a `video ffmpeg` job that draws a red square, takes its
+// result, and runs on until the test writes `go` into the work folder of
+// the conversation.
+const DRAW_CODE = [
+  // More than the 1 second that the call waits for the run, so that the
+  // run is job 1, and the job of its code job 2.
+  'await new Promise((resolve) => setTimeout(resolve, 1500))',
+  'await dez.sbp("dez.tools/video/ffmpeg", { arguments: "-f lavfi -i color=c=red:size=16x16:duration=1 -frames:v 1 -update 1 red.png" })',
+  'await dez.sbp("dez.tools/jobs_wait")',
+  'const go = async () => { try { await Deno.stat(`${dez.workFolder}/go`); return true } catch { return false } }',
+  'while (!(await go())) await new Promise((resolve) => setTimeout(resolve, 100))',
+  'return "drawn"',
+].join('\n')
+
+const READ_STATUS = 'a reply got its result'
 
 // How long a test waits to see that no question comes: the check runs as
 // soon as the store holds the edit.
@@ -59,6 +100,16 @@ interface JobRow {
   tool: string
   label: string
   status: string
+}
+
+// The parts of a row of the jobs popup that `JobRow` does not hold.
+interface RowMarks {
+  /** A reply got the result: the row is quiet. */
+  read: boolean
+  cancel: boolean
+  /** The id of each asset (null for one that the reply does not hold
+   *  yet), and the text of its chip. */
+  chips: Array<{ id: string | null, text: string }>
 }
 
 describe('open jobs', () => {
@@ -98,6 +149,40 @@ describe('open jobs', () => {
     }))
   })
 
+  // The marks of the rows of the jobs popup, in order; null while it is
+  // closed.
+  const rowMarks = (): Promise<RowMarks[] | null> => browser.execute(() => {
+    const popup = document.querySelector('.jobs-popup')
+    return popup && Array.from(popup.querySelectorAll<HTMLElement>('.jobs-popup__job'), (row) => ({
+      read: row.hasAttribute('data-read'),
+      cancel: row.querySelector('.jobs-popup__cancel') !== null,
+      chips: Array.from(row.querySelectorAll<HTMLElement>('.jobs-popup__asset'), (chip) => ({ id: chip.dataset.assetId ?? null, text: chip.textContent?.trim() ?? '' })),
+    }))
+  })
+
+  // The preview box of a chip: whether it shows, whether its asset has no
+  // id, and the size of its image once it loaded; null while there is no
+  // box.
+  const previewBox = (): Promise<{ shown: boolean, noId: boolean, image: string | null } | null> => browser.execute(() => {
+    const box = document.querySelector<HTMLElement>('.dez-asset-preview')
+    if (!box) return null
+    const image = box.querySelector<HTMLImageElement>('.dez-image__img')
+    return {
+      shown: box.hasAttribute('data-shown'),
+      noId: box.hasAttribute('data-no-id'),
+      image: image?.complete && image.naturalWidth > 0 ? `${image.naturalWidth}x${image.naturalHeight}` : null,
+    }
+  })
+
+  const shows = (selector: string): Promise<boolean> => browser.execute((sel: string) => document.querySelector(sel) !== null, selector)
+
+  // The pointer comes onto the chip `chip` (a selector) from out of the
+  // popup, as a pointer that the user moves there.
+  async function pointAt (chip: string): Promise<void> {
+    await movePointer(browser, { x: 5, y: 5 })
+    await movePointer(browser, await elementCenter(browser, chip))
+  }
+
   // The row of the job `jobIds[at]`, which the call with the code `code`
   // started.
   const row = (jobIds: readonly string[], at: number, code: string, state: string, status: string): JobRow => ({ id: jobIds[at], state, title: `Job ${at + 1}`, tool: 'js_eval', label: jobCallLabel(code), status })
@@ -130,7 +215,19 @@ describe('open jobs', () => {
   }
 
   beforeAll(async () => {
-    setup = await startMockProviderApp(CALLER)
+    setup = await startMockProviderApp(CALLER, {}, {
+      moreProviders: [{
+        provider: STUDIO,
+        config: {
+          mediaApi: { format: 'venice' },
+          fetchModels: true,
+          models: [],
+          modelOutputs: { path: 'type', values: { image: { outputs: ['image'], request: 'image' } } },
+        },
+      }],
+      heldPaths: [GENERATE_PATH],
+      jsonAnswers: { [`/${STUDIO.id}/v1/models`]: STUDIO_LIST },
+    })
     browser = setup.browser
     workRoot = workDir(setup.app.home)
   })
@@ -323,30 +420,42 @@ describe('open jobs', () => {
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
-  it('shows a full disc in the jobs tag when no job of the batch runs, and keeps the done count when a reply gets a result', async () => {
+  it('keeps each job of a reply in the popup until the reply ends: a job whose result a reply got stays, quiet and with no cancel, and the tag shows a full disc while no job runs', async () => {
     await submit(browser, 'Run two.')
     const first = await chatRequest()
     sendToolCalls(first.reply, [evalCall('call_done', DONE_CODE), evalCall('call_fail', FAIL_CODE)])
     const second = await chatRequest()
-    const doneJob = startedJob(second, 'call_done')
+    const jobIds = [startedJob(second, 'call_done'), startedJob(second, 'call_fail')]
     // With no job that runs, the wheel is a full disc.
     await waitForValue(browser, 'the jobs tag once both jobs ended', tagText, '2 done')
     expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
-
-    // A wait for one job gets its result: the job leaves the open jobs, but
-    // not the done count.
     await pointerClick(browser, '.jobs-tag')
-    sendToolCalls(second.reply, [openAiToolCall('call_wait', 'jobs_wait', { jobs: doneJob })])
+    const failedRow = row(jobIds, 1, FAIL_CODE, 'failed', 'Failed · waits for a reply')
+    await waitForValue(browser, 'the rows of the ended jobs', jobRows, [row(jobIds, 0, DONE_CODE, 'finished', 'Finished · waits for a reply'), failedRow])
+
+    // A wait for one job gets its result: its row stays, quiet, with no
+    // cancel, and the job stays in the done count.
+    sendToolCalls(second.reply, [openAiToolCall('call_wait', 'jobs_wait', { jobs: jobIds[0] })])
     const third = await chatRequest()
-    await waitForValue(browser, 'the open job after the wait', async () => (await jobRows())?.map(({ title }) => title) ?? null, ['Job 2'])
+    const readRow = row(jobIds, 0, DONE_CODE, 'finished', `Finished · ${READ_STATUS}`)
+    await waitForValue(browser, 'the rows after the wait', jobRows, [readRow, failedRow])
+    expect(await rowMarks()).toStrictEqual([{ read: true, cancel: false, chips: [] }, { read: false, cancel: true, chips: [] }])
     expect(await tagText()).toBe('2 done')
     expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
+    expect(await tagTooltip()).toBe('2 of 2 jobs done.\nOpen jobs of this tab: 1 waiting for a reply.\nClick to see them, or to cancel them.')
 
-    // The last result empties the list, and the tag goes.
+    // The last result leaves no open job: the rows stay, with no Cancel
+    // All, until the reply ends. Then the tag goes, and the popup with it.
     sendToolCalls(third.reply, [waitCall('call_wait_rest')])
     const fourth = await chatRequest()
-    await waitForValue(browser, 'the jobs tag after the last wait', tagText, null)
+    await waitForValue(browser, 'the rows after the last wait', jobRows, [readRow, row(jobIds, 1, FAIL_CODE, 'failed', `Failed · ${READ_STATUS}`)])
+    expect((await rowMarks())?.map(({ cancel }) => cancel)).toStrictEqual([false, false])
+    expect(await shows('.jobs-popup__cancel-all')).toBe(false)
+    expect(await tagText()).toBe('2 done')
+    expect(await tagTooltip()).toBe('2 of 2 jobs done.\nNo job is open: a reply got each result.\nClick to see the jobs.')
     await expectReplyEnd(setup, CALLER, fourth)
+    await waitForValue(browser, 'the jobs tag after the reply end', tagText, null)
+    expect(await jobRows()).toBeNull()
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -373,6 +482,171 @@ describe('open jobs', () => {
     expect((await toolChips(browser)).map(({ open }) => open)).toStrictEqual([true, false])
 
     await expectReplyEnd(setup, CALLER, third)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('shows the assets of a job as chips that show the asset on a rest of the pointer: the image of a job of the code of a js_eval run has a chip with no id until the result of the run goes into the reply', async () => {
+    const go = appFilePath(setup.app.home, 'work', await activeConversationId(browser), 'go')
+    await submit(browser, 'Draw a red square.')
+    const first = await chatRequest()
+    sendToolCalls(first.reply, [evalCall('call_draw', DRAW_CODE)])
+    const second = await chatRequest()
+    const runId = startedJob(second, 'call_draw')
+    await pointerClick(browser, '.jobs-tag')
+    const summary = async () => (await jobRows())?.map(({ title, tool, state, status }) => ({ title, tool, state, status })) ?? null
+    // The code took the result of its job: a reply has it, but not the
+    // image, which the run keeps by a handle.
+    await waitForValue(browser, 'the rows once the job of the code ended', summary, [
+      { title: 'Job 1', tool: 'js_eval', state: 'running', status: 'Running' },
+      { title: 'Job 2', tool: 'video', state: 'finished', status: `Finished · ${READ_STATUS}` },
+    ])
+    expect(await rowMarks()).toStrictEqual([
+      { read: false, cancel: true, chips: [] },
+      { read: true, cancel: false, chips: [{ id: null, text: 'image' }] },
+    ])
+    const innerId = (await jobRows())?.[1].id
+    const chip = `.jobs-popup__job[data-job-id="${innerId}"] .jobs-popup__asset`
+
+    await pointAt(chip)
+    await waitForValue(browser, 'the box of the chip with no id', previewBox, { shown: true, noId: true, image: '16x16' })
+    // A press in the box is for the asset: the box and the popup stay.
+    const box = await boxRect(browser, '.dez-asset-preview')
+    await pointerClickAt(browser, { x: box.left + 3, y: box.top + box.height / 2 })
+    expect(await previewBox()).toMatchObject({ shown: true })
+    expect(await shows('.jobs-popup')).toBe(true)
+    // A press outside closes both.
+    const scroller = await boxRect(browser, '.cm-scroller')
+    const outside = { x: scroller.left + 20, y: scroller.top + 40 }
+    expect(await elementAtIs(browser, outside, '.dez-asset-preview, .jobs-popup')).toBe(false)
+    await pointerClickAt(browser, outside)
+    await waitForValue(browser, 'the box and the popup after a press outside', async () => ({ box: await previewBox(), popup: await shows('.jobs-popup') }), { box: null, popup: false })
+
+    // One Escape closes both, and does not stop the reply.
+    await pointerClick(browser, '.jobs-tag')
+    await pointAt(chip)
+    await waitForValue(browser, 'the box again', async () => (await previewBox())?.shown ?? false, true)
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the box and the popup after Escape', async () => ({ box: await previewBox(), popup: await shows('.jobs-popup') }), { box: null, popup: false })
+
+    // The result of the run goes into the reply: both chips get the id of
+    // the image, whose box shows the asset of the reply.
+    sendToolCalls(second.reply, [openAiToolCall('call_wait_run', 'jobs_wait', { jobs: runId })])
+    await writeTestFile(go, Buffer.from(''))
+    const third = await chatRequest()
+    await pointerClick(browser, '.jobs-tag')
+    await waitForValue(browser, 'the rows once the reply has the image', rowMarks, [
+      { read: true, cancel: false, chips: [{ id: 'a', text: '@a' }] },
+      { read: true, cancel: false, chips: [{ id: 'a', text: '@a' }] },
+    ])
+    await pointAt(chip)
+    await waitForValue(browser, 'the box of the chip with an id', previewBox, { shown: true, noId: false, image: '16x16' })
+
+    // The end of the reply closes the popup, and the box with it.
+    await sendChatReply(third.reply, CALLER.modelName)
+    await endedReply(browser)
+    await waitForValue(browser, 'the box and the tag after the reply end', async () => ({ box: await previewBox(), tag: await tagText() }), { box: null, tag: null })
+    await expectRunsEnded(setup)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('shows the prompt and the parameters of a model_invoke job in a dialog over the popup, which Escape closes alone', async () => {
+    // The list comes with the model check of the app start.
+    await waitForValue(browser, 'the model list of the studio', async () => (await readModelCache(setup.app.home))?.providers[STUDIO.id]?.models.map(({ id }) => id) ?? [], [STUDIO.modelId])
+    await submit(browser, 'Paint a fox.')
+    const first = await takeRequestTo(setup, CHAT_PATH)
+    sendToolCalls(first.reply, [openAiToolCall('call_paint', 'model_invoke', { model: mockModelKey(STUDIO), prompt: PAINT_PROMPT, parameters: JSON.stringify({ aspect_ratio: '16:9' }) })])
+    const paint = await takeRequestTo(setup, GENERATE_PATH)
+    expect(JSON.parse(paint.body)).toMatchObject({ model: STUDIO.modelId, prompt: PAINT_PROMPT, aspect_ratio: '16:9' })
+    const second = await takeRequestTo(setup, CHAT_PATH)
+    const jobId = startedJob(second, 'call_paint')
+    await pointerClick(browser, '.jobs-tag')
+    await waitForValue(browser, 'the row of the job', async () => (await jobRows())?.map(({ id, tool, state }) => ({ id, tool, state })) ?? null, [{ id: jobId, tool: 'model_invoke', state: 'running' }])
+
+    await pointerClick(browser, `.jobs-popup__job[data-job-id="${jobId}"] .jobs-popup__details`)
+    const dialog = () => browser.execute(() => {
+      const box = document.querySelector('.job-request-dialog')
+      return box && {
+        title: box.querySelector('.job-request-title')?.textContent ?? '',
+        model: box.querySelector('.job-request-model span:last-child')?.textContent ?? '',
+        prompt: box.querySelector('.job-request-prompt')?.textContent ?? null,
+        parameters: Array.from(box.querySelectorAll('.job-request-parameters dt'), (name) => [name.textContent ?? '', name.nextElementSibling?.textContent ?? '']),
+        focus: document.activeElement?.textContent?.trim() ?? null,
+      }
+    })
+    await waitForValue(browser, 'the dialog of the request', dialog, {
+      title: 'Job 1 · model_invoke',
+      model: STUDIO.modelName,
+      prompt: PAINT_PROMPT,
+      parameters: [['aspect_ratio', '16:9']],
+      focus: 'Close',
+    })
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the dialog after Escape', dialog, null)
+    expect(await shows('.jobs-popup')).toBe(true)
+
+    // The job ends, and a wait puts its image into the reply: the row keeps
+    // its details button, and gets the chip of the image.
+    answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [solidPng(48, 36, [200, 120, 20]).toString('base64')] }))
+    sendToolCalls(second.reply, [waitCall('call_wait')])
+    const third = await takeRequestTo(setup, CHAT_PATH)
+    await waitForValue(browser, 'the row after the wait', rowMarks, [{ read: true, cancel: false, chips: [{ id: 'a', text: '@a' }] }])
+    expect(await shows(`.jobs-popup__job[data-job-id="${jobId}"] .jobs-popup__details`)).toBe(true)
+
+    await sendChatReply(third.reply, CALLER.modelName)
+    await endedReply(browser)
+    await waitForValue(browser, 'the jobs tag after the reply end', tagText, null)
+    await expectRunsEnded(setup)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  // Last: the size stays for the tests after it.
+  it('resizes the popup by its top, left, and top left handles, and keeps the size for the next popup and in app_state.json', async () => {
+    // Five ended jobs: rows that are taller than the smallest popup and a
+    // drag. The calls of a round run one after another, each with its wait.
+    const calls = Array.from({ length: 5 }, (_, n) => ({ id: `call_done_${n}`, code: DONE_CODE }))
+    await stoppedReplyWithJobs('Run five.', calls)
+    await waitForValue(browser, 'the jobs tag once the jobs ended', tagText, '5 done')
+    await pointerClick(browser, '.jobs-tag')
+    await waitFor(browser, '.jobs-popup')
+    const popup = () => boxRect(browser, '.jobs-popup')
+    // The size of the inline style of the popup.
+    const size = () => browser.execute(() => {
+      const { style } = document.querySelector<HTMLElement>('.jobs-popup')!
+      return { width: parseFloat(style.width), maxHeight: parseFloat(style.maxHeight) }
+    })
+    const start = await popup()
+    expect(await size()).toStrictEqual(JOBS_PANEL_SIZE_DEFAULT)
+    expect(start.width).toBe(JOBS_PANEL_SIZE_DEFAULT.width)
+    expect(start.height).toBeGreaterThanOrEqual(JOBS_PANEL_SIZE_MIN.maxHeight + 80)
+
+    // The right edge and the bottom stay where they are: the popup grows up
+    // and to the left.
+    await dragHandle(browser, '.jobs-popup', 'top', { dx: 0, dy: 80 })
+    const shorter = await popup()
+    expect(await size()).toStrictEqual({ width: start.width, maxHeight: Math.round(start.height - 80) })
+    expect(shorter.height).toBeCloseTo(start.height - 80, 0)
+    expect([shorter.right, shorter.bottom, shorter.width]).toStrictEqual([start.right, start.bottom, start.width])
+
+    // The release is out of the popup, which stays open.
+    await dragHandle(browser, '.jobs-popup', 'left', { dx: -80, dy: 0 })
+    const wider = await popup()
+    expect(await size()).toStrictEqual({ width: shorter.width + 80, maxHeight: shorter.height })
+    expect([wider.right, wider.top, wider.bottom]).toStrictEqual([shorter.right, shorter.top, shorter.bottom])
+
+    await dragHandle(browser, '.jobs-popup', 'corner-left', { dx: 40, dy: -40 })
+    const resized = await popup()
+    const kept = { width: wider.width - 40, maxHeight: wider.height + 40 }
+    expect(await size()).toStrictEqual(kept)
+    expect([resized.width, resized.height]).toStrictEqual([kept.width, kept.maxHeight])
+    expect([resized.right, resized.bottom]).toStrictEqual([wider.right, wider.bottom])
+
+    await waitForValue(browser, 'the saved size', async () => (await readAppState(setup.app.home))?.jobsPanelSize, kept)
+    await pointerClick(browser, '.jobs-tag')
+    await waitForValue(browser, 'the popup closed', jobRows, null)
+    await pointerClick(browser, '.jobs-tag')
+    await waitFor(browser, '.jobs-popup')
+    expect(await size()).toStrictEqual(kept)
+    expect(await popup()).toMatchObject({ width: kept.width, height: kept.maxHeight })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })

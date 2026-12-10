@@ -7,9 +7,10 @@ import type { MoneyLimit } from '../model/chat/moneyLimit'
 import type { Prompt } from '../model/state/prompts'
 import type { DefaultModel, SettingsSection, Theme } from '../model/state/settings'
 import type { SettingsSnapshot, TabActivity, TabSummary } from '../model/state'
-import type { ConversationJobs, ModelCache } from '../model/persistence/types'
+import type { ModelCache } from '../model/persistence/types'
 import type { ModelDisplayNames } from '../model/providers/types'
 import type { Shortcut } from '../model/shortcuts'
+import type { JobRows } from '../model/tools/jobs'
 
 /** The cost of the active tab's conversation (undefined before its first
  *  counted request), whether the user changed the text of a reply, and the
@@ -20,11 +21,6 @@ export interface ActiveTabCost {
   edited: boolean
   compactions: Compactions | undefined
 }
-
-/** The jobs of the active tab's conversation (`ConversationJobs`): its
- *  open jobs, in the order of their starts, empty with none; and the done
- *  jobs of their batch that left them, 0 with none. */
-export type ActiveTabJobs = Required<Pick<ConversationJobs, 'jobs' | 'doneJobs'>>
 
 export interface ViewModelState {
   tabSummaries: ComputedRef<TabSummary[]>
@@ -48,7 +44,7 @@ export interface ViewModelState {
   activeTabCost: ComputedRef<ActiveTabCost>
   activeTabIncognito: ComputedRef<boolean>
   activeTabMoneyLimit: ComputedRef<MoneyLimit | undefined>
-  activeTabJobs: ComputedRef<ActiveTabJobs>
+  activeTabJobs: ComputedRef<JobRows>
   shortcuts: ComputedRef<readonly Shortcut[]>
 }
 
@@ -119,12 +115,9 @@ export function useModelState(): ViewModelState {
     // The money limit of the active tab (`Tab.moneyLimit`), undefined with
     // none: the money limit part of the bottom bar, and its popup.
     activeTabMoneyLimit: computed(() => sbp('dez.model/tabs/moneyLimit', sbp('dez.model/tabs/activeId')) as MoneyLimit | undefined),
-    // The jobs of the active tab's conversation (`ActiveTabJobs`): the jobs
-    // tag of the bottom bar, and its popup.
-    activeTabJobs: computed(() => {
-      const record = sbp('dez.model/openJobs/get', sbp('dez.model/tabs/activeConversationId')) as ConversationJobs | null
-      return { jobs: record?.jobs ?? [], doneJobs: record?.doneJobs ?? 0 }
-    }),
+    // The rows of the jobs popup of the active tab's conversation
+    // (`JobRows`): the jobs tag of the bottom bar, and its popup.
+    activeTabJobs: computed(() => sbp('dez.model/jobRows/get', sbp('dez.model/tabs/activeConversationId')) as JobRows | null ?? { rows: [], earlierDone: 0 }),
     // Every shortcut with its effective key; changes when the user sets a key.
     shortcuts: computed(() => sbp('dez.model/settings/shortcuts') as readonly Shortcut[]),
   }

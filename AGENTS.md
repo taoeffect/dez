@@ -93,7 +93,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/tables.ts`, `links.ts`, `mentions.ts`: GFM tables, markdown links, and `@id` mentions, shown in place.
 - `view/editor/pressClicks.ts`: the one click rule of a clickable mark (a link, a mention chip).
 - `view/editor/assetJump.ts`, `drawnAssets.ts`: a click on a mention goes to its asset and flashes it; the drawn assets.
-- `view/editor/assetPreview.ts`: the preview box of a mention chip: the asset that it names, which works there as in its place.
+- `view/editor/assetPreview.ts`: the preview box of a mention chip: the asset that it names, which works there as in its place; also of an asset chip of the jobs popup (`dez.editor/previewOutsideChip`).
 - `view/editor/mentionPaste.ts`, `model/chat/mentionPaste.ts`: a paste of `@id` mentions copied in another conversation brings along the assets that they name.
 - `view/editor/focus.ts`: focus the editor and keep its scroll and caret; use `focusKeepingScroll`, not `view.focus()`.
 - `view/editor/viewPlace.ts`: read and show the view place (scroll and caret) of the active tab, which the next start of Dez shows again.
@@ -163,9 +163,9 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/window.ts`, `windowFit.ts`: restore and save the window size and position.
 - `view/app/AppLayout.vue`: layout and bottom bar (`ModelSelector.vue`, `view/thread/UsageLabel.vue`, `view/thread/JobsButton.vue`, `view/thread/SubmitButton.vue`, `view/thread/IncognitoButton.vue`, the Help button).
 - `view/thread/UsageLabel.vue`, `tokenLabel.ts`, `costLabel.ts`, `moneyLimitLabel.ts`: the token count, the cost, and the money limit (with its popup) of the active tab's conversation.
-- `view/thread/JobsButton.vue`, `jobsLabel.ts`: the jobs tag of the bottom bar, shown while the active tab has open jobs (a progress wheel, and the done and running jobs of the batch), and its popup (the list, cancel one, Cancel All).
+- `view/thread/JobsButton.vue`, `jobsLabel.ts`: the jobs tag of the bottom bar, shown while the active tab has jobs (a progress wheel, and the done and running jobs of the batch), and its popup (the jobs of the reply, done ones too, with the chips of their assets; cancel one, Cancel All; the size in `model/jobsPanelSize.ts`). `JobRequestDialog.vue`, `jobRequestDialog.ts`: the prompt and the parameters of a `model_invoke` job.
 - `view/composables/useActiveContextSize.ts`: the one view read of the context size; never read it in a `computed`.
-- `view/model-selector/`: `ModelPicker.vue` (a virtual list), `ModelOutputFilter.vue`, `ProviderSettingsPopup.vue` (toggles and "Model Parameters" of the active model), `pickerResize.ts` and `PickerHandles.vue` (the resize of the picker and of the settings panel of the bottom bar).
+- `view/model-selector/`: `ModelPicker.vue` (a virtual list), `ModelOutputFilter.vue`, `ProviderSettingsPopup.vue` (toggles and "Model Parameters" of the active model), `pickerResize.ts` and `PickerHandles.vue` (the resize of the boxes of the bottom bar: the picker, the settings panel, and the jobs popup).
 - `view/history/HistoryPanel.vue`: saved conversations.
 - `view/help/HelpView.vue`: the Help panel. Keep its texts true when a rule that they tell changes (the Assets page tells the asset rules; the Fonts page tells the rules of the fonts; the Apps page tells the rules of the apps, of the code that a model runs, and of the sandbox; the Providers page tells the ways of a provider that change what you pay or what leaves the computer). The Apps page lists the built-in apps by hand (`BUILT_IN_APPS`; `tests/e2e/help.e2e.ts` checks it against `src-tauri/builtin-apps/`); Thank You reads the `libraries` of `src-tauri/libs/manifest.json`.
 - `view/help/ShippedFonts.vue`, `shippedFontCards.ts`: the cards of the shipped fonts on the Fonts page, in a small read-only editor view.

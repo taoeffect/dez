@@ -166,7 +166,7 @@ export class ScriptRunBridge {
     })
     this.callJobs = {
       start: (tool, work, options) => jobs.start(tool, work, callOptions(options)),
-      startWithWait: (tool, work, options, waitMs) => jobs.startWithWait(tool, work, callOptions(options), waitMs),
+      startWithWait: (tool, work, options, waitMs, write) => jobs.startWithWait(tool, work, callOptions(options), waitMs, write),
       get running() {
         return jobs.running
       },

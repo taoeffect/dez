@@ -230,11 +230,14 @@ const heldJobsByTab = new Map<string, TabJobs>()
 // of a new job waits for a save of the file, which holds the running block
 // of the call that started it; a record that leaves out a job whose assets
 // a wait put into the reply waits for a save of the file, which holds them
-// (`TabJobs`).
+// (`TabJobs`). The rows of the jobs popup go into memory only
+// (`dez.model/jobRows/set`).
 function newTabJobs(tabId: string): TabJobs {
   const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
   return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs, doneJobs, wroteAssets) => {
     if (conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs, doneJobs, holdUntilSaved: wroteAssets })
+  }, (rows) => {
+    if (conversationId !== undefined) sbp('dez.model/jobRows/set', conversationId, rows)
   })
 }
 

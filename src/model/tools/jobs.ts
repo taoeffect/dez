@@ -3,10 +3,12 @@ import { longDuration, longDurationMs } from '../../utils/durationText'
 import { oneLineCut } from '../../utils/oneLineCut'
 import type { AssetKind } from '../chat/assetMentions'
 import { EARLIER_REPLY_MARK_VALUE } from '../chat/images'
+import type { MediaTagData } from '../chat/mediaTags'
 import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
 import { tagEscape } from '../chat/tagEscape'
 import type { ToolBlockData } from '../chat/toolBlocks'
 import type { ModelRef } from '../chat/types'
+import type { ParameterValues } from '../providers/modelParameters'
 import { usdText } from '../providers/modelPrices'
 import { argumentWords } from './arguments'
 import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefinition, type ToolParameter } from './types'
@@ -573,6 +575,63 @@ export interface JobInfo {
    *  at a provider, which takes only a few media requests at one time
    *  (`mediaApi.maxRequestsAtOnce`): the time limit of the job waits too. */
   queued?: true
+}
+
+/** An image or a clip that a job made, as the jobs popup of the bottom bar
+ *  shows it (`JobRow`): its file (the path of a stored image, or the clip
+ *  as its tag holds it), and its id in the reply, or null while the reply
+ *  does not hold it (no reply took the result yet, or the run whose code
+ *  started the job goes on). */
+export type JobRowAsset = { id: string | null } & (
+  | { kind: 'image', path: string }
+  | { kind: 'clip', clip: Omit<MediaTagData, 'id' | 'other'> }
+)
+
+/** What the call of a `model_invoke` job asks of its model, as the jobs
+ *  popup shows it (`JobRow.request`): the whole prompt of the call, and
+ *  the parameter values that its request sends (the values of the call
+ *  over the values that the user chose; none for a text model, which
+ *  takes none). The prompt is the model's own text, which the conversation
+ *  holds already. */
+export interface JobRequest {
+  prompt: string
+  parameters: ParameterValues
+}
+
+/** One job of the batch of the jobs tag (`TabJobs`, controller/jobs.ts),
+ *  as a row of the jobs popup shows it: a job that runs, or one that ended
+ *  with a result. */
+export interface JobRow {
+  id: string
+  number: number
+  /** The tool whose call started the job. */
+  tool: string
+  /** The label of the call (`JobCall.label`). */
+  label: string
+  /** The model that the work calls (`model_invoke`). */
+  model?: ModelRef
+  /** The request of a `model_invoke` job; absent for any other job. */
+  request?: JobRequest
+  startedAt: number
+  /** Null while the job runs. */
+  endedAt: number | null
+  status: 'running' | JobResultStatus
+  /** A reply took the result, or a wait of the model put the assets into
+   *  the reply: the job is no longer open. */
+  read: boolean
+  /** The assets of an ended job whose files are still there; none while
+   *  the job runs. */
+  assets: JobRowAsset[]
+}
+
+/** The rows of the jobs popup of a conversation (`dez.model/jobRows/*`).
+ *  In memory only, as an asset holds a local path. */
+export interface JobRows {
+  /** In the order of the starts. */
+  rows: JobRow[]
+  /** The done jobs of the batch of an earlier start of Dez, which have no
+   *  row (`TabJobs.restore`). */
+  earlierDone: number
 }
 
 /** The result of a `jobs_list` call for a reply with no job. */

@@ -7,6 +7,7 @@ import ThreadEditor from "../thread/ThreadEditor.vue";
 import SettingsView from "../settings/SettingsView.vue";
 import ModelSelector from "../model-selector/ModelSelector.vue";
 import JobsButton from "../thread/JobsButton.vue";
+import JobRequestDialog from "../thread/JobRequestDialog.vue";
 import SubmitButton from "../thread/SubmitButton.vue";
 import IncognitoButton from "../thread/IncognitoButton.vue";
 import UsageLabel from "../thread/UsageLabel.vue";
@@ -100,6 +101,7 @@ onUnmounted(() => {
     <HistoryPanel v-if="settings.historyOpen" @close="sbp('dez.model/settings/historyClose')" />
     <SettingsView v-if="settings.settingsOpen" />
     <HelpView v-if="settings.helpOpen" />
+    <JobRequestDialog />
     <ConfirmDialog />
     <ToastContainer area="app-global" />
   </div>

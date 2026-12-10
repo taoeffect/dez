@@ -309,15 +309,20 @@ function onOverlayClick(event: MouseEvent) {
               clips, speech, transcriptions) at one time, from all tabs together, unless the
               settings of a custom provider set another number: the others wait for their turn. A
               stop does not end the jobs of a reply: the next reply of the tab can wait for them and
-              get their results. While a tab has open jobs, the bottom bar shows how many jobs are
-              done and how many still run, for example <code>3 done · 2 running</code>, with a
-              wheel that fills as the jobs end. The wheel has a hole in its center while a job runs.
-              An open job runs, or it ended and its result waits for a reply of the tab. A job whose
-              images or clips are already in the reply is not open. A job that ended with a result
-              stays in the done count after a reply got its result, until the tab has no open job;
-              a cancelled job does not count. Click the label to see each open job: its tool and its
-              model, how its call begins, its status, and its time. To end a job that you no longer
-              need, click its
+              get their results. While a tab has jobs, the bottom bar shows how many jobs are done
+              and how many still run, for example <code>3 done · 2 running</code>, with a wheel that
+              fills as the jobs end. The wheel has a hole in its center while a job runs. An open job
+              runs, or it ended and its result waits for a reply of the tab. A job whose images or
+              clips are already in the reply is not open. Click the label to see the jobs of the
+              reply: the tool and the model of each one, how its call begins, its status, and its
+              time. A job that ended stays in the list and in the done count until the reply ends,
+              also after a reply got its result; a stop hands the list on to the next reply. A
+              cancelled job leaves the list, and does not count. The images and clips of a job show
+              as chips: rest the pointer on a chip to see the image or play the clip. A chip shows
+              the <code>@</code> name of its asset when the reply holds the asset. For a request to
+              a model, the details button shows its prompt and its parameters. Drag the top edge,
+              the left edge, or the top left corner of the list to change its size. To end an open
+              job that you no longer need, click its
               X there, or click Cancel All, which asks first. You can also ask the model to cancel
               it. A cancelled job gives no result, but the price of a request that it sent still
               counts. When the job had ended, its result is lost, and the images and clips that it

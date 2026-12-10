@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
-import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, type AwaitedJob } from '../model/tools/jobs'
+import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, type AwaitedJob, type JobRequest, type JobRows } from '../model/tools/jobs'
 import { jobInfo } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
 import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type JobAssetWriter, type MadeAsset } from './jobs'
@@ -1218,6 +1218,7 @@ describe('TabJobs', () => {
   describe('the records of the open jobs', () => {
     const MODEL = { providerId: 'media', modelId: 'video-1' }
     const PROVIDER_JOB: StoredProviderJob = { providerId: 'media', modelId: 'video-1', kind: 'video', jobId: 'q-1', resume: { queue_id: 'q-1' }, quote: 0.4 }
+    const REQUEST: JobRequest = { prompt: 'A fox in the snow, as in @a', parameters: { duration: '5s', loop: false } }
     let records: StoredJob[][]
 
     beforeEach(() => {
@@ -1225,16 +1226,16 @@ describe('TabJobs', () => {
       jobs = new TabJobs(() => {}, (open) => records.push(open))
     })
 
-    it('gives the open numbered jobs at each change, with their start, the end and the status of a job that ended, and the price only of a job of a provider that runs', async () => {
+    it('gives the open numbered jobs at each change, with their start and request, the end of a job that ended, and the price only of a job of a provider that runs', async () => {
       const start = Date.now()
       const media = heldWork()
       const local = heldWork()
-      const { id: mediaId } = jobs.start('model_invoke', media.work, { ...LONG, label: 'A fox', inputs: ['1'], model: MODEL, hidesAssets: true })
+      const { id: mediaId } = jobs.start('model_invoke', media.work, { ...LONG, label: 'A fox', inputs: ['1'], model: MODEL, hidesAssets: true, request: REQUEST })
       const { id: localId } = jobs.start('video', local.work, LONG)
       media.reportCost(0.4)
       local.reportCost(0.1)
       media.report('Queued at the provider.', { providerJob: PROVIDER_JOB })
-      const mediaRecord: StoredJob = { id: mediaId, number: 1, tool: 'model_invoke', label: 'A fox', inputs: ['1'], hidesAssets: true, model: MODEL, timeoutMs: LONG.timeoutMs, startedAt: start, providerJob: PROVIDER_JOB }
+      const mediaRecord: StoredJob = { id: mediaId, number: 1, tool: 'model_invoke', label: 'A fox', inputs: ['1'], hidesAssets: true, model: MODEL, timeoutMs: LONG.timeoutMs, startedAt: start, providerJob: PROVIDER_JOB, request: REQUEST }
       const localRecord: StoredJob = { id: localId, number: 2, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, startedAt: start }
       const { providerJob: _, ...mediaStart } = mediaRecord
       expect(records).toStrictEqual([[mediaStart], [mediaStart, localRecord], [{ ...mediaRecord, cost: 0.4 }, localRecord]])
@@ -1246,8 +1247,8 @@ describe('TabJobs', () => {
       local.finish({ text: 'No file.', isError: true })
       await settled()
       const ended = { endedAt: start + 5000 }
-      const mediaEnded: StoredJob = { ...mediaRecord, ...ended, status: 'finished' }
-      const localEnded: StoredJob = { ...localRecord, ...ended, status: 'failed' }
+      const mediaEnded: StoredJob = { ...mediaRecord, ...ended }
+      const localEnded: StoredJob = { ...localRecord, ...ended }
       expect(records.slice(3)).toStrictEqual([[mediaEnded, localRecord], [mediaEnded, localEnded]])
       await jobs.wait(running(), { ids: [localId] })
       expect(records.at(-1)).toStrictEqual([mediaEnded])
@@ -1412,10 +1413,11 @@ describe('TabJobs', () => {
           { id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB },
           { id: 'j-bbbb', number: 5, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs },
         ], () => held.work, 3)
-        await settled()
-        // The job that could not go on failed: it is done, and its record
-        // holds it.
+        // The jobs show at once. The job that could not go on failed: it is
+        // done, and its record holds it.
         expect(changes).toStrictEqual([[[4, 5], 3]])
+        await settled()
+        expect(changes).toStrictEqual([[[4, 5], 3], [[4, 5], 3]])
 
         await jobs.wait(running(), { ids: ['j-bbbb'] })
         expect(changes.at(-1)).toStrictEqual([[4], 4])
@@ -1423,6 +1425,126 @@ describe('TabJobs', () => {
         await settled()
         await jobs.wait(running())
         expect(changes.at(-1)).toStrictEqual([[], 0])
+      })
+    })
+
+    // The rows of the jobs popup (`onRows`): the jobs of the batch that run,
+    // or that ended with a result. Each step gives the number, the status,
+    // the read state, and the ids of the assets of each row.
+    describe('the rows of the jobs popup', () => {
+      let shown: JobRows
+      const rows = () => shown.rows.map(({ number, status, read, assets }) => [number, status, read, assets.map(({ id }) => id)])
+
+      beforeEach(() => {
+        shown = { rows: [], earlierDone: 0 }
+        jobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
+      })
+
+      it('keeps a job that the reply read while the reply holds the jobs, and ends the batch when the reply hands them on with no open job', async () => {
+        jobs.take('a1')
+        const first = heldWork()
+        const { id } = jobs.start('model_invoke', first.work, { ...LONG, label: 'A fox', model: MODEL, request: REQUEST })
+        const second = heldWork()
+        jobs.start('video', second.work, LONG)
+        expect(shown.rows[0]).toStrictEqual({ id, number: 1, tool: 'model_invoke', label: 'A fox', model: MODEL, request: REQUEST, startedAt: Date.now(), endedAt: null, status: 'running', read: false, assets: [] })
+        first.finish()
+        await settled()
+        expect(rows()).toStrictEqual([[1, 'finished', false, []], [2, 'running', false, []]])
+        await jobs.wait(running(), { ids: [id] })
+        expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'running', false, []]])
+        second.finish({ isError: true })
+        await settled()
+        await jobs.wait(running())
+        expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'failed', true, []]])
+
+        jobs.release()
+        expect(shown).toStrictEqual({ rows: [], earlierDone: 0 })
+      })
+
+      it('ends the batch at a stop of all the jobs, also while a reply holds them', async () => {
+        jobs.take('a1')
+        const held = heldWork()
+        const { id } = jobs.start('model_invoke', held.work, LONG)
+        held.finish()
+        await settled()
+        await jobs.wait(running(), { ids: [id] })
+        jobs.start('video', heldWork().work, LONG)
+
+        jobs.stopAll()
+        expect(shown).toStrictEqual({ rows: [], earlierDone: 0 })
+      })
+
+      it('keeps the rows of a reply that hands on open jobs until the next reply hands them on, and takes out a job that a cancel ended', async () => {
+        jobs.take('a1')
+        const works = [heldWork(), heldWork(), heldWork()]
+        const ids = works.map((held) => jobs.start('model_invoke', held.work, LONG).id)
+        works[0].finish()
+        works[1].finish()
+        await settled()
+        await jobs.wait(running(), { ids: [ids[0]] })
+        jobs.release()
+        expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'finished', false, []], [3, 'running', false, []]])
+
+        // A cancel of the user drops the result of the second job.
+        jobs.cancelOpen([ids[1]])
+        expect(rows()).toStrictEqual([[1, 'finished', true, []], [3, 'running', false, []]])
+        jobs.take('a2')
+        jobs.cancelOpen([ids[2]])
+        expect(rows()).toStrictEqual([[1, 'finished', true, []]])
+        jobs.release()
+        expect(rows()).toStrictEqual([])
+      })
+
+      it('gives each asset of an ended job the id that a wait wrote, and no chip to an asset that the reply did not take', async () => {
+        jobs.take('a1')
+        const drawn = heldWork()
+        const { id } = jobs.start('model_invoke', drawn.work, LONG)
+        drawn.finish({ assets: [image, clip(SAVED_CLIP)] })
+        await settled()
+        expect(rows()).toStrictEqual([[1, 'finished', false, [null, null]]])
+
+        await jobs.wait(running(), { ids: [id], write: () => [{ kind: 'image', id: 'c' }, { kind: 'audio', id: null }] })
+        expect(shown.rows[0].assets).toStrictEqual([{ kind: 'image', path: IMAGE, id: 'c' }])
+      })
+
+      it('gives the asset of a job of the code of a run no id while the run runs, then the id that the writer of the run gave the same file', async () => {
+        jobs.take('a1')
+        const run = heldWork()
+        const waited = jobs.startWithWait('js_eval', run.work, LONG, 1000, (job) => job.assets.map(() => ({ kind: 'image', id: 'e' })))
+        const inner = heldWork()
+        const { id } = run.jobs().start('video', inner.work, LONG)
+        inner.finish({ assets: [image] })
+        await settled()
+        expect(rows()).toStrictEqual([[1, 'finished', false, [null]]])
+
+        // The code reads the result, and keeps the image as an asset of its
+        // run, as `ScriptRunBridge.keep` does.
+        await run.jobs().wait(running(), { ids: [id] })
+        run.keepAsset(image)
+        expect(rows()).toStrictEqual([[1, 'finished', true, [null]]])
+        run.finish({ assets: [image] })
+        expect(await waited).toMatchObject({ ended: { written: [{ kind: 'image', id: 'e' }] } })
+        expect(rows()).toStrictEqual([[1, 'finished', true, ['e']]])
+      })
+
+      it('takes out the chip of an asset that a job of the code of a run made when a cancel ends the run', async () => {
+        jobs.take('a1')
+        const run = heldWork()
+        const { id: runId } = jobs.start('apps', run.work, LONG)
+        const inner = heldWork()
+        const { id } = run.jobs().start('video', inner.work, LONG)
+        inner.finish({ assets: [image] })
+        await settled()
+        await run.jobs().wait(running(), { ids: [id] })
+        run.keepAsset(image)
+
+        jobs.cancelOpen([runId])
+        expect(rows()).toStrictEqual([[2, 'finished', true, []]])
+      })
+
+      it('shows the restored jobs at once, with their requests, and the done jobs of the earlier start', () => {
+        jobs.restore([{ id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB, request: REQUEST }], () => heldWork().work, 3)
+        expect([rows(), shown.earlierDone, shown.rows[0].request]).toStrictEqual([[[4, 'running', false, []]], 3, REQUEST])
       })
     })
   })

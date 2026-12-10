@@ -6,12 +6,13 @@ import { useModelState } from "../modelState";
 import { isPanelOpen } from "../panels";
 import { matchShortcut, type ShortcutIdOfScope } from "../../model/shortcuts";
 
-// While the confirm prompt, Settings, History, Help, or the image zoom is
-// open, Esc closes it first, so the find Esc handlers in the editor and in
-// the dropdown pass Esc on to this handler. The find selectors also do
-// nothing while one of them covers the editor. An app in its expanded view
-// (apps/appFrameHost.ts) covers the conversation the same way: the editor
-// under it takes no key and no focus of Dez.
+// While the confirm prompt, the request dialog of a job, Settings, History,
+// Help, or the image zoom is open, Esc closes it first, so the find Esc
+// handlers in the editor and in the dropdown pass Esc on to this handler.
+// The find selectors also do nothing while one of them covers the editor.
+// An app in its expanded view (apps/appFrameHost.ts) covers the
+// conversation the same way: the editor under it takes no key and no focus
+// of Dez.
 export function isModalOpen(): boolean {
   return isPanelOpen() || isAppExpanded();
 }
@@ -20,10 +21,11 @@ export function isModalOpen(): boolean {
 // picker and of the model settings popup (`useDropdownDismiss`), and the
 // popups of the bottom bar (ModelSelector.vue, `useTabPopup`) when the
 // confirm prompt or a panel does not cover them, which all take the key
-// before this handler; then the confirm prompt, the zoom over Help, the
-// panels, then the image zoom under them (`dez.ui/closeTopPanel`), the
-// expanded view of an app (the panels show over it), the prompt
-// autocomplete, find. With none open, it is the Stop key (Esc by default).
+// before this handler; then the confirm prompt, the request dialog of a
+// job, the zoom over Help, the panels, then the image zoom under them
+// (`dez.ui/closeTopPanel`), the expanded view of an app (the panels show
+// over it), the prompt autocomplete, find. With none open, it is the Stop
+// key (Esc by default).
 // tests/e2e/submit-stop.e2e.ts covers the order.
 //
 // Esc in the page of an app does not come here: a frame keeps its keys, and

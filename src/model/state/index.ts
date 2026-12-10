@@ -19,6 +19,7 @@ import type { ClipVolume, ClipVolumes } from '../clipVolume'
 import type { MediaTagKind } from '../chat/mediaTags'
 import { clampModelPickerSize, type ModelPickerSize } from '../modelPickerSize'
 import { clampModelSettingsSize, type ModelSettingsSize } from '../modelSettingsSize'
+import { clampJobsPanelSize, type JobsPanelSize } from '../jobsPanelSize'
 import { currentShortcutPlatform, findShortcut, normalizeShortcutKey, validateShortcutKey, type Shortcut, type ShortcutId, type ShortcutOverrides } from '../shortcuts'
 import { MAX_CLOSED_TABS, NEW_TAB_TITLE, useTabStore, type ReplyEnd } from './tabs'
 import type { AppStatePayload, CachedProvider, ContentNodeData, ConversationData, ConversationJobs, ConversationSearchOutcome, ModelCache, StoredJob, StoredMediaReply, StoredViewPlace } from '../persistence/types'
@@ -56,6 +57,7 @@ import { cloneJsonObject } from '../../utils/json'
 import { estimatedRequestTokens } from '../streams/contextEstimate'
 import { imageOptionsOf, sectionsToStreamMessages } from '../streams/messages'
 import { BUILT_IN_SYSTEM_PROMPT, buildSystemPrompt, systemPromptProblem, systemPromptTemplate } from '../systemPrompt'
+import type { JobRows } from '../tools/jobs'
 import { TOOL_DEFINITIONS } from '../tools/registry'
 import type { StreamedToolCall } from '../tools/types'
 import {
@@ -76,6 +78,7 @@ export interface SettingsSnapshot {
   modelOutputFilter: ModelOutput[]
   modelPickerSize: ModelPickerSize
   modelSettingsSize: ModelSettingsSize
+  jobsPanelSize: JobsPanelSize
   providerSettings: Record<string, Record<string, boolean>>
   modelParameters: Record<string, ParameterValues>
   checkForUpdates: boolean
@@ -359,6 +362,7 @@ function cloneSettings(settings = useSettingsStore()): SettingsSnapshot {
     modelOutputFilter: [...settings.modelOutputFilter],
     modelPickerSize: { ...settings.modelPickerSize },
     modelSettingsSize: { ...settings.modelSettingsSize },
+    jobsPanelSize: { ...settings.jobsPanelSize },
     providerSettings: cloneRecords(settings.providerSettings),
     modelParameters: cloneRecords(settings.modelParameters),
     checkForUpdates: settings.checkForUpdates,
@@ -1244,6 +1248,7 @@ export default sbp('sbp/selectors/register', {
         modelOutputFilter: settings.modelOutputFilter,
         modelPickerSize: settings.modelPickerSize,
         modelSettingsSize: settings.modelSettingsSize,
+        jobsPanelSize: settings.jobsPanelSize,
         providerSettings: settings.providerSettings,
         modelParameters: settings.modelParameters,
         checkForUpdates: settings.checkForUpdates,
@@ -1370,6 +1375,29 @@ export default sbp('sbp/selectors/register', {
     const tab = change.holdUntilSaved || addsJob(current, change) ? tabStore.tabs.find((candidate) => candidate.conversationId === conversationId) : undefined
     if (tab) holdJobRecordUntilSaved(conversationId, tab.id, current)
     else void sbp('dez.model/appState/save')
+  },
+
+  // The rows of the jobs popup of a conversation (`JobRows`): a copy, or
+  // null when it has none.
+  'dez.model/jobRows/get' (conversationId: string): JobRows | null {
+    const rows = useTabStore().jobRows.get(conversationId)
+    return rows ? JSON.parse(JSON.stringify(rows)) as JobRows : null
+  },
+
+  // Sets the rows of the jobs popup of a conversation (`TabJobs`,
+  // controller/jobs.ts). No rows and no earlier done jobs delete the entry.
+  // `TabJobs` tells the rows at each change of its record, which often
+  // leaves them as they were: only a change sets them, so the popup draws
+  // again only then. They live in memory only: no app state holds them.
+  'dez.model/jobRows/set' (conversationId: string, rows: JobRows): void {
+    const jobRows = useTabStore().jobRows
+    if (rows.rows.length === 0 && rows.earlierDone === 0) {
+      jobRows.delete(conversationId)
+      return
+    }
+    const json = JSON.stringify(rows)
+    const current = jobRows.get(conversationId)
+    if (!current || JSON.stringify(current) !== json) jobRows.set(conversationId, JSON.parse(json) as JobRows)
   },
 
   // The place of the view of the conversation `conversationId`
@@ -1511,6 +1539,7 @@ export default sbp('sbp/selectors/register', {
       if (Array.isArray(state.modelOutputFilter)) settings.modelOutputFilter = state.modelOutputFilter
       if (state.modelPickerSize) settings.modelPickerSize = state.modelPickerSize
       if (state.modelSettingsSize) settings.modelSettingsSize = state.modelSettingsSize
+      if (state.jobsPanelSize) settings.jobsPanelSize = state.jobsPanelSize
       if (state.providerSettings) settings.providerSettings = state.providerSettings
       if (state.modelParameters) settings.modelParameters = state.modelParameters
       if (typeof state.checkForUpdates === 'boolean') settings.checkForUpdates = state.checkForUpdates
@@ -1552,6 +1581,7 @@ export default sbp('sbp/selectors/register', {
         () => settings.modelOutputFilter,
         () => settings.modelPickerSize,
         () => settings.modelSettingsSize,
+        () => settings.jobsPanelSize,
         () => settings.providerSettings,
         () => settings.modelParameters,
         () => settings.checkForUpdates,
@@ -1827,19 +1857,22 @@ export default sbp('sbp/selectors/register', {
 
   // The drag of an edge of a box of the bottom bar calls it once, at the end
   // of the drag (`view/model-selector/pickerResize.ts`): the model picker,
-  // or the settings panel of the gear. A `maxHeight` of `Infinity` is no
-  // limit, which only the panel takes (`clampModelSettingsSize`). An
-  // unchanged size is not assigned, so a press on a handle with no move
-  // writes no app_state.json.
-  'dez.model/settings/setBoxSize' (box: 'modelPicker' | 'modelSettings', size: { width: number; maxHeight: number }): void {
+  // the settings panel of the gear, or the jobs popup. A `maxHeight` of
+  // `Infinity` is no limit, which only the panel takes
+  // (`clampModelSettingsSize`). An unchanged size is not assigned, so a
+  // press on a handle with no move writes no app_state.json.
+  'dez.model/settings/setBoxSize' (box: 'modelPicker' | 'modelSettings' | 'jobsPanel', size: { width: number; maxHeight: number }): void {
     const settings = useSettingsStore()
     const same = (a: ModelSettingsSize, b: ModelSettingsSize) => a.width === b.width && a.maxHeight === b.maxHeight
     if (box === 'modelPicker') {
       const next = clampModelPickerSize(size)
       if (!same(settings.modelPickerSize, next)) settings.modelPickerSize = next
-    } else {
+    } else if (box === 'modelSettings') {
       const next = clampModelSettingsSize(size)
       if (!same(settings.modelSettingsSize, next)) settings.modelSettingsSize = next
+    } else {
+      const next = clampJobsPanelSize(size)
+      if (!same(settings.jobsPanelSize, next)) settings.jobsPanelSize = next
     }
   },
 

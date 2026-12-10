@@ -70,20 +70,23 @@ export async function runJsEval(call: CodeRunCall, signal: AbortSignal, context:
       timedOutText: (timeoutMs, state) => withRunTime(codeTimedOutText(timeoutMs, state), clock),
     },
     JS_EVAL_CALL_WAIT_MS,
+    // The assets keep the marks of the tool calls that made them: the code
+    // of the run made none itself, and no block names the job of the run.
+    // They are written as the wait ends, so the job holds what was written
+    // (`EndedJob.written`), and the rows of the jobs popup find their ids.
+    (job) => writeMadeAssets(job.assets, context, (asset) => ({
+      tool: asset.tool ?? JS_EVAL_TOOL.name,
+      ...(asset.model && { model: asset.model }),
+      ...(asset.madeBy !== undefined && { madeBy: asset.madeBy }),
+      ...(asset.hidden !== undefined && { hidden: asset.hidden }),
+    })),
   )
   if ('started' in waited) return { content: codeRunsAsJobText(waited.started.id, waited.started.number), isError: false }
   const { ended } = waited
   if (ended === null) throw new ToolError(NO_RESULT_TEXT)
   if (ended.status === 'timed out') return { content: ended.text, isError: true }
 
-  // The assets keep the marks of the tool calls that made them: the code
-  // of the run made none itself, and no block names the job of the run.
-  const written = writeMadeAssets(ended.assets, context, (asset) => ({
-    tool: asset.tool ?? JS_EVAL_TOOL.name,
-    ...(asset.model && { model: asset.model }),
-    ...(asset.madeBy !== undefined && { madeBy: asset.madeBy }),
-    ...(asset.hidden !== undefined && { hidden: asset.hidden }),
-  }))
+  const written = ended.written ?? []
   // `onCalls` set it in the work of the job, which the type check of this
   // function does not see.
   const bridged = calls as BridgedCalls | null

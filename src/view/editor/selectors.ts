@@ -18,6 +18,7 @@ import {
 import { findHistory } from './findHistory'
 import { findState } from './findState'
 import { showAppDeleted } from './apps'
+import { previewOutsideChip, type OutsideChip } from './assetPreview'
 import { focusKeepingScroll } from './focus'
 import { postToAppFrame } from '../apps/appFrame'
 import { focusedAppFrame } from '../apps/appFrameHost'
@@ -319,6 +320,14 @@ export default sbp('sbp/selectors/register', {
    *  in while the delete runs. */
   'dez.editor/appDeleted' (name: string): void {
     showAppDeleted(activeView, name)
+  },
+
+  /** The pointer came onto an `@id` chip of the jobs popup (JobsButton.vue):
+   *  the preview box of the visible editor shows its asset next to the
+   *  popup, as for a mention chip of the editor. Null: the popup closes,
+   *  and the box of its chip with it. */
+  'dez.editor/previewOutsideChip' (chip: OutsideChip | null): void {
+    if (activeView) previewOutsideChip(activeView, chip)
   },
 
   /** Cmd/Ctrl+F: open the find dropdown (or refocus it), prefilled from the

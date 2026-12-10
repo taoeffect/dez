@@ -14,6 +14,7 @@ import type { MediaTagKind } from '../chat/mediaTags'
 import type { ClipVolume } from '../clipVolume'
 import { MODEL_PICKER_SIZE_DEFAULT } from '../modelPickerSize'
 import { MODEL_SETTINGS_MIN_HEIGHT, MODEL_SETTINGS_SIZE_DEFAULT } from '../modelSettingsSize'
+import { JOBS_PANEL_SIZE_MIN } from '../jobsPanelSize'
 import type { AppStatePayload, ConversationData, ConversationJobs, ModelCache, StoredJob, StoredMediaReply, StoredViewPlace } from '../persistence/types'
 import type { ModelDocs } from '../providers/modelDocs'
 import { PRICE_LIFETIME_MS, type PriceQuote } from '../providers/modelPrices'
@@ -29,6 +30,7 @@ import { appendThinkingToTabSection, appendTokenToTabSection, finalizeStreamSect
 import { BUILT_IN_SYSTEM_PROMPT } from '../systemPrompt'
 import { modelFamily } from '../providers/modelFamilies'
 import { TOOL_DEFINITIONS } from '../tools/registry'
+import type { JobRow, JobRows } from '../tools/jobs'
 
 // Conversation ids that the stub disk load below was asked for. Reset in
 // beforeEach.
@@ -673,7 +675,7 @@ describe('the open jobs of a conversation', () => {
     set(tab.conversationId, { jobs: [job] })
     // A change of a job that the record holds saves at once, but not the
     // job that the file may not hold yet.
-    set(tab.conversationId, { jobs: [{ ...job, endedAt: 5, status: 'finished' }] })
+    set(tab.conversationId, { jobs: [{ ...job, endedAt: 5 }] })
     set(tab.conversationId, { jobs: [job, other] })
     const secondSave = holdDisk()
     expect(get(tab.conversationId)).toStrictEqual({ jobs: [job, other] })
@@ -742,6 +744,35 @@ describe('the open jobs of a conversation', () => {
     // History shows a file as it is.
     await sbp('dez.model/tabs/openConversation', 'later')
     expect(roles().at(-1)).toStrictEqual(['user', 'agent'])
+  })
+})
+
+describe('the rows of the jobs popup of a conversation', () => {
+  const row: JobRow = { id: 'j-abcd', number: 1, tool: 'model_invoke', label: 'a fox', startedAt: 1000, endedAt: 2000, status: 'finished', read: true, assets: [{ kind: 'image', path: '/home/u/.config/dez/assets/generated/images/fox.png', id: 'a' }] }
+  const get = (conversationId: string) => sbp('dez.model/jobRows/get', conversationId) as JobRows | null
+  const set = (conversationId: string, rows: JobRows) => sbp('dez.model/jobRows/set', conversationId, rows)
+
+  it('sets the rows, gives a copy, and deletes the entry with no row and no earlier done job', () => {
+    set('c', { rows: [row], earlierDone: 0 })
+    get('c')?.rows.push({ ...row, id: 'j-other' })
+    expect(get('c')).toStrictEqual({ rows: [row], earlierDone: 0 })
+
+    set('c', { rows: [], earlierDone: 2 })
+    expect(get('c')).toStrictEqual({ rows: [], earlierDone: 2 })
+    set('c', { rows: [], earlierDone: 0 })
+    expect(get('c')).toBeNull()
+  })
+
+  // A row holds the local path of an asset.
+  it('keeps the rows in memory only: no app state holds them', async () => {
+    const tab = tabWithText('typed')
+    set(tab.conversationId, { rows: [row], earlierDone: 1 })
+    await sbp('dez.model/appState/save')
+    expect(JSON.stringify(savedAppStates.at(-1))).not.toContain(row.id)
+
+    setActivePinia(createPinia())
+    await sbp('dez.model/appState/restore', savedAppStates.at(-1))
+    expect(get(tab.conversationId)).toBeNull()
   })
 })
 
@@ -1815,21 +1846,36 @@ describe('dez.model/settings/setBoxSize', () => {
 
   it('sets only the size of the box that it names, and stores no limit for an infinite height of the panel', () => {
     const pickerSize = snapshot().modelPickerSize
+    const jobsSize = snapshot().jobsPanelSize
     sbp('dez.model/settings/setBoxSize', 'modelSettings', { width: 300.4, maxHeight: 90 })
     expect(snapshot().modelSettingsSize).toStrictEqual({ width: 300, maxHeight: MODEL_SETTINGS_MIN_HEIGHT })
     sbp('dez.model/settings/setBoxSize', 'modelSettings', { width: 10, maxHeight: Infinity })
     expect(snapshot().modelSettingsSize).toStrictEqual(MODEL_SETTINGS_SIZE_DEFAULT)
     expect(snapshot().modelPickerSize).toStrictEqual(pickerSize)
+    expect(snapshot().jobsPanelSize).toStrictEqual(jobsSize)
+  })
+
+  it('rounds the size of the jobs popup and keeps it at least its minimum in each dimension', () => {
+    const pickerSize = snapshot().modelPickerSize
+    const settingsSize = snapshot().modelSettingsSize
+    sbp('dez.model/settings/setBoxSize', 'jobsPanel', { width: 360.6, maxHeight: 50 })
+    expect(snapshot().jobsPanelSize).toStrictEqual({ width: 361, maxHeight: JOBS_PANEL_SIZE_MIN.maxHeight })
+    sbp('dez.model/settings/setBoxSize', 'jobsPanel', { width: 0, maxHeight: 640.2 })
+    expect(snapshot().jobsPanelSize).toStrictEqual({ width: JOBS_PANEL_SIZE_MIN.width, maxHeight: 640 })
+    expect(snapshot().modelPickerSize).toStrictEqual(pickerSize)
+    expect(snapshot().modelSettingsSize).toStrictEqual(settingsSize)
   })
 
   it('loads the saved sizes, saves a change, and saves nothing for the same size', async () => {
     diskAppState = {
       modelPickerSize: { width: 480, maxHeight: 420 },
       modelSettingsSize: { width: 300, maxHeight: 400 },
+      jobsPanelSize: { width: 520, maxHeight: 360 },
     }
     await sbp('dez.model/settings/init')
     expect(snapshot().modelPickerSize).toStrictEqual({ width: 480, maxHeight: 420 })
     expect(snapshot().modelSettingsSize).toStrictEqual({ width: 300, maxHeight: 400 })
+    expect(snapshot().jobsPanelSize).toStrictEqual({ width: 520, maxHeight: 360 })
 
     vi.useFakeTimers()
     sbp('dez.model/settings/startPersistence')
@@ -1839,11 +1885,15 @@ describe('dez.model/settings/setBoxSize', () => {
     sbp('dez.model/settings/setBoxSize', 'modelSettings', { width: 300, maxHeight: Infinity })
     await vi.advanceTimersByTimeAsync(1000)
     expect(savedAppStates.at(-1)?.modelSettingsSize).toStrictEqual({ width: 300, maxHeight: null })
+    sbp('dez.model/settings/setBoxSize', 'jobsPanel', { width: 700, maxHeight: 360 })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(savedAppStates.at(-1)?.jobsPanelSize).toStrictEqual({ width: 700, maxHeight: 360 })
 
     // A press on a handle with no move: the same size after the round.
     const saveCount = savedAppStates.length
     sbp('dez.model/settings/setBoxSize', 'modelPicker', { width: 600.3, maxHeight: 419.8 })
     sbp('dez.model/settings/setBoxSize', 'modelSettings', { width: 299.8, maxHeight: Infinity })
+    sbp('dez.model/settings/setBoxSize', 'jobsPanel', { width: 699.6, maxHeight: 360.2 })
     await vi.advanceTimersByTimeAsync(1000)
     expect(savedAppStates).toHaveLength(saveCount)
   })

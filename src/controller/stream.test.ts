@@ -29,7 +29,7 @@ import { STOPPED_TOOL_RESULT, stoppedToolResult } from '../model/streams/toolRou
 import { showResultText } from '../model/tools/appShow'
 import { systemPromptErrorText } from '../model/systemPrompt'
 import { PICTURE_ROUND_FULL_NOTE, pictureBudgetLeftText } from '../model/tools/assetView'
-import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, startedJobId } from '../model/tools/jobs'
+import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, startedJobId, type JobRows } from '../model/tools/jobs'
 import { INVOCATION_READS_INPUTS, invocationFailedText } from '../model/tools/modelInvoke'
 import { NO_MODELS_TEXT } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unknownToolText } from '../model/tools/registry'
@@ -3472,6 +3472,8 @@ describe('dez.stream/start jobs', () => {
   const invokeBlock = (id: string, target = PAINTER) => `<dez:tool id="${id}" name="model_invoke" model="${target}" prompt="${PROMPT}">\n${callResult(id)}\n</dez:tool>\n`
   // The record of the open jobs of the conversation of the active tab.
   const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
+  // The rows of the jobs popup of the conversation of the active tab.
+  const jobRows = () => sbp('dez.model/jobRows/get', activeTab().conversationId) as JobRows | null
 
   // Starts the next chat reply of the tab, in the section `sectionId`,
   // after the user message `text`, as a submit after a stop does.
@@ -3904,6 +3906,39 @@ describe('dez.stream/start jobs', () => {
     expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=b|tool=model_invoke|model=${PAINTER}|made-by=${second}](${fox})`)
     expect(sectionVisibleText(agentSection('a1'))).toBe(invokeBlock('c1', FILMER))
     expect(toasts).toStrictEqual([])
+  })
+
+  // The popup keeps the jobs that the reply read, with their assets, so
+  // that the user sees what the reply did.
+  it('shows the jobs of a reply in the jobs popup until the reply ends, and keeps those of a stopped reply until the next reply ends', async () => {
+    let duringReply: JobRows | null = null
+    replyRounds([
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1')] }),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c2', name: 'jobs_wait', argumentsText: '{}' }] }),
+      async (input) => {
+        duringReply = jobRows()
+        return { requestId: input.requestId as string }
+      },
+      ...stoppedRounds(invokeCall('c3', FILMER)),
+      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c4', name: 'jobs_wait', argumentsText: '{}' }] }),
+      async (input) => ({ requestId: input.requestId as string }),
+    ])
+
+    const stream = startStream({ sendTools: true })
+    await settled()
+    jobs[0].end({ media: [png], clips: [] })
+    await stream
+    expect(duringReply).toMatchObject({ rows: [{ status: 'finished', read: true, request: { prompt: PROMPT, parameters: {} }, assets: [{ kind: 'image', path: fox, id: 'a' }] }], earlierDone: 0 })
+    expect(jobRows()).toBeNull()
+
+    await nextReply('a2')
+    expect(jobRows()).toMatchObject({ rows: [{ status: 'running', read: false, assets: [] }] })
+    const third = nextReply('a3')
+    await settled()
+    expect(jobRows()).toMatchObject({ rows: [{ status: 'running', read: false, assets: [] }] })
+    jobs[1].end({ media: [], clips: [run] })
+    await third
+    expect(jobRows()).toBeNull()
   })
 
   it('ends a reply that waits for its jobs as a stop when the user stops it, and leaves the jobs and their results to the next reply', async () => {
@@ -4383,6 +4418,7 @@ describe('dez.stream/start jobs', () => {
         startedAt: expect.any(Number),
         cost: 0.5,
         providerJob: PROVIDER_JOB,
+        request: { prompt: PROMPT, parameters: {} },
       }] })
 
       const next = nextReply('a2')

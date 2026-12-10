@@ -1,6 +1,7 @@
 import { Prec, type ChangeDesc, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin, keymap, type PluginValue, type Rect, type ViewUpdate } from '@codemirror/view'
 import type { AssetKind } from '../../model/chat/assetMentions'
+import type { JobRowAsset } from '../../model/tools/jobs'
 import { confirmRequest } from '../confirm/request'
 import { sameModelFacts } from '../modelLabel'
 import { editorSizePx, sectionsField } from '../thread/cmEditor'
@@ -37,6 +38,15 @@ import { createPanelAssetElement, drawnAssetKey, panelMentionAt, renderedToolCal
 // box, and the "bridge", an invisible rect that fills the gap between the
 // two (`previewPlace`). Off the region, it goes after a short grace time,
 // so a pointer that cuts a corner does not lose it.
+//
+// A chip outside the editor shows its box too (`previewOutsideChip`): the
+// `@id` chip of an asset of a job in the jobs popup of the bottom bar
+// (thread/JobsButton.vue). Its box is to the left of the popup, or above
+// it when the room on the left is too narrow (`outsidePreviewArea`,
+// `outsidePreviewPlace`): the popup draws over the box. The asset of a job
+// can be in no text of the conversation yet: its box then draws the file
+// of the job, with no trash, no zoom, and no Save, which work on the text
+// of an asset.
 
 /** The asset that the box of a mention chip shows: the target of the
  *  mention (`mentionTarget`, the asset that a click goes to), and that
@@ -52,11 +62,32 @@ export function mentionPreviewAsset(state: EditorState, mention: Pick<ShownMenti
   return previewAsset(state, mentionTarget(state, mention), mention.kind)
 }
 
+/** What the box of a chip shows: `target` is null for an asset of a job
+ *  that no text of the conversation holds (`OutsideChip`). */
+interface ChipAsset {
+  target: AssetTarget | null
+  asset: PanelAsset
+}
+
 // What the box of a chip whose asset is `target`, of the kind `kind`,
 // shows in `state`.
 function previewAsset(state: EditorState, target: AssetTarget | null, kind: AssetKind): PreviewAsset | null {
   const asset = target && targetAsset(state, target, kind)
   return target && asset ? { target, asset } : null
+}
+
+// The asset of the outside chip `chip`: the asset with its id as the
+// editor draws it, else the file of the job.
+function outsideChipAsset(state: EditorState, { asset }: OutsideChip): ChipAsset {
+  const kind = asset.kind === 'image' ? 'image' : asset.clip.kind
+  return (asset.id === null ? null : previewAsset(state, panelMentionTarget(state, { id: asset.id, kind }), kind)) ?? { target: null, asset: jobFileAsset(asset) }
+}
+
+// The file of the asset of a job, as a panel draws it. A clip with no id
+// has a blank one, which its box does not show (`data-no-id`).
+function jobFileAsset(asset: JobRowAsset): PanelAsset {
+  if (asset.kind === 'image') return { kind: 'image', path: asset.path, id: asset.id, linked: false, model: null, earlierJob: null }
+  return { kind: 'clip', tag: { ...asset.clip, id: asset.id ?? '', other: [] }, linkedSrc: false, model: null }
 }
 
 // The asset of `target` as the place that draws it now draws it: its own
@@ -80,17 +111,27 @@ function targetAsset(state: EditorState, { from, holder }: AssetTarget, kind: As
   return clip && { kind: 'clip', ...clip }
 }
 
-/** Which side of its chip the box is on. */
-export type PreviewSide = 'above' | 'below'
+/** Which side of its chip the box is on: above or below a chip of the
+ *  editor; left of or above the popup of an outside chip. */
+export type PreviewSide = VerticalSide | 'left'
 
-/** Where the box goes (`previewPlace`), in window px. */
+type VerticalSide = 'above' | 'below'
+
+/** The side of the popup of an outside chip that its box is on. */
+export type OutsideSide = 'left' | 'above'
+
+/** Where the box goes (`previewPlace`, `outsidePreviewPlace`), in window
+ *  px. */
 export interface PreviewPlace {
   side: PreviewSide
   left: number
   top: number
   /** The invisible part of the hover region between the box and the chip:
-   *  as wide as the two together, from the edge of the box to the near
-   *  edge of the chip, so that it never covers the chip. */
+   *  from the edge of the box to the near edge of the chip, so that it
+   *  never covers the chip. Above or below a chip of the editor, it is as
+   *  wide as the two together; next to a popup, it is only as high or as
+   *  wide as the chip, so that it covers as little of the popup as it
+   *  can. */
   bridge: Rect
 }
 
@@ -109,11 +150,11 @@ export const PREVIEW_GAP_PX = 6
  *
  *  Across: from the chip's left edge, moved left as far as needed to stay
  *  in the area, but never past the area's left edge. */
-export function previewPlace(chip: Rect, size: { width: number, height: number }, area: Rect, keepSide: PreviewSide | null): PreviewPlace {
+export function previewPlace(chip: Rect, size: { width: number, height: number }, area: Rect, keepSide: VerticalSide | null): PreviewPlace {
   const roomAbove = chip.top - PREVIEW_GAP_PX - area.top
   const roomBelow = area.bottom - (chip.bottom + PREVIEW_GAP_PX)
-  const fits = (side: PreviewSide): boolean => (side === 'above' ? roomAbove : roomBelow) >= size.height
-  let side: PreviewSide
+  const fits = (side: VerticalSide): boolean => (side === 'above' ? roomAbove : roomBelow) >= size.height
+  let side: VerticalSide
   if (keepSide && fits(keepSide)) side = keepSide
   else if (fits('above')) side = 'above'
   else if (fits('below')) side = 'below'
@@ -128,6 +169,45 @@ export function previewPlace(chip: Rect, size: { width: number, height: number }
   }
   return { side, left, top, bridge }
 }
+
+/** The gap between the popup of an outside chip and the box: more than
+ *  `PREVIEW_GAP_PX`, so that the box is clear of the resize handles of the
+ *  popup, which are out of its border (`PickerHandles.vue`), and the
+ *  shadows of the two do not join into a band. */
+export const OUTSIDE_PREVIEW_GAP_PX = 12
+
+/** The side of the popup at `anchor` that the box of an outside chip goes
+ *  on, and the part of `bounds` (the part of the window that a box can
+ *  use) that it has there. Left of the popup, while that room is as wide
+ *  as `minSize`; else above the popup (a wide popup, or a narrow window),
+ *  while that room is as high as `minSize`; else left. */
+export function outsidePreviewArea(bounds: Rect, anchor: Rect, minSize: { width: number, height: number }): { side: OutsideSide, area: Rect } {
+  const left = { ...bounds, right: anchor.left - OUTSIDE_PREVIEW_GAP_PX }
+  if (left.right - left.left >= minSize.width) return { side: 'left', area: left }
+  const above = { ...bounds, bottom: anchor.top - OUTSIDE_PREVIEW_GAP_PX }
+  return above.bottom - above.top >= minSize.height ? { side: 'above', area: above } : { side: 'left', area: left }
+}
+
+/** The place of a box of `size` for the outside chip at `chip`, on the
+ *  side `side` of the popup at `anchor`, in `area` (`outsidePreviewArea`).
+ *  Each place keeps the gap from the popup, and never goes past the area's
+ *  top or left edge.
+ *
+ *  Left: down, at the top of the chip, moved up as far as needed to stay
+ *  in the area. Above: across, from the chip's left edge, moved left as
+ *  far as needed to stay in the area. */
+export function outsidePreviewPlace(chip: Rect, anchor: Rect, side: OutsideSide, size: { width: number, height: number }, area: Rect): PreviewPlace {
+  if (side === 'left') {
+    const left = Math.max(area.left, anchor.left - OUTSIDE_PREVIEW_GAP_PX - size.width)
+    const top = Math.max(area.top, Math.min(chip.top, area.bottom - size.height))
+    return { side, left, top, bridge: { left: left + size.width, right: chip.left, top: chip.top, bottom: chip.bottom } }
+  }
+  const top = Math.max(area.top, anchor.top - OUTSIDE_PREVIEW_GAP_PX - size.height)
+  const left = Math.max(area.left, Math.min(chip.left, area.right - size.width))
+  return { side, left, top, bridge: { left: chip.left, right: chip.right, top: top + size.height, bottom: chip.top } }
+}
+
+const PREVIEW_BOX_CLASS = 'dez-asset-preview'
 
 /** How long the pointer rests on a chip before its box shows: the hover
  *  time of CM's `hoverTooltip`, as for the item tooltips of an image. */
@@ -153,50 +233,64 @@ const ASSET_MIN_HEIGHT_PX = 80
 /** The length of the entrance of the box. */
 const ENTRANCE_MS = 140
 
+/** An `@id` chip of the jobs popup (`previewOutsideChip`): its element,
+ *  the popup, the asset of the job, and the text of the chip, which names
+ *  the box for a screen reader. */
+export interface OutsideChip {
+  element: HTMLElement
+  anchor: HTMLElement
+  asset: JobRowAsset
+  label: string
+}
+
 /** A chip whose rest shows a box: a mention of the doc text, by its range,
- *  or an `@id` of the Job result part of an open tool call panel, by its
- *  element (`panelMentionAt`). */
+ *  an `@id` of the Job result part of an open tool call panel, by its
+ *  element (`panelMentionAt`), or a chip outside the editor, by its
+ *  element. */
 type PreviewChip =
   | { place: 'text', mention: ShownMention }
   | { place: 'panel', element: HTMLElement, mention: PanelMention }
+  | ({ place: 'outside' } & OutsideChip)
 
 /** Whether `a` and `b` are one chip: a text mention by its start (mapped
- *  through the doc changes since), its id, and its kind; a panel chip by
- *  its element. */
+ *  through the doc changes since), its id, and its kind; a panel chip and
+ *  an outside chip by its element. */
 function sameChip(a: PreviewChip, b: PreviewChip): boolean {
-  if (a.place === 'panel') return b.place === 'panel' && a.element === b.element
+  if (a.place !== 'text') return b.place === a.place && a.element === b.element
   return b.place === 'text' && a.mention.from === b.mention.from && a.mention.id === b.mention.id && a.mention.kind === b.mention.kind
 }
 
 /** `chip` after the doc changes `changes`: a text mention moves with its
  *  text. */
 function mapChip(chip: PreviewChip, changes: ChangeDesc): PreviewChip {
-  if (chip.place === 'panel') return chip
+  if (chip.place !== 'text') return chip
   const { mention } = chip
   return { place: 'text', mention: { ...mention, from: changes.mapPos(mention.from, 1), to: changes.mapPos(mention.to, -1) } }
 }
 
 /** `chip` as `state` has it: the text mention at its start, when it has
- *  the id and the kind of `chip`; null when it is gone. A panel chip is its
- *  element: the box checks its asset (`chipPreviewAsset`) and its place
- *  (`readChipRect`). */
+ *  the id and the kind of `chip`; null when it is gone. A panel chip and an
+ *  outside chip are their element: the box checks its asset
+ *  (`chipPreviewAsset`) and its place (`readChipRect`). */
 function currentChip(state: EditorState, chip: PreviewChip): PreviewChip | null {
-  if (chip.place === 'panel') return chip
+  if (chip.place !== 'text') return chip
   const mention = mentionAt(state, chip.mention.from, 1)
   return mention && mention.id === chip.mention.id && mention.kind === chip.mention.kind ? { place: 'text', mention } : null
 }
 
 /** What the box of `chip` shows in `state`: the asset that a click on the
  *  chip goes to (`mentionTarget`, `panelMentionTarget`), as its place or
- *  its panel draws it; null when the editor draws none. */
-function chipPreviewAsset(state: EditorState, chip: PreviewChip): PreviewAsset | null {
+ *  its panel draws it; null when the editor draws none. An outside chip
+ *  always shows its asset (`outsideChipAsset`). */
+function chipPreviewAsset(state: EditorState, chip: PreviewChip): ChipAsset | null {
+  if (chip.place === 'outside') return outsideChipAsset(state, chip)
   return chip.place === 'text' ? mentionPreviewAsset(state, chip.mention) : previewAsset(state, panelMentionTarget(state, chip.mention), chip.mention.kind)
 }
 
 /** The rect of `chip` in the window; null when it is not drawn. A text
  *  mention can wrap: its rect then holds both of its lines. */
 function readChipRect(view: EditorView, chip: PreviewChip): Rect | null {
-  if (chip.place === 'panel') return chip.element.isConnected ? chip.element.getBoundingClientRect() : null
+  if (chip.place !== 'text') return chip.element.isConnected ? chip.element.getBoundingClientRect() : null
   const start = view.coordsAtPos(chip.mention.from, 1)
   const end = view.coordsAtPos(chip.mention.to, -1)
   if (!start || !end) return null
@@ -260,6 +354,9 @@ interface Shown {
 /** The layout facts that place the box (`AssetPreview.readLayout`). */
 interface Layout {
   chip: Rect
+  /** The popup of an outside chip, and the side of it that the box is on;
+   *  null for a chip of the editor. */
+  outside: { anchor: Rect, side: OutsideSide } | null
   area: Rect
   width: number
   height: number
@@ -341,6 +438,29 @@ class AssetPreview implements PluginValue {
     return true
   }
 
+  /** The pointer came onto the outside chip `outside`: a rest on it shows
+   *  its box, and while a box shows, the box of the chip shows at once, as
+   *  on a move from chip to chip in the editor. Null: the popup of the
+   *  chips closes, and so does the box of an outside chip. A pointer that
+   *  leaves the chip needs no call: the box that waits shows only on a chip
+   *  under the pointer (`showPending`), and the box that shows has its
+   *  hover region. */
+  previewOutside(outside: OutsideChip | null): void {
+    if (!outside) {
+      if (this.pending?.chip.place === 'outside') this.cancelPending()
+      if (this.shown?.chip.place === 'outside') this.hide()
+      return
+    }
+    const chip: PreviewChip = { place: 'outside', ...outside }
+    if (this.shown) {
+      if (!sameChip(this.shown.chip, chip)) this.show(chip)
+      return
+    }
+    if (this.pending && sameChip(this.pending.chip, chip)) return
+    this.cancelPending()
+    this.pending = { chip, element: outside.element, timer: window.setTimeout(() => this.showPending(), SHOW_DELAY_MS) }
+  }
+
   /** Asks for a new place of the box after the layout changed. */
   measure(): void {
     this.view.requestMeasure({
@@ -387,14 +507,19 @@ class AssetPreview implements PluginValue {
     if (!found) return
     const { asset } = found
     const box = document.createElement('div')
-    box.className = 'dez-asset-preview'
+    box.className = PREVIEW_BOX_CLASS
     box.setAttribute('role', 'group')
-    box.setAttribute('aria-label', `Preview of @${chip.mention.id}`)
+    box.setAttribute('aria-label', `Preview of ${chip.place === 'outside' ? chip.label : `@${chip.mention.id}`}`)
+    // An asset of a job that no text holds (`ChipAsset`): its box has no
+    // trash, no zoom, and no Save, and a clip with no id no id badge
+    // (`.dez-asset-preview` in `dezTheme`).
+    if (found.target === null) box.setAttribute('data-unplaced', '')
+    if (chip.place === 'outside' && chip.asset.id === null) box.setAttribute('data-no-id', '')
     // The Save, the Delete, and the trash of the asset find its text by
     // this: the chip's asset in the state of now. Null once the box is
     // gone, as for a widget that left the doc.
     let shown: Shown | null = null
-    const place: AssetPlace = () => shown !== null && this.shown === shown ? chipPreviewAsset(view.state, shown.chip)?.target.from ?? null : null
+    const place: AssetPlace = () => shown !== null && this.shown === shown ? chipPreviewAsset(view.state, shown.chip)?.target?.from ?? null : null
     // The box holds one player, in the view: its clip loads at once (no
     // scroll box).
     const root = createPanelAssetElement(view, asset, place, null)
@@ -435,9 +560,13 @@ class AssetPreview implements PluginValue {
       shown.ready = true
       this.measure()
     }
+    // The chip of an outside box counts by its element too: its
+    // `pointerenter` shows the box before the first move on it, and the
+    // place of the chip comes only with the next measure.
+    const onChip = (target: EventTarget | null): boolean => shown.chip.place === 'outside' && target instanceof Node && shown.chip.element.contains(target)
     const onPointerMove = (event: PointerEvent): void => {
       shown.menuOpen = false
-      if (box.contains(event.target as Node) || this.inRegion(shown, event.clientX, event.clientY)) {
+      if (box.contains(event.target as Node) || onChip(event.target) || this.inRegion(shown, event.clientX, event.clientY)) {
         this.cancelHide(shown)
         return
       }
@@ -587,31 +716,42 @@ class AssetPreview implements PluginValue {
     return true
   }
 
-  // Null when the chip is not drawn or not in the visible part of the
-  // scroller: the box closes then.
+  // Null when the chip is not drawn, or when a chip of the editor is not
+  // in the visible part of the scroller: the box closes then.
   private readLayout(shown: Shown): Layout | null {
     const { view } = this
     const chip = readChipRect(view, shown.chip)
     if (!chip) return null
     const scroller = view.scrollDOM.getBoundingClientRect()
     const visibleTop = scroller.top + scrollMarginTop(view)
-    if (chip.bottom <= visibleTop || chip.top >= scroller.bottom) return null
-    // Across, the text column, as for the other tooltips of the editor.
-    const content = view.contentDOM.getBoundingClientRect()
-    const area = { left: content.left, right: content.right, top: visibleTop + AREA_MARGIN_PX, bottom: scroller.bottom - AREA_MARGIN_PX }
+    const top = visibleTop + AREA_MARGIN_PX
+    const bottom = scroller.bottom - AREA_MARGIN_PX
     const { box } = shown
     const style = getComputedStyle(box)
     const chrome = (...sides: string[]): number => sides.reduce((sum, side) => sum + (parseFloat(style.getPropertyValue(side)) || 0), 0)
     const picture = box.querySelector<HTMLElement>('.dez-image__img, .media-player__video')
     const height = box.offsetHeight
-    return {
-      chip,
-      area,
-      width: box.offsetWidth,
-      height,
-      chromeWidth: chrome('padding-left', 'padding-right', 'border-left-width', 'border-right-width'),
-      extraHeight: picture ? height - picture.offsetHeight : chrome('padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'),
+    const chromeWidth = chrome('padding-left', 'padding-right', 'border-left-width', 'border-right-width')
+    const extraHeight = picture ? height - picture.offsetHeight : chrome('padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width')
+    let outside: Layout['outside'] = null
+    let area: Rect
+    if (shown.chip.place === 'outside') {
+      // The popup of the chip is over the scroller, at its right: the box
+      // has a part of the scroller next to the popup, with room for the
+      // smallest asset.
+      const anchor = shown.chip.anchor.getBoundingClientRect()
+      const bounds = { left: scroller.left + AREA_MARGIN_PX, right: scroller.right - AREA_MARGIN_PX, top, bottom }
+      const minSize = { width: editorSizePx(ASSET_MIN_WIDTH_PX) + chromeWidth, height: editorSizePx(ASSET_MIN_HEIGHT_PX) + extraHeight }
+      const next = outsidePreviewArea(bounds, anchor, minSize)
+      outside = { anchor, side: next.side }
+      area = next.area
+    } else {
+      if (chip.bottom <= visibleTop || chip.top >= scroller.bottom) return null
+      // Across, the text column, as for the other tooltips of the editor.
+      const content = view.contentDOM.getBoundingClientRect()
+      area = { left: content.left, right: content.right, top, bottom }
     }
+    return { chip, outside, area, width: box.offsetWidth, height, chromeWidth, extraHeight }
   }
 
   private writeLayout(shown: Shown, layout: Layout | null): void {
@@ -619,16 +759,18 @@ class AssetPreview implements PluginValue {
       this.hide()
       return
     }
-    const { chip, area } = layout
+    const { chip, outside, area } = layout
     // The asset is as large as the room of the side with more room allows,
-    // so the box fits on one side of its chip.
-    const room = Math.max(chip.top - PREVIEW_GAP_PX - area.top, area.bottom - chip.bottom - PREVIEW_GAP_PX)
+    // so the box fits on one side of its chip. Next to a popup, it has the
+    // height of the area.
+    const room = outside ? area.bottom - area.top : Math.max(chip.top - PREVIEW_GAP_PX - area.top, area.bottom - chip.bottom - PREVIEW_GAP_PX)
     const maxWidth = Math.max(editorSizePx(ASSET_MIN_WIDTH_PX), Math.min(editorSizePx(ASSET_MAX_WIDTH_PX), area.right - area.left - layout.chromeWidth))
     const maxHeight = Math.max(editorSizePx(ASSET_MIN_HEIGHT_PX), Math.min(editorSizePx(ASSET_MAX_HEIGHT_PX), room - layout.extraHeight))
     const caps = this.writeCaps(shown.box, maxWidth, maxHeight, shown.caps)
     const resized = caps !== shown.caps
     shown.caps = caps
-    const place = previewPlace(chip, layout, area, shown.revealed ? shown.side : null)
+    const keepSide = shown.revealed && shown.side !== 'left' ? shown.side : null
+    const place = outside ? outsidePreviewPlace(chip, outside.anchor, outside.side, layout, area) : previewPlace(chip, layout, area, keepSide)
     shown.box.style.left = `${place.left}px`
     shown.box.style.top = `${place.top}px`
     shown.side = place.side
@@ -658,7 +800,8 @@ class AssetPreview implements PluginValue {
   private reveal(shown: Shown): void {
     shown.revealed = true
     shown.box.setAttribute('data-shown', '')
-    const shift = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : `translateY(${shown.side === 'above' ? 4 : -4}px)`
+    const slide = shown.side === 'left' ? 'translateX(4px)' : `translateY(${shown.side === 'above' ? 4 : -4}px)`
+    const shift = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : slide
     shown.box.animate([{ opacity: 0, transform: shift }, { opacity: 1, transform: 'none' }], { duration: ENTRANCE_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
   }
 }
@@ -679,4 +822,17 @@ export function assetPreview(): Extension {
     assetPreviewPlugin,
     Prec.highest(keymap.of([{ key: 'Escape', run: (view) => view.plugin(assetPreviewPlugin)?.closeByKey() ?? false }])),
   ]
+}
+
+/** Shows the box of the outside chip `chip` in the editor `view` after the
+ *  rest time, or at once while a box shows (`AssetPreview.previewOutside`);
+ *  null closes the box of an outside chip. */
+export function previewOutsideChip(view: EditorView, chip: OutsideChip | null): void {
+  view.plugin(assetPreviewPlugin)?.previewOutside(chip)
+}
+
+/** Whether `target` is in the preview box: a press there is for its asset,
+ *  so the popup of an outside chip stays open under it. */
+export function isInPreviewBox(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(`.${PREVIEW_BOX_CLASS}`) !== null
 }

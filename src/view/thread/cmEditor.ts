@@ -2845,6 +2845,13 @@ export const dezTheme = EditorView.theme({
   '.dez-asset-preview .dez-font__card': {
     width: 'var(--dez-preview-max-width)',
   },
+  // The box of an asset of a job that no text of the conversation holds
+  // (`data-unplaced`, assetPreview.ts): the trash, the zoom, and the Save
+  // work on the text of an asset, so they do not show. A clip with no id
+  // (`data-no-id`) has no id badge.
+  '.dez-asset-preview[data-unplaced] .dez-image__actions, .dez-asset-preview[data-unplaced] .media-player__save, .dez-asset-preview[data-no-id] .media-player__id': {
+    display: 'none',
+  },
   // Tool call chips (src/view/editor/toolCalls.ts). The widget is the only
   // thing on its line: a column as wide as the line, with the chip, and
   // under it the panel while open. The chip is quiet, as most calls are not

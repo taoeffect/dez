@@ -1,19 +1,39 @@
 import { computed, onBeforeUnmount, readonly, ref, watch, type ComputedRef, type Ref } from 'vue'
 
-// The resize of the two boxes that open up from the left end of the bottom
-// bar: the model picker (`ModelSelector.vue`) and the settings panel of the
-// gear (`ProviderSettingsPopup.vue`). A drag of the top edge, the right
-// edge, or the top right corner (`PickerHandles.vue`). Both boxes open up
-// and to the right from the bar's left end, so their bottom left corner
-// stays where it is, and the room of the window is the same for both.
+// The resize of the boxes that open up from the bottom bar: the model
+// picker (`ModelSelector.vue`) and the settings panel of the gear
+// (`ProviderSettingsPopup.vue`), which open from the bar's left end, and
+// the jobs popup (`JobsButton.vue`), which opens from the jobs tag. A drag
+// of a handle (`PickerHandles.vue`) moves an edge of the box. The bottom
+// edge and the side edge of the anchor stay where they are: a box with the
+// anchor `left` opens up and to the right, so its edges are the top, the
+// right, and the top right corner; a box with the anchor `right` opens up
+// and to the left, so its edges are the top, the left, and the top left
+// corner.
 
-export type PickerEdge = 'top' | 'right' | 'corner'
+export type PickerAnchor = 'left' | 'right'
 
-export const PICKER_EDGES: readonly PickerEdge[] = ['top', 'right', 'corner']
+// `corner` is the top right corner, `corner-left` the top left corner.
+export type PickerEdge = 'top' | 'right' | 'corner' | 'left' | 'corner-left'
 
-// A box stays this far from the window's top and right edges. It must be at
-// least the part of a handle that is outside the box's border, so that no
-// handle leaves the window.
+export const PICKER_EDGES: Readonly<Record<PickerAnchor, readonly PickerEdge[]>> = {
+  left: ['top', 'right', 'corner'],
+  right: ['top', 'left', 'corner-left'],
+}
+
+// How each edge changes the box: the change of the width for a move of
+// 1 px to the right, and whether it moves the top.
+const EDGE_MOVES: Readonly<Record<PickerEdge, { width: -1 | 0 | 1; top: boolean }>> = {
+  top: { width: 0, top: true },
+  right: { width: 1, top: false },
+  corner: { width: 1, top: true },
+  left: { width: -1, top: false },
+  'corner-left': { width: -1, top: true },
+}
+
+// A box stays this far from the window's top edge and from the side edge
+// that it grows to. It must be at least the part of a handle that is
+// outside the box's border, so that no handle leaves the window.
 export const PICKER_ROOM_MARGIN_PX = 8
 
 // The size of a box, in px: its width, and the limit of its height (a box
@@ -30,9 +50,11 @@ export interface PickerRoom {
   height: number
 }
 
-export function pickerRoom(box: Pick<DOMRect, 'left' | 'bottom'>, windowWidth: number): PickerRoom {
+// The width room ends at the window edge that the box grows to: the right
+// edge for the anchor `left`, the left edge for the anchor `right`.
+export function pickerRoom(box: Pick<DOMRect, 'left' | 'right' | 'bottom'>, windowWidth: number, anchor: PickerAnchor): PickerRoom {
   return {
-    width: Math.floor(windowWidth - box.left - PICKER_ROOM_MARGIN_PX),
+    width: Math.floor((anchor === 'left' ? windowWidth - box.left : box.right) - PICKER_ROOM_MARGIN_PX),
     height: Math.floor(box.bottom - PICKER_ROOM_MARGIN_PX),
   }
 }
@@ -64,8 +86,9 @@ export interface PickerDragStart {
   noLimitAtRoomTop: boolean
 }
 
-// The size after a move of the pointer by (dx, dy) from the press. Up and
-// to the right make the box larger. Each dimension that the edge moves is
+// The size after a move of the pointer by (dx, dy) from the press. Up, and
+// away from the anchor (to the right on a right edge, to the left on a
+// left edge), make the box larger. Each dimension that the edge moves is
 // rounded and stays between the minimum and the room; when the window is
 // too small for the minimum, the room wins, as in `fitPickerSize`. A move
 // that makes a dimension smaller starts from the drawn box. A move that
@@ -79,16 +102,12 @@ export function draggedPickerSize(start: PickerDragStart, dx: number, dy: number
     const size = within(drawn + grow, min, room)
     return grow > 0 ? Math.max(stored, size) : size
   }
-  const height = (): number => {
-    if (start.edge === 'right') return start.size.maxHeight
-    const limit = dragged(start.rendered.height, start.size.maxHeight, -dy, start.min.maxHeight, start.room.height)
-    return start.noLimitAtRoomTop && dy < 0 && limit >= start.room.height ? Infinity : limit
-  }
+  const moves = EDGE_MOVES[start.edge]
+  const heightGrow = moves.top ? -dy : 0
+  const limit = dragged(start.rendered.height, start.size.maxHeight, heightGrow, start.min.maxHeight, start.room.height)
   return {
-    width: start.edge === 'top'
-      ? start.size.width
-      : dragged(start.rendered.width, start.size.width, dx, start.min.width, start.room.width),
-    maxHeight: height(),
+    width: dragged(start.rendered.width, start.size.width, moves.width * dx, start.min.width, start.room.width),
+    maxHeight: start.noLimitAtRoomTop && heightGrow > 0 && limit >= start.room.height ? Infinity : limit,
   }
 }
 
@@ -103,6 +122,9 @@ export interface BoxResize {
   storedSize: () => BoxSize
   min: Readonly<BoxSize>
   noLimitAtRoomTop?: boolean
+  // The side of the box that stays where it is (`PickerAnchor`); `left`
+  // when not given.
+  anchor?: PickerAnchor
   // Gets the new size once, at the release of a drag that moved.
   save: (size: BoxSize) => void
 }
@@ -122,12 +144,13 @@ export function usePickerResize(
 } {
   const room = ref<PickerRoom | null>(null)
   const dragSize = ref<BoxSize | null>(null)
+  const anchor = resize.anchor ?? 'left'
   let drag: PickerDrag | null = null
 
   const shownSize = computed(() => fitPickerSize(dragSize.value ?? resize.storedSize(), room.value))
 
   function measureRoom() {
-    room.value = box.value ? pickerRoom(box.value.getBoundingClientRect(), window.innerWidth) : null
+    room.value = box.value ? pickerRoom(box.value.getBoundingClientRect(), window.innerWidth, anchor) : null
   }
 
   function startResize(edge: PickerEdge, e: PointerEvent) {
@@ -136,7 +159,7 @@ export function usePickerResize(
     endResize(false)
     const rect = element.getBoundingClientRect()
     const handle = e.currentTarget as Element
-    room.value = pickerRoom(rect, window.innerWidth)
+    room.value = pickerRoom(rect, window.innerWidth, anchor)
     drag = {
       edge,
       rendered: { width: rect.width, height: rect.height },

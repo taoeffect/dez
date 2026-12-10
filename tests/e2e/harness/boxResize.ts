@@ -3,8 +3,9 @@ import { pointerDrag, type Point } from './dom'
 import type { E2EBrowser } from './session'
 
 // The boxes of the bottom bar that take a resize by their handles
-// (`src/view/model-selector/pickerResize.ts`): the model picker and the
-// settings panel of the gear. Each helper takes the selector of the box.
+// (`src/view/model-selector/pickerResize.ts`): the model picker, the
+// settings panel of the gear, and the jobs popup. Each helper takes the
+// selector of the box.
 
 /** The rect of an element, in viewport px. */
 export interface Box {
@@ -26,11 +27,13 @@ export async function boxRect (browser: E2EBrowser, selector: string): Promise<B
 }
 
 /** A point on each handle: the middle of the strip on the top edge and of
- *  the one on the right edge, each 3 px out of the border, and the corner
- *  of the border. */
+ *  the one on a side edge, each 3 px out of the border, and the corner of
+ *  the border. */
 export function handlePoint (box: Box, edge: PickerEdge): Point {
   if (edge === 'top') return { x: box.left + box.width / 2, y: box.top - 3 }
   if (edge === 'right') return { x: box.right + 3, y: box.top + box.height / 2 }
+  if (edge === 'left') return { x: box.left - 3, y: box.top + box.height / 2 }
+  if (edge === 'corner-left') return { x: box.left, y: box.top }
   return { x: box.right, y: box.top }
 }
 

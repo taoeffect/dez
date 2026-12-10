@@ -4,6 +4,7 @@ import type { CountedContext } from './chat/contextSize'
 import type { ConversationCost } from './chat/conversationCost'
 import type { MoneyLimit } from './chat/moneyLimit'
 import type { ActiveModel, ContentNode, ModelRef, SectionThinking } from './chat/types'
+import type { JobsPanelSize } from './jobsPanelSize'
 import type { ModelOutput } from './modelOutputs'
 import type { ModelPickerSize } from './modelPickerSize'
 import type { ModelSettingsSize } from './modelSettingsSize'
@@ -49,6 +50,7 @@ export interface ModelSnapshot {
     modelOutputFilter: ModelOutput[]
     modelPickerSize: ModelPickerSize
     modelSettingsSize: ModelSettingsSize
+    jobsPanelSize: JobsPanelSize
     providerSettings: Record<string, Record<string, boolean>>
     modelParameters: Record<string, ParameterValues>
     checkForUpdates: boolean

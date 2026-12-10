@@ -6,7 +6,7 @@ import {
   providerSettingDefSchema,
   type ProviderConfig,
 } from '../providers/config'
-import { isParameterValue, type ParameterValues } from '../providers/modelParameters'
+import { isParameterValue, type ParameterValue, type ParameterValues } from '../providers/modelParameters'
 import { parseModelRefKey } from '../chat/modelRef'
 import { MEDIA_TAG_KINDS } from '../chat/mediaTags'
 import { isMoneyLimitUsd } from '../chat/moneyLimit'
@@ -18,10 +18,11 @@ import { defaultClipVolumes, type ClipVolumes } from '../clipVolume'
 import { clampVolumePercent } from '../volumePercent'
 import { MODEL_PICKER_SIZE_DEFAULT, clampModelPickerSize, type ModelPickerSize } from '../modelPickerSize'
 import { MODEL_SETTINGS_SIZE_DEFAULT, clampModelSettingsSize, type ModelSettingsSize } from '../modelSettingsSize'
+import { JOBS_PANEL_SIZE_DEFAULT, clampJobsPanelSize, type JobsPanelSize } from '../jobsPanelSize'
 import { currentShortcutPlatform, parseShortcutOverrides } from '../shortcuts'
 import { normalizeOutputs } from '../modelOutputs'
 import { MEDIA_KINDS, type MediaKind } from '../providers/types'
-import { JOB_RESULT_STATUSES, MAX_OPEN_JOBS } from '../tools/jobs'
+import { MAX_OPEN_JOBS } from '../tools/jobs'
 import { cloneJsonObject, isJsonObject, type JsonObject } from '../../utils/json'
 
 const themeSchema = z.enum(['light', 'dark', 'system'])
@@ -72,6 +73,11 @@ const modelSettingsSizeSchema = z.object({
   maxHeight: z.number().nullable(),
 })
 
+const jobsPanelSizeSchema = z.object({
+  width: z.number(),
+  maxHeight: z.number(),
+})
+
 const modelRefSchema = z.object({ providerId: z.string(), modelId: z.string() })
 
 // The media kinds of a provider job that Dez can ask for again: each one,
@@ -95,12 +101,20 @@ const providerJobSchema = z.object({
   sentAt: z.number().nonnegative().optional().catch(undefined),
 })
 
+// `JobRequest`. A bad parameter value drops only that value, and the
+// values are copied, so that a `__proto__` key of a hand edit stays a
+// plain key.
+const jobRequestSchema = z.object({
+  prompt: z.string(),
+  parameters: z.custom<Record<string, unknown>>(isRecord).transform(parameterValues),
+})
+
 // `StoredJob`. A bad provider job or cost drops only that field: the job
 // then comes back as a job whose work is lost, and its number stays taken.
-// A bad start, end, or status drops only that field too: the start and the
-// end give the time of a restored job (`restoredStart`, controller/jobs.ts),
-// and the status the state of its row in the jobs popup (`jobRowTexts`,
-// view/thread/jobsLabel.ts).
+// A bad start, end, or request drops only that field too: the start and
+// the end give the time of a restored job (`restoredStart`,
+// controller/jobs.ts), and the request is only for the details of its row
+// in the jobs popup.
 const storedJobSchema = z.object({
   id: z.string().min(1),
   number: z.number().int().positive(),
@@ -112,9 +126,9 @@ const storedJobSchema = z.object({
   timeoutMs: z.number().positive(),
   startedAt: z.number().nonnegative().optional().catch(undefined),
   endedAt: z.number().nonnegative().optional().catch(undefined),
-  status: z.enum(JOB_RESULT_STATUSES).optional().catch(undefined),
   cost: z.number().nonnegative().nullable().optional().catch(undefined),
   providerJob: providerJobSchema.optional().catch(undefined),
+  request: jobRequestSchema.optional().catch(undefined),
 })
 
 // `ConversationJobs.doneJobs`: a bad count drops only itself, as the
@@ -179,6 +193,13 @@ function modelSettingsSize(value: unknown): ModelSettingsSize {
   return result.success ? clampModelSettingsSize(result.data) : { ...MODEL_SETTINGS_SIZE_DEFAULT }
 }
 
+// The same rule for the jobs popup, whose height limit is a number, as the
+// picker's.
+function jobsPanelSize(value: unknown): JobsPanelSize {
+  const result = jobsPanelSizeSchema.safeParse(value)
+  return result.success ? clampJobsPanelSize(result.data) : { ...JOBS_PANEL_SIZE_DEFAULT }
+}
+
 function tabData(value: unknown): TabData | null {
   const result = tabSchema.safeParse(value)
   return result.success ? result.data : null
@@ -201,18 +222,25 @@ function providerSettings(value: unknown): Record<string, Record<string, boolean
   return output
 }
 
+// The parameter values of `record`: name -> text, number, or switch state.
+// A bad value drops only its key. `Object.fromEntries` makes each key an
+// own key, also `__proto__`.
+function parameterValues(record: Record<string, unknown>): ParameterValues {
+  return Object.fromEntries(Object.entries(record).filter((entry): entry is [string, ParameterValue] => isParameterValue(entry[1])))
+}
+
 // The parameter values that the user chose: full model id -> parameter
-// name -> text, number, or switch state. Tolerant like `providerSettings`:
-// a bad value drops only its key, a bad record only its model. A key that
-// is no full model id (`modelRefKey`) is dropped too, so `__proto__` is
-// never a key. A model with no value left gets no entry.
+// values (`parameterValues`). Tolerant like `providerSettings`: a bad value
+// drops only its key, a bad record only its model. A key that is no full
+// model id (`modelRefKey`) is dropped too, so `__proto__` is never a key. A
+// model with no value left gets no entry.
 function modelParameters(value: unknown): Record<string, ParameterValues> {
   if (!isRecord(value)) return {}
   const output: Record<string, ParameterValues> = {}
   for (const [modelKey, record] of Object.entries(value)) {
     if (parseModelRefKey(modelKey) === null || !isRecord(record)) continue
-    const values = Object.entries(record).filter((entry): entry is [string, ParameterValues[string]] => isParameterValue(entry[1]))
-    if (values.length > 0) output[modelKey] = Object.fromEntries(values)
+    const values = parameterValues(record)
+    if (Object.keys(values).length > 0) output[modelKey] = values
   }
   return output
 }
@@ -354,6 +382,7 @@ export function defaultAppState(): AppStatePayload {
     modelOutputFilter: [],
     modelPickerSize: { ...MODEL_PICKER_SIZE_DEFAULT },
     modelSettingsSize: { ...MODEL_SETTINGS_SIZE_DEFAULT },
+    jobsPanelSize: { ...JOBS_PANEL_SIZE_DEFAULT },
     providerSettings: {},
     modelParameters: {},
     checkForUpdates: true,
@@ -405,6 +434,7 @@ export function parseAppStateJson(content: string): AppStatePayload {
         : fallback.modelOutputFilter,
       modelPickerSize: modelPickerSize(parsed.modelPickerSize),
       modelSettingsSize: modelSettingsSize(parsed.modelSettingsSize),
+      jobsPanelSize: jobsPanelSize(parsed.jobsPanelSize),
       providerSettings: providerSettings(parsed.providerSettings),
       modelParameters: modelParameters(parsed.modelParameters),
       checkForUpdates: typeof parsed.checkForUpdates === 'boolean'

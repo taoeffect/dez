@@ -4,7 +4,7 @@ import { isSavedMediaPath, type MediaTagData } from '../model/chat/mediaTags'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
 import type { ModelRef } from '../model/chat/types'
 import type { GeneratedClip } from '../model/providers/types'
-import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobTimedOutText, MAX_OPEN_JOBS, newJobId, type AwaitedJob, type JobCall, type JobInfo, type JobResultStatus, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
+import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobTimedOutText, MAX_OPEN_JOBS, newJobId, type AwaitedJob, type JobCall, type JobInfo, type JobRequest, type JobResultStatus, type JobRow, type JobRowAsset, type JobRows, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
 import { unexpectedToolErrorText } from '../model/tools/registry'
 import { ToolError } from '../model/tools/types'
 import type { ToolRunContext } from './tools'
@@ -104,13 +104,15 @@ export type JobReport = (state: string, options?: { queued?: boolean, providerJo
 /** The options of a job start (`ToolJobs.start`). `timedOutText` gives
  *  the result of the job when its time limit passes, from the limit and
  *  the last state of its work (`JobReport`); the default is
- *  `jobTimedOutText`. */
+ *  `jobTimedOutText`. `request`: what the call of a `model_invoke` job
+ *  asks of its model, which the row of the job shows (`JobRow.request`). */
 export interface JobOptions {
   timeoutMs: number
   hidesAssets?: boolean
   model?: ModelRef
   label?: string
   inputs?: readonly string[]
+  request?: JobRequest
   signal?: AbortSignal
   timedOutText?: (timeoutMs: number, state: string) => string
 }
@@ -153,7 +155,7 @@ export type JobAssetWriter = (job: JobAssets) => WrittenJobAsset[] | null
  *  jobs of that view. */
 export interface ToolJobs {
   start(tool: string, work: JobWork, options: JobOptions): { id: string, number: number }
-  startWithWait(tool: string, work: JobWork, options: JobOptions, waitMs: number): Promise<WaitedJob>
+  startWithWait(tool: string, work: JobWork, options: JobOptions, waitMs: number, write?: JobAssetWriter): Promise<WaitedJob>
   readonly running: number
   readonly ready: number
   wait(signal: AbortSignal, options?: JobWaitOptions): Promise<EndedJob[]>
@@ -244,6 +246,8 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   number: number | null
   // The label of its call (`JobCall.label`).
   label: string
+  // The request of a `model_invoke` job (`JobOptions.request`).
+  request?: JobRequest
   // The job of a provider that the work waits for (`JobReport`).
   providerJob?: StoredProviderJob
   // What a wait of the model put into the reply of its assets
@@ -449,9 +453,12 @@ export class TabJobs implements ToolJobs {
   private changesHeld = 0
 
   // The batch of the jobs tag: every numbered job that was open since the
-  // open list was last empty (`changed`). A job of it that ended with a
-  // result is done, also after a reader took the result; a job that a
-  // cancel or a stop ended has no result, so it is neither done nor open.
+  // batch last ended (`changed`). A job of it that ended with a result is
+  // done, also after a reader took the result; a job that a cancel or a
+  // stop ended has no result, so it is neither done nor open. The batch
+  // ends when no job is open and no reply holds the jobs, or at `stopAll`:
+  // so the reply that runs keeps the rows of the jobs that it read until
+  // its end (`onRows`).
   private readonly batch = new Set<NumberedJob>()
   // The done jobs of the batch of an earlier start of Dez that no record
   // held at the quit (`restore`): they count until the batch ends.
@@ -468,25 +475,28 @@ export class TabJobs implements ToolJobs {
    *  jobs. `wroteAssets`: the change leaves out a job whose assets a wait
    *  put into the reply just now (`inReply`), and the conversation file
    *  holds them only after its next save, so the stored record keeps the
-   *  job until then. */
+   *  job until then. `onRows` gets the rows of the jobs popup after each
+   *  change (`JobRows`): they hold local paths, so the caller keeps them
+   *  in memory only. */
   constructor(
     private readonly onCost: (usd: number | null) => void = () => {},
     private readonly onChange: (jobs: StoredJob[], doneJobs: number, wroteAssets: boolean) => void = () => {},
+    private readonly onRows: (rows: JobRows) => void = () => {},
   ) {}
 
   // Gives `onChange` the open numbered jobs, in the order of the starts:
   // the jobs that run, and those whose result waits for a reader, with
-  // their end and its status, except a job with an asset in the reply
+  // their end, except a job with an asset in the reply
   // (`inReply`). A job with no number is in no view, so in no record
   // (`Job.number`). The record holds the price only of a job that runs and
   // waits for a provider: an ended job counted its price (`end`), and the
   // work of any other job is lost at a quit. It also gives the done jobs of
-  // the batch that left the open list, and ends the batch when no job is
-  // open. `wroteAssets`: see `onChange`.
+  // the batch that left the open list, ends the batch when its time came
+  // (`batch`), and gives `onRows` the rows. `wroteAssets`: see `onChange`.
   private changed(wroteAssets = false): void {
     if (this.changesHeld > 0) return
     const open = [...this.jobs.values()].filter((job): job is NumberedJob => isNumbered(job) && (job.status === 'running' || (this.unread.includes(job) && !inReply(job))))
-    if (open.length === 0) {
+    if (open.length === 0 && (this.lease === null || this.stopped)) {
       this.batch.clear()
       this.restoredDone = 0
     }
@@ -507,10 +517,68 @@ export class TabJobs implements ToolJobs {
       timeoutMs: job.timeoutMs,
       startedAt: job.startedAt,
       ...(job.endedAt !== null && { endedAt: job.endedAt }),
-      ...(hasJobResult(job.status) && { status: job.status }),
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
+      ...(job.request && { request: job.request }),
     })), doneJobs, wroteAssets)
+    this.onRows({ rows: this.rows(), earlierDone: this.restoredDone })
+  }
+
+  // The jobs of the batch that run or that ended with a result, in the
+  // order of their numbers, as the rows of the jobs popup show them.
+  private rows(): JobRow[] {
+    return [...this.batch].sort((a, b) => a.number - b.number).flatMap((job) => {
+      const { status } = job
+      if (status !== 'running' && !hasJobResult(status)) return []
+      return [{
+        id: job.id,
+        number: job.number,
+        tool: job.tool,
+        label: job.label,
+        ...(job.model && { model: job.model }),
+        ...(job.request && { request: job.request }),
+        startedAt: job.startedAt,
+        endedAt: job.endedAt,
+        status,
+        read: job.delivered || inReply(job),
+        assets: status === 'running' ? [] : this.rowAssets(job),
+      }]
+    })
+  }
+
+  // The assets of the ended job `job` for its row, each with its id in the
+  // reply (`replyId`). An asset that its writer did not take has no file
+  // any more (`writeMadeAssets`), so no row shows it.
+  private rowAssets(job: Job): JobRowAsset[] {
+    return job.assets.flatMap((asset, index) => {
+      const id = this.replyId(job, index)
+      if (id === null) return []
+      return [asset.kind === 'image'
+        ? { kind: 'image' as const, path: asset.path, id: id ?? null }
+        : { kind: 'clip' as const, clip: asset.clip, id: id ?? null }]
+    })
+  }
+
+  // The id in the reply of the asset `index` of the ended job `job`: what a
+  // wait wrote of it (`Job.written`). The code of a script run reads the
+  // jobs of its calls, and keeps their assets as assets of its own job, by
+  // handles: the ids that its calls get only stand for them
+  // (`ScriptRunBridge.keep`). From then on the file goes with the run: it
+  // has the id that the writer of the run gave the same file, and it is
+  // gone when the result of the run does not hold it (a cancel or a stop
+  // of the run deleted it). Null when the file is gone, or when its writer
+  // did not take it (it deleted the file); undefined when the reply does
+  // not hold the file yet. A reader that wrote the assets on a copy of
+  // the result (the last writes of `jobs_wait` and `settleJobs`) keeps
+  // no `written`: the id is then unknown too.
+  private replyId(job: Job, index: number): string | null | undefined {
+    if (job.written) return job.written[index]?.id ?? null
+    const run = job.delivered && job.scope !== null ? this.jobs.get(job.scope) : undefined
+    if (!run || run.status === 'running') return undefined
+    const source = madeAssetSource(job.assets[index])
+    if (source === null) return undefined
+    const at = run.assets.findIndex((asset) => madeAssetSource(asset) === source)
+    return at < 0 ? null : this.replyId(run, at)
   }
 
   /** Makes the open jobs of the tab at an earlier start of Dez again, from
@@ -533,7 +601,7 @@ export class TabJobs implements ToolJobs {
     for (const record of records) {
       this.lastNumber = Math.max(this.lastNumber, record.number)
       const { providerJob, cost } = record
-      const options: JobOptions = { timeoutMs: record.timeoutMs, hidesAssets: record.hidesAssets, label: record.label, inputs: record.inputs, ...(record.model && { model: record.model }) }
+      const options: JobOptions = { timeoutMs: record.timeoutMs, hidesAssets: record.hidesAssets, label: record.label, inputs: record.inputs, ...(record.model && { model: record.model }), ...(record.request && { request: record.request }) }
       if (providerJob === undefined) {
         this.launch(null, record.tool, async () => ({ text: JOB_LOST_AT_QUIT_TEXT, isError: true, assets: [] }), options, record.number, { id: record.id })
         continue
@@ -544,6 +612,8 @@ export class TabJobs implements ToolJobs {
       const withNoCost: JobWork = (signal, report, _reportCost, keepAsset, jobs) => work(signal, report, () => {}, keepAsset, jobs)
       this.launch(null, record.tool, cost === undefined ? withNoCost : work, options, record.number, { id: record.id, providerJob, startedAt: restoredStart(record), ...(cost !== undefined && { cost }) })
     }
+    // So the jobs tag and its popup show the jobs at once.
+    this.changed()
     return resumed
   }
 
@@ -567,10 +637,13 @@ export class TabJobs implements ToolJobs {
   }
 
   /** The reply that holds the jobs hands them on: its lease aborts, and
-   *  the jobs go on, for the next reply that takes them. */
+   *  the jobs go on, for the next reply that takes them. With no open job,
+   *  the batch of the jobs tag ends (`batch`). */
   release(): void {
-    this.lease?.controller.abort()
+    if (!this.lease) return
+    this.lease.controller.abort()
     this.lease = null
+    this.changed()
   }
 
   /** How many jobs run now. */
@@ -635,18 +708,20 @@ export class TabJobs implements ToolJobs {
    *  view: no list names it, and no other reader takes its result. It
    *  still counts as an open job (`MAX_OPEN_JOBS`, `hasOpen`). Gives the
    *  result of the job when it ends within the wait, which only this call
-   *  gets. When it still runs at the end of the wait, it gets its number
-   *  then, and from then on it is a job as any other: this gives its id
-   *  and its number. So a job that its call took gives no gap in the
-   *  numbers. Throws what `start` throws; when `signal` aborts during the
-   *  wait, it cancels the job (its work and the jobs of its work stop),
-   *  and rejects with the reason of the signal. */
-  startWithWait(tool: string, work: JobWork, options: JobOptions, waitMs: number): Promise<WaitedJob> {
-    return this.startWithWaitIn(null, tool, work, options, waitMs)
+   *  gets; `write` puts its assets into the reply then, and the result
+   *  tells what it wrote (`EndedJob.written`), so the rows of the jobs of
+   *  its code find their ids (`replyId`). When it still runs at the end of
+   *  the wait, it gets its number then, and from then on it is a job as
+   *  any other: this gives its id and its number. So a job that its call
+   *  took gives no gap in the numbers. Throws what `start` throws; when
+   *  `signal` aborts during the wait, it cancels the job (its work and the
+   *  jobs of its work stop), and rejects with the reason of the signal. */
+  startWithWait(tool: string, work: JobWork, options: JobOptions, waitMs: number, write?: JobAssetWriter): Promise<WaitedJob> {
+    return this.startWithWaitIn(null, tool, work, options, waitMs, write)
   }
 
   // `startWithWait` for a job of the scope `scope` (`Job.scope`).
-  private async startWithWaitIn(scope: string | null, tool: string, work: JobWork, options: JobOptions, waitMs: number): Promise<WaitedJob> {
+  private async startWithWaitIn(scope: string | null, tool: string, work: JobWork, options: JobOptions, waitMs: number, write?: JobAssetWriter): Promise<WaitedJob> {
     this.checkStart(options.signal)
     const job = this.launch(scope, tool, work, options, null)
     const { signal } = options
@@ -685,6 +760,10 @@ export class TabJobs implements ToolJobs {
     const { status } = job
     if (!hasJobResult(status)) return { ended: null }
     job.delivered = true
+    if (write) {
+      job.written = write(job)
+      this.changed()
+    }
     return { ended: resultOf(job, status, false) }
   }
 
@@ -711,7 +790,7 @@ export class TabJobs implements ToolJobs {
     number: number | null,
     restored?: Pick<Job, 'id' | 'cost' | 'providerJob'> & { startedAt?: number },
   ): Job {
-    const { timeoutMs, hidesAssets = false, model, label = '', inputs = [], timedOutText = jobTimedOutText } = options
+    const { timeoutMs, hidesAssets = false, model, label = '', inputs = [], request, timedOutText = jobTimedOutText } = options
     const job: Job = {
       id: restored?.id ?? newJobId((id) => this.jobs.has(id)),
       tool,
@@ -719,6 +798,7 @@ export class TabJobs implements ToolJobs {
       ...(model && { model }),
       number,
       label,
+      ...(request && { request }),
       status: 'running',
       text: '',
       assets: [],
@@ -827,7 +907,7 @@ export class TabJobs implements ToolJobs {
     const ready = () => this.unread.filter(view).length
     return {
       start: (tool, work, options) => this.startIn(scope, tool, work, options),
-      startWithWait: (tool, work, options, waitMs) => this.startWithWaitIn(scope, tool, work, options, waitMs),
+      startWithWait: (tool, work, options, waitMs, write) => this.startWithWaitIn(scope, tool, work, options, waitMs, write),
       get running() {
         return running()
       },
@@ -870,7 +950,9 @@ export class TabJobs implements ToolJobs {
       }
     }
     if (job.cost !== undefined) this.onCost(job.cost)
-    if (isNumbered(job)) this.changed()
+    // The end of a job with no number changes no record, but it can change
+    // the rows of the jobs of its code (`replyId`).
+    if (isNumbered(job) || this.batch.size > 0) this.changed()
     for (const wake of [...this.waits]) wake()
   }
 
@@ -884,11 +966,9 @@ export class TabJobs implements ToolJobs {
     const kept: NumberedJob[] = []
     for (const job of this.unread) (view(job) && (!wanted || wanted.has(job.id)) ? taken : kept).push(job)
     this.unread.splice(0, this.unread.length, ...kept)
+    for (const job of taken) job.delivered = true
     if (taken.length > 0) this.changed()
-    return taken.map((job) => {
-      job.delivered = true
-      return { ...resultOf(job, job.status as JobResultStatus, this.fromEarlierReply(job, reader)), call: { number: job.number, label: job.label } }
-    })
+    return taken.map((job) => ({ ...resultOf(job, job.status as JobResultStatus, this.fromEarlierReply(job, reader)), call: { number: job.number, label: job.label } }))
   }
 
   // Puts the assets of each result that `takeUnread(view, reader, ids)`
@@ -898,16 +978,19 @@ export class TabJobs implements ToolJobs {
   // in the tick of the write, so no later reader writes it again. A job
   // whose assets `write` did not take (null) keeps no record, so the next
   // pass, or a later reader, tries again. A job with an asset in the reply
-  // leaves the record of the open jobs (`inReply`, `changed`).
+  // leaves the record of the open jobs (`inReply`, `changed`), and the
+  // rows get the ids of what was written.
   private writeUnread(view: JobView, reader: string | null, ids: readonly string[] | undefined, write: JobAssetWriter): void {
+    let wrote = false
     let wroteAssets = false
     for (const job of this.unread) {
       if (job.written === null && view(job) && (!ids || ids.includes(job.id))) {
         job.written = write(this.fromEarlierReply(job, reader) ? { ...job, earlierReply: true } : job)
+        if (job.written !== null && job.written.length > 0) wrote = true
         if (inReply(job)) wroteAssets = true
       }
     }
-    if (wroteAssets) this.changed(true)
+    if (wrote) this.changed(wroteAssets)
   }
 
   // Resolves at the next end of a job; rejects with the reason of `signal`

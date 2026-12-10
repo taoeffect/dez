@@ -4,6 +4,7 @@ import type { ConversationCost } from '../chat/conversationCost'
 import type { MoneyLimit } from '../chat/moneyLimit'
 import type { ActiveModel, ModelRef, SectionThinking } from '../chat/types'
 import type { ClipVolumes } from '../clipVolume'
+import type { JobsPanelSize } from '../jobsPanelSize'
 import type { ModelOutput } from '../modelOutputs'
 import type { ModelPickerSize } from '../modelPickerSize'
 import type { ModelSettingsSize } from '../modelSettingsSize'
@@ -14,7 +15,7 @@ import type { MediaKind, ModelInfo, ProviderId } from '../providers/types'
 import type { Prompt } from '../state/prompts'
 import type { DefaultModel, Theme, WindowGeometry } from '../state/settings'
 import type { ShortcutOverrides } from '../shortcuts'
-import type { JobResultStatus } from '../tools/jobs'
+import type { JobRequest } from '../tools/jobs'
 import type { JsonObject } from '../../utils/json'
 
 export type PromptData = Prompt
@@ -176,9 +177,9 @@ export interface StoredJob {
    *  restored job counts only the time that it ran before the quit, plus
    *  the new poll of its provider (`restoredStart`). */
   endedAt?: number
-  /** How the job ended: present with `endedAt`. Absent while the job runs,
-   *  and in a record of an older Dez. */
-  status?: JobResultStatus
+  /** The request of a `model_invoke` job (`JobRequest`), which the row of
+   *  the job shows. */
+  request?: JobRequest
   /** The price that the job holds and counts at its end (`TabJobs`;
    *  null: no price is known). Absent when the job counted it already (it
    *  ended), or sent no paid request. */
@@ -248,6 +249,8 @@ export interface AppStatePayload {
   // The size of the settings panel of the gear next to it
   // (src/model/modelSettingsSize.ts).
   modelSettingsSize?: ModelSettingsSize
+  // The size of the jobs popup of the bottom bar (src/model/jobsPanelSize.ts).
+  jobsPanelSize?: JobsPanelSize
   providerSettings?: Record<string, Record<string, boolean>>
   // The parameter values that the user chose for media models: full model
   // id (`modelRefKey`) -> parameter name -> value. Only the choices; a

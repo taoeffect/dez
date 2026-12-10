@@ -14,7 +14,7 @@ import { unstoredOutputMessage, unusableModelMessage } from '../providers/unusab
 import { conversationAssets, mediaInputRules, preparedMediaRequest, promptRequestProblem, promptRequestSource, type MediaRequestInput, type PromptInput, type PromptPart, type PromptRequestSource } from '../streams/mediaRequest'
 import { chatClipsProblem } from './chatClips'
 import { WORK_FILE_READ_TEXT, WORK_VIRTUAL_ROOT } from './conversationWork'
-import { INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter } from './jobs'
+import { INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter, type JobRequest } from './jobs'
 import { withoutLocalPaths } from './localPaths'
 import { FIND_MODELS, namedModelTarget, parameterValuesArgument } from './modelArguments'
 import { MODEL_INFO_SIZE_CAP } from './modelInfo'
@@ -316,6 +316,16 @@ export function invocationInputsText(inputs: readonly PromptInput[]): string {
  *  prompt. */
 export function invocationLabel(args: ToolArguments): string {
   return jobCallLabel(String(args.prompt ?? ''))
+}
+
+/** The request of a `model_invoke` call with `args` (`JobRequest`), for
+ *  the row of its job: the whole prompt of the call, and the parameter
+ *  values that the request of `invocation` sends. */
+export function invocationRequest(args: ToolArguments, invocation: ModelInvocation): JobRequest {
+  return {
+    prompt: typeof args.prompt === 'string' ? args.prompt : '',
+    parameters: invocation.kind === 'chat' ? {} : { ...invocation.parameters },
+  }
 }
 
 /** The state of a job before its request goes. */
