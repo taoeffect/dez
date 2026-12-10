@@ -445,9 +445,11 @@ export function openImageZoom(view: EditorView, request: ZoomRequest): void {
   // The new zoom takes the keyboard: the old one gives it back to nothing.
   closeZoom('now', false)
   closing?.finish()
-  // Find has no text to show under the zoom. The close gives the keyboard
-  // to the editor, before the listener below is there.
-  sbp('dez.editor/closeFind')
+  // Find has no text to show under a zoom of the conversation view. The
+  // close gives the keyboard to the editor, before the listener below is
+  // there. A zoom over a panel covers no text of the conversation: Find
+  // stays open under the panel, as under any modal (FindDropdown.vue).
+  if (!request.cover) sbp('dez.editor/closeFind')
   const zoom = buildZoom(view, request)
   shown = zoom
   // The user must never type into text that the zoom covers: the zoom

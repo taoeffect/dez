@@ -10,6 +10,7 @@ import { libraries as shippedLibraries } from '../../src-tauri/libs/manifest.jso
 import { startApp, type RunningApp } from './harness/app'
 import { clearOpenedUrls, consoleErrors, movePointer, openedUrls, pointerClick, pointerClickAt, pointerDrag, resetConsoleErrors, screenshotOnFailure, stopOpenUrl, waitFor, waitForValue, type Point } from './harness/dom'
 import { seedAppState } from './harness/fixtures'
+import { FIND_FIELD, findDropdownOpen, openFindWithQuery } from './harness/find'
 import { menuRecord, recordAssetMenus, resetMenuRecord } from './harness/menus'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { focusEditor, focusedArea, sbpCall } from './harness/thread'
@@ -141,6 +142,21 @@ describe('Help panel', () => {
       if (!box) throw new Error(`shippedCardPart: no ${wantedPart} in the card of ${wanted}`)
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
     }, file, part)
+  }
+
+  // Opens the zoom of the shipped font `file` with the magnifier of its
+  // card, which `shippedCard` drew, and waits until the zoom shows it. The
+  // magnifier shows only while the pointer is on the card.
+  async function zoomShippedFont (file: string): Promise<void> {
+    await movePointer(browser, await shippedCardPart(file, '.dez-font__sample'))
+    await waitForValue(browser, 'the toolbar of the card', () => browser.execute((wanted: string) => {
+      const toolbar = Array.from(document.querySelectorAll('.shipped-fonts .dez-help-font'))
+        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
+        ?.querySelector('.dez-image__actions')
+      return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
+    }, file), true)
+    await pointerClickAt(browser, await shippedCardPart(file, '.dez-image__zoom'))
+    await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
   }
 
   beforeAll(async () => {
@@ -404,15 +420,7 @@ describe('Help panel', () => {
     // The zoom covers the Help panel, and Escape closes it before the panel.
     const [file, { family }] = Object.entries(bundledFonts.fonts)[0]
     expect(await shippedCard(file)).not.toBeNull()
-    await movePointer(browser, await shippedCardPart(file, '.dez-font__sample'))
-    await waitForValue(browser, 'the toolbar of the card', () => browser.execute((wanted: string) => {
-      const toolbar = Array.from(document.querySelectorAll('.shipped-fonts .dez-help-font'))
-        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
-        ?.querySelector('.dez-image__actions')
-      return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
-    }, file), true)
-    await pointerClickAt(browser, await shippedCardPart(file, '.dez-image__zoom'))
-    await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
+    await zoomShippedFont(file)
     expect(await browser.execute(() => {
       const layer = document.querySelector('.dez-image-zoom')
       return {
@@ -427,6 +435,26 @@ describe('Help panel', () => {
     expect(await zoomFocus(browser)).toBe('help')
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'Help open after the second Escape', helpOpen, false)
+  })
+
+  // A zoom over Help covers no text of the conversation, so Find stays open
+  // under it with its query, as under the panel (imageZoom.ts).
+  it('leaves the Find of the conversation open under the zoom of a font over the panel', async () => {
+    await focusEditor(browser)
+    await openFindWithQuery(browser, 'quick fox')
+    await openWithButton()
+    await pointerClick(browser, NAV.Fonts)
+    const [file] = Object.keys(bundledFonts.fonts)
+    await waitForValue(browser, `the card of ${file}`, async () => (await shippedCard(file))?.state ?? null, 'ready')
+    await zoomShippedFont(file)
+    expect(await findDropdownOpen(browser)).toBe(true)
+
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'Help open after the second Escape', helpOpen, false)
+    expect(await browser.execute((field: string) => document.querySelector<HTMLTextAreaElement>(field)?.value ?? null, FIND_FIELD)).toBe('quick fox')
+    await sbpCall(browser, 'dez.editor/closeFind')
   })
 
   // A shipped font has no file of the user: its card asks for no asset
