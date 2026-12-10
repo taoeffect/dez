@@ -10,7 +10,7 @@ import type { ShownPicture } from '../../src/model/chat/shownPictures'
 import type { ConversationData, SectionData } from '../../src/model/persistence/types'
 import { compactionInstruction } from '../../src/model/streams/compactionRequest'
 import { shortDuration } from '../../src/utils/durationText'
-import { ageApp, seedApp, shownAppCards, uiAppFiles } from './harness/apps'
+import { appsCall, ageApp, seedApp, shownAppCards, uiAppFiles } from './harness/apps'
 import { anthropicChatBody, anthropicMarkedUser, openAiChatBody } from './harness/chatBody'
 import { click, consoleErrors, movePointer, pointerClick, pointerClickAt, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue } from './harness/dom'
 import { linkedDropDir } from './harness/drops'
@@ -96,6 +96,12 @@ import { hiddenAssetNotes, hiddenPart, panelField, panelFieldWordPoint, pressToo
 // - Each app that the conversation named keeps a line in the notes, and
 //   the instruction of the compaction request lists it. Delete
 //   Unreferenced Apps keeps an app that only that line names.
+// - Dez saves the text that each compaction takes the place of in the
+//   compaction history of the conversation (`/work/compaction-history/`:
+//   `compaction-001.md`, then `compaction-002.md`), as the model read it
+//   and with no local path, and the notes name the file. `apps grep`
+//   finds the text there, and `apps write` changes nothing there. A
+//   compaction request that fails or stops saves no file.
 //
 // One app session serves the whole file. The relaunch test reopens the
 // conversation of the request test, and a conversation that compacted at
@@ -422,6 +428,17 @@ describe('a compacted conversation', () => {
       .replace(/ -->$/, '')
       .split(' | ')
       .filter((part) => names.test(part))
+  }
+
+  // The folder of the compaction history of the conversation `id`.
+  function historyDir (id: string): string {
+    return appFilePath(setup.app.home, 'work', id, 'compaction-history')
+  }
+
+  // The messages of the history file text `text`, from the heading of the
+  // first one: the file with no header.
+  function historyMessages (text: string): string {
+    return text.slice(text.indexOf('\n## 1. ') + 1)
   }
 
   // The files of the conversation with images, and its sections: the
@@ -1184,6 +1201,7 @@ describe('a compacted conversation', () => {
     await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
     expect(await threadSections(browser)).toStrictEqual([...thread.slice(0, 2), { role: 'user', text: 'Go on.' }])
     expect(await showsCompacting()).toBe(false)
+    expect(await filesIn(historyDir('compaction-failure'))).toStrictEqual([])
     // A third request would come at once.
     await browser.pause(300)
     expect(setup.mock.hasWaitingRequest()).toBe(false)
@@ -1205,6 +1223,7 @@ describe('a compacted conversation', () => {
     await waitForValue(browser, 'request closed by the app', async () => compaction.closed, true)
     await waitForThread(browser, [...thread.slice(0, 2), { role: 'user', text: 'Go on.' }])
     expect(await showsCompacting()).toBe(false)
+    expect(await filesIn(historyDir('compaction-stop'))).toStrictEqual([])
     // A stop is no failure: a second compaction request would come at once.
     await browser.pause(300)
     expect(setup.mock.hasWaitingRequest()).toBe(false)
@@ -1400,6 +1419,11 @@ describe('a compacted conversation', () => {
     }]))
     expect(request.body).not.toContain(linkedDir)
     expect(request.body).not.toContain(setup.app.home)
+    // The history holds the messages in their request form, with no path.
+    const saved = await fs.promises.readFile(path.join(historyDir('compaction-messages'), 'compaction-001.md'), 'utf8')
+    expect(historyMessages(saved)).toBe('## 1. User\n\nFilm ![id=a](image) and ![id=b](image)\n\n## 2. Assistant\n\nAn earlier answer.\n\n## 3. User\n\nGo on.\n')
+    expect(saved).not.toContain(linkedDir)
+    expect(saved).not.toContain(setup.app.home)
     await sendChatReply(request.reply, 'the film')
 
     // One Agent pill for the notes and the reply, no User pill before the
@@ -1617,6 +1641,78 @@ describe('a compacted conversation', () => {
     await focusEditor(browser)
     await typeKeys(browser, 'Thanks.')
     await waitForThread(browser, [answered, { role: 'user', text: 'Thanks.' }])
+  })
+
+  it('saves the text before each compaction in the compaction history, which apps grep searches and apps write does not change', async () => {
+    await newTab(browser)
+    await pickModel(browser, PROVIDER.name, PROVIDER.modelName)
+    const question = 'Paint the fox teal, as in the plan of scene 7.'
+    await submit(browser, question)
+    const history = historyDir(await activeConversationId(browser))
+    const first = await takeRequest(setup, CHAT_PATH)
+    sendToolCalls(first.reply, [openAiToolCall('call_1', 'model_list', { filter: 'compact' })], { promptTokens: LARGE_TOKENS })
+    // Dez saves the history only with the answer.
+    const firstCompaction = await takeRequest(setup, CHAT_PATH)
+    expect(String(requestMessages(firstCompaction).at(-1)?.content).startsWith(INSTRUCTION_START)).toBe(true)
+    expect(await filesIn(history)).toStrictEqual([])
+    sendChatText(firstCompaction.reply, NOTES_ANSWER, { promptTokens: LARGE_TOKENS })
+
+    // The first file holds the messages that the notes take the place of,
+    // as the model read them: the call with its result as text. The notes
+    // name the file.
+    const second = await takeRequest(setup, CHAT_PATH)
+    expect(await filesIn(history)).toStrictEqual(['compaction-001.md'])
+    const firstFile = await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')
+    const firstStart = `## 1. User\n\n${question}\n\n## 2. Assistant\n\n[Tool call: model_list {"filter":"compact"}]\n${toolResult(firstCompaction, 'call_1')}`
+    expect(historyMessages(firstFile).slice(0, firstStart.length)).toBe(firstStart)
+    expect(firstFile.startsWith('# Conversation history 1\n')).toBe(true)
+    expect(firstFile.endsWith('\n[End of tool result]\n')).toBe(true)
+    expect(firstFile).not.toContain(setup.app.home)
+    expect((await compactedSection()).block).toContain('/work/compaction-history/compaction-001.md')
+
+    // The reply searches the history, and tries to change it. A small
+    // count after the compaction: the next compaction is due only at a
+    // large one.
+    sendToolCalls(second.reply, [
+      appsCall('call_grep', 'grep', { pattern: 'fox teal', path: '/work/compaction-history' }),
+      appsCall('call_write', 'write', { path: '/work/compaction-history/compaction-001.md', content: 'Nothing.\n' }),
+    ], { promptTokens: 20_000 })
+    const third = await takeRequest(setup, CHAT_PATH)
+    expect(toolResult(third, 'call_grep')).toBe([
+      '/work/compaction-history: 1 line in 1 of 1 file matches "fox teal" (paths after /work/), by path.',
+      '',
+      'compaction-history/compaction-001.md',
+      `${firstFile.split('\n').indexOf(question) + 1}: ${question}`,
+    ].join('\n'))
+    expect(toolResult(third, 'call_write')).toContain('/work/compaction-history/compaction-001.md: /work/compaction-history/ holds the text of this conversation before each of its compactions')
+    expect(await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')).toBe(firstFile)
+    // Dez logs the call that it refuses, and nothing else.
+    expect((await consoleErrors(browser)).map((error) => error.split('\n')[0].replace(/^The tool apps failed: ToolError: (\S+) .*$/, '$1'))).toStrictEqual(['/work/compaction-history/compaction-001.md:'])
+    await resetConsoleErrors(browser)
+    sendToolCalls(third.reply, [openAiToolCall('call_2', 'model_list', { filter: 'teal' })], { promptTokens: LARGE_TOKENS })
+
+    const secondCompaction = await takeRequest(setup, CHAT_PATH)
+    expect(String(requestMessages(secondCompaction).at(-1)?.content).startsWith(INSTRUCTION_START)).toBe(true)
+    const summary = 'The fox of scene 7 is teal.'
+    sendChatText(secondCompaction.reply, `## Summary\n${summary}\n`, { promptTokens: LARGE_TOKENS })
+
+    // The second file starts with the notes of the first compaction, which
+    // name the first file, and holds the calls of the reply after them.
+    // The new notes name the second file.
+    const last = await takeRequest(setup, CHAT_PATH)
+    expect(await filesIn(history)).toStrictEqual(['compaction-001.md', 'compaction-002.md'])
+    const secondFile = await fs.promises.readFile(path.join(history, 'compaction-002.md'), 'utf8')
+    const secondMessages = historyMessages(secondFile)
+    expect(secondMessages.startsWith(`## 1. Notes of the compaction before\n\n${COMPACTION_MESSAGE_INTRO}\n`)).toBe(true)
+    expect(secondMessages.split('\n## 2. Assistant\n')[0]).toContain('/work/compaction-history/compaction-001.md')
+    expect(secondMessages).toContain('[Tool call: apps {"command":"grep",')
+    expect(secondMessages).toContain('[Tool call: apps {"command":"write",')
+    expect(secondFile).not.toContain(setup.app.home)
+    const { block, read } = await compactedSection()
+    expect([read.count, block.includes(summary), block.includes('/work/compaction-history/compaction-002.md')]).toStrictEqual([2, true, true])
+    expect(await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')).toBe(firstFile)
+    await sendChatReply(last.reply, 'the teal fox')
+    await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
   })
 
   it('shows the compaction section and sends the same first message after a relaunch, in the old and the new layout', async () => {
