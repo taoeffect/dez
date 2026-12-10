@@ -1,7 +1,7 @@
 import type { StoredJob } from '../../model/persistence/types'
 import type { ModelDisplayNames } from '../../model/providers/types'
 import { ENDED_JOB_CANCEL_TEXT, RUNNING_JOB_CANCEL_TEXT, type JobResultStatus } from '../../model/tools/jobs'
-import { countOf } from '../../utils/countText'
+import { countOf, countText } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
 
@@ -28,14 +28,14 @@ export function jobsTagTexts(jobs: readonly StoredJob[], doneJobs: number): Jobs
   const waiting = jobs.length - running
   const done = doneJobs + waiting
   const total = done + running
-  const counts = [done > 0 && `${done} done`, running > 0 && `${running} running`].filter(Boolean)
+  const counts = [done > 0 && `${countText(done)} done`, running > 0 && `${countText(running)} running`].filter(Boolean)
   const parts = [
     running > 0 && `${running} running`,
     waiting > 0 && `${waiting} waiting for a reply`,
   ].filter(Boolean)
   return {
     text: counts.join(' · '),
-    tooltip: `${done} of ${countOf(total, 'job')} done.\nOpen jobs of this tab: ${parts.join(', ')}.\nClick to see them, or to cancel them.`,
+    tooltip: `${countText(done)} of ${countOf(total, 'job')} done.\nOpen jobs of this tab: ${parts.join(', ')}.\nClick to see them, or to cancel them.`,
     running: running > 0,
     doneFraction: done / total,
   }

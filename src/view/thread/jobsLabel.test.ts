@@ -36,6 +36,13 @@ describe('the jobs tag', () => {
     expect(jobsTagTexts([ended], 4).tooltip).toMatch(/^5 of 5 jobs done\.\nOpen jobs of this tab: 1 waiting for a reply\.\n/)
     expect(jobsTagTexts([running], 0).tooltip).toMatch(/^0 of 1 job done\./)
   })
+
+  // The open jobs have a limit, but the done jobs of a batch have none.
+  it('writes a done count over 999 with a thousands separator', () => {
+    const tag = jobsTagTexts([running], 1000)
+    expect(tag.text).toBe('1,000 done · 1 running')
+    expect(tag.tooltip).toMatch(/^1,000 of 1,001 jobs done\./)
+  })
 })
 
 describe('a row of the jobs popup', () => {
