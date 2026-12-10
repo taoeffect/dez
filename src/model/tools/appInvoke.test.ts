@@ -195,6 +195,17 @@ describe('aliasInvokeCall', () => {
     expect(same).toContain('`clip` and `within` name the same clip @b')
     expect(same).toContain('Dez did not run dez-align.')
   })
+
+  // The code of the app writes the file of `save_to`, so Dez refuses one in
+  // the compaction history before the run: no Dez tool changes it.
+  it('refuses a save_to in the compaction history, and takes one whose name only starts like it', () => {
+    for (const saveTo of ['/work/compaction-history/sync.json', '/work/compaction-history']) {
+      const refused = refusal(() => aliasCall('video', 'sync', { edit: '@c', song: '@b', save_to: saveTo }))
+      expect(refused).toBe(`\`save_to\` is "${saveTo}": /work/compaction-history/ holds the text of this conversation before each of its compactions, and no call saves a file there. `
+        + 'Give a path in another folder of /work/, or leave out `save_to`. Dez did not run dez-sync.')
+    }
+    expect(aliasCall('audio', 'beats', { clips: '@b', save_to: '/work/compaction-history-old.json' }).parameters).toStrictEqual({ save_to: '/work/compaction-history-old.json' })
+  })
 })
 
 // An alias call has no `decode`, no `inputs`, and no time limit to change.

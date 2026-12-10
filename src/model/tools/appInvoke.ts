@@ -28,6 +28,7 @@ import {
 } from './appsTool'
 import { SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE } from './appTemplates'
 import { assetIdWords } from './arguments'
+import { COMPACTION_HISTORY_HOLDS, isCompactionHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { FRAMES_FOLDER_ENDING, isFramesFolderName, sequenceText, type FrameSequence } from './frameSequences'
 import { callDecode, DECODED_TOO_LARGE_TEXT, decodedInputFacts, decodeFailedText, type DecodedClip, type InputDecode } from './inputDecode'
 import { ASSET_NAMES, assetKindWithArticle, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind } from './jobs'
@@ -352,8 +353,10 @@ export type ScriptRun =
  *  app. Throws a `ToolError`, whose text tells the model how to fix the
  *  call, for a word that is no id, an input parameter with no id or one
  *  with more than one id where it takes one, an id that names no clip of
- *  the kinds that its parameter takes, and the same clip in two input
- *  parameters. The app itself checks its parameters. */
+ *  the kinds that its parameter takes, the same clip in two input
+ *  parameters, and a `save_to` in the compaction history: the code of the
+ *  app writes that file, and no Dez tool changes the history. The app
+ *  itself checks its parameters. */
 export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: readonly Section[]): InvokeCall {
   const call = aliasCallText(alias)
   const notDone = aliasNotDoneText(alias)
@@ -376,6 +379,10 @@ export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: 
       parameterOf.set(id, parameter)
       inputs.push(input)
     }
+  }
+  if (typeof args.save_to === 'string' && isCompactionHistoryPath(args.save_to)) {
+    throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(args.save_to, 300))}: ${COMPACTION_HISTORY_HOLDS}, and no call saves a file there. `
+      + `Give a path in another folder of ${WORK_VIRTUAL_ROOT}/, or leave out \`save_to\`. ${notDone}`)
   }
   const inputParameters = new Set(alias.inputs.map((input) => input.parameter))
   return {

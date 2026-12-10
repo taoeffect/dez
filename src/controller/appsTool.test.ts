@@ -605,6 +605,17 @@ describe('apps grep', () => {
     expect(native.readFiles).toStrictEqual([{ root: 'resource', path: 'libs/three/three.module.js' }])
   })
 
+  it('searches the compaction history of /work', async () => {
+    fakeAppFiles({ [`${CONVERSATION_WORK_FOLDER}/compaction-history/compaction-001.md`]: '## 1. User\nMake the scene darker.\n' })
+
+    expect((await apps('grep', { pattern: 'scene', path: '/work/compaction-history' })).content).toBe([
+      '/work/compaction-history: 1 line in 1 of 1 file matches "scene" (paths after /work/), by path.',
+      '',
+      'compaction-history/compaction-001.md',
+      '2: Make the scene darker.',
+    ].join('\n'))
+  })
+
   it('stops a search at the time limit', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     FakeGrepWorker.hangs = true
@@ -836,6 +847,27 @@ describe('/libs and /work', () => {
     expect((await apps('rm', { paths: ['/work'] })).content).toContain('/work is the work folder of this conversation, and rm does not delete it')
     expect((await apps('rm', { paths: ['/work/old.json'] })).content).toContain('Deleted the file /work/old.json (2 B).')
     expect(pathsIn(files, CONVERSATION_WORK_FOLDER)).toStrictEqual([`${CONVERSATION_WORK_FOLDER}/`])
+  })
+
+  it('reads the compaction history, and changes no file of it', async () => {
+    const history = `${CONVERSATION_WORK_FOLDER}/compaction-history`
+    const files = fakeAppFiles({ [`${history}/compaction-001.md`]: '## 1. User\nHi\n' })
+
+    expect((await apps('read', { path: '/work/compaction-history/compaction-001.md' })).content).toContain('2: Hi')
+    for (const [command, parameters] of [
+      ['write', { path: '/work/compaction-history/compaction-001.md', content: 'x' }],
+      ['edit', { path: '/work/compaction-history/compaction-001.md', edits: [{ old_string: 'Hi', new_string: 'Yo' }] }],
+      ['rm', { paths: ['/work/compaction-history'] }],
+      ['mv', { moves: [{ from: '/work/compaction-history/compaction-001.md', to: '/work/a.md' }] }],
+      ['mkdir', { path: '/work/compaction-history/more' }],
+    ] as const) {
+      const result = await apps(command, parameters)
+      expect(result.isError, command).toBe(true)
+      expect(result.content, command).toContain('/work/compaction-history/ holds the text of this conversation before each of its compactions')
+    }
+    expect(pathsIn(files, CONVERSATION_WORK_FOLDER)).toStrictEqual([`${CONVERSATION_WORK_FOLDER}/`, `${history}/`, `${history}/compaction-001.md`])
+    expect(textAt(files, `${history}/compaction-001.md`)).toBe('## 1. User\nHi\n')
+    expect(native.savedFiles).toStrictEqual([])
   })
 
   it('reads and lists /libs in the files that Dez ships, and changes nothing there', async () => {

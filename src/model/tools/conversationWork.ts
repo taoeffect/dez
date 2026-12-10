@@ -7,7 +7,9 @@
 // Unreferenced Files deletes the folder of a conversation that is gone
 // (controller/unusedFiles.ts), and a compaction keeps an asset that one of
 // its files names, but for its compaction history
-// (controller/compactionApps.ts). A model names it `/work`
+// (controller/compactionApps.ts). No Dez tool changes a file of the
+// compaction history (`isCompactionHistoryPath`); the code of a run can, as
+// the OS rule of a run opens the whole work folder. A model names it `/work`
 // (`WORK_VIRTUAL_ROOT`, `textForModel` in jsEval.ts), so no text for it
 // holds a path of the computer. Rust makes the folder, and lets a run of
 // Deno open it (`conversation_folder`, src-tauri/src/bundled_tools.rs).
@@ -36,6 +38,19 @@ export const COMPACTION_HISTORY_FOLDER = 'compaction-history'
 
 /** What a model reads for the folder of the compaction history. */
 export const COMPACTION_HISTORY_VIRTUAL_FOLDER = `${WORK_VIRTUAL_ROOT}/${COMPACTION_HISTORY_FOLDER}`
+
+/** Whether the path `virtual`, as a model writes it, is the folder of the
+ *  compaction history or a path in it. The Dez tools that change files
+ *  refuse such a path (`checkChangeable` in appsTool.ts, the `save_to` of
+ *  `video ffmpeg` and of the alias subcommands): the history is the text
+ *  of the conversation as it was. */
+export function isCompactionHistoryPath(virtual: string): boolean {
+  return virtual === COMPACTION_HISTORY_VIRTUAL_FOLDER || virtual.startsWith(`${COMPACTION_HISTORY_VIRTUAL_FOLDER}/`)
+}
+
+/** What the folder of the compaction history holds, for the texts that
+ *  refuse a change there. */
+export const COMPACTION_HISTORY_HOLDS = `${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ holds the text of this conversation before each of its compactions`
 
 /** How a model reads a file that a tool wrote into the work folder, for
  *  the texts of the tools that write one. This module imports nothing, so

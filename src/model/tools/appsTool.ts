@@ -8,7 +8,7 @@ import { APP_HANDLER_EXAMPLE, APP_READ_ASSET, APP_RUN_FRAME_SIZE, APP_SAVE_ASSET
 import { APP_KINDS, BUILT_IN_APP_PREFIX, isAppName, isBuiltInApp, MANIFEST_FILE, MANIFEST_MAX_BYTES, MAX_DESCRIPTION_LENGTH, NATIVE_CANVAS_LIBRARY, NATIVE_FIELD_EXAMPLE, parseAppManifest, UNKNOWN_APP_KIND, type AppKind, type AppManifest, type ListedAppKind } from './appManifest'
 import { appTemplateFiles, DENO_ONLY_NAMES, SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE, UI_LIBS_ROUTE, UI_OWN_SCRIPT_TAG } from './appTemplates'
 import { unknownValuesText } from './arguments'
-import { conversationWorkFolder, WORK_VIRTUAL_ROOT } from './conversationWork'
+import { COMPACTION_HISTORY_HOLDS, conversationWorkFolder, isCompactionHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { GREP_LINE_MAX_CHARACTERS, GREP_MAX_CHARACTERS, GREP_MAX_CONTEXT, GREP_MAX_MATCHES, GREP_TIME_LIMIT_SECONDS } from './grepMatch'
 import { INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobTimeoutParameter } from './jobs'
 import { linesName, textLines, textOfBytes } from './lineEdits'
@@ -28,9 +28,10 @@ import { ToolError, type SubcommandArguments, type SubcommandParameter, type Too
 //
 // The file subcommands work on two more places (`AppsTop`): `/libs/`, the
 // libraries that Dez ships, which they only read, and `/work/`, the work
-// folder of the conversation of the call (conversationWork.ts). The caps
-// of an app (`checkAppRoom`) do not hold in `/work/`: the runs of the
-// conversation fill it, and it goes with its conversation.
+// folder of the conversation of the call (conversationWork.ts), where they
+// only read the compaction history (`checkChangeable`). The caps of an app
+// (`checkAppRoom`) do not hold in `/work/`: the runs of the conversation
+// fill it, and it goes with its conversation.
 //
 // This module has the pure parts: the definition, the checks of a call,
 // the rules of a path, the limits, and every text that the calling model
@@ -769,12 +770,19 @@ function checkNewNames(path: AppsPath): void {
 }
 
 // Throws for a path that a call would make, change, move, or delete in
-// `/libs` or in a built-in app: Dez ships those files, and the native side
-// refuses to change them too, with a text that tells the model less.
+// `/libs`, in a built-in app, or in the compaction history of `/work`.
+// Dez ships the first two, and the native side refuses to change them too,
+// with a text that tells the model less. Only this check guards the
+// history: Dez writes it at each compaction, and a model reads it for the
+// details of earlier work, so a tool call must not change that record.
 function checkChangeable(path: AppsPath): void {
   if (path.top.place === 'libs') {
     throw new ToolError(`${path.virtual}: ${LIBS_VIRTUAL_ROOT}/ holds the libraries that Dez ships, and no call makes, changes, moves, or deletes a file there. `
       + `To change a file of it, copy it into ${WORK_VIRTUAL_ROOT}/ or into an app of your own with read and write.`)
+  }
+  if (path.top.place === 'work' && isCompactionHistoryPath(path.virtual)) {
+    throw new ToolError(`${path.virtual}: ${COMPACTION_HISTORY_HOLDS}, which Dez saved there, and no call of the apps tool makes, changes, moves, or deletes a file there. `
+      + `Read it with read and grep. To change a copy of a file of it, write the copy into another folder of ${WORK_VIRTUAL_ROOT}/.`)
   }
   if (path.root !== 'resource') return
   throw new ToolError(`${path.virtual}: the names of apps that start with "${BUILT_IN_APP_PREFIX}" are for the built-in apps of Dez, `

@@ -376,6 +376,41 @@ describe('/libs and /work', () => {
     expect(findText(findCall(args('find', { query: 'three', path: '/libs' }), CONVERSATION_ID), folder({ three: null, 'three/three.module.js': 9 })))
       .toBe('/libs: 1 of 1 file matches "three" (paths after /libs/), by path.\nthree/three.module.js')
   })
+
+  const historyRefusal = (path: string) => `${path}: /work/compaction-history/ holds the text of this conversation before each of its compactions, which Dez saved there, `
+    + 'and no call of the apps tool makes, changes, moves, or deletes a file there. '
+    + 'Read it with read and grep. To change a copy of a file of it, write the copy into another folder of /work/.'
+
+  // Dez writes the history at each compaction, and a model reads it for
+  // the details of earlier work: a tool call must not change that record.
+  it('refuses every call that would make, change, move, or delete a file of the compaction history', () => {
+    const file = '/work/compaction-history/compaction-001.md'
+
+    expect(refusal(() => write(file))).toBe(historyRefusal(file))
+    expect(refusal(() => write('/work/compaction-history'))).toBe(historyRefusal('/work/compaction-history'))
+    expect(refusal(() => editCall(args('edit', { path: file, edits: [{ old_string: 'a', new_string: 'b' }] }), CONVERSATION_ID))).toBe(historyRefusal(file))
+    expect(refusal(() => mkdir('/work/compaction-history/'))).toBe(historyRefusal('/work/compaction-history'))
+    expect(refusal(() => mkdir('/work/compaction-history/notes'))).toBe(historyRefusal('/work/compaction-history/notes'))
+    // One path of the history fails the whole call: rm deletes nothing then.
+    expect(refusal(() => rmCall(args('rm', { paths: ['/work/old.json', '/work/compaction-history'] }), CONVERSATION_ID))).toBe(historyRefusal('/work/compaction-history'))
+    expect(refusal(() => mvCall(args('mv', { moves: [{ from: file, to: '/work/notes.md' }] }), CONVERSATION_ID))).toBe(historyRefusal(file))
+    expect(refusal(() => mvCall(args('mv', { moves: [{ from: '/work/notes.md', to: '/work/compaction-history/compaction-009.md' }] }), CONVERSATION_ID)))
+      .toBe(historyRefusal('/work/compaction-history/compaction-009.md'))
+  })
+
+  it('reads, lists, counts, and searches the compaction history, and changes a folder whose name only starts like it', () => {
+    const file = '/work/compaction-history/compaction-001.md'
+
+    expect(readCall(args('read', { path: file }), CONVERSATION_ID).path.file).toBe(`work/${CONVERSATION_ID}/compaction-history/compaction-001.md`)
+    expect(lsCall(args('ls', { path: '/work/compaction-history' }), CONVERSATION_ID).path.virtual).toBe('/work/compaction-history')
+    expect(findCall(args('find', { query: 'compaction', path: '/work/compaction-history' }), CONVERSATION_ID).path.virtual).toBe('/work/compaction-history')
+    expect(grepCall(args('grep', { pattern: 'scene', path: '/work/compaction-history' }), CONVERSATION_ID).path.virtual).toBe('/work/compaction-history')
+    expect(wcCall(args('wc', { paths: [file] }), CONVERSATION_ID).paths.map((path) => path.virtual)).toStrictEqual([file])
+
+    expect(write('/work/compaction-history-old/a.md').path.virtual).toBe('/work/compaction-history-old/a.md')
+    expect(write('/work/notes/compaction-history/a.md').path.virtual).toBe('/work/notes/compaction-history/a.md')
+    expect(mvCall(args('mv', { moves: [{ from: '/work/compaction-history-old', to: '/work/old' }] }), CONVERSATION_ID).moves).toHaveLength(1)
+  })
 })
 
 describe('read', () => {

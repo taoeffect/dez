@@ -507,6 +507,8 @@ describe('ffmpegCall', () => {
     ['/work/home/frames', 'holds the name "home"'],
     ['/work/frames/f1.png', 'looks like the name of a file'],
     ['/work/out.MP4', 'looks like the name of a file'],
+    ['/work/compaction-history', 'holds the text of this conversation before each of its compactions, and no call saves a file there.'],
+    ['/work/compaction-history/frames/', 'holds the text of this conversation before each of its compactions, and no call saves a file there.'],
   ])('refuses the save_to %j', (saveTo, cause) => {
     const message = refusal(() => ffmpegCall({ arguments: '-i @c -vf fps=1 f%04d.png', save_to: saveTo }, videoContext(CONVERSATION)))
 
