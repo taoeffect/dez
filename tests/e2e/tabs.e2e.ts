@@ -407,6 +407,39 @@ describe('tab bar', () => {
     await waitForValue(browser, 'Settings open', () => sbpCall(browser, 'dez.model/settings/isOpen'), false)
   })
 
+  // The Close Tab key and menu item pass `panelFirst`: an open panel (one
+  // layer a press) closes first, and the tab closes only when no panel is
+  // open.
+  it('closes an open panel, not the tab, with Close Tab, and the tab when no panel is open', async () => {
+    await newTab(browser)
+    const tabs = await tabIds(browser)
+    const active = await activeTabId(browser)
+
+    // History takes the focus into its search field; the key goes on to the
+    // window handler from there.
+    await openHistoryPanel(browser)
+    await browser.keys([Key.Control, 'w'])
+    await waitForValue(browser, 'History open after Ctrl+W', () => sbpCall(browser, 'dez.model/settings/isHistoryOpen'), false)
+    expect(await tabIds(browser)).toEqual(tabs)
+
+    // The path of the menu item.
+    const panels = [
+      ['Settings', 'dez.model/settings/open', 'dez.model/settings/isOpen'],
+      ['Help', 'dez.model/settings/helpOpen', 'dez.model/settings/isHelpOpen'],
+    ] as const
+    for (const [panel, open, isOpen] of panels) {
+      await sbpCall(browser, open)
+      await waitForValue(browser, `${panel} open`, () => sbpCall(browser, isOpen), true)
+      await sbpCall(browser, 'dez.controller/closeTab', active, { panelFirst: true })
+      await waitForValue(browser, `${panel} open after Close Tab`, () => sbpCall(browser, isOpen), false)
+      expect(await tabIds(browser)).toEqual(tabs)
+    }
+
+    await focusEditor(browser)
+    await browser.keys([Key.Control, 'w'])
+    await waitForValue(browser, 'tabs after Ctrl+W with no panel', () => tabIds(browser), tabs.filter((id) => id !== active))
+  })
+
   const activeIndex = async (): Promise<number> => (await tabStrip(browser)).active
 
   // Opens the conversation `id`, of `longQuestion`, in a new tab, with tabs

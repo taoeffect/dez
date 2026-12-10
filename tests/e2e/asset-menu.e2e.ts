@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { ShownPicture } from '../../src/model/chat/shownPictures'
+import { toolBlockText } from '../../src/model/chat/toolBlocks'
 import { startApp, type RunningApp } from './harness/app'
 import { consoleErrors, pointerRightClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
 import { linkedDropDir } from './harness/drops'
@@ -10,7 +12,7 @@ import { NOT_A_CLIP, WEBM_VIDEO, clipTag, problemCards, shownPlayers, silentWav,
 import { menuRecord, recordAssetMenus, resetMenuRecord, type AssetMenu } from './harness/menus'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { assetPartPoint, editorDoc, editorSelection, focusEditor, focusedArea, hideAssetToolbars, openSeededConversation, setCaret } from './harness/thread'
-import { intermediateInvokeBlock, pressToolChip } from './harness/toolChips'
+import { intermediateInvokeBlock, pressToolChip, toolPanelPictures } from './harness/toolChips'
 
 // The asset menu, driven through the real app: a right-click on an image
 // (or on its "Image not found" box) or on a player asks
@@ -22,7 +24,8 @@ import { intermediateInvokeBlock, pressToolChip } from './harness/toolChips'
 // "Export…" too, with what it copies: the file, or the URL of a clip that
 // plays from its URL; an asset whose bytes are gone gives nothing (the item
 // is disabled). An image or a clip that the chip of an intermediate call
-// hides gives the same menu in the open panel of the chip. The click
+// hides gives the same menu in the open panel of the chip, and so does the
+// copy of a picture that a tool showed its model, with no id. The click
 // cancels the webview's own menu, and it leaves the editor's selection,
 // focus, and doc alone. Text, and the text of a clock's tooltip, keep the
 // webview's own menu.
@@ -42,6 +45,7 @@ import { intermediateInvokeBlock, pressToolChip } from './harness/toolChips'
 const HOUR_MS = 60 * 60 * 1000
 const TONE = silentWav(2)
 const PNG = solidPng(40, 24, [40, 120, 220])
+const SHEET_PNG = solidPng(64, 16, [40, 90, 220])
 
 /** The editor's main selection, and where the focus is. */
 interface EditorState {
@@ -242,6 +246,35 @@ describe('asset menu', () => {
     await expectMenus('.media-player', () => '.media-player__time', [
       { file: saved, export: { id: 'b', kind: 'audio', source: { kind: 'file', path: saved, linked: false } } },
     ], before)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('pops up the menu with the copy of a picture that a tool showed its model, and with no file for a copy that is gone', async () => {
+    const sheet: ShownPicture = { file: 'menu-sheet.png', label: 'The frame sheet of the video clip @a.', width: 64, height: 16, bytes: SHEET_PNG.length }
+    const gone: ShownPicture = { file: 'menu-gone.png', label: 'The sound picture of the video clip @a.', width: 64, height: 16, bytes: SHEET_PNG.length }
+    const copy = await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'views', sheet.file), SHEET_PNG)
+    const block = toolBlockText({ id: 'call_view', name: 'asset_view', status: 'success', arguments: { assets: '@a' }, result: 'Showed the pictures.', pictures: [sheet, gone] })
+    await openSeededConversation(browser, app.home, 'asset-menu-pictures', [
+      { role: 'user', text: 'Look at @a' },
+      { role: 'agent', text: `${block}\n\nIt is blue.` },
+      { role: 'user', text: 'Thanks' },
+    ])
+    await pressToolChip(browser, 0)
+    await waitForValue(browser, 'pictures in the panel', () => toolPanelPictures(browser, 0), [
+      { label: sheet.label, size: '64x16' },
+      { label: gone.label, size: 'missing' },
+    ])
+
+    await focusEditor(browser)
+    const doc = await editorDoc(browser)
+    await setCaret(browser, doc.length - 'Thanks'.length, doc.length)
+    const before = await editorState()
+    expect(before.focus).toBe('editor')
+
+    await expectMenus('.dez-image', () => ':scope > *', [
+      { file: copy, export: { id: null, kind: 'image', source: { kind: 'file', path: copy, linked: false } } },
+      { file: null, export: null },
+    ], before, true)
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 

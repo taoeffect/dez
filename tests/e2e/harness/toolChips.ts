@@ -5,10 +5,11 @@ import { assetPartPoint } from './thread'
 
 // What the tool call chips of the active editor show
 // (src/view/editor/toolCalls.ts), read from the page, and what a spec
-// expects of them; a press on a chip; the read-only text fields of an
-// open panel (the compaction chips have them too: a press on a word, the
-// selection, a copy, the place of the parameter rows); and the text of a
-// call block that a seeded conversation holds.
+// expects of them; a press on a chip; the parts of an open panel (the
+// pictures of `asset_view`, the Job result part); the read-only text
+// fields of an open panel (the compaction chips have them too: a press on
+// a word, the selection, a copy, the place of the parameter rows); and the
+// text of a call block that a seeded conversation holds.
 
 /** What one tool call chip in the editor shows. */
 export interface ToolChipView {
@@ -186,6 +187,53 @@ export async function toolPanelPictures (browser: E2EBrowser, index: number): Pr
         size: item.querySelector('.dez-image-missing') ? 'missing' : loaded ? `${img.naturalWidth}x${img.naturalHeight}` : null,
       }
     })
+  }, index)
+}
+
+/** One job of the Job result part of an open panel. */
+export interface PanelJobView {
+  /** `data-status` of the job. */
+  status: string | null
+  id: string
+  state: string
+  /** How long the job ran, and the title of that text; null when its
+   *  result does not tell it. */
+  time: { text: string, title: string } | null
+  /** The text of its result field; null for a job that gave only assets. */
+  result: string | null
+  /** The result field has the look of an error. */
+  failed: boolean
+  /** The ids of the assets that the job made, each with whether it is a
+   *  mention chip (the editor draws its asset). */
+  assets: Array<{ id: string, mention: boolean }>
+}
+
+/** The Job result part of the panel of the chip `index` (doc order): its
+ *  heading and its jobs, in start order; null while the panel is closed or
+ *  the call has no job result. */
+export async function panelJobResults (browser: E2EBrowser, index: number): Promise<{ heading: string, jobs: PanelJobView[] } | null> {
+  return browser.execute((chipIndex: number) => {
+    const part = document.querySelectorAll('.cm-content .dez-tool-call')[chipIndex]?.querySelector('.dez-tool-call__panel > .dez-tool-call__job-results')
+    if (!part || part.childElementCount === 0) return null
+    return {
+      heading: part.querySelector('.dez-tool-call__heading')?.textContent ?? '',
+      jobs: Array.from(part.querySelectorAll<HTMLElement>('.dez-tool-call__job'), (job) => {
+        const time = job.querySelector<HTMLElement>('.dez-tool-call__job-time')
+        const field = job.querySelector<HTMLTextAreaElement>('textarea[aria-label^="Result of job"]')
+        return {
+          status: job.dataset.status ?? null,
+          id: job.querySelector('.dez-tool-call__job-id')?.textContent ?? '',
+          state: job.querySelector('.dez-tool-call__job-state')?.textContent ?? '',
+          time: time && { text: time.textContent ?? '', title: time.title },
+          result: field?.value ?? null,
+          failed: field?.closest('.dez-tool-call__result')?.hasAttribute('data-error') ?? false,
+          assets: Array.from(job.querySelectorAll<HTMLElement>('.dez-tool-call__job-asset'), (asset) => ({
+            id: asset.dataset.assetId ?? '',
+            mention: asset.classList.contains('dez-mention'),
+          })),
+        }
+      }),
+    }
   }, index)
 }
 

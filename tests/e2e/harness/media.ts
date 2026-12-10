@@ -175,10 +175,12 @@ export type ClipKind = 'audio' | 'video'
  *  the format from the code under test. No value needs an escape. `model`
  *  is the mark of the model that made the clip (`providerId/modelId`).
  *  `fetchUrl` and `fetchExpires` (a link at which a provider gave the file,
- *  and its end) go only as a pair, as the app writes them. */
-export function clipTag (kind: ClipKind, fields: { id: string, type: string, src?: string, url?: string, expires?: string, fetchUrl?: string, fetchExpires?: string, model?: string }): string {
+ *  and its end) go only as a pair, as the app writes them. `madeBy` is the
+ *  id of the job that made the clip, and `earlierReply` (`yes`) the mark
+ *  of the output of a job of an earlier reply. */
+export function clipTag (kind: ClipKind, fields: { id: string, type: string, src?: string, url?: string, expires?: string, fetchUrl?: string, fetchExpires?: string, model?: string, madeBy?: string, earlierReply?: string }): string {
   const fetched = fields.fetchUrl !== undefined && fields.fetchExpires !== undefined
-  const attributes = ([['id', 'id'], ['type', 'type'], ['src', 'src'], ['url', 'url'], ['expires', 'expires'], ['fetch-url', 'fetchUrl'], ['fetch-expires', 'fetchExpires'], ['model', 'model']] as const)
+  const attributes = ([['id', 'id'], ['type', 'type'], ['src', 'src'], ['url', 'url'], ['expires', 'expires'], ['fetch-url', 'fetchUrl'], ['fetch-expires', 'fetchExpires'], ['model', 'model'], ['made-by', 'madeBy'], ['earlier-reply', 'earlierReply']] as const)
     .flatMap(([name, field]) => fields[field] === undefined || (!fetched && name.startsWith('fetch-')) ? [] : [` ${name}="${fields[field]}"`])
   return `<dez:${kind}${attributes.join('')}/>`
 }

@@ -1,5 +1,8 @@
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { toolBlockText } from '../../src/model/chat/toolBlocks'
+import type { ShownPicture } from '../../src/model/chat/shownPictures'
+import { earlierReplyTexts } from '../../src/view/earlierReplyLabel'
 import { startApp, type RunningApp } from './harness/app'
 import { consoleErrors, elementCenter, movePointer, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
 import { appFilePath, mediaTempDir, seedAppState, writeTestFile } from './harness/fixtures'
@@ -7,6 +10,7 @@ import { shownImages, solidPng } from './harness/images'
 import { NOT_A_CLIP, WEBM_VIDEO, clipTag, problemCards, shownPlayers, silentWav, startClipServer, type ClipServer } from './harness/media'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { assetModelLabels, assetPartPoint, openSeededConversation } from './harness/thread'
+import { pressToolChip, toolPanelPictures } from './harness/toolChips'
 
 // The facts of an asset in its hover toolbar, driven through the real app:
 // next to the id badge, an image shows its pixels, its format, and the size
@@ -14,7 +18,10 @@ import { assetModelLabels, assetPartPoint, openSeededConversation } from './harn
 // file. A fact that Dez does not know is left out: a clip that plays from
 // its URL has no file size here, and a clip that this computer cannot play
 // has no length. A missing image and a clip whose file is gone show no
-// facts. After the facts, the toolbar names the model that made the asset.
+// facts. After the facts, the toolbar names the model that made the asset,
+// and then tells when a job of an earlier reply made it. A picture that a
+// tool showed its model, in the panel of its chip, has a toolbar with its
+// facts and a magnifier only: it is no asset.
 //
 // One app session serves the whole file.
 
@@ -22,6 +29,7 @@ const HOUR_MS = 60 * 60 * 1000
 // 16044 bytes: 2 s at 8000 one-byte samples a second, and the header.
 const TONE = silentWav(2)
 const PNG = solidPng(40, 24, [40, 120, 220])
+const SHEET_PNG = solidPng(64, 16, [40, 90, 220])
 
 describe('asset facts', () => {
   let app: RunningApp
@@ -81,6 +89,21 @@ describe('asset facts', () => {
         ...Array.from(document.querySelectorAll('.cm-content .media-player__tooltip[data-open]'), (tip) => read(tip, '.media-player__tooltip-title', '.media-player__tooltip-line')),
       ]
     })
+  }
+
+  // The notice tooltip that shows (of an image, a CodeMirror tooltip, or
+  // of a player): its title and its text.
+  async function noticeTooltips (): Promise<Array<{ title: string, text: string }>> {
+    return browser.execute(() => [
+      ...Array.from(document.querySelectorAll('.cm-tooltip.dez-image-tooltip'), (tip) => ({
+        title: tip.querySelector('.dez-image-tooltip__title')?.textContent ?? '',
+        text: tip.querySelector('.dez-image-tooltip__text')?.textContent ?? '',
+      })),
+      ...Array.from(document.querySelectorAll('.cm-content .media-player__tooltip[data-open]'), (tip) => ({
+        title: tip.querySelector('.media-player__tooltip-title')?.textContent ?? '',
+        text: tip.querySelector('.media-player__tooltip-text')?.textContent ?? '',
+      })),
+    ])
   }
 
   beforeAll(async () => {
@@ -245,6 +268,74 @@ describe('asset facts', () => {
     await movePointer(browser, await assetPartPoint(browser, '.media-player', 0, '.media-player__model'))
     await waitForValue(browser, 'tooltip of the player label', modelTooltips, [
       { title: 'Model that made this video clip', lines: ['films', 'Unknown provider', 'studio/films'], rows: true },
+    ])
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  // A seeded reply holds the marks as Dez writes the output of a job of an
+  // earlier reply.
+  it('labels an image or a clip that a job of an earlier reply made after its model, with the job in a tooltip', async () => {
+    const made = await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'images', 'earlier-made.png'), PNG)
+    const clip = await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'video', 'earlier-made.webm'), WEBM_VIDEO)
+    const reply = [
+      `![id=a|tool=model_invoke|model=studio/paint|made-by=j-abcd|earlier-reply=yes](${made})`,
+      clipTag('video', { id: 'b', type: 'video/webm', src: clip, model: 'studio/films', madeBy: 'j-efgh', earlierReply: 'yes' }),
+      // A job of this reply made it: no label.
+      `![id=c|tool=model_invoke|model=studio/paint|made-by=j-ijkl](${made})`,
+    ].join('\n\n')
+    await openSeededConversation(browser, app.home, 'asset-facts-earlier', [
+      { role: 'user', text: 'Draw it' },
+      { role: 'agent', text: reply, model: { providerId: 'chat', modelId: 'writer' } },
+      { role: 'user', text: 'Thanks' },
+    ])
+    await waitForValue(browser, 'shown images', async () => (await shownImages(browser)).length, 2)
+
+    const imageFacts = `dez-image__facts: 40 × 24 · PNG · ${PNG.length} B`
+    await waitForValue(browser, 'image toolbars', () => toolbars('.dez-image'), [
+      ['dez-image__id', imageFacts, 'dez-image__model', 'dez-image__earlier', 'dez-image__zoom', 'dez-image__trash'],
+      ['dez-image__id', imageFacts, 'dez-image__model', 'dez-image__zoom', 'dez-image__trash'],
+    ])
+    await waitForValue(browser, 'player toolbar', () => toolbars('.media-player'), [
+      ['media-player__id', `media-player__facts: 0:02 · WebM · ${WEBM_VIDEO.length} B`, 'media-player__model', 'media-player__earlier'],
+    ])
+    const image = earlierReplyTexts('j-abcd', 'image')
+    const video = earlierReplyTexts('j-efgh', 'video')
+    expect(await browser.execute(() => Array.from(
+      document.querySelectorAll('.cm-content :is(.dez-image__earlier, .media-player__earlier)'),
+      (label) => ({ name: label.textContent?.trim() ?? '', label: label.getAttribute('aria-label') }),
+    ))).toStrictEqual([
+      { name: image.name, label: image.ariaLabel },
+      { name: video.name, label: video.ariaLabel },
+    ])
+
+    await movePointer(browser, await assetPartPoint(browser, '.dez-image', 0, '.dez-image__img'))
+    await movePointer(browser, await assetPartPoint(browser, '.dez-image', 0, '.dez-image__earlier'))
+    await waitForValue(browser, 'tooltip of the image label', noticeTooltips, [{ title: image.title, text: image.text }])
+    await movePointer(browser, await assetPartPoint(browser, '.media-player', 0, '.media-player__card'))
+    await movePointer(browser, await assetPartPoint(browser, '.media-player', 0, '.media-player__earlier'))
+    await waitForValue(browser, 'tooltip of the player label', noticeTooltips, [{ title: video.title, text: video.text }])
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('shows the facts and a magnifier of a picture that a tool showed its model in the panel of its chip, and no toolbar for a copy that is gone', async () => {
+    const sheet: ShownPicture = { file: 'facts-sheet.png', label: 'The frame sheet of the video clip @a.', width: 64, height: 16, bytes: SHEET_PNG.length }
+    const gone: ShownPicture = { file: 'facts-gone.png', label: 'The sound picture of the video clip @a.', width: 64, height: 16, bytes: SHEET_PNG.length }
+    await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'views', sheet.file), SHEET_PNG)
+    const block = toolBlockText({ id: 'call_view', name: 'asset_view', status: 'success', arguments: { assets: '@a' }, result: 'Showed the pictures.', pictures: [sheet, gone] })
+    await openSeededConversation(browser, app.home, 'asset-facts-pictures', [
+      { role: 'user', text: 'Look at @a' },
+      { role: 'agent', text: `${block}\n\nIt is blue.` },
+      { role: 'user', text: 'Thanks' },
+    ])
+    await pressToolChip(browser, 0)
+    await waitForValue(browser, 'pictures in the panel', () => toolPanelPictures(browser, 0), [
+      { label: sheet.label, size: '64x16' },
+      { label: gone.label, size: 'missing' },
+    ])
+    // No id, no model, and no trash: each request sends the same bytes.
+    await waitForValue(browser, 'picture toolbars', () => toolbars('.dez-image'), [
+      [`dez-image__facts: 64 × 16 · PNG · ${SHEET_PNG.length} B`, 'dez-image__zoom'],
+      [],
     ])
     expect(await consoleErrors(browser)).toStrictEqual([])
   })

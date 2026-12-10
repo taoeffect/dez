@@ -1,6 +1,8 @@
 import type { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
+import type { ShownPicture } from '../../src/model/chat/shownPictures'
+import { toolBlockText } from '../../src/model/chat/toolBlocks'
 import { ZOOM_MARGIN_PX } from '../../src/view/editor/imageZoom'
 import { startApp, type RunningApp } from './harness/app'
 import { closeSettings, consoleErrors, elementCenter, isOnTop, pointerClick, pointerClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, withSmallerWindow } from './harness/dom'
@@ -9,6 +11,7 @@ import { appFilePath, seedAppState, writeTestFile } from './harness/fixtures'
 import { colorDistance, screenPixels, shownImages, solidPng, type Rgb } from './harness/images'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { activeTabId, assetPartPoint, editorCaret, editorScrollTop, focusEditor, newTab, openPicker, openSeededConversation, sbpCall, setCaret, showAssetToolbar } from './harness/thread'
+import { pressToolChip, toolChips, toolPanelPictures } from './harness/toolChips'
 import { zoomFocus, zoomPhase } from './harness/zoom'
 
 // The image zoom, driven through the real app: the magnifier of an image's
@@ -19,7 +22,8 @@ import { zoomFocus, zoomPhase } from './harness/zoom'
 // Settings, Help, and the model picker show over the zoom, and Escape
 // closes them first. The zoom fits itself to a new size of the view, stays
 // through a rebuild of its tab, and closes when its reference goes or
-// another tab shows.
+// another tab shows. The picture that a tool showed its model, in the panel
+// of its chip, zooms in the same way.
 //
 // One app session serves the whole file. Each test opens its conversation
 // in a new tab.
@@ -27,6 +31,7 @@ import { zoomFocus, zoomPhase } from './harness/zoom'
 const COLOR: Rgb = [40, 120, 220]
 // Wider than tall, and smaller than the view: the zoom grows it.
 const PNG = solidPng(160, 90, COLOR)
+const SHEET_PNG = solidPng(64, 16, COLOR)
 // Lines around the image, so that the conversation scrolls.
 const LINES = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}.`).join('\n')
 
@@ -208,6 +213,33 @@ describe('image zoom', () => {
     expect(await editorCaret(browser)).toBe(0)
     expect(await editorScrollTop(browser)).toBe(scrollTop)
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 0 })
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('opens from the magnifier of a picture in the panel of a tool chip, and closes on Escape with the panel open', async () => {
+    const sheet: ShownPicture = { file: 'zoom-sheet.png', label: 'The frame sheet of the video clip @a.', width: 64, height: 16, bytes: SHEET_PNG.length }
+    await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'views', sheet.file), SHEET_PNG)
+    const block = toolBlockText({ id: 'call_view', name: 'asset_view', status: 'success', arguments: { assets: '@a' }, result: 'Showed the picture.', pictures: [sheet] })
+    await openSeededConversation(browser, app.home, 'image-zoom-picture', [
+      { role: 'user', text: 'Look at @a' },
+      { role: 'agent', text: `${block}\n\nIt is blue.` },
+      { role: 'user', text: 'Thanks' },
+    ])
+    await pressToolChip(browser, 0)
+    await waitForValue(browser, 'the picture in the panel', () => toolPanelPictures(browser, 0), [{ label: sheet.label, size: '64x16' }])
+    await focusEditor(browser)
+
+    await openZoom()
+    // A picture has no id: the zoom names it by its label.
+    expect(await expectFitted('the zoom of the picture')).toMatchObject({ role: 'dialog', modal: 'true', label: `Zoom of image ${sheet.label}`, natural: { width: 64, height: 16 } })
+    expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 1 })
+    expect(await zoomFocus(browser)).toBe('layer')
+
+    await browser.keys(Key.Escape)
+    await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
+    expect(await zoomFocus(browser)).toBe('editor')
+    expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 0 })
+    expect((await toolChips(browser)).map(({ open }) => open)).toStrictEqual([true])
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 

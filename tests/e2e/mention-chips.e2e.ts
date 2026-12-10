@@ -1,6 +1,9 @@
 import type { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
+import { toolBlockText } from '../../src/model/chat/toolBlocks'
+import { jobsWaitText, jobStartedText } from '../../src/model/tools/jobs'
+import { longDuration, shortDuration } from '../../src/utils/durationText'
 import { startApp, type RunningApp } from './harness/app'
 import { clearOpenedUrls, consoleErrors, elementCenter, movePointer, openedUrls, pointerClickAt, pointerShiftClickAt, resetConsoleErrors, screenshotOnFailure, stopOpenUrl, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { FIND_FIELD } from './harness/find'
@@ -10,7 +13,7 @@ import { silentWav, tempClipTag } from './harness/media'
 import { assetInView, flashedAssets, pressMention, recordFlashes } from './harness/mentions'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { docPos, docPosPoint, editorDoc, editorScrollTop, editorSelection, focusEditor, focusedArea, misplacedLines, newTab, openSeededConversation, sbpCall, scrollEditorToEnd, scrollEditorToTop, setCaret, threadSections } from './harness/thread'
-import { hidingPart, intermediateInvokeBlock, intermediateParts, toolChips } from './harness/toolChips'
+import { hidingPart, intermediateInvokeBlock, intermediateParts, panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 
 // The chips of `@id` mentions in the thread editor, driven through the
 // real app.
@@ -30,6 +33,10 @@ import { hidingPart, intermediateInvokeBlock, intermediateParts, toolChips } fro
 // flashes a ring around it. The click changes no text, no selection, and
 // no focus. A change that deletes the asset while it flashes ends the
 // jump. A press on a link inside a chip opens the link.
+//
+// The id of an asset of a job result, in the panel of a tool call, is a
+// chip too while the editor draws its asset, and plain text once the
+// asset is gone.
 //
 // One app session serves the whole file. Each test has its own tab. The
 // spec stops every `dez.controller/openUrl` call (`stopOpenUrl`).
@@ -485,6 +492,61 @@ describe('mention chips', () => {
     await waitForValue(browser, 'the image in view', () => assetInView(browser, 'a'), true)
     expect(await flashedAssets(browser)).toEqual(['image a'])
     expect(await focusedArea(browser)).toBe(focus)
+  })
+
+  // The ids of the assets of a job result in the panel of its call are
+  // chips while the editor draws their assets.
+  it('shows the job results of a call in its panel, with chips of the ids of its assets that show and flash them, and a plain id for an asset that is gone', async () => {
+    const made = await writeTestFile(appFilePath(app.home, 'assets', 'generated', 'images', 'mention-job.png'), PNG)
+    const image = `![id=a|tool=model_invoke|made-by=j-abcd](${made})`
+    const invoke = (id: string, prompt: string, jobId: string, number: number): string =>
+      toolBlockText({ id, name: 'model_invoke', status: 'success', arguments: { model: 'studio/paint', prompt }, result: jobStartedText(jobId, number) })
+    const reply = [
+      invoke('call_paint', 'A fox', 'j-abcd', 1),
+      invoke('call_sketch', 'A wolf', 'j-efgh', 2),
+      toolBlockText({ id: 'call_wait', name: 'jobs_wait', status: 'success', arguments: {}, result: jobsWaitText([
+        { id: 'j-abcd', tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: 'A fox' }, durationMs: 5000 },
+        { id: 'j-efgh', tool: 'model_invoke', status: 'failed', text: 'The provider refused the prompt.', call: { number: 2, label: 'A wolf' }, durationMs: 1200 },
+      ], 0) }),
+      image,
+    ].join('\n\n')
+    await openSeededConversation(browser, app.home, 'mention-chips-job', [
+      { role: 'user', text: 'Paint a fox and a wolf' },
+      { role: 'agent', text: reply },
+      { role: 'user', text: 'Thanks' },
+    ])
+    await waitForValue(browser, 'the image', async () => (await shownImages(browser)).length, 1)
+    await pressToolChip(browser, 0)
+    await pressToolChip(browser, 1)
+    const time = (ms: number) => ({ text: shortDuration(ms), title: `Ran for ${longDuration(ms)}` })
+    // A job that gave only assets has no result field.
+    const painted = { status: 'finished', id: 'j-abcd', state: 'finished', time: time(5000), result: null, failed: false, assets: [{ id: 'a', mention: true }] }
+    await waitForValue(browser, 'the job result of the first call', () => panelJobResults(browser, 0), { heading: 'Job result', jobs: [painted] })
+    await waitForValue(browser, 'the job result of the second call', () => panelJobResults(browser, 1), {
+      heading: 'Job result',
+      jobs: [{ status: 'failed', id: 'j-efgh', state: 'failed', time: time(1200), result: 'The provider refused the prompt.', failed: true, assets: [] }],
+    })
+    expect(await chips()).toEqual(['@a'])
+
+    await hoverChip(0)
+    await waitForValue(browser, 'the box of the id', previewAsset, 'image mention-job.png')
+    await movePointer(browser, await elementCenter(browser, 'header.tab-bar'))
+    await waitForValue(browser, 'no box off the id', previewAsset, null)
+    const focus = await focusedArea(browser)
+    const selection = await editorSelection(browser)
+    await recordFlashes(browser)
+    await pressMention(browser, 0)
+    await waitForValue(browser, 'the flash of the image', () => flashedAssets(browser), ['image a'])
+    expect(await focusedArea(browser)).toBe(focus)
+    expect(await editorSelection(browser)).toEqual(selection)
+
+    // A delete of the reference of the image leaves the id as plain text.
+    const from = await docPos(browser, image)
+    await focusEditor(browser)
+    await setCaret(browser, from, from + image.length)
+    await browser.keys(Key.Backspace)
+    await waitForValue(browser, 'the job result without the image', () => panelJobResults(browser, 0), { heading: 'Job result', jobs: [{ ...painted, assets: [{ id: 'a', mention: false }] }] })
+    expect(await chips()).toEqual([])
   })
 
   it('ends a jump when a change deletes the asset, so the asset that then starts at its place does not flash', async () => {
