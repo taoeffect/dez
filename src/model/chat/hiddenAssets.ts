@@ -105,14 +105,20 @@ function bySection<Section extends object, Value>(read: (section: Section) => Va
 
 const NO_ASSETS: readonly HiddenAsset[] = []
 const NO_STARTS: ReadonlyMap<string, readonly number[]> = new Map()
+const NO_JOB_IDS: readonly string[] = []
+
+// The ids of the jobs that each block of a section started
+// (`blockJobStarts`), in start order. None for a user section.
+const blockJobIdsOf = bySection(({ role, blocks }: ChipSection): readonly (readonly string[])[] =>
+  blocks.map((block) => role === 'agent' ? blockJobStarts(block).map(({ id }) => id) : NO_JOB_IDS))
 
 // The index in the `blocks` of a section of each block that started a job
-// (`blockJobStarts`), by job id, in text order. None for a user section.
-const jobStartsOf = bySection(({ role, blocks }: ChipSection): ReadonlyMap<string, readonly number[]> => {
-  if (role !== 'agent' || blocks.length === 0) return NO_STARTS
+// (`blockJobIdsOf`), by job id, in text order. None for a user section.
+const jobStartsOf = bySection((section: ChipSection): ReadonlyMap<string, readonly number[]> => {
+  if (section.role !== 'agent' || section.blocks.length === 0) return NO_STARTS
   const starts = new Map<string, number[]>()
-  blocks.forEach((block, index) => {
-    for (const { id } of blockJobStarts(block)) {
+  blockJobIdsOf(section).forEach((ids, index) => {
+    for (const id of ids) {
       const found = starts.get(id)
       if (found) found.push(index)
       else starts.set(id, [index])
@@ -327,81 +333,111 @@ export function findKeptAssets(sections: readonly TextSection[]): readonly (read
   return kept
 }
 
+/** A result of a job that a block started (`findJobResults`). */
+export interface BlockJobResult extends JobResult {
+  /** The call id (`ToolBlock.id`) of the `jobs_wait` block that gave the
+   *  result. */
+  waitCallId: string
+}
+
 // What the rule of the job results reads from one section alone.
 interface WaitResults {
-  /** For each block of the section: the result that a `jobs_wait` block
-   *  of the section itself gave for the job that the block started; null
-   *  for none. */
-  own: readonly (JobResult | null)[]
+  /** For each block of the section: the results that the `jobs_wait`
+   *  blocks of the section itself gave for the jobs that the block
+   *  started, in start order; the first one for each job. */
+  own: readonly (readonly BlockJobResult[])[]
   /** The results that the `jobs_wait` blocks of the section gave for the
    *  jobs that no block of the section started, in order: the jobs that
    *  its reply took over, whose blocks are in an earlier section. */
-  taken: readonly JobResult[]
+  taken: readonly BlockJobResult[]
 }
 
-const NO_RESULTS: readonly JobResult[] = []
+const NO_RESULTS: readonly BlockJobResult[] = []
+
+// Puts `result` into the results of the block `block` of `found`, by job
+// id, unless that block has a result of the job already: the first one
+// counts.
+function addFirstResult(found: Map<number, Map<string, BlockJobResult>>, block: number, result: BlockJobResult): void {
+  let byJob = found.get(block)
+  if (!byJob) found.set(block, byJob = new Map())
+  if (!byJob.has(result.id)) byJob.set(result.id, result)
+}
 
 const waitResultsOf = bySection((section: ChipSection): WaitResults => {
   const { role, blocks } = section
-  const own: (JobResult | null)[] = blocks.map(() => null)
-  if (role !== 'agent') return { own, taken: NO_RESULTS }
-  const taken: JobResult[] = []
+  if (role !== 'agent') return { own: blocks.map(() => NO_RESULTS), taken: NO_RESULTS }
+  const found = new Map<number, Map<string, BlockJobResult>>()
+  const taken: BlockJobResult[] = []
   for (const wait of blocks) {
     if (wait.name !== JOBS_WAIT_TOOL.name || wait.status !== 'success') continue
     for (const result of jobsWaitResults(wait.result)) {
+      const given: BlockJobResult = { ...result, waitCallId: wait.id }
       const callId = ownStartId(section, result.id, wait.from)
       if (callId === null) {
-        taken.push(result)
+        taken.push(given)
         continue
       }
       for (const block of jobStartsOf(section).get(result.id) ?? []) {
-        if (blocks[block].id === callId) own[block] ??= result
+        if (blocks[block].id === callId) addFirstResult(found, block, given)
       }
     }
   }
-  return { own, taken }
+  const ids = blockJobIdsOf(section)
+  return {
+    own: blocks.map((_, index) => {
+      const byJob = found.get(index)
+      return byJob ? ids[index].flatMap((id) => byJob.get(id) ?? []) : NO_RESULTS
+    }),
+    taken,
+  }
 })
 
-/** The result of the job that each block of `sections` (a whole
- *  conversation, in order) started: for each section, one entry for each
- *  of its `blocks`. A result is what a `jobs_wait` block of an agent
- *  section gave to the model for a job. It belongs to the block that the
- *  rule of `findHiddenAssets` gives, with the `jobs_wait` block in the
- *  place of the asset: so it can be in a later agent section than the
- *  block that started the job. It also belongs to each copy of that block
- *  in its section (a block of the job with the same call id), as each chip
- *  of a copy shows the assets of the job. When two `jobs_wait` blocks give
- *  one for the same block, the first one counts; so a block that started
- *  more than one job (a `js_eval` block, `blockJobStarts`) has the first
- *  result of one of them. Null for a block that started no job, and for a
- *  job with no result (it still runs, its replies ended first, it was
- *  cancelled, or the `jobs_wait` block is gone). */
-export function findJobResults(sections: readonly ChipSection[]): readonly (readonly (JobResult | null)[])[] {
+/** The results of the jobs that each block of `sections` (a whole
+ *  conversation, in order) started: for each section, one list for each
+ *  of its `blocks`, with the result of each job of the block that has
+ *  one, in start order (`blockJobStarts`; a `js_eval` block can start
+ *  many jobs). A result is what a `jobs_wait` block of an agent section
+ *  gave to the model for a job (`BlockJobResult.waitCallId`). It belongs
+ *  to the block that the rule of `findHiddenAssets` gives, with the
+ *  `jobs_wait` block in the place of the asset: so it can be in a later
+ *  agent section than the block that started the job. It also belongs to
+ *  each copy of that block in its section (a block of the job with the
+ *  same call id), as each chip of a copy shows the assets of the job.
+ *  When two `jobs_wait` blocks give a result of one job to a block, the
+ *  first one counts. A job has no result while it runs, when its replies
+ *  ended first, when it was cancelled, or when the `jobs_wait` block is
+ *  gone. */
+export function findJobResults(sections: readonly ChipSection[]): readonly (readonly (readonly BlockJobResult[])[])[] {
   const results = sections.map((section) => waitResultsOf(section).own)
   const earlierStart = earlierStarts(sections)
-  // The entries of `results` that this call made, by section: a kept
-  // entry (`WaitResults.own`) must stay as it is, so the first result that
-  // a later section gives for a section goes into a copy.
-  const copies = new Map<number, (JobResult | null)[]>()
-  // The results that a section itself gives are in `results` already, so
-  // they count before those of a later section, as the first one counts.
+  // The results that later sections give to the blocks of an earlier
+  // section: by the index of that section, then as `addFirstResult` keeps
+  // them.
+  const later = new Map<number, Map<number, Map<string, BlockJobResult>>>()
   sections.forEach((section, index) => {
     for (const result of waitResultsOf(section).taken) {
       const earlier = earlierStart(index, result.id)
       if (earlier === undefined) continue
       const { blocks } = sections[earlier]
       const callId = lastStartId(sections[earlier], result.id)
+      let found = later.get(earlier)
+      if (!found) later.set(earlier, found = new Map())
       for (const block of jobStartsOf(sections[earlier]).get(result.id) ?? []) {
-        if (blocks[block].id !== callId || results[earlier][block] !== null) continue
-        let copy = copies.get(earlier)
-        if (!copy) {
-          copy = results[earlier].slice()
-          copies.set(earlier, copy)
-          results[earlier] = copy
-        }
-        copy[block] = result
+        if (blocks[block].id === callId) addFirstResult(found, block, result)
       }
     }
   })
+  // A kept list (`WaitResults.own`) must stay as it is, so the results of
+  // a later section go into copies. The results that a section itself
+  // gives count first, as they come first.
+  for (const [index, found] of later) {
+    const merged = results[index].slice()
+    const ids = blockJobIdsOf(sections[index])
+    for (const [block, byJob] of found) {
+      const own = merged[block]
+      merged[block] = ids[block].flatMap((id) => own.find((result) => result.id === id) ?? byJob.get(id) ?? [])
+    }
+    results[index] = merged
+  }
   return results
 }

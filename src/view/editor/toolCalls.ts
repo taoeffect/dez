@@ -140,9 +140,10 @@ export interface IntermediateCall {
    *  finish. */
   text: string
   /** The status of the result of the job of the call, in a `jobs_wait`
-   *  block of the chip's section or of a later one (`findJobResults`);
-   *  null while no block has one (the job runs, its replies ended first,
-   *  or it was cancelled). */
+   *  block of the chip's section or of a later one (`findJobResults`); for
+   *  a call that started more than one job, of the first one in start
+   *  order that has a result. Null while no block has one (the job runs,
+   *  its replies ended first, or it was cancelled). */
   status: JobResultStatus | null
 }
 
@@ -398,8 +399,8 @@ const NO_HIDDEN_ASSETS: readonly HiddenDocAsset[] = []
 /** What the chip of `call` shows as an intermediate call, or null
  *  (`IntermediateCall`). `parts` are the `CallParts` of the call,
  *  `ofCall` the hidden assets of the doc whose owner names the call,
- *  `result` the result of the job that the call itself started
- *  (`findJobResults`), and `names` the names of the models. */
+ *  `result` the first result of the jobs that the call started, in start
+ *  order (`findJobResults`), and `names` the names of the models. */
 function intermediateCall(call: ToolBlock, state: ToolCallState, { jobIds, asksToHide }: CallParts, ofCall: readonly HiddenDocAsset[], result: JobResult | null, names: ModelDisplayNames): IntermediateCall | null {
   const assets = ofCall.filter((asset) => ownedBy(asset, { kind: 'call', callId: call.id, jobIds }))
   const asked = (state === 'running' || jobIds.length > 0) && asksToHide
@@ -465,7 +466,7 @@ function findRenderedToolCalls(state: EditorState, streamingSectionId: string | 
         to: from + block.to,
         source: parts[index].source,
         state: callState,
-        intermediate: intermediateCall(block, callState, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, results[sectionIndex][index], names),
+        intermediate: intermediateCall(block, callState, parts[index], ofCalls.get(block.id) ?? NO_HIDDEN_ASSETS, results[sectionIndex][index][0] ?? null, names),
         summary: parts[index].summary,
       })
     })

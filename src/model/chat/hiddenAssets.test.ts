@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobsWaitText } from '../tools/jobs'
+import { jobsWaitText, type JobResult } from '../tools/jobs'
 import { CARRIED_USER_ASSETS_LABEL, compactionBlockText, compactionTagText } from './compaction'
 import { fontTagTextWithKeptMark } from './fontTags'
 import { endsKeptAssets, findHiddenAssets, findJobResults, findKeptAssets, type ChipSection, type HiddenAssetOwner } from './hiddenAssets'
@@ -291,48 +291,72 @@ describe('the marker of a hidden asset', () => {
 })
 
 describe('findJobResults', () => {
-  const results = jobsWaitText([
-    { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' } },
-    { id: 'j-bbbb', tool: 'model_invoke', status: 'failed', text: 'The provider refused the prompt.', call: { number: 2, label: 'A dog' } },
-  ], 1)
+  const cat: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' } }
+  const dog: JobResult = { id: 'j-bbbb', tool: 'model_invoke', status: 'failed', text: 'The provider refused the prompt.', call: { number: 2, label: 'A dog' } }
+  const results = jobsWaitText([cat, dog], 1)
 
-  // The status of the result of each block of each section of
-  // `sections`; null for none.
-  function sectionStatuses(sections: ChipSection[]): (string | null)[][] {
-    return findJobResults(sections).map((blocks) => blocks.map((result) => result?.status ?? null))
+  // The statuses of the results of each block of each section of
+  // `sections`.
+  function sectionStatuses(sections: ChipSection[]): string[][][] {
+    return findJobResults(sections).map((blocks) => blocks.map((found) => found.map((result) => result.status)))
   }
 
   // `sectionStatuses` of a conversation of `texts`.
-  function statuses(texts: [Role, string][]): (string | null)[][] {
+  function statuses(texts: [Role, string][]): string[][][] {
     return sectionStatuses(conversation(texts))
   }
 
+  // The job id and the call id of the jobs_wait block of each result of
+  // each block of each section of a conversation of `texts`.
+  function givers(texts: [Role, string][]): string[][][] {
+    return findJobResults(conversation(texts)).map((blocks) => blocks.map((found) => found.map((result) => `${result.id} ${result.waitCallId}`)))
+  }
+
   it('gives each block that started a job the result that a jobs_wait block of its section holds for the job', () => {
-    const text = `${invoke('j-aaaa')}\n${invoke('j-bbbb', { id: 'call_2' })}\n${wait('1 job ended.')}\n\n${wait(results)}`
+    const text = `${invoke('j-aaaa')}\n${invoke('j-bbbb', { id: 'call_2' })}\n${wait('1 job ended.')}\n\n${wait(results, 'call_w2')}`
 
     expect(findJobResults(conversation([['agent', text]]))).toStrictEqual([[
-      { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' } },
-      { id: 'j-bbbb', tool: 'model_invoke', status: 'failed', text: 'The provider refused the prompt.', call: { number: 2, label: 'A dog' } },
-      null,
-      null,
+      [{ ...cat, waitCallId: 'call_w2' }],
+      [{ ...dog, waitCallId: 'call_w2' }],
+      [],
+      [],
     ]])
   })
 
-  it('gives null for a job that no jobs_wait block gave, and reads no block of another tool', () => {
+  it('gives no result for a job that no jobs_wait block gave, and reads no block of another tool', () => {
     const other = toolBlockText({ id: 'call_x', name: 'model_list', status: 'success', arguments: {}, result: results })
 
-    expect(statuses([['agent', `${invoke('j-cccc')}\n${wait(results)}`]])).toStrictEqual([[null, null]])
-    expect(statuses([['agent', `${invoke('j-aaaa')}\n${other}`]])).toStrictEqual([[null, null]])
+    expect(statuses([['agent', `${invoke('j-cccc')}\n${wait(results)}`]])).toStrictEqual([[[], []]])
+    expect(statuses([['agent', `${invoke('j-aaaa')}\n${other}`]])).toStrictEqual([[[], []]])
+  })
+
+  it('gives a js_eval block the result of each job of its code, in start order, each from its own jobs_wait block', () => {
+    const block = evalBlock([bridgedInvoke('j-aaaa'), bridgedInvoke('j-bbbb', 2)])
+    const dogFirst = wait(jobsWaitText([dog], 1), 'call_w1')
+    const later = wait(jobsWaitText([cat, { ...dog, status: 'finished' }], 0), 'call_w2')
+
+    // The first result of a job counts.
+    expect(givers([['agent', `${block}\n${dogFirst}\n\n${later}`]])).toStrictEqual([[['j-aaaa call_w2', 'j-bbbb call_w1'], [], []]])
+    expect(statuses([['agent', `${block}\n${dogFirst}\n\n${later}`]])).toStrictEqual([[['finished', 'failed'], [], []]])
+  })
+
+  it('gives a block the results of its own section first, then those of a later reply, in start order', () => {
+    const block = evalBlock([bridgedInvoke('j-aaaa'), bridgedInvoke('j-bbbb', 2)])
+    const dogFirst = wait(jobsWaitText([dog], 1), 'call_w1')
+    const later = wait(jobsWaitText([{ ...dog, status: 'finished' }, cat], 0), 'call_w2')
+
+    expect(givers([['agent', `${block}\n${dogFirst}`], ['user', 'Go on.'], ['agent', later]]))
+      .toStrictEqual([[['j-aaaa call_w2', 'j-bbbb call_w1'], []], [], [[]]])
   })
 
   it('gives the block of an earlier reply the result that a later reply gave for its job, past a user section', () => {
-    expect(statuses([['agent', `${invoke('j-aaaa')}\n\nWorking.`], ['user', 'Go on.'], ['agent', wait(results)]])).toStrictEqual([['finished'], [], [null]])
+    expect(statuses([['agent', `${invoke('j-aaaa')}\n\nWorking.`], ['user', 'Go on.'], ['agent', wait(results)]])).toStrictEqual([[['finished']], [], [[]]])
   })
 
   it('gives a result to the nearest block that started its job, and reads no jobs_wait block of a user section', () => {
     expect(statuses([['agent', invoke('j-aaaa')], ['user', 'Again.'], ['agent', `${invoke('j-aaaa', { id: 'call_2' })}\n${wait(results)}`]]))
-      .toStrictEqual([[null], [], ['finished', null]])
-    expect(statuses([['agent', invoke('j-aaaa')], ['user', wait(results)]])).toStrictEqual([[null], [null]])
+      .toStrictEqual([[[]], [], [['finished'], []]])
+    expect(statuses([['agent', invoke('j-aaaa')], ['user', wait(results)]])).toStrictEqual([[[]], [[]]])
   })
 
   it('gives a result to each copy of the block that owns it, as each chip of a copy shows the assets of the job', () => {
@@ -341,9 +365,9 @@ describe('findJobResults', () => {
     // The owner is the nearest block before the jobs_wait block, a copy;
     // the first block started the same job with another call id.
     expect(statuses([['agent', `${invoke('j-aaaa', { id: 'call_2' })}\n${copy}\n${copy}\n${wait(results)}`]]))
-      .toStrictEqual([[null, 'finished', 'finished', null]])
+      .toStrictEqual([[[], ['finished'], ['finished'], []]])
     expect(statuses([['agent', `${copy}\n${copy}`], ['user', 'Go on.'], ['agent', wait(results)]]))
-      .toStrictEqual([['finished', 'finished'], [], [null]])
+      .toStrictEqual([[['finished'], ['finished']], [], [[]]])
   })
 
   // The rule keeps the results that a section gives for its own blocks by
@@ -351,8 +375,8 @@ describe('findJobResults', () => {
   it('gives a block the result of a later reply only in a call that has that reply', () => {
     const [first, user, later] = conversation([['agent', invoke('j-aaaa')], ['user', 'Go on.'], ['agent', wait(results)]])
 
-    expect(sectionStatuses([first, user, later])).toStrictEqual([['finished'], [], [null]])
-    expect(sectionStatuses([first, user])).toStrictEqual([[null], []])
-    expect(sectionStatuses([first, user, later])).toStrictEqual([['finished'], [], [null]])
+    expect(sectionStatuses([first, user, later])).toStrictEqual([[['finished']], [], [[]]])
+    expect(sectionStatuses([first, user])).toStrictEqual([[[]], []])
+    expect(sectionStatuses([first, user, later])).toStrictEqual([[['finished']], [], [[]]])
   })
 })
