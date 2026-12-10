@@ -1,10 +1,9 @@
 import { fileNameOf } from '../../utils/fileName'
-import { MARKER_ATTRIBUTES, escapeMarkerAttribute, markerAttributes } from '../../utils/markerAttribute'
+import { MARKER_ATTRIBUTES, markerAttributes } from '../../utils/markerAttribute'
 import { seriesText } from '../../utils/seriesText'
-import { codeRanges, inCode } from './codeRanges'
-import { stripLiveSentinels } from './content'
-import { IMAGE_ID_SOURCE, KEPT_MARK_VALUE, type LinkedPathRule } from './images'
-import { MEDIA_KEPT_ATTRIBUTE, type MediaTagAttribute } from './mediaTags'
+import { IMAGE_ID_SOURCE, type LinkedPathRule } from './images'
+import { findLineTags, lineTagText, splitLineTags, type LineTagPiece } from './lineTags'
+import { attributesWithKeptMark, type MediaTagAttribute } from './mediaTags'
 
 // A font file that the user pasted or dropped is an asset, and plain text,
 // as a clip is: no content node kind and no sentinel. It is one
@@ -137,9 +136,7 @@ export interface FontTag extends FontTagData {
 }
 
 /** A run of a text: plain text, or one font tag. */
-export type FontTextPiece =
-  | { kind: 'text'; text: string }
-  | { kind: 'font'; tag: FontTag }
+export type FontTextPiece = LineTagPiece<'font', FontTag>
 
 const TAG_START = `<${FONT_TAG_NAME}`
 // Tested on one line only, so the `\s` of the attribute rule cannot cross a
@@ -154,15 +151,6 @@ function isFontType(type: string | undefined): type is FontType {
   return FONT_TYPES.some((known) => known === type)
 }
 
-// The text of a tag with these attributes, in this order. Live sentinels in
-// doc text break the editor's section and pill scan, and the name comes
-// from a file of the user, so the writer removes them.
-function tagText(attributes: Iterable<readonly [string, string]>): string {
-  let tag = TAG_START
-  for (const [name, value] of attributes) tag += ` ${name}="${escapeMarkerAttribute(stripLiveSentinels(value))}"`
-  return `${tag}/>`
-}
-
 /** The text of a tag: one line, with live sentinels removed from every
  *  value. */
 export function fontTagText(tag: FontTagData): string {
@@ -173,15 +161,14 @@ export function fontTagText(tag: FontTagData): string {
   for (const { name, value } of tag.other) {
     if (!FIELD_ATTRIBUTES.includes(name)) attributes.set(name, value)
   }
-  return tagText(attributes)
+  return lineTagText(TAG_START, attributes)
 }
 
 /** The text of `tag` with the kept mark of a compaction
  *  (`MEDIA_KEPT_ATTRIBUTE`, as for a clip), or with none. Its other
  *  attributes stay, in their order. */
 export function fontTagTextWithKeptMark(tag: FontTagData, kept: boolean): string {
-  const others = tag.other.filter((attribute) => attribute.name !== MEDIA_KEPT_ATTRIBUTE)
-  return fontTagText({ ...tag, other: kept ? [...others, { name: MEDIA_KEPT_ATTRIBUTE, value: KEPT_MARK_VALUE }] : others })
+  return fontTagText({ ...tag, other: attributesWithKeptMark(tag.other, kept) })
 }
 
 /** A tag as a provider gets it: only its `id`, its `type`, and its `name`.
@@ -191,7 +178,7 @@ export function fontTagTextWithKeptMark(tag: FontTagData, kept: boolean): string
 export function fontTagRequestText(tag: Pick<FontTagData, 'id' | 'type' | 'name'>): string {
   const attributes: [string, string][] = [['id', tag.id], ['type', tag.type]]
   if (tag.name !== null) attributes.push(['name', tag.name])
-  return tagText(attributes)
+  return lineTagText(TAG_START, attributes)
 }
 
 // The tag that is the whole of `line`; null when the line is not a tag. An
@@ -215,39 +202,14 @@ function readTag(line: string): FontTagData | null {
  *  order. A tag in code is text, so it is not here, unless
  *  `options.inCode` is set (see the top of this file). */
 export function findFontTags(text: string, rule: LinkedPathRule, options: { inCode?: boolean } = {}): FontTag[] {
-  const tags: FontTag[] = []
-  for (let from = text.indexOf(TAG_START); from >= 0;) {
-    if (from > 0 && text[from - 1] !== '\n') {
-      from = text.indexOf(TAG_START, from + 1)
-      continue
-    }
-    const lineEnd = text.indexOf('\n', from)
-    const to = lineEnd < 0 ? text.length : lineEnd
-    const tag = readTag(text.slice(from, to))
-    if (tag) tags.push({ ...tag, from, to })
-    // The rest of this line holds no line start.
-    from = text.indexOf(TAG_START, to)
-  }
-  // In a text that is not a user text, a tag line is a line of Dez, which
-  // no code holds (codeRanges.ts), so it needs no parse.
-  if (tags.length === 0 || options.inCode || rule !== 'user') return tags
-  const code = codeRanges(text, rule)
-  return code.length === 0 ? tags : tags.filter((tag) => !inCode(code, tag.from))
+  return findLineTags(text, TAG_START, readTag, rule, options)
 }
 
 /** A text as its plain-text and font tag pieces, in order, with the tags
  *  of `findFontTags`. Empty text pieces are left out; whitespace is
  *  kept. */
 export function splitFontTags(text: string, rule: LinkedPathRule, options: { inCode?: boolean } = {}): FontTextPiece[] {
-  const pieces: FontTextPiece[] = []
-  let start = 0
-  for (const tag of findFontTags(text, rule, options)) {
-    if (tag.from > start) pieces.push({ kind: 'text', text: text.slice(start, tag.from) })
-    pieces.push({ kind: 'font', tag })
-    start = tag.to
-  }
-  if (start < text.length) pieces.push({ kind: 'text', text: text.slice(start) })
-  return pieces
+  return splitLineTags(text, 'font', findFontTags(text, rule, options))
 }
 
 /** A text as a provider gets it: each font tag in its request form

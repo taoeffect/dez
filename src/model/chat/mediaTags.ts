@@ -1,7 +1,6 @@
-import { MARKER_ATTRIBUTES, escapeMarkerAttribute, markerAttributes } from '../../utils/markerAttribute'
-import { codeRanges, inCode } from './codeRanges'
-import { stripLiveSentinels } from './content'
+import { MARKER_ATTRIBUTES, markerAttributes } from '../../utils/markerAttribute'
 import { IMAGE_ID_SOURCE, KEPT_MARK_VALUE, linkedPathCounts, type LinkedPathRule } from './images'
+import { findLineTags, lineTagText, splitLineTags, type LineTagPiece } from './lineTags'
 
 // A clip (audio or video) is plain text, as an image reference and a tool
 // call are: no content node kind and no sentinel. It is one self-closing
@@ -233,9 +232,7 @@ export interface MediaTag extends MediaTagData {
 }
 
 /** A run of a text: plain text, or one media tag. */
-export type MediaTextPiece =
-  | { kind: 'text'; text: string }
-  | { kind: 'media'; tag: MediaTag }
+export type MediaTextPiece = LineTagPiece<'media', MediaTag>
 
 const TAG_PREFIX = '<dez:'
 // Tested on one line only, so the `\s` of the attribute rule cannot cross a
@@ -255,13 +252,10 @@ const FIELD_OF_ATTRIBUTE: Readonly<Record<typeof FIELD_ATTRIBUTES[number], keyof
   'fetch-expires': 'fetchExpires',
 }
 
-// The text of a tag with these attributes, in this order. Live sentinels in
-// doc text break the editor's section and pill scan, and a value can come
-// from a provider, so the writer removes them.
+// The text of a tag of `kind` with these attributes, in this order, with
+// live sentinels removed from every value (`lineTagText`).
 function tagText(kind: MediaTagKind, attributes: Iterable<readonly [string, string]>): string {
-  let tag = `${TAG_PREFIX}${kind}`
-  for (const [name, value] of attributes) tag += ` ${name}="${escapeMarkerAttribute(stripLiveSentinels(value))}"`
-  return `${tag}/>`
+  return lineTagText(`${TAG_PREFIX}${kind}`, attributes)
 }
 
 /** The text of a tag: one line, with live sentinels removed from every
@@ -286,11 +280,17 @@ export function isKeptClip(tag: Pick<MediaTagData, 'other'>): boolean {
   return tag.other.some((attribute) => attribute.name === MEDIA_KEPT_ATTRIBUTE)
 }
 
+/** `other`, the other attributes of a clip's or a font's tag, with the kept
+ *  mark (`kept`), or with none. The rest stay, in their order. */
+export function attributesWithKeptMark(other: readonly MediaTagAttribute[], kept: boolean): MediaTagAttribute[] {
+  const others = other.filter((attribute) => attribute.name !== MEDIA_KEPT_ATTRIBUTE)
+  return kept ? [...others, { name: MEDIA_KEPT_ATTRIBUTE, value: KEPT_MARK_VALUE }] : others
+}
+
 /** The text of `tag` with the kept mark (`kept`), or with none. Its other
  *  attributes stay, in their order. */
 export function mediaTagTextWithKeptMark(tag: MediaTagData, kept: boolean): string {
-  const others = tag.other.filter((attribute) => attribute.name !== MEDIA_KEPT_ATTRIBUTE)
-  return mediaTagText({ ...tag, other: kept ? [...others, { name: MEDIA_KEPT_ATTRIBUTE, value: KEPT_MARK_VALUE }] : others })
+  return mediaTagText({ ...tag, other: attributesWithKeptMark(tag.other, kept) })
 }
 
 /** A tag as a provider gets it: only its `id` and `type`.
@@ -359,39 +359,14 @@ function readTag(line: string): MediaTagData | null {
  *  A tag in code is text, so it is not here, unless `options.inCode` is
  *  set (see the top of this file). */
 export function findMediaTags(text: string, rule: LinkedPathRule, options: { inCode?: boolean } = {}): MediaTag[] {
-  const tags: MediaTag[] = []
-  for (let from = text.indexOf(TAG_PREFIX); from >= 0;) {
-    if (from > 0 && text[from - 1] !== '\n') {
-      from = text.indexOf(TAG_PREFIX, from + 1)
-      continue
-    }
-    const lineEnd = text.indexOf('\n', from)
-    const to = lineEnd < 0 ? text.length : lineEnd
-    const tag = readTag(text.slice(from, to))
-    if (tag) tags.push({ ...tag, from, to })
-    // The rest of this line holds no line start.
-    from = text.indexOf(TAG_PREFIX, to)
-  }
-  // In a text that is not a user text, a tag line is a line of Dez, which
-  // no code holds (codeRanges.ts), so it needs no parse.
-  if (tags.length === 0 || options.inCode || rule !== 'user') return tags
-  const code = codeRanges(text, rule)
-  return code.length === 0 ? tags : tags.filter((tag) => !inCode(code, tag.from))
+  return findLineTags(text, TAG_PREFIX, readTag, rule, options)
 }
 
 /** A text as its plain-text and media tag pieces, in order, with the tags
  *  of `findMediaTags`. Empty text pieces are left out; whitespace is
  *  kept. */
 export function splitMediaTags(text: string, rule: LinkedPathRule, options: { inCode?: boolean } = {}): MediaTextPiece[] {
-  const pieces: MediaTextPiece[] = []
-  let start = 0
-  for (const tag of findMediaTags(text, rule, options)) {
-    if (tag.from > start) pieces.push({ kind: 'text', text: text.slice(start, tag.from) })
-    pieces.push({ kind: 'media', tag })
-    start = tag.to
-  }
-  if (start < text.length) pieces.push({ kind: 'text', text: text.slice(start) })
-  return pieces
+  return splitLineTags(text, 'media', findMediaTags(text, rule, options))
 }
 
 /** A text as a provider gets it: each media tag in its request form

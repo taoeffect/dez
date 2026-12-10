@@ -1,7 +1,7 @@
 import { MARKER_ATTRIBUTES, markerAttributes } from '../../utils/markerAttribute'
 import { isAppName } from '../tools/appManifest'
-import { codeRanges, inCode } from './codeRanges'
 import type { LinkedPathRule } from './images'
+import { findLineTags, splitLineTags, type LineTagPiece } from './lineTags'
 
 // An app that Dez shows in a conversation is plain text, as a clip and a
 // tool call are: no content node kind and no sentinel. It is one
@@ -51,9 +51,7 @@ export interface AppTag {
 }
 
 /** A run of a text: plain text, or one app tag. */
-export type AppTextPiece =
-  | { kind: 'text'; text: string }
-  | { kind: 'app'; tag: AppTag }
+export type AppTextPiece = LineTagPiece<'app', AppTag>
 
 const TAG_START = `<${APP_TAG_NAME}`
 // Tested on one line only, so the `\s` of the attribute rule cannot cross a
@@ -67,12 +65,12 @@ export function appTagText(name: string): string {
   return `${TAG_START} name="${name}"/>`
 }
 
-// The name of the app of the tag that is the whole of `line`; null when
-// the line is not a tag.
-function readTag(line: string): string | null {
+// The app of the tag that is the whole of `line`; null when the line is not
+// a tag.
+function readTag(line: string): Pick<AppTag, 'name'> | null {
   const match = TAG_LINE.exec(line)
   const name = match ? markerAttributes(match[1]).get('name') : undefined
-  return name !== undefined && isAppName(name) ? name : null
+  return name !== undefined && isAppName(name) ? { name } : null
 }
 
 /** The app tags in a text whose linked paths count by `rule` (the rule
@@ -80,38 +78,13 @@ function readTag(line: string): string | null {
  *  order. A tag in code is text, so it is not here, unless
  *  `options.inCode` is set. */
 export function findAppTags(text: string, rule: LinkedPathRule, options: { inCode?: boolean } = {}): AppTag[] {
-  const tags: AppTag[] = []
-  for (let from = text.indexOf(TAG_START); from >= 0;) {
-    if (from > 0 && text[from - 1] !== '\n') {
-      from = text.indexOf(TAG_START, from + 1)
-      continue
-    }
-    const lineEnd = text.indexOf('\n', from)
-    const to = lineEnd < 0 ? text.length : lineEnd
-    const name = readTag(text.slice(from, to))
-    if (name !== null) tags.push({ name, from, to })
-    // The rest of this line holds no line start.
-    from = text.indexOf(TAG_START, to)
-  }
-  // In a text that is not a user text, a tag line is a line of Dez, which
-  // no code holds (codeRanges.ts), so it needs no parse.
-  if (tags.length === 0 || options.inCode || rule !== 'user') return tags
-  const code = codeRanges(text, rule)
-  return code.length === 0 ? tags : tags.filter((tag) => !inCode(code, tag.from))
+  return findLineTags(text, TAG_START, readTag, rule, options)
 }
 
 /** A text as its plain-text and app tag pieces, in order, with the tags of
  *  `findAppTags`. Empty text pieces are left out; whitespace is kept. */
 export function splitAppTags(text: string, rule: LinkedPathRule): AppTextPiece[] {
-  const pieces: AppTextPiece[] = []
-  let start = 0
-  for (const tag of findAppTags(text, rule)) {
-    if (tag.from > start) pieces.push({ kind: 'text', text: text.slice(start, tag.from) })
-    pieces.push({ kind: 'app', tag })
-    start = tag.to
-  }
-  if (start < text.length) pieces.push({ kind: 'text', text: text.slice(start) })
-  return pieces
+  return splitLineTags(text, 'app', findAppTags(text, rule))
 }
 
 /** A text of the user as a provider gets it: each app tag as the text of
