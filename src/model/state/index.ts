@@ -1039,22 +1039,24 @@ export default sbp('sbp/selectors/register', {
   // Saves the file of the conversation of the tab. The text is read when
   // the turn of the save comes (`queueConversationFileTask`), so each save
   // writes the newest text, and a save after a delete finds no tab and
-  // writes nothing. Never rejects: most callers do not await it. Each try
-  // that had a text emits `CONVERSATION_SAVE_EVENT`.
-  async 'dez.model/tabs/save' (tabId: string): Promise<void> {
+  // writes nothing. Never rejects: most callers do not await it. Gives
+  // false only when the write failed (`dez.controller/closeTab` asks then).
+  // Each try that had a text emits `CONVERSATION_SAVE_EVENT`.
+  async 'dez.model/tabs/save' (tabId: string): Promise<boolean> {
     const conversationId = useTabStore().tabs.find((candidate) => candidate.id === tabId)?.conversationId
-    if (conversationId === undefined) return
-    await queueConversationFileTask(conversationId, async () => {
+    if (conversationId === undefined) return true
+    return await queueConversationFileTask(conversationId, async () => {
       const data = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
-      if (!data) return
+      if (!data) return true
       try {
         await sbp('dez.persistence/saveConversation', data)
       } catch (error) {
         console.error('Failed to save conversation', error)
         sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, error)
-        return
+        return false
       }
       sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, null)
+      return true
     })
   },
 

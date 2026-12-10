@@ -29,6 +29,11 @@ async function deleteWorkFolder(conversationId: string): Promise<void> {
   }
 }
 
+// The question of a close whose save failed (`dez.controller/closeTab`).
+function unsavedCloseQuestion(title: string): string {
+  return `Dez could not save the conversation "${title}", so its file does not hold the newest text. After the close, only Reopen Closed Tab can bring that text back, until Dez quits. To keep the text, keep the tab open, and fix the cause (for example, the disk is full, or Dez has no permission to write to its folder), or use File › Save As Markdown… in the tab. Close the tab anyway?`
+}
+
 // The text of the open save error toast of each conversation
 // (`onConversationSave`).
 const saveErrorTexts = new Map<string, string>()
@@ -114,12 +119,22 @@ export default sbp('sbp/selectors/register', {
   // middle click of a tab close that tab: the image zoom covers only the
   // conversation view, so a click on the tab bar is for the tab. The
   // expanded view of an app is no panel.
+  //
+  // The tab is saved before it closes: the editor saves only after a pause
+  // of the typing, and a save that waits finds no tab after the close. Else
+  // the newest text would be only in the closed copy (`closedTabs`), which a
+  // quit, or an open of the conversation from History, throws away. The
+  // reply stops first, so that the save holds its end, and its jobs end
+  // only when the tab goes: a save that failed asks whether to close the
+  // tab anyway, and "Keep Open" keeps the tab with its jobs.
   async 'dez.controller/closeTab' (tabId: string, { panelFirst = false }: { panelFirst?: boolean } = {}): Promise<void> {
     if (panelFirst && (sbp('dez.ui/closeTopPanel') as boolean)) return
-    const closes = (sbp('dez.model/tabs/list') as Tab[]).length > 1
-    await sbp('dez.stream/stop', tabId, { endJobs: closes })
-    const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
-    if (closes && conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs: [], mediaReply: null })
+    await sbp('dez.stream/stop', tabId)
+    const tab = sbp('dez.model/tab', tabId) as Tab | null
+    if (!tab || (sbp('dez.model/tabs/ids') as string[]).length <= 1) return
+    if (!(await sbp('dez.model/tabs/save', tabId) as boolean) && !(await sbp('dez.ui/confirm', { message: unsavedCloseQuestion(tab.title), confirmLabel: 'Close Tab', cancelLabel: 'Keep Open' }) as boolean)) return
+    await sbp('dez.stream/stop', tabId, { endJobs: true })
+    sbp('dez.model/openJobs/set', tab.conversationId, { jobs: [], mediaReply: null })
     const deleted: string | null = sbp('dez.model/tabs/close', tabId)
     if (deleted) await deleteWorkFolder(deleted)
   },

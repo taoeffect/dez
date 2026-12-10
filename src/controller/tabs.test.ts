@@ -11,8 +11,9 @@ import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 // delete paths of a conversation. The rules of the tabs themselves have
 // their own tests (model/state/index.test.ts).
 
-// What the stubs saw, in order: the stop of the reply of a tab, the delete
-// of a conversation file, the delete of a folder, and the close of a panel.
+// What the stubs saw, in order: the stop of the reply of a tab (and of its
+// jobs), the write and the delete of a conversation file, the delete of a
+// folder, and the close of a panel.
 let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
 let saveConversation: () => Promise<void>
@@ -21,19 +22,23 @@ let toasts: { area: string, title?: string, message: string, variant?: string, d
 let toastGroups: string[] = []
 // Whether a panel of Dez (or the image zoom) is open over the tab.
 let panelOpen = false
+// The questions of the confirm prompt, and the answer that each gets.
+let questions: string[] = []
+let closeAnyway = false
 let consoleError: MockInstance<typeof console.error>
 
 sbp('sbp/selectors/register', {
   async 'dez.persistence/saveAppState' (): Promise<void> {},
-  async 'dez.persistence/saveConversation' (): Promise<void> {
+  async 'dez.persistence/saveConversation' ({ id }: { id: string }): Promise<void> {
     await saveConversation()
+    events.push(`save ${id}`)
   },
   async 'dez.persistence/deleteConversation' (id: string): Promise<void> {
     await deleteConversation(id)
     events.push(`file ${id}`)
   },
-  async 'dez.stream/stop' (tabId: string): Promise<void> {
-    events.push(`stop ${tabId}`)
+  async 'dez.stream/stop' (tabId: string, { endJobs = false }: { endJobs?: boolean } = {}): Promise<void> {
+    events.push(endJobs ? `stop ${tabId} and its jobs` : `stop ${tabId}`)
   },
   async 'dez.native/deleteAppFile' (path: string, root: string, { folder }: { folder: boolean }): Promise<void> {
     events.push(`${folder ? 'folder' : 'file'} ${root}:${path}`)
@@ -50,6 +55,10 @@ sbp('sbp/selectors/register', {
     panelOpen = false
     events.push('close panel')
     return true
+  },
+  async 'dez.ui/confirm' ({ message }: { message: string }): Promise<boolean> {
+    questions.push(message)
+    return closeAnyway
   },
 })
 
@@ -72,6 +81,8 @@ beforeEach(() => {
   deleteConversation = async () => {}
   saveConversation = async () => {}
   panelOpen = false
+  questions = []
+  closeAnyway = false
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -86,7 +97,7 @@ describe('dez.controller/deleteConversation', () => {
 
     expect(await sbp('dez.controller/deleteConversation', tab.conversationId)).toBe(true)
 
-    expect(events).toStrictEqual([`file ${tab.conversationId}`, `stop ${tab.id}`, `folder app:work/${tab.conversationId}`])
+    expect(events).toStrictEqual([`file ${tab.conversationId}`, `stop ${tab.id} and its jobs`, `folder app:work/${tab.conversationId}`])
     expect(activeTab().id).toBe(first.id)
   })
 
@@ -127,12 +138,34 @@ describe('dez.controller/closeTab', () => {
     expect(events).toContain(`folder app:work/${tab.conversationId}`)
   })
 
-  it('keeps the work folder of a tab with text, which the user can open again', async () => {
+  it('saves a tab with text while it is open, and keeps its work folder, which the user can open again', async () => {
     const tab = newTab('Some notes.')
 
     await sbp('dez.controller/closeTab', tab.id)
 
+    expect(events).toStrictEqual([`stop ${tab.id}`, `save ${tab.conversationId}`, `stop ${tab.id} and its jobs`])
+    expect(questions).toStrictEqual([])
+  })
+
+  it('asks before it closes a tab whose save failed, and keeps the tab and its jobs on Keep Open', async () => {
+    const first = activeTab()
+    const tab = newTab('Some notes.')
+    saveConversation = async () => {
+      throw new Error('No space left on device (os error 28)')
+    }
+
+    await sbp('dez.controller/closeTab', tab.id)
+
+    expect(questions).toStrictEqual([expect.stringContaining('"Some notes."')])
     expect(events).toStrictEqual([`stop ${tab.id}`])
+    expect(activeTab().id).toBe(tab.id)
+
+    closeAnyway = true
+    await sbp('dez.controller/closeTab', tab.id)
+
+    expect(questions).toHaveLength(2)
+    expect(events).toStrictEqual([`stop ${tab.id}`, `stop ${tab.id}`, `stop ${tab.id} and its jobs`])
+    expect(activeTab().id).toBe(first.id)
   })
 
   it('keeps the work folder of the last tab, which does not close', async () => {
@@ -155,7 +188,7 @@ describe('dez.controller/closeTab', () => {
 
     await sbp('dez.controller/closeTab', tab.id, { panelFirst: true })
 
-    expect(events).toStrictEqual(['close panel', `stop ${tab.id}`])
+    expect(events).toStrictEqual(['close panel', `stop ${tab.id}`, `save ${tab.conversationId}`, `stop ${tab.id} and its jobs`])
     expect(activeTab().id).toBe(first.id)
   })
 
@@ -166,7 +199,7 @@ describe('dez.controller/closeTab', () => {
 
     await sbp('dez.controller/closeTab', tab.id)
 
-    expect(events).toStrictEqual([`stop ${tab.id}`])
+    expect(events).toStrictEqual([`stop ${tab.id}`, `save ${tab.conversationId}`, `stop ${tab.id} and its jobs`])
     expect(activeTab().id).toBe(first.id)
     expect(panelOpen).toBe(true)
   })
