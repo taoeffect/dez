@@ -353,7 +353,10 @@ function onOverlayClick(event: MouseEvent) {
               compaction, the bottom bar
               shows two sizes and two amounts, as in <code>~81.2k (1.2M) · $0.42 ($7.80)</code>:
               first the size and the cost of the conversation since its last compaction, and after
-              each of them, in parentheses, the one of the whole conversation.
+              each of them, in parentheses, the one of the whole conversation. In History, the row
+              of a compacted conversation shows how many times Dez compacted it, starts with your
+              first message, and its message count also counts each message of yours before a
+              compaction.
             </p>
             <p>
               Paste or drop images, audio, video, and data files such as a CSV table into a message.

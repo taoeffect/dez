@@ -89,8 +89,14 @@ export interface ConversationSummary {
   updatedAt: number
   /** The header `model:`: the tab's last selected model. */
   model: ModelRef | null
+  /** The sections with visible content, and, for a compacted conversation,
+   *  the messages of the user before its newest compaction
+   *  (`messageCount`, summaries.ts). */
   messageCount: number
   preview: string
+  /** How many compactions the conversation had (the header
+   *  `compactions:`); 0 for none. */
+  compactions: number
 }
 
 // One row of the native conversation listing. `content` is null when the

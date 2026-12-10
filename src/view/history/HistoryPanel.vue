@@ -4,6 +4,7 @@ import sbp from '@sbp/sbp'
 import { debounce } from 'turtledash'
 import type { ConversationSearchOutcome, ConversationSearchResult } from '../../model/persistence/types'
 import { modelRefKey } from '../../model/chat/modelRef'
+import { countOf } from '../../utils/countText'
 import { REPORT_ADVICE, errorText, rawErrorText } from '../../utils/errorText'
 import { giveFocusBack } from '../focusBack'
 import { modelLabel } from '../modelLabel'
@@ -123,6 +124,13 @@ function messageLabel(count: number): string {
   return count === 1 ? '1 message' : `${count} messages`
 }
 
+// The tooltip of the mark of a compacted conversation. A compaction can
+// leave a long conversation with one message, so the row must tell where
+// the rest went.
+function compactedTitle(count: number): string {
+  return `Dez compacted this conversation ${countOf(count, 'time')}: notes of the work took the place of its earlier messages and replies. The message count still counts each message of yours before a compaction.`
+}
+
 // The editor shows the opened conversation, so it gets the focus, also
 // when another element had the focus before the panel opened; the close
 // leaves the focus there (`giveFocusBack`). The panel closes first: the
@@ -229,6 +237,7 @@ function onOverlayClick(e: MouseEvent) {
                 </span>
                 <span v-else>No model</span>
                 <span class="history-row-count">{{ messageLabel(conversation.messageCount) }}</span>
+                <span v-if="conversation.compactions > 0" class="history-row-compacted" :title="compactedTitle(conversation.compactions)">compacted ×{{ conversation.compactions }}</span>
               </div>
               <!-- Snippet segments render on a single line: a newline between
                    them would become a stray space between adjacent segments. -->
@@ -481,6 +490,15 @@ function onOverlayClick(e: MouseEvent) {
 
 .history-row-count {
   flex-shrink: 0;
+}
+
+/* An inset outline, not a border, so that the mark makes its line no
+   taller than the lines of the other rows. */
+.history-row-compacted {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .history-row-preview {
