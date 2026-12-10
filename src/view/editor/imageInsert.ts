@@ -57,6 +57,10 @@ type AddPlan =
 /** The name of each kind of file in the texts for the user. */
 const KIND_NAMES: Readonly<Record<FileKind, string>> = { image: 'image', clip: 'clip', font: 'font', data: 'data file' }
 
+const CLIP_EXTENSIONS_TEXT = seriesText(CLIP_FILE_EXTENSIONS, 'or')
+const FONT_EXTENSIONS_TEXT = seriesText(FONT_FILE_EXTENSIONS, 'or')
+const DATA_EXTENSIONS_TEXT = seriesText(DATA_FILE_EXTENSIONS, 'or')
+
 /** The dropped files, by path, that are read as images. A dropped file can
  *  be large, so a file that is no image, no clip (`storableClip`), no font
  *  (`isFontFileName`), and no data file (`dataFileExtension`) is left out
@@ -112,38 +116,59 @@ function showNotAddedToast(kind: FileKind, message: string): void {
   sbp('dez.ui/toast', 'app-global', { title: `${name[0].toUpperCase()}${name.slice(1)} not added`, message, variant: 'warning', duration: 8000 })
 }
 
-/** The warning for a clip file that is larger than the clips that Dez
- *  stores (`MAX_SAVED_CLIP_BYTES`, the limit of Save too). */
-function showClipTooLargeToast(name: string, size: number): void {
-  showNotAddedToast('clip', `Dez cannot add ${name || 'the clip'}: the file is ${byteSizeText(size)}, and Dez stores clips of up to ${byteSizeText(MAX_SAVED_CLIP_BYTES)}. `
-    + 'Make the clip smaller with another app (shorter, or at a lower quality), and add it again.')
+/** The kinds of pasted or dropped files that Dez takes only up to a size. */
+type CappedKind = Exclude<FileKind, 'image'>
+
+/** The size limit of each capped kind: the largest file that Dez takes,
+ *  the text of the limit in the toast (before "of up to <size>"), and what
+ *  the user can do with a larger file. A clip has the limit of the clips
+ *  that Dez stores (`MAX_SAVED_CLIP_BYTES`, the limit of Save too). */
+const SIZE_LIMITS: Readonly<Record<CappedKind, { maxBytes: number, limitText: string, advice: string }>> = {
+  clip: {
+    maxBytes: MAX_SAVED_CLIP_BYTES,
+    limitText: 'Dez stores clips',
+    advice: 'Make the clip smaller with another app (shorter, or at a lower quality), and add it again.',
+  },
+  font: {
+    maxBytes: MAX_FONT_FILE_BYTES,
+    limitText: 'Dez adds font files',
+    advice: 'Use a smaller font file (one face, with fewer scripts), and add it again.',
+  },
+  data: {
+    maxBytes: MAX_DATA_FILE_BYTES,
+    limitText: 'Dez adds data files',
+    advice: 'Leave out the rows or the fields that the model does not need, or split the file, and add it again.',
+  },
 }
 
-/** The warning for a font file that is larger than `MAX_FONT_FILE_BYTES`. */
-function showFontTooLargeToast(name: string, size: number): void {
-  showNotAddedToast('font', `Dez cannot add ${name || 'the font'}: the file is ${byteSizeText(size)}, and Dez adds font files of up to ${byteSizeText(MAX_FONT_FILE_BYTES)}. `
-    + 'Use a smaller font file (one face, with fewer scripts), and add it again.')
-}
-
-/** The warning for a data file that is larger than `MAX_DATA_FILE_BYTES`. */
-function showDataTooLargeToast(name: string, size: number): void {
-  showNotAddedToast('data', `Dez cannot add ${name || 'the data file'}: the file is ${byteSizeText(size)}, and Dez adds data files of up to ${byteSizeText(MAX_DATA_FILE_BYTES)}. `
-    + 'Leave out the rows or the fields that the model does not need, or split the file, and add it again.')
+/** The warning for a file of `kind` that is larger than Dez takes
+ *  (`SIZE_LIMITS`). */
+function showTooLargeToast(kind: CappedKind, name: string, size: number): void {
+  const { maxBytes, limitText, advice } = SIZE_LIMITS[kind]
+  showNotAddedToast(kind, `Dez cannot add ${name || `the ${KIND_NAMES[kind]}`}: the file is ${byteSizeText(size)}, and ${limitText} of up to ${byteSizeText(maxBytes)}. ${advice}`)
 }
 
 /** The warning for a font file whose bytes are no font that Dez can use
  *  (`fontTypeOfBytes`). */
 function showNotAFontToast(name: string): void {
   showNotAddedToast('font', `Dez cannot add ${name || 'the font file'}: the file is no TrueType or OpenType font. `
-    + 'Dez takes one font in a ttf or otf file, not a font collection (ttc) or a web font (woff, woff2). '
-    + 'Save the font as a ttf or otf file with a font app, and add it again.')
+    + `Dez takes one font in a ${FONT_EXTENSIONS_TEXT} file, not a font collection (ttc) or a web font (woff, woff2). `
+    + `Save the font as a ${FONT_EXTENSIONS_TEXT} file with a font app, and add it again.`)
 }
 
-/** The bytes of a pasted or dropped clip, font, or data file. Null, after
- *  a warning toast, when it cannot be read. */
-async function fileBytes(file: File, kind: Exclude<FileKind, 'image'>): Promise<Uint8Array | null> {
+/** The file that `source` gives (null: its read showed a toast) and its
+ *  bytes, for a pasted or dropped clip, font, or data file. A file that is
+ *  larger than Dez takes for `kind` (`SIZE_LIMITS`) is not read. Null,
+ *  after a warning toast, when the file is too large or cannot be read. */
+async function cappedFileBytes(source: File | Promise<File | null>, kind: CappedKind): Promise<{ file: File, bytes: Uint8Array } | null> {
+  const file = await source
+  if (!file) return null
+  if (file.size > SIZE_LIMITS[kind].maxBytes) {
+    showTooLargeToast(kind, file.name, file.size)
+    return null
+  }
   try {
-    return new Uint8Array(await file.arrayBuffer())
+    return { file, bytes: new Uint8Array(await file.arrayBuffer()) }
   } catch (error) {
     console.error(`Failed to read the ${KIND_NAMES[kind]}:`, error)
     showNotAddedToast(kind, errorText(
@@ -195,13 +220,7 @@ async function storeImage(source: File | Promise<File | null>): Promise<AddedFil
  *  the clips that Dez stores is not read. Null when it was not stored; the
  *  user has seen a toast. */
 async function storeClip(source: File | Promise<File | null>, clip: StorableClip): Promise<AddedFile | null> {
-  const file = await source
-  if (!file) return null
-  if (file.size > MAX_SAVED_CLIP_BYTES) {
-    showClipTooLargeToast(file.name, file.size)
-    return null
-  }
-  const bytes = await fileBytes(file, 'clip')
+  const bytes = (await cappedFileBytes(source, 'clip'))?.bytes
   if (!bytes) return null
   try {
     const path = await sbp('dez.controller/media/save', { kind: clip.kind, type: clip.type, src: null, url: null }, { bytes }) as string
@@ -221,14 +240,9 @@ async function storeClip(source: File | Promise<File | null>, clip: StorableClip
  *  see that it is broken. Null when it was not stored; the user has seen a
  *  toast. */
 async function storeFont(source: File | Promise<File | null>): Promise<AddedFile | null> {
-  const file = await source
-  if (!file) return null
-  if (file.size > MAX_FONT_FILE_BYTES) {
-    showFontTooLargeToast(file.name, file.size)
-    return null
-  }
-  const bytes = await fileBytes(file, 'font')
-  if (!bytes) return null
+  const read = await cappedFileBytes(source, 'font')
+  if (!read) return null
+  const { file, bytes } = read
   const type = fontTypeOfBytes(bytes)
   if (type === null) {
     showNotAFontToast(file.name)
@@ -249,13 +263,7 @@ async function storeFont(source: File | Promise<File | null>): Promise<AddedFile
  *  `MAX_DATA_FILE_BYTES` is not read. Null when it was not copied; the user
  *  has seen a toast. */
 async function storeData(source: File | Promise<File | null>, extension: DataFileExtension, tabId: string): Promise<AddedFile | null> {
-  const file = await source
-  if (!file) return null
-  if (file.size > MAX_DATA_FILE_BYTES) {
-    showDataTooLargeToast(file.name, file.size)
-    return null
-  }
-  const bytes = await fileBytes(file, 'data')
+  const bytes = (await cappedFileBytes(source, 'data'))?.bytes
   if (!bytes) return null
   try {
     return { kind: 'data', path: await sbp('dez.controller/dataFiles/save', tabId, bytes, extension) as string }
@@ -326,7 +334,7 @@ async function linkOrStore(path: string | null | Promise<string | null>, clip: S
       return await store()
     }
     if (size !== null && size > MAX_SAVED_CLIP_BYTES) {
-      showClipTooLargeToast(fileNameOf(dropped), size)
+      showTooLargeToast('clip', fileNameOf(dropped), size)
       return null
     }
   }
@@ -359,21 +367,15 @@ function dropMayLink(state: EditorState, pos: number): boolean {
 }
 
 /** Reads a dropped file by its path; a clip, a font, or a data file only
- *  when it is not larger than Dez takes (`MAX_SAVED_CLIP_BYTES`,
- *  `MAX_FONT_FILE_BYTES`, `MAX_DATA_FILE_BYTES`). Null, after a warning
- *  toast, when it cannot be read or is too large. */
+ *  when it is not larger than Dez takes (`SIZE_LIMITS`). Null, after a
+ *  warning toast, when it cannot be read or is too large. */
 async function readDroppedFile(path: string, kind: FileKind): Promise<File | null> {
-  const maxBytes = { image: undefined, clip: MAX_SAVED_CLIP_BYTES, font: MAX_FONT_FILE_BYTES, data: MAX_DATA_FILE_BYTES }[kind]
   try {
-    return await sbp('dez.controller/images/readFile', path, maxBytes === undefined ? {} : { maxBytes }) as File
+    return await sbp('dez.controller/images/readFile', path, kind === 'image' ? {} : { maxBytes: SIZE_LIMITS[kind].maxBytes }) as File
   } catch (error) {
     console.error(`Failed to read the dropped ${KIND_NAMES[kind]}:`, error)
-    if (error instanceof FileTooLargeError && kind === 'data') {
-      showDataTooLargeToast(fileNameOf(path), error.size)
-    } else if (error instanceof FileTooLargeError && kind === 'font') {
-      showFontTooLargeToast(fileNameOf(path), error.size)
-    } else if (error instanceof FileTooLargeError) {
-      showClipTooLargeToast(fileNameOf(path), error.size)
+    if (error instanceof FileTooLargeError && kind !== 'image') {
+      showTooLargeToast(kind, fileNameOf(path), error.size)
     } else {
       showNotAddedToast(kind, errorText(
         `Dez cannot read ${fileNameOf(path)}: the file was moved or deleted, or Dez has no permission to read it. Check the file, and drop it again.`,
@@ -552,10 +554,6 @@ export function pasteFiles(event: ClipboardEvent, view: EditorView): boolean {
   void insertFiles(view, adds.map(({ item, plan }) => storeFile(item, plan, tabId)), { from, to }, 'input.paste')
   return true
 }
-
-const CLIP_EXTENSIONS_TEXT = seriesText(CLIP_FILE_EXTENSIONS, 'or')
-const FONT_EXTENSIONS_TEXT = seriesText(FONT_FILE_EXTENSIONS, 'or')
-const DATA_EXTENSIONS_TEXT = seriesText(DATA_FILE_EXTENSIONS, 'or')
 
 function showUnsupportedDropToast(): void {
   sbp('dez.ui/toast', 'app-global', {
