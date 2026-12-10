@@ -355,8 +355,9 @@ export type ScriptRun =
  *  with more than one id where it takes one, an id that names no clip of
  *  the kinds that its parameter takes, the same clip in two input
  *  parameters, and a `save_to` in the compaction history: the code of the
- *  app writes that file, and no Dez tool changes the history. The app
- *  itself checks its parameters. */
+ *  app writes that file, so Dez checks the path before the run, as the
+ *  other Dez tools that write files refuse the history. The app itself
+ *  checks its parameters. */
 export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: readonly Section[]): InvokeCall {
   const call = aliasCallText(alias)
   const notDone = aliasNotDoneText(alias)
@@ -381,7 +382,7 @@ export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: 
     }
   }
   if (typeof args.save_to === 'string' && isCompactionHistoryPath(args.save_to)) {
-    throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(args.save_to, 300))}: ${COMPACTION_HISTORY_HOLDS}, and no call saves a file there. `
+    throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(args.save_to, 300))}: ${COMPACTION_HISTORY_HOLDS}, and this subcommand saves no file there. `
       + `Give a path in another folder of ${WORK_VIRTUAL_ROOT}/, or leave out \`save_to\`. ${notDone}`)
   }
   const inputParameters = new Set(alias.inputs.map((input) => input.parameter))

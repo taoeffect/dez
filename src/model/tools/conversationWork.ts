@@ -7,9 +7,10 @@
 // Unreferenced Files deletes the folder of a conversation that is gone
 // (controller/unusedFiles.ts), and a compaction keeps an asset that one of
 // its files names, but for its compaction history
-// (controller/compactionApps.ts). No Dez tool changes a file of the
-// compaction history (`isCompactionHistoryPath`); the code of a run can, as
-// the OS rule of a run opens the whole work folder. A model names it `/work`
+// (controller/compactionApps.ts). The Dez tools that write files refuse a
+// path of the compaction history (`isCompactionHistoryPath`); the code of
+// a run can still change it, as the OS rule of a run opens the whole work
+// folder. A model names it `/work`
 // (`WORK_VIRTUAL_ROOT`, `textForModel` in jsEval.ts), so no text for it
 // holds a path of the computer. Rust makes the folder, and lets a run of
 // Deno open it (`conversation_folder`, src-tauri/src/bundled_tools.rs).

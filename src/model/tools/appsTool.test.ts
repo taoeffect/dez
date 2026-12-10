@@ -378,7 +378,7 @@ describe('/libs and /work', () => {
   })
 
   const historyRefusal = (path: string) => `${path}: /work/compaction-history/ holds the text of this conversation before each of its compactions, which Dez saved there, `
-    + 'and no call of the apps tool makes, changes, moves, or deletes a file there. '
+    + 'and no file subcommand of the apps tool makes, changes, moves, or deletes a file there. '
     + 'Read it with read and grep. To change a copy of a file of it, write the copy into another folder of /work/.'
 
   // Dez writes the history at each compaction, and a model reads it for

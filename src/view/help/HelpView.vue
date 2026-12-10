@@ -754,8 +754,8 @@ function onOverlayClick(event: MouseEvent) {
             <!-- The compaction history: src/model/streams/compactionHistory.ts
                  (the text and the names), src/controller/compactionHistory.ts
                  (the save), `isCompactionHistoryPath`
-                 (src/model/tools/conversationWork.ts: no Dez tool changes
-                 it), and `workMentionFolder`
+                 (src/model/tools/conversationWork.ts: the Dez tools that
+                 write files refuse it), and `workMentionFolder`
                  (src/model/streams/compactionApps.ts: the mention scan
                  of a compaction leaves it out). -->
             <p>
@@ -768,10 +768,10 @@ function onOverlayClick(event: MouseEvent) {
               text, as the model read them. It holds no thinking, and no path of the files of your
               assets. A text of more than {{ HISTORY_FILE_SIZE }} goes into several files. So the
               model can search the earlier work with the <code>apps</code> tool for the details
-              that the notes leave out. No Dez tool changes or deletes these files, but the code
-              that a model runs can, as it can change every file of the work folder. A file of the
-              history keeps no asset: the next compaction can drop an asset that only the history
-              names.
+              that the notes leave out. The Dez tools that write files refuse to change or delete
+              these files, but the code that a model runs can, as it can change every file of the
+              work folder. A file of the history keeps no asset: the next compaction can drop an
+              asset that only the history names.
             </p>
 
             <h3>Copy or link</h3>
@@ -924,7 +924,8 @@ function onOverlayClick(event: MouseEvent) {
               <code>{{ LIBS_VIRTUAL_ROOT }}/</code>, and reads and writes the files of the work folder
               of the conversation (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button> page)
-              in <code>{{ WORK_VIRTUAL_ROOT }}/</code>, where it only reads the compaction history.
+              in <code>{{ WORK_VIRTUAL_ROOT }}/</code>, where its file subcommands only read the
+              compaction history.
             </p>
             <p>
               There are two kinds of app. A UI app is a web page

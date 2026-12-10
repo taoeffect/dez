@@ -853,7 +853,7 @@ export interface CallContext {
 // The folder of `/work` that the `save_to` of an ffmpeg call names; null
 // for a call with no `save_to`. A name of the folder that ends like a clip
 // or an image tells a model that took it for the path of one output file.
-// No call saves a file into the compaction history.
+// It refuses a folder in the compaction history.
 function saveToArgument(args: ToolArguments, conversationId: string): AppsPath | null {
   const text = typeof args.save_to === 'string' ? args.save_to.trim() : ''
   if (text === '') return null
@@ -863,7 +863,7 @@ function saveToArgument(args: ToolArguments, conversationId: string): AppsPath |
   }
   const path = workPath(text, 'save_to', conversationId, NOT_DONE.ffmpeg)
   if (isCompactionHistoryPath(path.virtual)) {
-    throw new ToolError(`\`save_to\` is ${path.virtual}: ${COMPACTION_HISTORY_HOLDS}, and no call saves a file there. ${form}`)
+    throw new ToolError(`\`save_to\` is ${path.virtual}: ${COMPACTION_HISTORY_HOLDS}, and this subcommand saves no file there. ${form}`)
   }
   const hidden = path.names.find((name) => HIDDEN_NAMES.includes(name))
   if (hidden !== undefined) {

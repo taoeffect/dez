@@ -327,7 +327,7 @@ export const APPS_TOOL: SubcommandTool<SubcommandParameter> = {
     + 'The apps stay from one conversation to the next, and a script app keeps its own files from one run to the next. '
     + `The file subcommands also work in two more folders: ${LIBS_VIRTUAL_ROOT}/ holds the libraries that Dez ships, which you can only read, `
     + `and ${WORK_VIRTUAL_ROOT}/ is the work folder of this conversation, which Dez deletes with the conversation. `
-    + `${COMPACTION_HISTORY_HOLDS}, which Dez saved there: grep and read find the details of earlier work in it, and no subcommand changes a file of it. `
+    + `${COMPACTION_HISTORY_HOLDS}, which Dez saved there: grep and read find the details of earlier work in it, and no file subcommand changes a file of it. `
     + `Every path of a call starts with ${APPS_VIRTUAL_ROOT}/, ${LIBS_VIRTUAL_ROOT}/, or ${WORK_VIRTUAL_ROOT}/. `
     + `The code of an app imports the libraries by name: ${LIBRARIES_TEXT}`,
   subcommands: [
@@ -774,16 +774,16 @@ function checkNewNames(path: AppsPath): void {
 // Throws for a path that a call would make, change, move, or delete in
 // `/libs`, in a built-in app, or in the compaction history of `/work`.
 // Dez ships the first two, and the native side refuses to change them too,
-// with a text that tells the model less. Only this check guards the
-// history: Dez writes it at each compaction, and a model reads it for the
-// details of earlier work, so a tool call must not change that record.
+// with a text that tells the model less. The native side does not guard
+// the history: Dez writes it at each compaction, and a model reads it for
+// the details of earlier work, so a tool call must not change that record.
 function checkChangeable(path: AppsPath): void {
   if (path.top.place === 'libs') {
     throw new ToolError(`${path.virtual}: ${LIBS_VIRTUAL_ROOT}/ holds the libraries that Dez ships, and no call makes, changes, moves, or deletes a file there. `
       + `To change a file of it, copy it into ${WORK_VIRTUAL_ROOT}/ or into an app of your own with read and write.`)
   }
   if (path.top.place === 'work' && isCompactionHistoryPath(path.virtual)) {
-    throw new ToolError(`${path.virtual}: ${COMPACTION_HISTORY_HOLDS}, which Dez saved there, and no call of the apps tool makes, changes, moves, or deletes a file there. `
+    throw new ToolError(`${path.virtual}: ${COMPACTION_HISTORY_HOLDS}, which Dez saved there, and no file subcommand of the apps tool makes, changes, moves, or deletes a file there. `
       + `Read it with read and grep. To change a copy of a file of it, write the copy into another folder of ${WORK_VIRTUAL_ROOT}/.`)
   }
   if (path.root !== 'resource') return
