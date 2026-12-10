@@ -2484,8 +2484,10 @@ export const dezTheme = EditorView.theme({
     marginLeft: 'auto',
   },
   // An image with no id and no model label has no info when its file is
-  // not found.
-  '.dez-image__info:empty': {
+  // not found. A shipped font card has no trash, and its magnifier comes
+  // only with a ready sample, so it has no actions while its sample is
+  // pending, or when the sample fails.
+  '.dez-image__info:empty, .dez-image__actions:empty': {
     display: 'none',
   },
   '.dez-image:hover .dez-image__overlay, .dez-font__card:hover .dez-image__overlay': {
