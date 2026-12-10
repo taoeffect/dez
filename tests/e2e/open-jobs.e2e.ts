@@ -323,7 +323,7 @@ describe('open jobs', () => {
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
-  it('fills the wheel of the jobs tag as the jobs of the batch end, and keeps the done count when a reply gets a result', async () => {
+  it('shows a full disc in the jobs tag when no job of the batch runs, and keeps the done count when a reply gets a result', async () => {
     await submit(browser, 'Run two.')
     const first = await chatRequest()
     sendToolCalls(first.reply, [evalCall('call_done', DONE_CODE), evalCall('call_fail', FAIL_CODE)])

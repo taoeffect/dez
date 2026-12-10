@@ -4858,7 +4858,8 @@ describe('dez.stream/start compaction', () => {
   })
 
   // The two ways in which a compaction ends with no change of the tab
-  // after it saved its history (compactIfDue): its files name nothing then.
+  // after it saved its history (compactIfDue): no text names its files
+  // then.
   it.each([
     ['the user stops the reply', (tabId: string) => sbp('dez.stream/stop', tabId) as Promise<void>],
     ['the tab loses the section of the reply', async (tabId: string) => { sbp('dez.model/tabs/replaceSections', tabId, [{ id: 'u1', role: 'user', content: [text('Hi')] }]) }],
