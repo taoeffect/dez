@@ -560,12 +560,14 @@ async function writeConversationFile(tabId: string): Promise<boolean> {
 }
 
 // A change of the record of the open jobs of a conversation
-// (`dez.model/openJobs/set`). `holdUntilSaved`: the conversation file holds
-// a part of the change only after its next save (`holdJobRecordUntilSaved`):
-// a job leaves the record when a wait put its assets into the reply (see
-// `TabJobs`, controller/jobs.ts).
+// (`dez.model/openJobs/set`). `doneJobs` goes with `jobs`
+// (`ConversationJobs.doneJobs`); absent: 0. `holdUntilSaved`: the
+// conversation file holds a part of the change only after its next save
+// (`holdJobRecordUntilSaved`): a job leaves the record when a wait put its
+// assets into the reply (see `TabJobs`, controller/jobs.ts).
 interface OpenJobsChange {
   jobs?: StoredJob[]
+  doneJobs?: number
   mediaReply?: StoredMediaReply | null
   holdUntilSaved?: boolean
 }
@@ -1339,20 +1341,26 @@ export default sbp('sbp/selectors/register', {
 
   // Sets the jobs or the media reply of a conversation (each part that
   // `change` has); an empty list or null deletes the part, and a
-  // conversation with no part left has no record. The app state saves at
-  // once, as no code runs at a quit, but only when the record changed: a
-  // job that reports its state often changes no record. A record with a new
-  // job reaches the app state only after the conversation file holds what
-  // started it, the call of a tool or the section of a media reply, and a
-  // change with `holdUntilSaved` only after the next save of the file
-  // (`holdJobRecordUntilSaved`); the record in memory changes at once.
+  // conversation with no part left has no record. The done count goes with
+  // the jobs, and is left out at 0, so that a record with none keeps its
+  // bytes. The app state saves at once, as no code runs at a quit, but only
+  // when the record changed: a job that reports its state often changes no
+  // record. A record with a new job reaches the app state only after the
+  // conversation file holds what started it, the call of a tool or the
+  // section of a media reply, and a change with `holdUntilSaved` only after
+  // the next save of the file (`holdJobRecordUntilSaved`); the record in
+  // memory changes at once.
   'dez.model/openJobs/set' (conversationId: string, change: OpenJobsChange): void {
     const tabStore = useTabStore()
     const openJobs = tabStore.openJobs
     const current = openJobs.get(conversationId)
     const next: ConversationJobs = { ...current }
-    if (change.jobs?.length === 0) delete next.jobs
-    else if (change.jobs) next.jobs = change.jobs
+    if (change.jobs) {
+      if (change.jobs.length > 0) next.jobs = change.jobs
+      else delete next.jobs
+      if (change.jobs.length > 0 && change.doneJobs) next.doneJobs = change.doneJobs
+      else delete next.doneJobs
+    }
     if (change.mediaReply === null) delete next.mediaReply
     else if (change.mediaReply) next.mediaReply = change.mediaReply
     const json = JSON.stringify(next)

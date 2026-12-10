@@ -448,17 +448,29 @@ export class TabJobs implements ToolJobs {
   // (`stopAll`) tells its end once.
   private changesHeld = 0
 
+  // The batch of the jobs tag: every numbered job that was open since the
+  // open list was last empty (`changed`). A job of it that ended with a
+  // result is done, also after a reader took the result; a job that a
+  // cancel or a stop ended has no result, so it is neither done nor open.
+  private readonly batch = new Set<NumberedJob>()
+  // The done jobs of the batch of an earlier start of Dez that no record
+  // held at the quit (`restore`): they count until the batch ends.
+  private restoredDone = 0
+
   /** `onCost` gets the price of each job that sent a paid request
    *  (`JobInfo.cost`) once, at the end of the job: the last price that its
    *  work reported before that end. `onChange` gets the open jobs as
    *  records (`StoredJob`) at each change of them: the caller stores them,
-   *  so that the next start of Dez finds them (`restore`). `wroteAssets`:
-   *  the change leaves out a job whose assets a wait put into the reply
-   *  just now (`inReply`), and the conversation file holds them only after
-   *  its next save, so the stored record keeps the job until then. */
+   *  so that the next start of Dez finds them (`restore`). `doneJobs`: the
+   *  done jobs of the batch (`batch`) that the records leave out, as a
+   *  reader took their results; the records of the ended jobs are the
+   *  other done jobs. `wroteAssets`: the change leaves out a job whose
+   *  assets a wait put into the reply just now (`inReply`), and the
+   *  conversation file holds them only after its next save, so the stored
+   *  record keeps the job until then. */
   constructor(
     private readonly onCost: (usd: number | null) => void = () => {},
-    private readonly onChange: (jobs: StoredJob[], wroteAssets: boolean) => void = () => {},
+    private readonly onChange: (jobs: StoredJob[], doneJobs: number, wroteAssets: boolean) => void = () => {},
   ) {}
 
   // Gives `onChange` the open numbered jobs, in the order of the starts:
@@ -467,10 +479,22 @@ export class TabJobs implements ToolJobs {
   // (`inReply`). A job with no number is in no view, so in no record
   // (`Job.number`). The record holds the price only of a job that runs and
   // waits for a provider: an ended job counted its price (`end`), and the
-  // work of any other job is lost at a quit. `wroteAssets`: see `onChange`.
+  // work of any other job is lost at a quit. It also gives the done jobs of
+  // the batch that left the open list, and ends the batch when no job is
+  // open. `wroteAssets`: see `onChange`.
   private changed(wroteAssets = false): void {
     if (this.changesHeld > 0) return
     const open = [...this.jobs.values()].filter((job): job is NumberedJob => isNumbered(job) && (job.status === 'running' || (this.unread.includes(job) && !inReply(job))))
+    if (open.length === 0) {
+      this.batch.clear()
+      this.restoredDone = 0
+    }
+    for (const job of open) this.batch.add(job)
+    // Each open job is in the batch, so the done jobs that left the list
+    // are those of the batch less those of the list.
+    let doneJobs = this.restoredDone
+    for (const job of this.batch) if (hasJobResult(job.status)) doneJobs++
+    for (const job of open) if (hasJobResult(job.status)) doneJobs--
     this.onChange(open.map((job) => ({
       id: job.id,
       number: job.number,
@@ -485,7 +509,7 @@ export class TabJobs implements ToolJobs {
       ...(hasJobResult(job.status) && { status: job.status }),
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
-    })), wroteAssets)
+    })), doneJobs, wroteAssets)
   }
 
   /** Makes the open jobs of the tab at an earlier start of Dez again, from
@@ -499,9 +523,11 @@ export class TabJobs implements ToolJobs {
    *  price (`heldCost`) and counts it at its end, except a job that counted
    *  it before the quit (its record has no `cost`): it counts nothing. Any
    *  other job ends as failed, with `JOB_LOST_AT_QUIT_TEXT`, counts
-   *  nothing, and its time counts from the restore. Gives how many jobs of
-   *  a provider resumed. */
-  restore(records: readonly StoredJob[], resume: (record: StoredJob & Required<Pick<StoredJob, 'providerJob'>>) => JobWork): number {
+   *  nothing, and its time counts from the restore. `doneJobs` is the
+   *  stored count of `onChange`: the batch goes on with those done jobs.
+   *  Gives how many jobs of a provider resumed. */
+  restore(records: readonly StoredJob[], resume: (record: StoredJob & Required<Pick<StoredJob, 'providerJob'>>) => JobWork, doneJobs = 0): number {
+    this.restoredDone = doneJobs
     let resumed = 0
     for (const record of records) {
       this.lastNumber = Math.max(this.lastNumber, record.number)

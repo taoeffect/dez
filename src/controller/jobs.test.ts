@@ -871,7 +871,7 @@ describe('TabJobs', () => {
     // job.
     it('keeps an ended job whose image a wait put into the reply, with its files and its result, out of the record', async () => {
       const records: Array<[string[], boolean]> = []
-      jobs = new TabJobs(() => {}, (open, wroteAssets) => records.push([open.map((job) => job.id), wroteAssets]))
+      jobs = new TabJobs(() => {}, (open, _doneJobs, wroteAssets) => records.push([open.map((job) => job.id), wroteAssets]))
       const drawn = heldWork()
       const told = heldWork()
       const last = heldWork()
@@ -1333,6 +1333,79 @@ describe('TabJobs', () => {
       held.finish()
 
       expect((await jobs.wait(running())).map((job) => job.durationMs)).toStrictEqual([durationMs])
+    })
+
+    // The batch of the jobs tag (`TabJobs.batch`): every job that was open
+    // since no job was. Each step gives the numbers of the open jobs, and
+    // the done jobs that left them.
+    describe('the done jobs of the batch', () => {
+      let changes: Array<[number[], number]>
+
+      beforeEach(() => {
+        changes = []
+        jobs = new TabJobs(() => {}, (open, doneJobs) => changes.push([open.map((job) => job.number), doneJobs]))
+      })
+
+      it('keeps a job whose result a reader took as done, takes out a job that a cancel ended, and ends when no job is open', async () => {
+        const works = [heldWork(), heldWork(), heldWork(), heldWork()]
+        const ids = works.slice(0, 3).map((held) => jobs.start('model_invoke', held.work, LONG).id)
+        works[0].finish()
+        works[1].finish()
+        await settled()
+        // The records hold the ended jobs.
+        expect(changes.at(-1)).toStrictEqual([[1, 2, 3], 0])
+
+        await jobs.wait(running(), { ids: [ids[0]] })
+        expect(changes.at(-1)).toStrictEqual([[2, 3], 1])
+        // A cancel of the user drops the result of the second job.
+        jobs.cancelOpen([ids[1]])
+        expect(changes.at(-1)).toStrictEqual([[3], 1])
+        const fourth = jobs.start('video', works[3].work, LONG).id
+        expect(changes.at(-1)).toStrictEqual([[3, 4], 1])
+        jobs.cancel([fourth])
+        expect(changes.at(-1)).toStrictEqual([[3], 1])
+
+        works[2].finish()
+        await settled()
+        await jobs.wait(running())
+        expect(changes.at(-1)).toStrictEqual([[], 0])
+        jobs.start('video', heldWork().work, LONG)
+        expect(changes.at(-1)).toStrictEqual([[5], 0])
+      })
+
+      it('counts a job whose image a wait put into the reply as done', async () => {
+        const drawn = heldWork()
+        const last = heldWork()
+        jobs.start('model_invoke', drawn.work, LONG)
+        jobs.start('model_invoke', last.work, LONG)
+        const wait = jobs.wait(running(), { all: true, write: assetWriter().write })
+        drawn.finish({ assets: [image] })
+        await settled()
+        expect(changes.at(-1)).toStrictEqual([[2], 1])
+
+        last.finish()
+        await wait
+        expect(changes.at(-1)).toStrictEqual([[], 0])
+      })
+
+      it('goes on with the done count of a restore', async () => {
+        const held = heldWork()
+        jobs.restore([
+          { id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB },
+          { id: 'j-bbbb', number: 5, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs },
+        ], () => held.work, 3)
+        await settled()
+        // The job that could not go on failed: it is done, and its record
+        // holds it.
+        expect(changes).toStrictEqual([[[4, 5], 3]])
+
+        await jobs.wait(running(), { ids: ['j-bbbb'] })
+        expect(changes.at(-1)).toStrictEqual([[4], 4])
+        held.finish()
+        await settled()
+        await jobs.wait(running())
+        expect(changes.at(-1)).toStrictEqual([[], 0])
+      })
     })
   })
 })

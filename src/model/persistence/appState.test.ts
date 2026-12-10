@@ -448,6 +448,18 @@ describe('open jobs in app state', () => {
     expect(parseOpenJobs({ conversation: { jobs: [job], mediaReply: { ...mediaReply, sectionIndex: -1 } } })).toStrictEqual({ conversation: { jobs: [job] } })
   })
 
+  it('keeps the done count of the jobs, and drops only the count when it is bad, 0, or has no job', () => {
+    expect(parseOpenJobs({ conversation: { jobs: [job], doneJobs: 3 } })).toStrictEqual({ conversation: { jobs: [job], doneJobs: 3 } })
+    expect(parseOpenJobs({
+      negative: { jobs: [job], doneJobs: -1 },
+      fraction: { jobs: [job], doneJobs: 1.5 },
+      text: { jobs: [job], doneJobs: '3' },
+      zero: { jobs: [job], doneJobs: 0 },
+      noJobs: { doneJobs: 3, mediaReply },
+    })).toStrictEqual({ negative: { jobs: [job] }, fraction: { jobs: [job] }, text: { jobs: [job] }, zero: { jobs: [job] }, noJobs: { mediaReply } })
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
   it('keeps a __proto__ key of a conversation or of a resume value as a plain key', () => {
     const parsed = parseAppStateJson(`{ "openJobs": { "__proto__": { "jobs": [${JSON.stringify({ ...job, providerJob: undefined })}] }, "c": { "mediaReply": ${JSON.stringify(mediaReply).replace('"queue_id"', '"__proto__"')} } } }`).openJobs ?? {}
 

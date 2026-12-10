@@ -117,6 +117,10 @@ const storedJobSchema = z.object({
   providerJob: providerJobSchema.optional().catch(undefined),
 })
 
+// `ConversationJobs.doneJobs`: a bad count drops only itself, as the
+// fields of a job do; the jobs tag then counts from the records.
+const doneJobsSchema = z.number().int().positive().optional().catch(undefined)
+
 const mediaReplySchema = z.object({
   sectionIndex: z.number().int().nonnegative(),
   model: modelRefSchema.extend({ modelName: z.string() }),
@@ -250,15 +254,16 @@ function storedMediaReply(value: unknown, conversationId: string): StoredMediaRe
 
 // The open jobs of each conversation (`AppStatePayload.openJobs`). Each
 // conversation and each job on its own; a conversation with nothing left
-// gets no key.
+// gets no key, and a done count with no job is dropped.
 function openJobs(value: unknown): Record<string, ConversationJobs> {
   if (!isRecord(value)) return {}
   const entries: Array<[string, ConversationJobs]> = []
   for (const [conversationId, record] of Object.entries(value)) {
     if (!isRecord(record)) continue
     const jobs = storedJobs(record.jobs, conversationId)
+    const doneJobs = jobs.length > 0 ? doneJobsSchema.parse(record.doneJobs) : undefined
     const mediaReply = storedMediaReply(record.mediaReply, conversationId)
-    if (jobs.length > 0 || mediaReply) entries.push([conversationId, { ...(jobs.length > 0 && { jobs }), ...(mediaReply && { mediaReply }) }])
+    if (jobs.length > 0 || mediaReply) entries.push([conversationId, { ...(jobs.length > 0 && { jobs }), ...(doneJobs !== undefined && { doneJobs }), ...(mediaReply && { mediaReply }) }])
   }
   // `fromEntries`, so that a `__proto__` key is a plain key.
   return Object.fromEntries(entries)

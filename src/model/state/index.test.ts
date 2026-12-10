@@ -625,7 +625,7 @@ describe('the open jobs of a conversation', () => {
     providerJob: { providerId: 'venice', modelId: 'film', kind: 'video', jobId: 'q-1', resume: { queue_id: 'q-1' } },
   }
   const get = (conversationId: string) => sbp('dez.model/openJobs/get', conversationId) as ConversationJobs | null
-  const set = (conversationId: string, change: { jobs?: StoredJob[], mediaReply?: StoredMediaReply | null }) => sbp('dez.model/openJobs/set', conversationId, change)
+  const set = (conversationId: string, change: { jobs?: StoredJob[], doneJobs?: number, mediaReply?: StoredMediaReply | null }) => sbp('dez.model/openJobs/set', conversationId, change)
 
   it('sets each part on its own, deletes the record with its last part, and saves only a change', async () => {
     set('c', { jobs: [job] })
@@ -642,6 +642,19 @@ describe('the open jobs of a conversation', () => {
     set('c', { mediaReply: null })
     expect(get('c')).toBeNull()
     await vi.waitFor(() => expect(savedAppStates.at(-1)?.openJobs).toStrictEqual({}))
+  })
+
+  it('keeps the done count with the jobs, leaves it out at 0, and deletes it with the jobs', () => {
+    set('c', { jobs: [job], doneJobs: 2 })
+    expect(get('c')).toStrictEqual({ jobs: [job], doneJobs: 2 })
+    set('c', { jobs: [job], doneJobs: 0 })
+    expect(get('c')).toStrictEqual({ jobs: [job] })
+
+    set('c', { jobs: [job], doneJobs: 3 })
+    set('c', { mediaReply })
+    expect(get('c')).toStrictEqual({ jobs: [job], doneJobs: 3, mediaReply })
+    set('c', { jobs: [], doneJobs: 3 })
+    expect(get('c')).toStrictEqual({ mediaReply })
   })
 
   it('gives a copy that the caller can change', () => {
