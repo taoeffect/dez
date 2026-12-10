@@ -218,6 +218,25 @@ describe('dez.controller/fonts/preview', () => {
     expect(srcs.map(keptPreviewOf)).toStrictEqual([undefined, undefined])
     expect(consoleError).toHaveBeenCalled()
   })
+
+  it('runs each font of a run that failed as a whole again alone, so only the bad font keeps the failure', async () => {
+    const srcs = newFonts(3)
+    storeFonts(srcs)
+    const bad = srcs[1]
+    // A font that makes the app hang: each run that takes it runs too long.
+    const app = previewApp()
+    native.program = async (run, onOutput) => (run.inputs.some(({ source }) => source === bad) ? { kind: 'timedOut' } : await app(run, onOutput))
+
+    const results = await Promise.all(srcs.map(preview))
+
+    const timedOut = { kind: 'failed', reason: expect.stringMatching(/^The program that draws the previews of fonts ran longer than 1 minute/) }
+    expect(results).toStrictEqual([READY, timedOut, READY])
+    expect(native.runs.map(({ run }) => run.inputs.map(({ source }) => source))).toStrictEqual([srcs, [srcs[0]], [bad], [srcs[2]]])
+    expect(srcs.map(keptPreviewOf)).toStrictEqual([fontPreview(), undefined, fontPreview()])
+    // The failure of the bad font stays for the session.
+    expect(await preview(bad)).toStrictEqual(results[1])
+    expect(native.runs).toHaveLength(4)
+  })
 })
 
 // Each test takes shipped fonts that no test before it took: the previews

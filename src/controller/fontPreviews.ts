@@ -41,6 +41,14 @@ import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, runProgram
 // its tooltip, and the log has the rest. The result stays for the session,
 // also a failure, so a card that CodeMirror draws again runs nothing; a
 // later start of Dez tries again.
+//
+// A run of more than one font that fails as a whole (it runs too long,
+// crashes, or writes too much: `runEndFailure`) can come from one font
+// that makes the app hang or crash. So each font of that run runs again
+// alone (`batchResults`), and only a font that fails alone keeps such a
+// failure. The other fonts get their previews, and a stored font keeps its
+// preview in the cache folder, so a later start does not run it with the
+// bad font again.
 
 const QUEUE = 'dez.controller/fontPreviews'
 
@@ -209,11 +217,20 @@ async function runInputFile(request: Request, id: string, name: string): Promise
     : { name, source }
 }
 
-// One run of dez-font-preview for the fonts of `batch`: the result of
-// each font. A font that cannot go gets its result (`runInputFile`), and
-// the run goes without it. Throws for a run that did not start
-// (`ToolError`).
-function previewRun(batch: readonly Request[]): Promise<Map<Request, FontPreviewResult>> {
+// The results of one run of dez-font-preview (`previewRun`).
+interface PreviewRun {
+  // The result of each font of the batch.
+  results: Map<Request, FontPreviewResult>
+  // The fonts that the run took, when it failed as a whole
+  // (`runEndFailure`): each has the failure of the run. Empty for a run
+  // whose app ended with its result.
+  failedTogether: Request[]
+}
+
+// One run of dez-font-preview for the fonts of `batch`. A font that
+// cannot go gets its result (`runInputFile`), and the run goes without it.
+// Throws for a run that did not start (`ToolError`).
+function previewRun(batch: readonly Request[]): Promise<PreviewRun> {
   return inWorkFolder(async (folder) => {
     const results = new Map<Request, FontPreviewResult>()
     const sent: { request: Request, id: string }[] = []
@@ -232,7 +249,7 @@ function previewRun(batch: readonly Request[]): Promise<Map<Request, FontPreview
       inputs.push({ kind: 'font', id, name, path: file.source, type: request.type })
       sent.push({ request, id })
     }
-    if (sent.length === 0) return results
+    if (sent.length === 0) return { results, failedTogether: [] }
 
     // The first write of the run: it makes the run folder too, so the
     // folder is there when Dez asks for its real path.
@@ -256,7 +273,7 @@ function previewRun(batch: readonly Request[]): Promise<Map<Request, FontPreview
     for (const { request, id } of sent) {
       results.set(request, failure ?? await outputPreview(`${folder}/${APP_OUTPUT_FOLDER}/${id}.json`))
     }
-    return results
+    return { results, failedTogether: failure === null ? [] : sent.map(({ request }) => request) }
   })
 }
 
@@ -267,18 +284,32 @@ function startFailure(error: unknown): FontPreviewResult {
   return isNotConfined(cause) ? failed(NOT_CONFINED, rawErrorText(cause)) : failed(NOT_STARTED, rawErrorText(cause))
 }
 
+// The result of each font of `batch`. A run that did not start fails
+// every font: no font causes that. A run of more than one font that failed
+// as a whole runs each of its fonts again alone.
+async function batchResults(batch: readonly Request[]): Promise<Map<Request, FontPreviewResult>> {
+  let run: PreviewRun
+  try {
+    run = await previewRun(batch)
+  } catch (error) {
+    const failure = startFailure(error)
+    return new Map(batch.map((request) => [request, failure]))
+  }
+  if (run.failedTogether.length > 1) {
+    for (const request of run.failedTogether) {
+      const alone = await batchResults([request])
+      run.results.set(request, alone.get(request) ?? MISSING)
+    }
+  }
+  return run.results
+}
+
 // Runs the fonts that wait, in batches, until none waits.
 async function runWaiting(): Promise<void> {
   while (waiting.size > 0) {
     const batch = [...waiting.values()].slice(0, FONT_PREVIEW_BATCH)
     for (const request of batch) waiting.delete(request.key)
-    let results: Map<Request, FontPreviewResult>
-    try {
-      results = await previewRun(batch)
-    } catch (error) {
-      const failure = startFailure(error)
-      results = new Map(batch.map((request) => [request, failure]))
-    }
+    const results = await batchResults(batch)
     for (const request of batch) settle(request, results.get(request) ?? MISSING, true)
   }
 }
