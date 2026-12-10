@@ -14,6 +14,7 @@ import {
   fileMentions,
   mentionFiles,
   sectionAppNames,
+  workMentionFolder,
   type MentionFolder,
 } from './compactionApps'
 import { reply, user } from './testing'
@@ -132,6 +133,12 @@ describe('mentionFiles', () => {
     expect(taken).toContain('apps/notes/b.js')
     expect(taken).not.toContain('apps/notes/c.js')
     expect(taken.at(-1)).toBe('apps/notes/d.js')
+  })
+
+  it('leaves out the compaction history of the work folder', () => {
+    const tree = folderTree({ 'plan.txt': 10, 'compaction-history': null, 'compaction-history/compaction-001.md': 10, 'compaction-history-notes.txt': 10 })
+
+    expect(files([workMentionFolder('work/c1', tree)])).toStrictEqual(['work/c1/compaction-history-notes.txt', 'work/c1/plan.txt'])
   })
 })
 

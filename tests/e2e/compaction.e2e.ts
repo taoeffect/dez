@@ -1288,6 +1288,7 @@ describe('a compacted conversation', () => {
       finalReply: null,
       jobs: [],
       jobInputs: new Map(),
+      history: [],
       cost: undefined,
     })
     const thread = await openCompacted('compaction-file-delete', [

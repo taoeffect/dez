@@ -32,6 +32,7 @@ const REQUIREMENTS = '## Requirements and decisions'
 const ASSETS = '## Assets of the conversation'
 const APPS = '## Apps of the conversation'
 const JOBS = '## Jobs of the reply'
+const HISTORY = '## Saved text of the conversation'
 const COST = '## Cost'
 const USER_MESSAGES = '## User messages'
 const FIRST_MESSAGE = '### First message'
@@ -127,6 +128,17 @@ describe('compactionNotesText', () => {
   it('leaves out blank requirements with their heading, and always writes the parts of Dez', () => {
     expect(headings(compactionNotesText(notesData({ requirements: ' \n\t' })))).toStrictEqual([ASSETS, JOBS, COST])
     expect(headings(compactionNotesText(notesData({ requirements: '' })))).toStrictEqual([ASSETS, JOBS, COST])
+  })
+
+  it('names the files of the compaction history after the jobs and before the cost, and the job reader still reads the jobs', () => {
+    const job = jobInfo({ status: 'finished' })
+    const one = compactionNotesText(notesData({ jobs: [job], history: ['/work/compaction-history/compaction-002.md'] }))
+    const parts = compactionNotesText(notesData({ history: ['/work/compaction-history/compaction-003-part-1.md', '/work/compaction-history/compaction-003-part-2.md'] }))
+
+    expect(headings(one)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, HISTORY, COST])
+    expect(partText(one, HISTORY)).toContain(' in /work/compaction-history/compaction-002.md, ')
+    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/compaction-history/compaction-003-part-1.md and /work/compaction-history/compaction-003-part-2.md, ')
+    expect([...notesJobLines(one).values()]).toStrictEqual([jobLine(job)])
   })
 
   it('keeps the reference of an image with no id in the assets part', () => {

@@ -75,6 +75,7 @@ import {
   streamingSectionId,
 } from '../model/state/streams'
 import { compactConversation, type Compaction } from './compaction'
+import { discardCompactionHistory } from './compactionHistory'
 import { logRequest } from './diagnostics/requestLog'
 import { discardMadeAssets, generatedClipAsset, TabJobs, writeJobAssets, type EndedJob, type JobAssets, type MadeAsset } from './jobs'
 import { resumeModelInvocation } from './modelInvoke'
@@ -1092,10 +1093,11 @@ async function compactIfDue(args: StreamStartArgs, reply: ReplyRuntime, jobs: Ta
     return endUncompactedReply(tabId, reply, error, compactionFailedMessage(error, writer.model))
   }
   if (result === null) return REPLY_ENDED
-  // A stop can come after the whole answer: its picture copies then have
-  // no text that names them.
+  // A stop can come after the whole answer: its picture copies and its
+  // history files then have no text that names them.
   if (!replyIsCurrent(tabId, reply)) {
     void discardShownPictures(result.pictures)
+    void discardCompactionHistory(result.history)
     return REPLY_ENDED
   }
 
@@ -1106,6 +1108,7 @@ async function compactIfDue(args: StreamStartArgs, reply: ReplyRuntime, jobs: Ta
     // The tab no longer holds the reply's section, so the tab stays as it
     // is. With no section, the reply cannot go on: it ends as a stop does.
     void discardShownPictures(result.pictures)
+    void discardCompactionHistory(result.history)
     finalizeStream(tabId, cancelStreamSession(tabId))
     return REPLY_ENDED
   }

@@ -26,7 +26,8 @@ import { sectionsToStreamMessages } from './messages'
 // lines (`lineParts`), and a longer text goes into parts, each one with
 // the header (`partLines`).
 //
-// All pure: the caller lists the folder and writes the files.
+// All pure: controller/compactionHistory.ts lists the folder and writes
+// the files.
 
 /** One file of the history of a compaction: its name in the history
  *  folder, and its text. */

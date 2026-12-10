@@ -37,6 +37,7 @@ import { ExplainedError } from '../utils/errorText'
 import { probeClip, readImageFacts } from './assetInfo'
 import { viewClip } from './assetView'
 import { readCompactionApps } from './compactionApps'
+import { discardCompactionHistory, saveCompactionHistory, type HistoryPath } from './compactionHistory'
 import { logRequest } from './diagnostics/requestLog'
 import { discardMadeAssets, generatedClipAsset } from './jobs'
 import { inWorkFolder } from './programRuns'
@@ -48,8 +49,10 @@ import { discardShownPictures, saveShownPictures } from './shownPictures'
 // model/streams (compactionRequest.ts: the instruction and the reader of
 // the answer; compactionAssets.ts: the assets and what happens to each
 // one; compactionApps.ts: the apps; compactedSections.ts: the new
-// sections). This module does their work on the files and sends the
-// request; compactionApps.ts reads the apps.
+// sections; compactionHistory.ts: the text of the history files). This
+// module does their work on the files and sends the request;
+// compactionApps.ts reads the apps, and compactionHistory.ts saves the
+// history.
 //
 // It registers no selector, and it changes no tab: its caller puts the
 // result into the tab, when the reply is still the one that asked.
@@ -112,14 +115,18 @@ export interface CompactionInput {
 }
 
 /** What a compaction gives: the new sections of the tab, the assets that
- *  left the conversation, and the saved pictures that the new compaction
- *  tag names. A caller that does not put the sections into its tab
- *  discards these pictures (`discardShownPictures`). */
+ *  left the conversation, the saved pictures that the new compaction tag
+ *  names, and the history files that its notes name. A caller that does
+ *  not put the sections into its tab discards these pictures
+ *  (`discardShownPictures`) and these files (`discardCompactionHistory`). */
 export interface Compaction extends CompactedSections {
   /** What the provider told about the tokens of the compaction request:
    *  its input tokens are the size of the conversation that the compaction
    *  replaces. */
   usage: ChatUsage | undefined
+  /** The files of the compaction history that Dez saved for this
+   *  compaction (`saveCompactionHistory`); none when it saved none. */
+  history: HistoryPath[]
 }
 
 // The probe of `clip` on a copy in the work folder `folder`. A run that
@@ -298,15 +305,17 @@ async function saveClipPictures(choices: readonly AssetChoice[], count: number, 
 }
 
 /** Compacts the conversation of `input`: reads the files of its assets
- *  and of its apps, sends the compaction request, and builds the sections
- *  that take the place of the conversation from the answer
+ *  and of its apps, sends the compaction request, saves the history of
+ *  the conversation that it replaces (`saveCompactionHistory`), and builds
+ *  the sections that take the place of the conversation from the answer
  *  (`compactedSections`). It changes no tab.
  *
  *  Rejects, with nothing left behind, for a request that failed, for a
  *  stop of `input.signal`, and with an `ExplainedError` for an answer with
  *  no notes. A file that Dez cannot read fails nothing: its asset keeps a
  *  text that says so, and goes to no request as pixels, and an app keeps
- *  its line in the notes (`readCompactionApps`). */
+ *  its line in the notes (`readCompactionApps`). A history that Dez cannot
+ *  save fails nothing either: the notes name no history file. */
 export async function compactConversation(input: CompactionInput): Promise<Compaction> {
   const { sections, replySectionId, model, signal } = input
   signal.throwIfAborted()
@@ -344,11 +353,15 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
   const sendImages = cached?.imageInput !== false
   const limits = compactedPictureLimits(cached ?? { id: reader.modelId })
   let clipPictures = new Map<string, ShownPicture>()
+  let history: HistoryPath[] = []
   try {
     // No more pictures than a compacted conversation can hold.
     if (sendImages) clipPictures = await saveClipPictures(choices, limits.pictures, signal)
     // A stop while the copies were saved: the save takes no signal.
     signal.throwIfAborted()
+    // After the last stop check: a stop while the history is saved goes to
+    // the caller, which discards the result with its files.
+    history = await saveCompactionHistory(input.conversationId, sections.slice(0, scope.end), model)
     const compacted = compactedSections({
       sections,
       replySectionId,
@@ -358,6 +371,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
       apps,
       jobs: input.jobs,
       jobInputs,
+      history: history.map(({ virtual }) => virtual),
       cost: input.cost(),
       clipPictures,
       sendImages,
@@ -368,9 +382,9 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     })
     const used = new Set(compacted.pictures.map(({ file }) => file))
     await discardShownPictures([...clipPictures.values()].filter(({ file }) => !used.has(file)))
-    return { ...compacted, usage }
+    return { ...compacted, usage, history }
   } catch (error) {
-    await discardShownPictures([...clipPictures.values()])
+    await Promise.all([discardShownPictures([...clipPictures.values()]), discardCompactionHistory(history)])
     throw error
   }
 }

@@ -1,11 +1,13 @@
 // The work folder of a conversation: one folder of `work/` in the app root
 // for each conversation, which the code of its runs reads and changes
-// (a `js_eval` run, the run of a script app). Its files stay from one run
-// to the next, and they go with the conversation (`dez.controller/
-// deleteConversation`, `dez.controller/closeTab`); Delete Unreferenced
-// Files deletes the folder of a conversation that is gone
+// (a `js_eval` run, the run of a script app), and where each compaction
+// saves the text that it replaces (`COMPACTION_HISTORY_FOLDER`). Its files
+// stay from one run to the next, and they go with the conversation
+// (`dez.controller/deleteConversation`, `dez.controller/closeTab`); Delete
+// Unreferenced Files deletes the folder of a conversation that is gone
 // (controller/unusedFiles.ts), and a compaction keeps an asset that one of
-// its files names (controller/compactionApps.ts). A model names it `/work`
+// its files names, but for its compaction history
+// (controller/compactionApps.ts). A model names it `/work`
 // (`WORK_VIRTUAL_ROOT`, `textForModel` in jsEval.ts), so no text for it
 // holds a path of the computer. Rust makes the folder, and lets a run of
 // Deno open it (`conversation_folder`, src-tauri/src/bundled_tools.rs).

@@ -51,6 +51,10 @@ const USAGE: ChatUsage = { inputTokens: 900, outputTokens: 50 }
 // The frame sheet that ffmpeg makes of the clip `c`.
 const SHEET_JPEG = jpegHeader(968, 364)
 const SHEET_FILE = new RegExp(`^${SHOWN_PICTURE_FOLDER}/${FILE_ID.source}\\.jpg$`)
+// The folder of the compaction history of the conversation of the tests,
+// and the file of its first compaction.
+const HISTORY_FOLDER = 'work/conversation/compaction-history'
+const HISTORY_FILE = `${HISTORY_FOLDER}/compaction-001.md`
 
 // The stub chat API: each request, and what the provider does with one (it
 // calls the callbacks of the request, as the answer comes). The stub image
@@ -390,6 +394,72 @@ describe('compactConversation', () => {
       expect(compaction.dropped.map(({ asset }) => asset.id)).toStrictEqual(['b', 'c'])
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('/work'), failure)
     })
+
+    it('keeps no asset that only a file of its compaction history names', async () => {
+      fakeAppFiles({ [HISTORY_FILE]: 'Cut @b at 2 s.' })
+      streamChat = answers(`${NOTES}\n\n## Assets\n@b: drop - An old draft.\n@c: drop - The first film.`)
+
+      const compaction = await compactConversation(compactionInput({ sections: [...SECTIONS.slice(0, 2), ...ASIDE, ...SECTIONS.slice(2)] }))
+
+      expect(instruction().split('\n').find((line) => line.startsWith('@b '))).toMatch(/ \| -$/)
+      expect(compaction.dropped.map(({ asset }) => asset.id)).toStrictEqual(['b', 'c'])
+    })
+  })
+
+  describe('the compaction history', () => {
+    const text = (files: Map<string, Uint8Array | null>, path: string) => new TextDecoder().decode(files.get(path) ?? undefined)
+
+    it('saves the conversation that the compaction replaces in the work folder, and the notes name the file', async () => {
+      const files = fakeAppFiles()
+
+      const compaction = await compactConversation(compactionInput())
+
+      const saved = text(files, HISTORY_FILE)
+      for (const message of ['# Conversation history 1', 'Make it longer.', 'I look at the film first.']) expect(saved).toContain(message)
+      // No path of a stored file, as in a request.
+      expect(saved).not.toContain(APP_DIR)
+      expect(compaction.history).toStrictEqual([{ file: HISTORY_FILE, virtual: '/work/compaction-history/compaction-001.md' }])
+      expect(notesOf(compaction)).toContain('/work/compaction-history/compaction-001.md')
+    })
+
+    it('gives the next compaction the next number, and its file starts with the notes before, which name the file before', async () => {
+      const files = fakeAppFiles()
+      const first = await compactConversation(compactionInput())
+
+      const second = await compactConversation(compactionInput({ sections: [first.sections[0], user('u3', 'And now?'), reply('r2', '')], replySectionId: 'r2' }))
+
+      const path = `${HISTORY_FOLDER}/compaction-002.md`
+      const saved = text(files, path)
+      for (const part of ['## 1. Notes of the compaction before', 'The user wants a fox film.', '/work/compaction-history/compaction-001.md']) expect(saved).toContain(part)
+      expect(second.history.map(({ file }) => file)).toStrictEqual([path])
+      expect(notesOf(second)).toContain('/work/compaction-history/compaction-002.md')
+      expect(notesOf(second)).not.toContain('compaction-001.md')
+    })
+
+    it('fails nothing when Dez cannot save it: the notes name no file, and the part that the save left is deleted', async () => {
+      const failure = new Error('No space left on device (os error 28)')
+      native.saveAppFile = async (file) => { if (file.path.startsWith(`${HISTORY_FOLDER}/`)) throw failure }
+
+      const compaction = await compactConversation(compactionInput())
+
+      expect(compaction.history).toStrictEqual([])
+      expect(notesOf(compaction)).not.toContain('/work/compaction-history')
+      expect(native.deletedFiles.filter(({ folder }) => !folder)).toStrictEqual([{ root: 'app', path: HISTORY_FILE, folder: false }])
+      expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure)
+    })
+
+    it('is deleted when the compaction fails after the save', async () => {
+      const failure = new Error('The cost cannot be read.')
+      // The cost is read for the instruction, and again for the notes,
+      // after the save.
+      let reads = 0
+      const input = compactionInput({ cost: () => { if (++reads > 1) throw failure; return cost } })
+
+      expect(await failureOf(compactConversation(input))).toBe(failure)
+
+      expect(native.savedFiles.map(({ file }) => file.path)).toStrictEqual([HISTORY_FILE])
+      expect(native.deletedFiles.filter(({ folder }) => !folder)).toStrictEqual([{ root: 'app', path: HISTORY_FILE, folder: false }])
+    })
   })
 
   describe('the middle messages of the user', () => {
@@ -505,7 +575,7 @@ describe('compactConversation', () => {
     const compaction = await compactConversation(compactionInput())
 
     expect(native.deletedFiles.filter(({ folder }) => !folder)).toStrictEqual([{ root: 'cache', path: 'media/answer.wav', folder: false }])
-    expect(native.savedFiles).toStrictEqual([])
+    expect(native.savedFiles.map(({ file }) => file)).toStrictEqual([{ root: 'app', path: HISTORY_FILE }])
     expect(compaction.sections.map(sectionPlainText).join('\n')).not.toContain('answer.wav')
   })
 

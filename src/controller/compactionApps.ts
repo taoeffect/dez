@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import type { NotesApp } from '../model/chat/compactionNotes'
 import type { Section } from '../model/chat/types'
-import { appMentionFolder, carriedAppLines, compactionApp, fileMentions, mentionFiles, sectionAppNames, type MentionFile, type MentionFolder } from '../model/streams/compactionApps'
+import { appMentionFolder, carriedAppLines, compactionApp, fileMentions, mentionFiles, sectionAppNames, workMentionFolder, type MentionFile, type MentionFolder } from '../model/streams/compactionApps'
 import { MANIFEST_FILE } from '../model/tools/appManifest'
 import { APPS_MAX_ENTRIES, APPS_ROOT, hasReadableManifest, pathIn, type AppsPath, type ListedApp } from '../model/tools/appsTool'
 import { conversationWorkFolder, WORK_VIRTUAL_ROOT } from '../model/tools/conversationWork'
@@ -48,15 +48,17 @@ async function listedApp(name: string, app: AppsPath): Promise<ListedApp | 'miss
 }
 
 // The work folder of the conversation `conversationId`, with its listing,
-// as a folder for `mentionFiles`; null for a conversation with no folder,
-// or a folder that Dez could not read. A run makes the folder
-// (controller/programRuns.ts): a conversation with no run has none.
-async function workMentionFolder(conversationId: string): Promise<MentionFolder | null> {
+// as a folder for `mentionFiles` (`workMentionFolder`: with no compaction
+// history); null for a conversation with no folder, or a folder that Dez
+// could not read. A run or a compaction history makes the folder
+// (controller/programRuns.ts, compactionHistory.ts): a conversation with
+// neither has none.
+async function readWorkFolder(conversationId: string): Promise<MentionFolder | null> {
   const file = conversationWorkFolder(conversationId)
   if (file === null) return null
   try {
     const tree = await sbp('dez.native/listFileTree', file, APPS_MAX_ENTRIES, 'app') as FileTree
-    return tree.kind === 'folder' ? { folder: { root: 'app', file, virtual: WORK_VIRTUAL_ROOT }, tree } : null
+    return tree.kind === 'folder' ? workMentionFolder(file, tree) : null
   } catch (error) {
     console.error(`compaction: Dez could not read the work folder ${WORK_VIRTUAL_ROOT}:`, error)
     return null
@@ -86,7 +88,7 @@ export async function readCompactionApps(sections: readonly Section[], assetIds:
   // A conversation with no asset has no id that a file could name.
   if (assetIds.size === 0) return { apps, fileInputs }
   signal.throwIfAborted()
-  const work = await workMentionFolder(conversationId)
+  const work = await readWorkFolder(conversationId)
   const folders = [...listed.map(appMentionFolder), ...(work ? [work] : [])]
   for (const path of mentionFiles(folders)) {
     // Every asset is guarded: the other files can add nothing.

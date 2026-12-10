@@ -94,6 +94,9 @@ export interface CompactedSectionsInput {
   /** The inputs of the open jobs of `jobs` (`openJobInputs`): the notes
    *  tell them to the model, as their start blocks leave. */
   jobInputs: ReadonlyMap<string, readonly string[]>
+  /** The files of the compaction history that Dez saved for this
+   *  compaction, as a model names them: the notes name them. */
+  history: readonly string[]
   /** The cost of the conversation with the compaction request. */
   cost: ConversationCost | undefined
   /** The saved picture of each clip that the model wants to see, by the
@@ -243,6 +246,7 @@ export function compactedSections(input: CompactedSectionsInput): CompactedSecti
       apps: input.apps,
       jobs: input.jobs,
       jobInputs: input.jobInputs,
+      history: input.history,
       cost: input.cost,
     })
     const tag = { count: (oldBlock?.count ?? 0) + 1, lastId, dropped: dropped.length, pictures, linked: [...linked] }

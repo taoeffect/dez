@@ -56,6 +56,7 @@ function compact(sections: Section[], answerText: string, replySectionId: string
     apps: [],
     jobs: [],
     jobInputs: new Map(),
+    history: [],
     cost: undefined,
     clipPictures: new Map(),
     sendImages: true,

@@ -208,6 +208,7 @@ function toastTexts(): Array<Array<string | undefined>> {
 async function startStream({ sendTools = false, sectionId = 'a1', newestUserMessage = 'Hi', messages = [{ role: 'user', content: newestUserMessage }] as StreamMessage[] } = {}): Promise<void> {
   await sbp('dez.stream/start', {
     tabId: activeTab().id,
+    conversationId: activeTab().conversationId,
     sectionId,
     model,
     request: 'chat',
@@ -4809,6 +4810,26 @@ describe('dez.stream/start compaction', () => {
     expect(editorRebuilds).toStrictEqual([])
     expect(sectionVisibleText(agentSection()).startsWith('Checking.')).toBe(true)
     expect(sbp('dez.model/streams/isStreaming', tabId)).toBe(false)
+  })
+
+  // The two ways in which a compaction ends with no change of the tab
+  // after it saved its history (compactIfDue): its files name nothing then.
+  it.each([
+    ['the user stops the reply', (tabId: string) => sbp('dez.stream/stop', tabId) as Promise<void>],
+    ['the tab loses the section of the reply', async (tabId: string) => { sbp('dez.model/tabs/replaceSections', tabId, [{ id: 'u1', role: 'user', content: [text('Hi')] }]) }],
+  ])('deletes the history files of a compaction that the tab does not take, when %s while Dez saves them', async (_case, change) => {
+    const tabId = activeTab().id
+    const history = `work/${activeTab().conversationId}/compaction-history/compaction-001.md`
+    native.saveAppFile = async (file) => { if (file.path === history) await change(tabId) }
+    replyRounds([largeRound, notesAnswer])
+
+    await startStream({ sendTools: true })
+    // The delete is not awaited.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(native.savedFiles.map(({ file }) => file.path)).toStrictEqual([history])
+    expect(native.deletedFiles).toContainEqual({ root: 'app', path: history, folder: false })
+    expect(activeTab().compactions).toBeUndefined()
   })
 
   // A second compaction: the tag of the compaction before has a picture,
