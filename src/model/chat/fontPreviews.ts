@@ -1,21 +1,26 @@
 import * as z from 'zod'
 import { fileNameOf } from '../../utils/fileName'
 
-// The previews of a stored font (fontTags.ts): the sample line of its card
-// and the specimen lines of its zoom, as SVG path data. The built-in app
-// dez-font-preview writes them in a confined Deno run
+// The previews of a font: the sample line of its card and the specimen
+// lines of its zoom, as SVG path data. A font is a stored font
+// (fontTags.ts), or a font that Dez ships (the Fonts page of Help). The
+// built-in app dez-font-preview writes them in a confined Deno run
 // (src-tauri/builtin-apps/dez-font-preview/main.ts), and
 // `dez.controller/fonts/preview` (controller/fontPreviews.ts) runs it. Dez
-// parses a font of the user only there, never in the webview, so the page
-// gets only what passes the check here: numbers in a range, and path data
-// with only the commands, digits, and signs that the app writes. The SVG
-// text of a view is made here from these checked parts alone.
+// parses a font only there, never in the webview, so the page gets only
+// what passes the check here: numbers in a range, and path data with only
+// the commands, digits, and signs that the app writes. The SVG text of a
+// view is made here from these checked parts alone.
 //
-// A preview is kept in Dez's folder in the OS cache, one file for each
-// stored font (`fontPreviewCachePath`), so that a later start of Dez does
-// not run Deno again. Delete Unreferenced Files deletes a preview whose
-// font file name no text holds, or of an old version (unusedFiles.ts); the
-// trash of a font deletes its preview (`dez.controller/fonts/delete`).
+// The preview of a stored font is kept in Dez's folder in the OS cache,
+// one file for each stored font (`fontPreviewCachePath`), so that a later
+// start of Dez does not run Deno again. Delete Unreferenced Files deletes
+// a preview whose font file name no text holds, or of an old version
+// (unusedFiles.ts); the trash of a font deletes its preview
+// (`dez.controller/fonts/delete`). The preview of a shipped font is kept
+// in memory only: a kept file would need a cleanup rule of its own, and
+// the names of the shipped fonts are of the form of the kept previews
+// (`CACHE_FILE_NAME`), so the cleanup would take them for stored fonts.
 
 /** The version of the previews that Dez keeps. A change of the app or of
  *  its texts (`SAMPLE_TEXT`, `SPECIMEN_PANGRAMS`, … of the app) raises it,
@@ -25,6 +30,13 @@ export const FONT_PREVIEW_VERSION = 2
 
 /** The folder of the kept previews, in Dez's folder in the OS cache. */
 export const FONT_PREVIEW_CACHE_FOLDER = 'font-previews'
+
+/** The font of a preview: a stored font by the `src` of its tag, or a
+ *  font that Dez ships by its file name (a key of
+ *  `src-tauri/fonts/manifest.json`). */
+export type FontPreviewSource =
+  | { kind: 'stored', src: string }
+  | { kind: 'shipped', file: string }
 
 /** The most bytes of a preview file that Dez reads: a detailed font gives
  *  long path data (Foco Bold gives 81 KB). */
@@ -75,9 +87,10 @@ export type FontPreviewOutput = z.infer<typeof outputSchema>
 
 /** What a view gets for the preview of a font
  *  (`dez.controller/fonts/preview`): the checked preview; `missing` for a
- *  font whose file is gone or is no stored font of this Dez folder; or
- *  `failed`, with the text that tells the user why there is no preview
- *  (`errorText`, for a tooltip). */
+ *  stored font whose file is gone or is no stored font of this Dez folder;
+ *  or `failed`, with the text that tells the user why there is no preview
+ *  (`errorText`, for a tooltip). A shipped font is never `missing`: one
+ *  that Dez cannot find is `failed`. */
 export type FontPreviewResult =
   | { kind: 'ready', preview: FontPreview }
   | { kind: 'missing' }

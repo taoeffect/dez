@@ -97,7 +97,10 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/focus.ts`: focus the editor and keep its scroll and caret; use `focusKeepingScroll`, not `view.focus()`.
 - `view/editor/viewPlace.ts`: read and show the view place (scroll and caret) of the active tab, which the next start of Dez shows again.
 - `view/editor/images.ts`, `imageInsert.ts`, `pendingRanges.ts`: images shown in place of their references; image and clip paste and drop.
-- `view/editor/imageZoom.ts`, `coverBox.ts`: the image zoom (the magnifier of an image's or a font's toolbar shows the image, or the specimen of the font, over the conversation view), and the box that it and the expanded view of an app cover.
+- `view/editor/imageZoom.ts`, `coverBox.ts`: the image zoom (the magnifier of an image's or a font's toolbar shows the image, or the specimen of the font, over the conversation view, or over the Help panel for a shipped font), and the box that it and the expanded view of an app cover.
+- `view/editor/fonts.ts`, `assetOverlay.ts`: `<dez:font>` tags shown as font cards (one card builder for a stored and a shipped font); the toolbar, the tooltips, and the asset menu of a drawn image or font.
+- `model/chat/fontTags.ts`, `fontNames.ts`, `controller/fonts.ts`: the font tag, the name of a font from its own tables, and `dez.controller/fonts/*` (save, delete, and the facts of a stored font).
+- `model/chat/fontPreviews.ts`, `controller/fontPreviews.ts`: `dez.controller/fonts/preview`, the checked previews of a stored or a shipped font, which the built-in app `dez-font-preview` draws.
 - `view/editor/media.ts`, `view/media/`: `<dez:audio>` and `<dez:video>` tags shown as players (`MediaPlayer.vue`, video.js parts in Dez's own skin); `clipVolume.ts`, `model/clipVolume.ts`: the one remembered volume of each clip kind, and its saved value; `clipReads.ts`: the turns of the clip file reads.
 - `view/editor/apps.ts`: `<dez:app>` tags shown as app cards (a poster with Run, the size, a trash), the apps that run in the editor, and the delete of an app.
 - `view/apps/`: `appFrame.ts` (the frame of one app, and its messages), `appFrameHost.ts` (the frames of the apps that run, each over its card, with its bar, the expanded view, and fullscreen), `hiddenAppFrame.ts` (`dez.ui/runAppFrame`: the frame of one `apps invoke` run of a UI app, which the user does not see), `appFacts.ts` (the facts of an app for its card and its bar), `appIcon.ts`.
@@ -113,7 +116,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/images.ts`: `dez.controller/images/*`: store, delete, read, and redraw images; file drops.
 - `controller/media.ts`, `clipSources.ts`: `dez.controller/media/*`: save, delete, read, and decode clips; the cleanup of old temp copies.
 - `controller/playCopies.ts`, `model/chat/playCopies.ts`: `dez.controller/media/playCopy`, the copy that a local video plays from when this computer cannot play its file, and its memo.
-- `model/chat/dataFiles.ts`, `controller/dataFiles.ts`: a pasted or dropped data file (`.csv`, `.tsv`, `.json`, `.txt`; `.ttf`, `.otf` fonts after a byte check in `view/editor/imageInsert.ts`) is copied into the work folder of the conversation as `/work/data-<n>.<ext>`, with no id: it is no asset.
+- `model/chat/dataFiles.ts`, `controller/dataFiles.ts`: a pasted or dropped data file (`.csv`, `.tsv`, `.json`, `.txt`) is copied into the work folder of the conversation as `/work/data-<n>.<ext>`, with no id: it is no asset. A `.ttf` or `.otf` file is a font asset (`fontTags.ts`), not a data file.
 - `controller/exportAsset.ts`, `model/chat/assetExport.ts`: `dez.controller/exportAsset`, the Export of the asset menu (the save dialog, then a copy of the file or a download of a URL clip).
 - `controller/unusedFiles.ts`, `cacheHolds.ts`: the two cleanups of Settings: the files and the cache entries that nothing uses (with the work folders of the conversations that are gone), and the apps that no text names. `controller/workFolders.ts`: the start cleanup of the old run folders of the cache root.
 - `model/chat/`: `Section` / `ContentNode` types and helpers, and the text forms of a conversation, each with one writer and recognizer:
@@ -135,7 +138,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/jobs.ts`, `model/tools/jobs.ts`: `TabJobs`, the jobs of a tab, and the job tools.
 - `model/tools/programRuns.ts`, `controller/programRuns.ts`, `model/tools/workFolders.ts`: what the tools that run a bundled program (ffmpeg, ffprobe, Deno) share (`runFfmpegLog`, `ffmpegRunDetails`, `errorOutputEnd`), and their run folders in the cache root (`/run` to a model).
 - `model/tools/conversationWork.ts`: the work folder of a conversation (`/work` to a model), which `js_eval`, script apps, the `apps` tool, and `video ffmpeg` (`/work/` inputs, `save_to`) read and write.
-- `model/tools/videoFonts.ts`, `videoTextFiles.ts`: the fonts and the text files of an ffmpeg run (the `fonts` and `text_files` parameters).
+- `model/tools/videoFonts.ts`, `videoTextFiles.ts`: the fonts (shipped, by font id, or from `/work`) and the text files of an ffmpeg run (the `fonts` and `text_files` parameters).
 - `model/tools/jsEval.ts`, `jsEvalRunner.js`: the `js_eval` tool (code of a model in Deno), and Dez's module of every script run (a `js_eval` call or a script app): its line protocol, and the result texts.
 - `model/tools/toolBridge.ts`, `controller/toolBridge.ts`: the tool bridge: the Dez tools that the code of a script run calls with `dez.sbp` (`ScriptRunBridge`, with the rules `JS_EVAL_BRIDGE` or `APP_RUN_BRIDGE`: asset handles `&1`, scoped jobs).
 - `model/tools/appsTool.ts`, `lineEdits.ts`, `appManifest.ts`, `appTemplates.ts`, `controller/appsTool.ts`: the `apps` tool: the files of the apps on the virtual root `/apps/`, the shipped libraries on `/libs/` (read only), and the work folder on `/work/`; the built-in mark (`isBuiltInApp`); the one catalog of the libraries in the tool texts (`SHIPPED_LIBRARIES`, `PAGE_LIBRARIES`). `lineEdits.ts` also keeps the old line edits and diff of `edit`, with no caller.
@@ -160,7 +163,8 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/composables/useActiveContextSize.ts`: the one view read of the context size; never read it in a `computed`.
 - `view/model-selector/`: `ModelPicker.vue` (a virtual list), `ModelOutputFilter.vue`, `ProviderSettingsPopup.vue` (toggles and "Model Parameters" of the active model), `pickerResize.ts` and `PickerHandles.vue` (the resize of the picker and of the settings panel of the bottom bar).
 - `view/history/HistoryPanel.vue`: saved conversations.
-- `view/help/HelpView.vue`: the Help panel. Keep its texts true when a rule that they tell changes (the Assets page tells the asset rules; the Apps page tells the rules of the apps, of the code that a model runs, and of the sandbox; the Providers page tells the ways of a provider that change what you pay or what leaves the computer). The Apps page lists the built-in apps by hand (`BUILT_IN_APPS`; `tests/e2e/help.e2e.ts` checks it against `src-tauri/builtin-apps/`); Thank You reads the `libraries` of `src-tauri/libs/manifest.json`.
+- `view/help/HelpView.vue`: the Help panel. Keep its texts true when a rule that they tell changes (the Assets page tells the asset rules; the Fonts page tells the rules of the fonts; the Apps page tells the rules of the apps, of the code that a model runs, and of the sandbox; the Providers page tells the ways of a provider that change what you pay or what leaves the computer). The Apps page lists the built-in apps by hand (`BUILT_IN_APPS`; `tests/e2e/help.e2e.ts` checks it against `src-tauri/builtin-apps/`); Thank You reads the `libraries` of `src-tauri/libs/manifest.json`.
+- `view/help/ShippedFonts.vue`, `shippedFontCards.ts`: the cards of the shipped fonts on the Fonts page, in a small read-only editor view.
 - `view/confirm/`: `dez.ui/confirm`, the in-app yes/no prompt, or a notice with one OK button.
 - `view/prompts/PromptManager.vue`, `view/thread/PromptAutocomplete.vue`: saved prompts and `/prompt ` insertion.
 - `view/settings/`: Settings (`SettingsView.vue`, `ProviderManager.vue`, `ShortcutManager.vue`, `SystemPromptSettings.vue`, `unusedFiles.ts`, and `AppsSettings.vue`: Settings › Apps, the list of the apps with Open Folder and the trash).
@@ -245,7 +249,7 @@ Rules:
 - `../binaries/`: the ffmpeg (a build of taoeffect/dez-ffmpeg), ffprobe, and Deno programs that Dez ships, with `manifest.json` and their license texts. Only `scripts/update-ffmpeg.js` and `scripts/update-deno.js` write the tracked files; `scripts/fetch-programs.js` downloads the programs, and `../build.rs` checks them.
 - `../fonts/`: the fonts that Dez ships for ffmpeg's text filters, and the canvas and the Wanim scenes of a script run (Git LFS), with their licenses and `manifest.json`; only `scripts/update-fonts.js` writes it, `../build.rs` checks it, and `bundle.resources` ships it.
 - `../libs/`: the libraries that Dez ships for the code of runs and the pages of UI apps, with Dez's own `dez-media`, `import_map.json`, and `manifest.json`. Each library has a `SKILL.md` for a model (numpy-ts and opentype.js are parts of Wanim). Only `scripts/update-libs.js` writes the vendored folders (with the patches of Wanim, `scripts/wanim-patches.js`), `../build.rs` checks them (`check_libs`), and `bundle.resources` ships the folder.
-- `../builtin-apps/`: the built-in script apps (`dez-align`, `dez-beats`, `dez-captions`, `dez-chart`, `dez-cuts`, `dez-onsets`, `dez-sync`, `dez-title`), which run from the bundle, read only. The `dez-` prefix is theirs (`BUILT_IN_APP_PREFIX`, `src/model/tools/appManifest.ts`): no app of the user can have it, and the `apps` tool marks them `built-in`. `bundle.resources` ships it.
+- `../builtin-apps/`: the built-in script apps (`dez-align`, `dez-beats`, `dez-captions`, `dez-chart`, `dez-cuts`, `dez-font-preview`, `dez-onsets`, `dez-sync`, `dez-title`), which run from the bundle, read only. The `dez-` prefix is theirs (`BUILT_IN_APP_PREFIX`, `src/model/tools/appManifest.ts`): no app of the user can have it, and the `apps` tool marks them `built-in`. `bundle.resources` ships it.
 - `../dmg/`: the files of the macOS DMG (`scripts/build-macos-dmg.js`): the window background, the layout (`settings.py`), "Allow Dez" and its icon, and `README.txt`.
 
 ## Persistence layout
@@ -261,14 +265,16 @@ The JSON and conversation files go through `dez.persistence/*` only; the asset f
 - `prompts.json`: saved prompt templates (`src/model/persistence/prompts.ts`).
 - `model_cache.json`: last-known model lists, fresh price quotes, and the doc facts of media models; no secrets and no raw provider entries (`src/model/persistence/modelCache.ts`).
 - `assets/images/`, `assets/audio/`, `assets/video/`: pasted files, and dropped files that Dez copies (`src/controller/images.ts`, `media.ts`).
+- `assets/fonts/`: the copies of the pasted and dropped fonts; Dez links no font (`src/model/chat/fontTags.ts`, `src/controller/fonts.ts`).
 - `assets/generated/images/`, `audio/`, `video/`: files that models and Dez tools made, and clips that the user saved.
 - `assets/generated/views/`: the copies of the pictures that Dez showed a model (`src/model/chat/shownPictures.ts`).
 - `apps/<name>/`: the files of an app, which the `apps` tool makes and changes (`src/model/tools/appsTool.ts`), and a script app those of its own folder. The trash of an app deletes the folder (`dez.controller/apps/delete`), and Delete Unreferenced Apps deletes an app that no text names (`src/model/chat/appNames.ts`).
 - `work/<conversation-id>/`: the work folder of a conversation (`/work` to a model; `src/model/tools/conversationWork.ts`): the files of its runs, its data files, and the word times of its transcriptions. It goes with its conversation (a History delete, the close of an empty tab), and Delete Unreferenced Files deletes the folder of a conversation that is gone.
 - `<OS cache>/dez/media/`: temp copies of clips that are not saved (`src/model/chat/mediaFiles.ts`).
 - `<OS cache>/dez/work/<id>/`: the run folder of one call of a bundled tool (`/run` to a model; `src/model/tools/workFolders.ts`).
+- `<OS cache>/dez/font-previews/`: the kept previews of the stored fonts (`src/model/chat/fontPreviews.ts`). A shipped font has no kept preview.
 - Linked files: a dropped file that is in no temp folder and no Dez folder stays where it is (`src/model/chat/linkedFiles.ts`). Dez never deletes it.
-- A text edit or a conversation delete leaves the stored files. The trash of an image or a player, Delete Unreferenced Files (`src/model/chat/unusedFiles.ts`), or a compaction (`src/model/streams/compactionFiles.ts`) deletes a stored file.
+- A text edit or a conversation delete leaves the stored files. The trash of an image, a player, or a font card, Delete Unreferenced Files (`src/model/chat/unusedFiles.ts`), or a compaction (`src/model/streams/compactionFiles.ts`) deletes a stored file.
 - `provider_keys.json`: API keys and Copilot tokens (`src-tauri/src/key_store.rs`).
 
 Do not ever read, view, print, or `cat` `~/.config/dez/provider_keys.json`; it can contain API keys and OAuth tokens.
@@ -305,14 +311,14 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **The apps that run are a part of the editor state**: code that gives the view a new state carries them over (`carriedAppRuns`) and calls `syncAppFrames` (`view/editor/apps.ts`). A tab switch stops them.
 - **The frame of an app is never in a widget**: CodeMirror makes each widget again, and a frame that moves in the DOM loads again. The host puts it over the card (`view/apps/appFrameHost.ts`).
 - **An app that covers the conversation is a modal** for the app keys (`isAppExpanded`, `view/apps/appFrameHost.ts`), and Escape closes a panel of Dez before it (`closeTopPanel`, `view/panels.ts`).
-- **The image zoom is a modal too** (`isPanelOpen`, `view/panels.ts`), at z-index 40: under the model pickers of the bottom bar, which open over the editor. It follows its image or font into each new editor state (`zoomFollow`, `view/editor/imageZoom.ts`).
+- **The image zoom is a modal too** (`isPanelOpen`, `view/panels.ts`), at z-index 40: under the model pickers of the bottom bar, which open over the editor. It follows its image or font into each new editor state (`zoomFollow`, `view/editor/imageZoom.ts`). A zoom over the Help panel closes with Escape before Help (`isZoomOverPanel`).
 - **An app in fullscreen on Linux gets no Escape, `f`, or `F`**: WebKitGTK takes the three keys to leave fullscreen (`stepOut`, `view/apps/appFrameHost.ts`).
 - **Never hard-code a shortcut key**: every binding path reads the effective keys from `src/model/shortcuts.ts` and the settings store.
 - **Shortcut key order differs by platform**: on Linux the menu accelerator gets the key first; put context checks in the selector both paths call, never only in a key handler.
 
 ### Conversation text and assets
 
-- **Image references, media tags, app tags, and tool calls are plain text** in a section; each has one writer and recognizer (`images.ts`, `mediaTags.ts`, `appTags.ts`, `toolBlocks.ts` in `src/model/chat/`).
+- **Image references, media tags, font tags, app tags, and tool calls are plain text** in a section; each has one writer and recognizer (`images.ts`, `mediaTags.ts`, `fontTags.ts`, `appTags.ts`, `toolBlocks.ts` in `src/model/chat/`).
 - **Model text never forms a tag or a block**: `ModelTextEscaper` covers the tool blocks, the media tags, the app tags, the compaction block, and the message parts of its notes (`toolBlocks.ts`).
 - **Find tool blocks in one agent section at a time**, never in the whole doc (`src/model/chat/toolBlocks.ts`).
 - **A linked path counts only in a user section, or in the compaction block when its tag lists it** (`linkedRuleParts`, `src/model/chat/compaction.ts`), so that a model's text never makes Dez read a file of the computer.
@@ -326,7 +332,8 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **An app stays only while a text names it** (`namedApps`, `src/model/chat/appNames.ts`): Delete Unreferenced Apps deletes an app that no text names (Delete Unreferenced Files never does), so a compaction lists the apps of its conversation in its notes (`src/model/streams/compactionApps.ts`).
 - **Long work in the cache root holds its entry** with `holdingCachePath` (`src/controller/cacheHolds.ts`), or the cleanup deletes it.
 - **The work folder goes with its conversation** (`src/model/tools/conversationWork.ts`): a new path that deletes a conversation deletes its folder too. A model sees it only as `/work`, and a run folder of the cache root only as `/run`.
-- **A data file is no asset** (`src/model/chat/dataFiles.ts`): it has no id and no tag, and its copy has a neutral name (`data-<n>`), so that no request holds the name of the user's file.
+- **A data file is no asset** (`src/model/chat/dataFiles.ts`): it has no id and no tag, and its copy has a neutral name (`data-<n>`), so that no request holds the name of the user's file. A font is an asset: its name comes from its own tables, never from the name of its file (`fontNames.ts`).
+- **The webview never parses a font** (no `FontFace`, no `@font-face` of a user or shipped font): the built-in app `dez-font-preview` draws every preview in Deno, and Dez checks its output (`src/model/chat/fontPreviews.ts`).
 
 ### Requests and replies
 

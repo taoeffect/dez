@@ -21,6 +21,13 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 // expanded app is (`isPanelOpen`, view/panels.ts), and Escape closes it
 // after the panels that show over it.
 //
+// A zoom of the font cards of Help (view/help/shippedFontCards.ts) covers a
+// panel in place of the editor (`ZoomRequest.cover`): its layer is in the
+// panel, in a holder with the theme classes of the editor, so that the
+// theme still styles it. It goes on the new box of the panel after a
+// change of the window size, and gives the keyboard back to the panel on
+// close. Escape closes it before the panel under it (`isZoomOverPanel`).
+//
 // The image grows from its place in the text to its zoomed place (a FLIP:
 // the zoomed image is drawn at its final place, and a transform animation
 // starts it at the drawn image's rect), and goes back to it on close. The
@@ -118,15 +125,22 @@ interface FontContent {
 
 /** What the zoom shows. */
 export interface ZoomRequest {
-  /** The id of the tab whose conversation the editor shows. */
-  tabId: string
+  /** The id of the tab whose conversation the editor shows; null for an
+   *  editor that shows no conversation (the font cards of Help). */
+  tabId: string | null
   /** The path of the image file, or the `src` of the font tag. */
   path: string
-  /** The id of the asset; null for an old image reference with none. */
+  /** The id of the asset; null for an old image reference with none, and
+   *  for a font that Dez ships. */
   id: string | null
   content: ImageContent | FontContent
-  /** The asset menu of a context click on the zoomed image or paper. */
-  menu: AssetMenu
+  /** The asset menu of a context click on the zoomed image or paper; null
+   *  for an asset with no menu. */
+  menu: AssetMenu | null
+  /** The panel that the zoom covers in place of the conversation view, and
+   *  which gets the keyboard back on close; with none, the zoom covers the
+   *  conversation view. */
+  cover?: HTMLElement
   /** Whether the editor state `state` still shows the asset: the zoom
    *  closes when it does not (`zoomFollow`). */
   shownIn: (state: EditorState) => boolean
@@ -160,8 +174,14 @@ interface OpenZoom extends Omit<ZoomRequest, 'content'> {
   layerBox: Box | null
   /** The place that the styles of the content have now, in the layer. */
   contentBox: Box | null
+  /** The element of a zoom over a panel that holds the layer in it, with
+   *  the theme classes of the editor; null for a zoom of the conversation
+   *  view, whose layer is in the editor's root. */
+  holder: HTMLDivElement | null
   /** Closes the zoom when the editor gets the keyboard. */
   onEditorFocus: () => void
+  /** Puts a zoom over a panel on the new box of the panel. */
+  onResize: () => void
 }
 
 // The zoom that shows; null when none does. A closed zoom stops being a
@@ -175,6 +195,20 @@ let closing: { layer: HTMLDivElement, finish: () => void } | null = null
 /** Whether the zoom shows an image or a specimen. */
 export function isImageZoomOpen(): boolean {
   return shown !== null
+}
+
+/** Whether the zoom that shows covers a panel (`ZoomRequest.cover`), not
+ *  the conversation view: Escape closes it before that panel. */
+export function isZoomOverPanel(): boolean {
+  return shown?.cover !== undefined
+}
+
+/** The box in the window that the layer of `zoom` covers: its panel, or
+ *  the conversation view. */
+function zoomBox(zoom: Pick<OpenZoom, 'view' | 'cover'>): Box {
+  if (!zoom.cover) return coverBox(zoom.view)
+  const { left, top, width, height } = zoom.cover.getBoundingClientRect()
+  return { left, top, width, height }
 }
 
 /** Hides the drawn image `img` of `view` when the zoom shows its image: the
@@ -262,7 +296,11 @@ function buildZoom(view: EditorView, { content: shows, ...request }: ZoomRequest
     natural: null,
     layerBox: null,
     contentBox: null,
+    holder: null,
     onEditorFocus: () => closeImageZoom(),
+    onResize: () => {
+      if (shown === zoom) placeZoom(zoom, zoomBox(zoom))
+    },
   }
 
   // A click on the backdrop closes the zoom, when the press started there
@@ -291,10 +329,10 @@ function buildZoom(view: EditorView, { content: shows, ...request }: ZoomRequest
   })
   // A context click on the image or the paper pops up the asset menu, as
   // on the drawn asset (`addAssetMenu`, assetOverlay.ts), in place of the
-  // webview's own menu; the backdrop has none.
+  // webview's own menu; the backdrop has none, nor an asset with no menu.
   layer.addEventListener('contextmenu', (event) => {
     event.preventDefault()
-    if (content.contains(event.target as Node)) void sbp('dez.controller/menu/popupAsset', zoom.menu)
+    if (zoom.menu && content.contains(event.target as Node)) void sbp('dez.controller/menu/popupAsset', zoom.menu)
   })
   return zoom
 }
@@ -371,7 +409,7 @@ async function showContent(zoom: OpenZoom): Promise<void> {
   }
   if (shown !== zoom) return
   zoom.natural = zoom.specimenSize ?? { width: picture.naturalWidth, height: picture.naturalHeight }
-  placeZoom(zoom, coverBox(zoom.view))
+  placeZoom(zoom, zoomBox(zoom))
   content.style.visibility = ''
   const source = zoom.findSource()
   const from = visibleRect(source, zoom.layerBox)
@@ -400,11 +438,12 @@ function fadeFrames(to: number, from: number): Keyframe[] {
 }
 
 /** Shows the image or the specimen of `request` over the conversation view
- *  of `view`, with the keyboard in the layer. The press on the magnifier
- *  keeps the keyboard where it was: the zoom gives it back to the editor on
- *  close. */
+ *  of `view`, or over the panel `request.cover`, with the keyboard in the
+ *  layer. The press on the magnifier keeps the keyboard where it was: the
+ *  zoom gives it back to the editor, or to the panel, on close. */
 export function openImageZoom(view: EditorView, request: ZoomRequest): void {
-  closeImageZoom('now')
+  // The new zoom takes the keyboard: the old one gives it back to nothing.
+  closeZoom('now', false)
   closing?.finish()
   // Find has no text to show under the zoom. The close gives the keyboard
   // to the editor, before the listener below is there.
@@ -414,8 +453,25 @@ export function openImageZoom(view: EditorView, request: ZoomRequest): void {
   // The user must never type into text that the zoom covers: the zoom
   // closes when the editor gets the keyboard.
   view.contentDOM.addEventListener('focusin', zoom.onEditorFocus)
-  placeZoom(zoom, coverBox(view))
-  view.dom.append(zoom.layer)
+  placeZoom(zoom, zoomBox(zoom))
+  const { cover } = zoom
+  if (cover) {
+    // `display: contents` gives the holder no box: the layer has its fixed
+    // place in the window, as in the editor's root. The layer takes the
+    // rounded corners of the panel, as it covers all of it.
+    const holder = document.createElement('div')
+    holder.className = view.themeClasses
+    holder.style.display = 'contents'
+    zoom.layer.style.borderRadius = getComputedStyle(cover).borderRadius
+    holder.append(zoom.layer)
+    cover.append(holder)
+    zoom.holder = holder
+    // CodeMirror tells no change of the place of the panel, only of the
+    // editor's size (`zoomFollow`).
+    window.addEventListener('resize', zoom.onResize)
+  } else {
+    view.dom.append(zoom.layer)
+  }
   zoom.layer.focus({ preventScroll: true })
   zoom.backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS, easing: 'ease-out' })
   // The X comes in a little after the backdrop, so the eye goes to the
@@ -431,6 +487,7 @@ export function openImageZoom(view: EditorView, request: ZoomRequest): void {
 // that it hid.
 function removeZoom(zoom: OpenZoom): void {
   zoom.layer.remove()
+  zoom.holder?.remove()
   for (const hidden of zoom.view.dom.querySelectorAll(`[${ZOOMED_ATTRIBUTE}]`)) hidden.removeAttribute(ZOOMED_ATTRIBUTE)
 }
 
@@ -439,21 +496,33 @@ function removeZoom(zoom: OpenZoom): void {
  *  With reduced motion `back` fades too. */
 export type ZoomClose = 'back' | 'fade' | 'now'
 
-/** Closes the zoom: it stops being a modal at once, and the editor gets
- *  the keyboard back when the zoom had it. Returns whether one showed. */
+/** Closes the zoom: it stops being a modal at once, and the editor, or the
+ *  panel that it covers, gets the keyboard back when the zoom had it.
+ *  Returns whether one showed. */
 export function closeImageZoom(how: ZoomClose = 'back'): boolean {
+  return closeZoom(how, true)
+}
+
+// `closeImageZoom`; with `focusBack` false, the keyboard stays where it
+// is.
+function closeZoom(how: ZoomClose, focusBack: boolean): boolean {
   const zoom = shown
   if (!zoom) return false
   shown = null
-  const { view, layer, backdrop, content, closeButton } = zoom
+  const { view, layer, backdrop, content, closeButton, cover } = zoom
   view.contentDOM.removeEventListener('focusin', zoom.onEditorFocus)
+  window.removeEventListener('resize', zoom.onResize)
   layer.setAttribute('data-closing', '')
   const focused = document.activeElement
-  if (!focused || focused === document.body || layer.contains(focused)) {
+  if (focusBack && (!focused || focused === document.body || layer.contains(focused))) {
     // Later, as a close can come from inside an editor update (a new state
     // of the editor), where the editor takes no focus.
     queueMicrotask(() => {
-      if (view.dom.isConnected) focusKeepingScroll(view)
+      if (cover) {
+        if (cover.isConnected) cover.focus({ preventScroll: true })
+      } else if (view.dom.isConnected) {
+        focusKeepingScroll(view)
+      }
     })
   }
   if (how === 'now' || !layer.isConnected) {
@@ -515,9 +584,9 @@ class ZoomFollow implements PluginValue {
     if (update.geometryChanged) {
       this.view.requestMeasure({
         key: this,
-        read: (view) => coverBox(view),
+        read: (view) => shown?.view === view ? zoomBox(shown) : null,
         write: (box, view) => {
-          if (shown?.view === view) placeZoom(shown, box)
+          if (box && shown?.view === view) placeZoom(shown, box)
         },
       })
     }
@@ -534,11 +603,12 @@ class ZoomFollow implements PluginValue {
   }
 
   // Closes the zoom of this editor when `state` does not show its asset.
-  // Returns whether the zoom of this editor still shows.
+  // Returns whether the zoom of this editor still shows. A zoom of an
+  // editor with no conversation (`tabId` null) follows no tab.
   private check(state: EditorState): boolean {
     const zoom = shown
     if (zoom?.view !== this.view) return false
-    const stays = zoom.tabId === sbp('dez.model/tabs/activeId') && zoom.shownIn(state)
+    const stays = (zoom.tabId === null || zoom.tabId === sbp('dez.model/tabs/activeId')) && zoom.shownIn(state)
     if (!stays) closeImageZoom('fade')
     return stays
   }

@@ -16,7 +16,7 @@ import { FrameWriter } from './frames.js'
 
 /** @typedef {import('./canvas.js').ShippedFont} ShippedFont */
 
-const FONTS_HINT = 'renderScene takes `fonts` as a list of font files, which Wanim tries before the shipped fonts: each the path of a file, as `${dez.workFolder}/data-1.ttf`, or a face, as { path: `${dez.workFolder}/data-1.ttf`, family: "My Font", weight: 700, fallback: false }. The family and the weight are those of the file by default; with `fallback: false` the face draws only text that names its family.'
+const FONTS_HINT = 'renderScene takes `fonts` as a list of font files, which Wanim tries before the shipped fonts: each the path of a file, as the `path` of a font input of `dez.inputs` or a font file of `dez.workFolder`, or a face, as { path, family: "My Font", weight: 700, fallback: false }. The family and the weight are those of the file by default; with `fallback: false` the face draws only text that names its family.'
 
 /** @typedef {import('wanim').FontFaceSpec} FontFace */
 

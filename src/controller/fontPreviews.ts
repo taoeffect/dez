@@ -6,6 +6,7 @@ import {
   fontPreviewCachePath,
   type FontPreview,
   type FontPreviewResult,
+  type FontPreviewSource,
 } from '../model/chat/fontPreviews'
 import { FONT_TYPES, fontExtension, storedFontFile, type FontType } from '../model/chat/fontTags'
 import { APP_OUTPUT_FOLDER, appRunDescription, type AppFontInput } from '../model/tools/appInvoke'
@@ -13,26 +14,28 @@ import { BUILT_IN_APPS_FOLDER } from '../model/tools/appsTool'
 import { endedRun, JsEvalOutput } from '../model/tools/jsEval'
 import type { ProgramEnd } from '../model/tools/programRuns'
 import { ToolError } from '../model/tools/types'
-import { FONT_FOLDER } from '../model/tools/videoFonts'
+import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
 import { longDuration } from '../utils/durationText'
 import { REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
 import { endOf } from '../utils/textCut'
 import { moduleRun, writeRunFiles } from './appInvoke'
 import type { BundledToolInput, FileTree } from './nativeTypes'
-import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, runProgram } from './programRuns'
+import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, readableFileSize, runProgram } from './programRuns'
 
-// The previews of the stored fonts (src/model/chat/fontPreviews.ts), for
-// the font cards and the zoom: `dez.controller/fonts/preview`. A preview
-// comes from the memory of this session, else from the kept preview in
-// Dez's cache folder, else from a run of the built-in app dez-font-preview
-// in the bundled Deno. The run gets copies of the font files (Rust copies
-// them: the bytes never come into the webview), and has no conversation,
-// no tab job, no model, and no money limit: it is local and free.
+// The previews of the fonts (src/model/chat/fontPreviews.ts), for the font
+// cards and the zoom: `dez.controller/fonts/preview`. A font is a stored
+// font of a conversation, or a font that Dez ships (the Fonts page of
+// Help). A preview comes from the memory of this session, else (a stored
+// font only) from the kept preview in Dez's cache folder, else from a run
+// of the built-in app dez-font-preview in the bundled Deno. The run gets
+// copies of the font files (Rust copies them: the bytes never come into
+// the webview), and has no conversation, no tab job, no model, and no
+// money limit: it is local and free.
 //
 // One run takes all the fonts that wait, at most `FONT_PREVIEW_BATCH`: a
 // start of Deno costs more than the preview of one font. The runs take
 // turns on an event queue, and the requests that come during a run go into
-// the next one.
+// the next one. Stored and shipped fonts can share a run.
 //
 // A run that fails shows no toast: the card tells it, with the reason in
 // its tooltip, and the log has the rest. The result stays for the session,
@@ -66,40 +69,55 @@ const RUN_FAILED = `The program that draws the previews of fonts failed. ${RESTA
 const TIMED_OUT = `The program that draws the previews of fonts ran longer than ${longDuration(FONT_PREVIEW_TIMEOUT_MS)}, so Dez stopped it. ${RESTART_ADVICE}`
 const BAD_PREVIEW = `Dez did not accept the preview that its program drew for this font. ${RESTART_ADVICE} ${REPORT_ADVICE}`
 const NOT_A_FONT = 'Dez cannot draw this font: its file is damaged, or it holds a kind of font that Dez cannot read. Try another copy of the font.'
+const SHIPPED_FONT_NOT_FOUND = 'Dez cannot find this font, which it ships with the app: the install of Dez lacks its fonts. Install Dez again.'
 
 const MISSING: FontPreviewResult = { kind: 'missing' }
 
+// The font of a request: a stored font file (from the app folder,
+// `storedFontFile`) with the `src` of its tag, or a font that Dez ships by
+// its file name.
+type PreviewFont =
+  | { kind: 'stored', file: string, src: string }
+  | { kind: 'shipped', file: string }
+
 // One font that waits for its preview.
 interface Request {
-  // The stored font file, from the app folder (`storedFontFile`).
-  file: string
-  // The `src` of its tag.
-  src: string
+  // The key of the font in `previews` and `waiting` (`fontKey`).
+  key: string
+  font: PreviewFont
   type: FontType
   // The promise that the memory holds while the request is current.
   result: Promise<FontPreviewResult>
   resolve: (result: FontPreviewResult) => void
 }
 
-// The previews of this session by font file: a promise while the preview
+// The previews of this session by font key: a promise while the preview
 // is on its way, and also a failure. A missing font is not kept: Dez reads
 // it again at the next request.
 const previews = new Map<string, Promise<FontPreviewResult>>()
 // The fonts for the next run, in the order of their requests.
 const waiting = new Map<string, Request>()
 
+// The key of `font` in `previews` and `waiting`: the stored font file
+// (`assets/fonts/<name>`), or the file name of a shipped font after a
+// prefix that no stored font file has.
+function fontKey(font: Pick<PreviewFont, 'kind' | 'file'>): string {
+  return font.kind === 'stored' ? font.file : `shipped:${font.file}`
+}
+
 function failed(explanation: string, details: string): FontPreviewResult {
   return { kind: 'failed', reason: errorText(explanation, endOf(details.trim(), DETAILS_LENGTH)) }
 }
 
 // Gives `request` its result, and keeps in the memory only what is for
-// the session: a missing font goes out of it. A preview of a run goes into
-// the cache folder, unless the trash of the font came during the run.
+// the session: a missing font goes out of it. A preview of a run of a
+// stored font goes into the cache folder, unless the trash of the font
+// came during the run.
 function settle(request: Request, result: FontPreviewResult, fromRun: boolean): void {
-  const current = previews.get(request.file) === request.result
-  if (result.kind === 'missing' && current) previews.delete(request.file)
-  if (result.kind === 'ready' && fromRun && current) {
-    sbp('dez.native/saveAppFile', fontPreviewCachePath(request.file), JSON.stringify(result.preview), 'cache').catch((error: unknown) => {
+  const current = previews.get(request.key) === request.result
+  if (result.kind === 'missing' && current) previews.delete(request.key)
+  if (result.kind === 'ready' && fromRun && current && request.font.kind === 'stored') {
+    sbp('dez.native/saveAppFile', fontPreviewCachePath(request.font.file), JSON.stringify(result.preview), 'cache').catch((error: unknown) => {
       console.error('Failed to keep the preview of a font:', error)
     })
   }
@@ -164,16 +182,42 @@ function runEndFailure(end: ProgramEnd, output: JsEvalOutput): FontPreviewResult
   return failed(RUN_FAILED, log.trim() === '' ? what : `${what}\n${log}`)
 }
 
-// The type of a stored font file by its extension (`fontExtension`); null
-// for an extension that Dez gives no stored font, which only a hand edit
-// of a tag can name.
-function storedFontType(file: string): FontType | null {
+// The type of a font file by its extension (`fontExtension`); null for
+// an extension that Dez gives no stored font, which only a hand edit of a
+// tag can name.
+function fontFileType(file: string): FontType | null {
   return FONT_TYPES.find((type) => file.endsWith(`.${fontExtension(type)}`)) ?? null
 }
 
+// The file of the font of `request`, which the run copies as `name`; else
+// the result of a font that cannot go: `missing` for a stored font whose
+// file is gone, and `failed` for a shipped font that Dez cannot find (an
+// install that lacks it).
+async function runInputFile(request: Request, id: string, name: string): Promise<BundledToolInput | FontPreviewResult> {
+  const { font } = request
+  if (font.kind === 'stored') {
+    try {
+      return await fontInputFile({ id, name, path: font.src })
+    } catch (error) {
+      console.error('A font of a preview is gone:', error)
+      return MISSING
+    }
+  }
+  const resource = `${FONT_FOLDER}/${font.file}`
+  try {
+    const source = await sbp('dez.native/resourcePath', resource) as string
+    if (await readableFileSize(source) !== null) return { name, source }
+    console.error(`The font ${font.file} is not at ${source}, or Dez may not read it.`)
+  } catch (error) {
+    console.error(`Failed to find the resource folder of the font ${font.file}:`, error)
+  }
+  return failed(SHIPPED_FONT_NOT_FOUND, `The install of Dez has no file ${resource}.`)
+}
+
 // One run of dez-font-preview for the fonts of `batch`: the result of
-// each font. A font whose file is gone gets `missing`, and the run goes
-// without it. Throws for a run that did not start (`ToolError`).
+// each font. A font that cannot go gets its result (`runInputFile`), and
+// the run goes without it. Throws for a run that did not start
+// (`ToolError`).
 function previewRun(batch: readonly Request[]): Promise<Map<Request, FontPreviewResult>> {
   return inWorkFolder(async (folder) => {
     const results = new Map<Request, FontPreviewResult>()
@@ -183,15 +227,14 @@ function previewRun(batch: readonly Request[]): Promise<Map<Request, FontPreview
     for (const request of batch) {
       // An id of the run only: the app names its output file by it.
       const id = `f${sent.length + 1}`
-      const input: AppFontInput = { kind: 'font', id, name: `${id}.${fontExtension(request.type)}`, path: request.src, type: request.type }
-      try {
-        files.push(await fontInputFile(input))
-      } catch (error) {
-        console.error('A font of a preview is gone:', error)
-        results.set(request, MISSING)
+      const name = `${id}.${fontExtension(request.type)}`
+      const file = await runInputFile(request, id, name)
+      if ('kind' in file) {
+        results.set(request, file)
         continue
       }
-      inputs.push(input)
+      files.push(file)
+      inputs.push({ kind: 'font', id, name, path: file.source, type: request.type })
       sent.push({ request, id })
     }
     if (sent.length === 0) return results
@@ -233,7 +276,7 @@ function startFailure(error: unknown): FontPreviewResult {
 async function runWaiting(): Promise<void> {
   while (waiting.size > 0) {
     const batch = [...waiting.values()].slice(0, FONT_PREVIEW_BATCH)
-    for (const request of batch) waiting.delete(request.file)
+    for (const request of batch) waiting.delete(request.key)
     let results: Map<Request, FontPreviewResult>
     try {
       results = await previewRun(batch)
@@ -254,24 +297,28 @@ const runWaitingSoon = debounce(() => {
   })
 }, 40)
 
-// A new request for the preview of the font file `file` of the type
-// `type` (the `src` of its tag is `src`): the kept preview, else a place
-// in the next run.
-function newRequest(file: string, src: string, type: FontType): Promise<FontPreviewResult> {
+// A new request for the preview of `font` of the type `type`: the kept
+// preview of a stored font, else a place in the next run.
+function newRequest(font: PreviewFont, type: FontType): Promise<FontPreviewResult> {
   let resolve!: (result: FontPreviewResult) => void
   const result = new Promise<FontPreviewResult>((settled) => {
     resolve = settled
   })
-  const request: Request = { file, src, type, result, resolve }
-  previews.set(file, result)
-  void keptPreview(file).then((kept) => {
-    if (kept !== null) settle(request, { kind: 'ready', preview: kept }, false)
-    else if (previews.get(file) !== result) settle(request, MISSING, false)
-    else {
-      waiting.set(file, request)
-      runWaitingSoon()
-    }
-  })
+  const key = fontKey(font)
+  const request: Request = { key, font, type, result, resolve }
+  previews.set(key, result)
+  const waitForRun = () => {
+    waiting.set(key, request)
+    runWaitingSoon()
+  }
+  if (font.kind === 'shipped') waitForRun()
+  else {
+    void keptPreview(font.file).then((kept) => {
+      if (kept !== null) settle(request, { kind: 'ready', preview: kept }, false)
+      else if (previews.get(key) !== result) settle(request, MISSING, false)
+      else waitForRun()
+    })
+  }
   return result
 }
 
@@ -281,10 +328,11 @@ function newRequest(file: string, src: string, type: FontType): Promise<FontPrev
  *  run gets `missing`. A delete that fails is only logged: Delete
  *  Unreferenced Files takes the file later, as no text names its font. */
 export async function deleteFontPreview(file: string): Promise<void> {
-  previews.delete(file)
-  const request = waiting.get(file)
+  const key = fontKey({ kind: 'stored', file })
+  previews.delete(key)
+  const request = waiting.get(key)
   if (request) {
-    waiting.delete(file)
+    waiting.delete(key)
     request.resolve(MISSING)
   }
   try {
@@ -295,12 +343,22 @@ export async function deleteFontPreview(file: string): Promise<void> {
 }
 
 export default sbp('sbp/selectors/register', {
-  // The preview of the font of a font tag's `src` (`FontPreviewResult`).
-  // It never rejects for a run that failed: the result tells why.
-  async 'dez.controller/fonts/preview' (src: string): Promise<FontPreviewResult> {
-    const file = storedFontFile(src, await sbp('dez.native/getAppDir') as string)
-    const type = file === null ? null : storedFontType(file)
+  // The preview of a stored font (by the `src` of its tag) or of a font
+  // that Dez ships (`FontPreviewResult`). It never rejects for a run that
+  // failed: the result tells why.
+  async 'dez.controller/fonts/preview' (source: FontPreviewSource): Promise<FontPreviewResult> {
+    if (source.kind === 'shipped') {
+      const type = fontFileType(source.file)
+      // Only a file of the manifest: the name goes into a resource path.
+      if (type === null || !SHIPPED_FONTS.some(({ file }) => file === source.file)) {
+        return failed(SHIPPED_FONT_NOT_FOUND, `The install of Dez has no font ${source.file}.`)
+      }
+      return previews.get(fontKey(source)) ?? newRequest(source, type)
+    }
+    const file = storedFontFile(source.src, await sbp('dez.native/getAppDir') as string)
+    const type = file === null ? null : fontFileType(file)
     if (file === null || type === null) return MISSING
-    return previews.get(file) ?? newRequest(file, src, type)
+    const font: PreviewFont = { kind: 'stored', file, src: source.src }
+    return previews.get(fontKey(font)) ?? newRequest(font, type)
   },
 })

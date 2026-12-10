@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import sbp from '@sbp/sbp'
 import { useModelState } from '../modelState'
 import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
-import { FONT_FILE_ENDINGS_TEXT, STORED_FONT_FOLDER } from '../../model/chat/fontTags'
+import { FONT_FILE_ENDINGS_TEXT, MAX_FONT_FILE_BYTES, STORED_FONT_FOLDER } from '../../model/chat/fontTags'
 import { IMAGE_FOLDERS } from '../../model/chat/images'
 import { MEDIA_TEMP_LIFETIME_MS } from '../../model/chat/mediaFiles'
 import { MEDIA_CACHE_FOLDER, MEDIA_FOLDERS } from '../../model/chat/mediaTags'
@@ -32,13 +32,15 @@ import { DEZ_DISCUSSIONS_URL } from '../../utils/dezLinks'
 import bundledPrograms from '../../../src-tauri/binaries/manifest.json'
 import bundledFonts from '../../../src-tauri/fonts/manifest.json'
 import { libraries as shippedLibraries } from '../../../src-tauri/libs/manifest.json'
+import ShippedFonts from './ShippedFonts.vue'
 
-type HelpPage = 'general' | 'tips' | 'assets' | 'apps' | 'providers' | 'support' | 'thanks'
+type HelpPage = 'general' | 'tips' | 'assets' | 'fonts' | 'apps' | 'providers' | 'support' | 'thanks'
 
 const PAGES: { id: HelpPage; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'tips', label: 'Tips' },
   { id: 'assets', label: 'Assets' },
+  { id: 'fonts', label: 'Fonts' },
   { id: 'apps', label: 'Apps' },
   { id: 'providers', label: 'Providers' },
   { id: 'support', label: 'Support' },
@@ -89,6 +91,7 @@ const DATA_FILE_ENDINGS = `${DATA_FILE_DOT_ENDINGS.slice(0, -1).join(', ')}, or 
 const MAX_DATA_FILE_SIZE = byteSizeText(MAX_DATA_FILE_BYTES)
 const FIRST_DATA_FILE = nextDataFileName(DATA_FILE_EXTENSIONS[0], [], [])
 const MAX_SAVED_WORK_FILES_TEXT = countText(MAX_SAVED_WORK_FILES)
+const MAX_FONT_FILE_SIZE = byteSizeText(MAX_FONT_FILE_BYTES)
 
 // The limits of the apps and of the code that a model runs, as the Apps
 // page writes them. They come from the constants of the code, so the page
@@ -154,6 +157,7 @@ const BUILT_IN_APPS = [
   { name: 'dez-title', does: 'an animated title, as a clip with a transparent background.' },
   { name: 'dez-chart', does: 'a chart (line, bar, scatter, pie, doughnut, or radar) of a data table of the work folder, as a PNG image.' },
   { name: 'dez-captions', does: 'the animated word captions of a short vertical video, as on a phone screen: a few words at a time in large capitals, the spoken word in another color, burned into a copy of the video. It does not make subtitles. It sends the sound of the video, in short parts, to a speech-to-text model of a provider that you set up, and that provider charges you for each part. With auto_keywords, it also sends the words of the speech to a text model of the same provider, which charges you for that request too. A new run on the words file of an earlier run sends no sound and no words, and costs nothing.' },
+  { name: 'dez-font-preview', does: 'the pictures of the font cards: the sample line and the whole font of the zoom. Dez runs it for each font card, so that only this confined run reads the font file. A model can run it too, but has no use for it.' },
 ].map((app) => ({ ...app, call: ALIAS_CALLS.get(app.name) ?? 'apps invoke' }))
 
 const { shortcuts } = useModelState()
@@ -185,6 +189,10 @@ const tempDir = ref<string | null>(null)
 const runFoldersDir = ref<string | null>(null)
 const appsDir = ref<string | null>(null)
 const workFoldersDir = ref<string | null>(null)
+
+// The panel, which the zoom of a font card of the Fonts page covers, and
+// which gets the keyboard back when the zoom closes. Null until the mount.
+const modal = ref<HTMLElement | null>(null)
 
 onMounted(async () => {
   const [app, cache] = await Promise.all([
@@ -220,7 +228,9 @@ function onOverlayClick(event: MouseEvent) {
 
 <template>
   <div class="help-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
-    <div class="help-modal">
+    <!-- tabindex: the panel takes the keyboard back when the zoom of a
+         font card closes (src/view/editor/imageZoom.ts). -->
+    <div ref="modal" class="help-modal" tabindex="-1">
       <div class="help-header">
         <h2>Dez Help</h2>
         <button class="help-close" title="Close (Esc)" @click="onClose">×</button>
@@ -371,7 +381,7 @@ function onOverlayClick(event: MouseEvent) {
           <section v-if="page === 'assets'" class="help-page help-page--assets">
             <h3>What a model sees</h3>
             <p>
-              The images, audio clips, and video clips of a conversation are its assets. A chat
+              The images, audio clips, video clips, and fonts of a conversation are its assets. A chat
               model sees the images of your messages: the ones that are in a message, and the ones
               that a message names by id (<code>@a</code>). Dez sends them with each request of the
               conversation, so the model keeps them in view. Of the images of replies, a chat model
@@ -453,8 +463,9 @@ function onOverlayClick(event: MouseEvent) {
 
             <h3>Ids</h3>
             <p>
-              Each image and each clip has a short id: <code>a</code>, <code>b</code>, and so on.
-              Point at an image or a player to see its id. A model gets this id, and never the path
+              Each image, each clip, and each font has a short id: <code>a</code>, <code>b</code>,
+              and so on. Point at an image, a player, or a font card to see its id. A model gets
+              this id, and never the path
               of the file. Write <code>@</code> and the id in a message to name the asset. A message
               can name its own assets and the assets of the messages before it. Dez shows a name as
               a small chip when an asset has that id; a name with no chip names no asset. Point at a
@@ -584,9 +595,10 @@ function onOverlayClick(event: MouseEvent) {
               <code v-if="runFoldersDir">{{ runFoldersDir }}</code><template v-else>the cache folder of the system</template>,
               so the files that it reads stay as they are. When the tool draws text, the run
               folder also holds copies of the fonts that it uses (fonts that come with Dez, see
-              <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>,
-              and font files of the work folder), and the text files that the model writes for it,
-              for example subtitles or a title.
+              the <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button>
+              page, your fonts that the model names by id, and font files that a script wrote into
+              the work folder), and the text files that the model writes for it, for example
+              subtitles or a title.
               Dez does not store these files as assets. Dez deletes the run folder at the end
               of the work, or {{ WORK_FOLDER_HOURS }} hours later if Dez closed before that. Before
               that time, Delete Unreferenced Files deletes such a run folder.
@@ -658,11 +670,8 @@ function onOverlayClick(event: MouseEvent) {
               Dez tools.
             </p>
             <p>
-              A font file ({{ FONT_FILE_ENDINGS_TEXT }}) is a data file too: with it, the <code>video</code> tool,
-              the code of <code>js_eval</code>, and a script app can draw text in a font that does
-              not come with Dez. Dez checks the bytes of the file first: it adds only one TrueType
-              or OpenType font, not a font collection (.ttc) or a web font (.woff, .woff2). For
-              another file, Dez shows a message and adds nothing.
+              A font file is no data file: Dez adds it as a font, with an id. See the
+              <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button> page.
             </p>
             <p>
               The work folder goes with its conversation: the delete of the conversation in History
@@ -684,12 +693,14 @@ function onOverlayClick(event: MouseEvent) {
               <li>You drop it into an agent message.</li>
               <li>It is an image of a type that Dez converts to PNG, for example BMP.</li>
               <li>It is a data file: its copy goes into the work folder.</li>
+              <li>It is a font: Dez always copies a font.</li>
             </ul>
 
             <h3>How files are deleted</h3>
             <p>Dez deletes a stored file of an asset only when you tell it to:</p>
             <ul>
               <li>Point at an image and click its trash. This deletes the image and its file.</li>
+              <li>Point at a font card and click its trash. This deletes the font and its file.</li>
               <li>
                 Point at the Saved button of a player, which then shows a trash, and click it. This
                 deletes the stored file of the clip.
@@ -715,6 +726,53 @@ function onOverlayClick(event: MouseEvent) {
               it drops. It also deletes the picture copies of the text that it replaces, which are
               no assets.
             </p>
+          </section>
+
+          <!-- This page tells the user the rules of the fonts: the fonts that
+               Dez ships (their cards come from src-tauri/fonts/manifest.json,
+               src/view/help/shippedFontCards.ts), and the fonts of the user
+               (src/model/chat/fontTags.ts, src/view/editor/imageInsert.ts).
+               A change to one of those rules must change this text too. -->
+          <section v-if="page === 'fonts'" class="help-page help-page--fonts">
+            <p>
+              Dez comes with the fonts below. A model draws text with them in a video clip (the Dez
+              tool <code>video</code>), on the canvas of the code that it runs (<code>js_eval</code>
+              and script apps), and in a Wanim scene. These programs can use no font that your
+              system has installed. The fonts have their own licenses: see the
+              <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>
+              page.
+            </p>
+
+            <h3>Your own fonts</h3>
+            <p>
+              Paste or drop a font file ({{ FONT_FILE_ENDINGS_TEXT }}, at most
+              {{ MAX_FONT_FILE_SIZE }}) into a message. Dez checks the bytes of the file first: it
+              adds only one TrueType or OpenType font, not a font collection (.ttc) or a web font
+              (.woff, .woff2). For another file, Dez shows a message and adds nothing. Dez always
+              copies the font into <code>{{ STORED_FONT_FOLDER }}</code> in the Dez folder, so your
+              own file can move or go.
+            </p>
+            <p>
+              The font gets an id, as an image does, and the name that the font itself tells, not
+              the name of its file. Its card shows a line of the font; point at the card to see its
+              id and its facts. The magnifier of the card shows the whole font, and the trash
+              deletes the font and its file.
+            </p>
+            <p>
+              To use your font, name it by its id, for example: <code>Write the title of @a in
+              @c</code>. A model gets the id, the type, and the name of the font, never its path.
+              It can draw text with the font in a video clip, in the code of <code>js_eval</code>,
+              and in a script app (<code>apps invoke</code>). A UI app takes no font. An incognito
+              tab takes a font too, but its model has no Dez tools to use it.
+            </p>
+
+            <h3>The fonts that come with Dez</h3>
+            <p>
+              Under each card: the name of the font, its file name (the name that a model gives to
+              use it), and its scripts. Point at a card to see its facts; the magnifier shows the
+              whole font.
+            </p>
+            <ShippedFonts v-if="modal" :cover="modal" />
           </section>
 
           <!-- This page tells the user the rules of the apps and of the code
@@ -948,8 +1006,8 @@ function onOverlayClick(event: MouseEvent) {
               that draw with skia-canvas or write files. The code of <code>js_eval</code> can always
               import skia-canvas, and a script app only when its <code>{{ MANIFEST_FILE }}</code> asks
               for it. Wanim draws on a canvas of skia-canvas. The canvas draws text with the fonts that
-              come with Dez and the font files of the work folder: the run sees no other font of your
-              computer. No code loads a library from the internet. The
+              come with Dez, the fonts of the inputs of the run, and the font files of the work folder:
+              the run sees no other font of your computer. No code loads a library from the internet. The
               <button type="button" class="help-link" @click="page = 'thanks'">Thank You</button>
               page names the projects of the libraries.
             </p>
@@ -1344,8 +1402,9 @@ function onOverlayClick(event: MouseEvent) {
               Dez comes with fonts for the text that the Dez tool <code>video</code> and the code
               that a model runs (<code>js_eval</code> and script apps) draw on images and clips, as
               these programs can use no font that your system has installed. The fonts have their
-              own licenses, and Dez ships the license of each project with its fonts. They come
-              from these projects:
+              own licenses, and Dez ships the license of each project with its fonts. The
+              <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button> page
+              shows each font. They come from these projects:
             </p>
             <ul>
               <li v-for="source in FONT_SOURCES" :key="source.repository">
@@ -1385,6 +1444,12 @@ function onOverlayClick(event: MouseEvent) {
   display: flex;
   flex-direction: column;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+/* The panel takes the keyboard only from a script (the close of the zoom
+   of a font card), so it shows no ring. */
+.help-modal:focus {
+  outline: none;
 }
 
 .help-header {

@@ -2,18 +2,18 @@ import sbp from '@sbp/sbp'
 import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { fontExport } from '../../model/chat/assetExport'
-import { fontPreviewSvg, type FontPreview, type FontPreviewPart, type FontPreviewResult } from '../../model/chat/fontPreviews'
+import { fontPreviewSvg, type FontPreview, type FontPreviewPart, type FontPreviewResult, type FontPreviewSource } from '../../model/chat/fontPreviews'
 import { findFontTags, fontExtension, type FontTag, type FontTagData, type FontType, type StoredFontFacts } from '../../model/chat/fontTags'
 import { assetFactsText } from '../assetFacts'
 import { assetIcon } from '../assetIcons'
 import { FONT_CARD_HEIGHT_PX, FONT_CARD_PADDING_PX, editorSizePx } from '../thread/cmEditor'
-import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type OverlayAssetKey } from './assetOverlay'
+import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, zoomIcon, type AssetMenu, type OverlayAssetKey } from './assetOverlay'
 import { selectedAssetLook } from './assetSelection'
 import { compactionBlockEnd } from './compactionBlock'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
 import { syncDomSelection } from './focus'
 import { hiddenAssetLines } from './hiddenAssets'
-import { openImageZoom, zoomFollow } from './imageZoom'
+import { openImageZoom, zoomFollow, type ZoomRequest } from './imageZoom'
 import { linesRemovalRange } from './images'
 import { lineBlocks, sectionRolesChanged, shownSectionTags } from './lineBlocks'
 import { followShownRange, pendingRanges, type DocRange } from './pendingRanges'
@@ -26,6 +26,10 @@ import { trashIcon } from './svgIcon'
 // card has the toolbar of an image (assetOverlay.ts): the id, the name, and
 // the facts of the font, a magnifier that shows its specimen in the zoom
 // (imageZoom.ts), and a trash. A context click shows the asset menu.
+//
+// The Fonts page of Help (view/help/shippedFontCards.ts) shows the fonts
+// that Dez ships with the same card (`createShippedFontCard`), which has no
+// id, no trash, and no menu. One builder (`buildFontCard`) draws both.
 
 /** A font tag with no doc offsets: what a card shows. */
 export function fontTagData({ id, type, src, name, other }: FontTagData): FontTagData {
@@ -59,8 +63,14 @@ async function readFileSize(src: string): Promise<number | null | undefined> {
   }
 }
 
-function factsText(type: FontType, src: string | null): string {
-  return assetFactsText({ extension: fontExtension(type), bytes: src === null ? null : fileSizes.get(src) ?? null })
+// The facts text of a font card: the format, and the file size when it is
+// known.
+function factsText(extension: string, bytes: number | null): string {
+  return assetFactsText({ extension, bytes })
+}
+
+function storedFactsText(type: FontType, src: string | null): string {
+  return factsText(fontExtension(type), src === null ? null : fileSizes.get(src) ?? null)
 }
 
 /** A part of a preview as a picture for a CSS mask (`.dez-font__glyphs`,
@@ -109,7 +119,8 @@ function sampleNote(text: string): HTMLSpanElement {
   return note
 }
 
-/** The tooltip of the name of a font: a long name is cut in the toolbar. */
+/** The tooltip of the name of a stored font: a long name is cut in the
+ *  toolbar. */
 function nameTooltip(name: string | null): HTMLElement {
   return name === null
     ? tooltipContent('Font', 'The font file gives no name.')
@@ -135,53 +146,64 @@ function drawnFontCard(view: EditorView, src: string, id: string): HTMLElement |
   return root?.querySelector<HTMLElement>('.dez-font__card') ?? null
 }
 
-/** The magnifier (`overlayButton`) of the card `card` of a font with the
- *  preview `preview`: shows the specimen of the font as large as the
- *  conversation view (imageZoom.ts). The zoom gives the keyboard back to
- *  the editor on close. Its tooltip is `zoomTooltip`. */
-function zoomButton(view: EditorView, card: HTMLElement, id: string, src: string, name: string, preview: FontPreview): HTMLButtonElement {
-  return overlayButton(view, 'dez-image__zoom', 'Zoom font', zoomIcon(), () => {
-    const { url, width, height } = previewMask(preview, 'specimen')
-    openImageZoom(view, {
-      tabId: sbp('dez.model/tabs/activeId') as string,
-      path: src,
-      id,
-      content: { kind: 'font', url, width, height, name },
-      menu: { file: src, export: fontExport(src, id) },
-      shownIn: (state) => renderedFonts(state).some((tag) => tag.src === src && tag.id === id),
-      // CodeMirror draws the card again after a rebuild of the tab.
-      findSource: () => card.isConnected ? card : drawnFontCard(view, src, id),
-    })
-  })
-}
-
-/** The magnifier's tooltip. */
-function zoomTooltip(): HTMLElement {
+/** The magnifier's tooltip; `area` is what the zoom covers. */
+function zoomTooltip(area: string): HTMLElement {
   return tooltipContent(
     'Zoom',
-    'Shows the font as large as the conversation view: a pangram in lower and upper case, the digits, and common signs, or the characters of the font when it has no Latin letters. Press Escape or click next to it to close it.',
+    `Shows the font as large as ${area}: a pangram in lower and upper case, the digits, and common signs, or the characters of the font when it has no Latin letters. Press Escape or click next to it to close it.`,
   )
 }
 
-/** Draws the card of a font (`.dez-font` in `dezTheme`): the font symbol,
- *  and the sample line of the font, with a toolbar that shows while the
- *  pointer is over the card: the id badge, the name of the font (or "Font"
- *  when its file gives none), its facts (format and file size), a
- *  magnifier that shows its specimen (`zoomButton`; only on a card with a
- *  sample), and a trash that deletes it (`deleteFont`). The card states
- *  (`data-state`) are `pending` while Dez makes the sample, `ready`,
+/** The parts in which the card of a stored font (`createFontCard`) and
+ *  the card of a font that Dez ships (`createShippedFontCard`) differ. */
+interface FontCardOptions {
+  /** The id of the badge; null for a card with no badge. */
+  id: string | null
+  /** The name of the font; null for a font that tells none ("Font"). */
+  name: string | null
+  nameTooltip: () => HTMLElement
+  /** The facts text at the start. */
+  facts: string
+  /** The font of the sample, and the zoom of its magnifier (all but the
+   *  content) for the drawn card `card`; null for a missing font. */
+  sample: { source: FontPreviewSource, zoom: (card: HTMLElement) => Omit<ZoomRequest, 'content'> } | null
+  /** The key of the tooltips (`OverlayAssetKey`). */
+  tooltipKey: OverlayAssetKey
+  /** Where the font is in the doc now; with none, the DOM of the card
+   *  tells (`FontWidget`). */
+  place?: AssetPlace
+  /** What the zoom covers, for the tooltip of the magnifier. */
+  zoomArea: string
+  /** The trash: what it does at the place of the font, and its tooltip
+   *  for a missing font or not; null for a card with no trash. */
+  trash: { run: (from: number) => void, tooltip: (missing: boolean) => HTMLElement } | null
+  /** The asset menu of a context click, for a missing font or not; null
+   *  for a card with no menu. */
+  menu: ((missing: boolean) => AssetMenu) | null
+}
+
+/** A drawn card, and what its stored font changes in it later. */
+interface FontCard {
+  root: HTMLElement
+  /** The facts of the toolbar. */
+  facts: HTMLElement
+  showMissing: () => void
+  isMissing: () => boolean
+}
+
+/** Draws a font card (`.dez-font` in `dezTheme`): the font symbol, and the
+ *  sample line of the font, with a toolbar that shows while the pointer is
+ *  over the card: the id badge, the name of the font (or "Font" when it
+ *  tells none), its facts (format and file size), a magnifier that shows
+ *  its specimen (only on a card with a sample), and a trash. The card
+ *  states (`data-state`) are `pending` while Dez makes the sample, `ready`,
  *  `failed` ("No preview: <name>", with the reason in a tooltip), and
- *  `missing` ("Font not found: <name>": no file at `src`, or no `src`); a
- *  font with no name has the plain texts. A missing font has
- *  no facts, and its menu items are disabled.
- *
- *  `place` tells where the tag of the font is in the doc now, for the trash
- *  and the tooltips. With none, the card is drawn in place of its tag, and
- *  its DOM tells (`FontWidget`). A panel or a preview box gives the place
- *  of the font that it shows. */
-export function createFontCard(view: EditorView, { id, type, src, name }: FontTagData, place?: AssetPlace): HTMLElement {
+ *  `missing` ("Font not found: <name>"); a font with no name has the plain
+ *  texts. A missing font has no facts. */
+function buildFontCard(view: EditorView, options: FontCardOptions): FontCard {
+  const { id, name, tooltipKey } = options
   const root = span('dez-font')
-  const placeNow = place ?? (() => view.contentDOM.contains(root) ? view.posAtDOM(root) : null)
+  const placeNow = options.place ?? (() => view.contentDOM.contains(root) ? view.posAtDOM(root) : null)
   noteDrawnAsset(root, placeNow)
   // A press on the card moves no caret and takes no focus, as on an app
   // card: the editor keeps its selection.
@@ -193,24 +215,31 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
   // The toolbar: the info pill and the actions pill, in the row of an
   // image's toolbar (`.dez-image__overlay-row` in `dezTheme`).
   const info = span('dez-image__overlay dez-image__info')
-  const badge = idBadge('font', id)
-  addTooltip(view, fontTooltipKey, placeNow, badge, () => idTooltip('font', id))
+  if (id !== null) {
+    const badge = idBadge('font', id)
+    addTooltip(view, tooltipKey, placeNow, badge, () => idTooltip('font', id))
+    info.append(badge)
+  }
   const nameItem = span('dez-image__name')
   const nameText = span('dez-image__name-text')
   const shownName = name ?? 'Font'
   nameText.textContent = shownName
   nameItem.append(nameText)
-  addTooltip(view, fontTooltipKey, placeNow, nameItem, () => nameTooltip(name))
+  addTooltip(view, tooltipKey, placeNow, nameItem, options.nameTooltip)
   const facts = span('dez-image__facts')
-  facts.textContent = factsText(type, src)
-  info.append(badge, nameItem, facts)
+  facts.textContent = options.facts
+  info.append(nameItem, facts)
   const actions = span('dez-image__overlay dez-image__actions')
-  const trash = overlayButton(view, 'dez-image__trash', 'Delete font', trashIcon(), () => {
-    const from = placeNow()
-    if (from !== null) void deleteFont(view, from, src)
-  })
-  addTooltip(view, fontTooltipKey, placeNow, trash, () => trashTooltip(card.dataset.state === 'missing'))
-  actions.append(trash)
+  const isMissing = (): boolean => card.dataset.state === 'missing'
+  const { trash } = options
+  if (trash) {
+    const button = overlayButton(view, 'dez-image__trash', 'Delete font', trashIcon(), () => {
+      const from = placeNow()
+      if (from !== null) trash.run(from)
+    })
+    addTooltip(view, tooltipKey, placeNow, button, () => trash.tooltip(isMissing()))
+    actions.append(button)
+  }
   const slot = span('dez-image__info-slot')
   slot.append(info)
   const row = span('dez-image__overlay-row')
@@ -236,7 +265,7 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
       sample.replaceChildren(glyphs)
     } else if (state.kind === 'failed') {
       const note = sampleNote(name === null ? 'No preview' : `No preview: ${name}`)
-      addTooltip(view, fontTooltipKey, placeNow, note, () => tooltipContent('No preview', state.reason))
+      addTooltip(view, tooltipKey, placeNow, note, () => tooltipContent('No preview', state.reason))
       sample.replaceChildren(note)
     } else if (state.kind === 'missing') {
       facts.remove()
@@ -245,28 +274,122 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
       sample.replaceChildren()
     }
   }
-  const missing = (): boolean => card.dataset.state === 'missing'
-  if (src === null) {
+  const { sample: sampleFont } = options
+  if (sampleFont === null) {
     showSample({ kind: 'missing' })
   } else {
     showSample({ kind: 'pending' })
-    if (!fileSizes.has(src)) {
-      void readFileSize(src).then((bytes) => {
-        if (bytes === null) showSample({ kind: 'missing' })
-        else if (bytes !== undefined && !missing()) facts.textContent = factsText(type, src)
-      })
-    }
-    void (sbp('dez.controller/fonts/preview', src) as Promise<FontPreviewResult>).then((result) => {
-      if (missing()) return
+    void (sbp('dez.controller/fonts/preview', sampleFont.source) as Promise<FontPreviewResult>).then((result) => {
+      if (isMissing()) return
       showSample(result)
       if (result.kind !== 'ready') return
-      zoom = zoomButton(view, card, id, src, shownName, result.preview)
-      addTooltip(view, fontTooltipKey, placeNow, zoom, zoomTooltip)
+      const { preview } = result
+      zoom = overlayButton(view, 'dez-image__zoom', 'Zoom font', zoomIcon(), () => {
+        const { url, width, height } = previewMask(preview, 'specimen')
+        openImageZoom(view, { ...sampleFont.zoom(card), content: { kind: 'font', url, width, height, name: shownName } })
+      })
+      addTooltip(view, tooltipKey, placeNow, zoom, () => zoomTooltip(options.zoomArea))
       actions.prepend(zoom)
     })
   }
-  addAssetMenu(view, root, () => src === null || missing() ? { file: null, export: null } : { file: src, export: fontExport(src, id) })
-  return root
+  const { menu } = options
+  if (menu) addAssetMenu(view, root, () => menu(isMissing()))
+  return { root, facts, showMissing: () => showSample({ kind: 'missing' }), isMissing }
+}
+
+/** Draws the card of a stored font (`buildFontCard`): its id badge, the
+ *  name of its tag, the facts of its file, a magnifier that shows its
+ *  specimen as large as the conversation view (the zoom gives the keyboard
+ *  back to the editor on close), a trash that deletes it (`deleteFont`),
+ *  and the asset menu. A font is missing when no file is at `src`, or it
+ *  has no `src`; its menu items are then disabled.
+ *
+ *  `place` tells where the tag of the font is in the doc now, for the trash
+ *  and the tooltips. With none, the card is drawn in place of its tag, and
+ *  its DOM tells (`FontWidget`). A panel or a preview box gives the place
+ *  of the font that it shows. */
+export function createFontCard(view: EditorView, { id, type, src, name }: FontTagData, place?: AssetPlace): HTMLElement {
+  const card = buildFontCard(view, {
+    id,
+    name,
+    nameTooltip: () => nameTooltip(name),
+    facts: storedFactsText(type, src),
+    sample: src === null ? null : {
+      source: { kind: 'stored', src },
+      zoom: (drawn) => ({
+        tabId: sbp('dez.model/tabs/activeId') as string,
+        path: src,
+        id,
+        menu: { file: src, export: fontExport(src, id) },
+        shownIn: (state) => renderedFonts(state).some((tag) => tag.src === src && tag.id === id),
+        // CodeMirror draws the card again after a rebuild of the tab.
+        findSource: () => drawn.isConnected ? drawn : drawnFontCard(view, src, id),
+      }),
+    },
+    tooltipKey: fontTooltipKey,
+    place,
+    zoomArea: 'the conversation view',
+    trash: { run: (from) => void deleteFont(view, from, src), tooltip: trashTooltip },
+    menu: (missing) => src === null || missing ? { file: null, export: null } : { file: src, export: fontExport(src, id) },
+  })
+  if (src !== null && !fileSizes.has(src)) {
+    void readFileSize(src).then((bytes) => {
+      if (bytes === null) card.showMissing()
+      else if (bytes !== undefined && !card.isMissing()) card.facts.textContent = storedFactsText(type, src)
+    })
+  }
+  return card.root
+}
+
+/** A font that Dez ships, as its card shows it: an entry of
+ *  `src-tauri/fonts/manifest.json`. */
+export interface ShippedFontCardData {
+  /** The file name, the key of the manifest. */
+  file: string
+  family: string
+  style: string
+  /** The size of the file in bytes. */
+  size: number
+}
+
+/** The name of a font that Dez ships on its card: the family, then the
+ *  style when it is not "Regular". A light or a black face has a family of
+ *  its own, as "Noto Sans Light", and the style "Regular". */
+export function shippedFontName(family: string, style: string): string {
+  return style === 'Regular' ? family : `${family} ${style}`
+}
+
+/** Draws the card of a font that Dez ships (`buildFontCard`), on the Fonts
+ *  page of Help: no id badge, no trash, and no asset menu. Its facts are
+ *  those of the manifest. Its zoom covers `cover` (the Help panel), and
+ *  gives the keyboard back to it on close. A shipped font is never
+ *  missing: one that Dez cannot find gets `failed`. */
+export function createShippedFontCard(view: EditorView, { file, family, style, size }: ShippedFontCardData, options: { tooltipKey: OverlayAssetKey, place: AssetPlace, cover: HTMLElement }): HTMLElement {
+  const name = shippedFontName(family, style)
+  return buildFontCard(view, {
+    id: null,
+    name,
+    nameTooltip: () => tooltipContent(name, `The font file ${file}, which Dez ships.`),
+    facts: factsText(file.slice(file.lastIndexOf('.') + 1), size),
+    sample: {
+      source: { kind: 'shipped', file },
+      zoom: (card) => ({
+        tabId: null,
+        path: file,
+        id: null,
+        menu: null,
+        cover: options.cover,
+        // The cards of Help never change.
+        shownIn: () => true,
+        findSource: () => card.isConnected ? card : null,
+      }),
+    },
+    tooltipKey: options.tooltipKey,
+    place: options.place,
+    zoomArea: 'the Help panel',
+    trash: null,
+    menu: null,
+  }).root
 }
 
 /** A font card in place of its tag (`createFontCard`). */

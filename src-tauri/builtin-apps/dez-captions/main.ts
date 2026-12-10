@@ -411,7 +411,7 @@ export const timesFile = (body: string) => body.match(/\/work\/(transcript-[^\s,
 function fontPath(dez: any, spec: unknown): string {
   const shipped = dez.fonts.find((f: any) => f.file === spec)
   if (shipped) return shipped.path
-  if (typeof spec !== 'string' || !spec.startsWith('/work/')) throw new RangeError(`${APP}: the font ${JSON.stringify(spec)} is neither the file name of a shipped font (such as "Montserrat-Black.otf") nor a font file in /work/ (such as "/work/data-1.ttf").`)
+  if (typeof spec !== 'string' || !spec.startsWith('/work/')) throw new RangeError(`${APP}: the font ${JSON.stringify(spec)} is neither the file name of a shipped font (such as "Montserrat-Black.otf") nor a font file in /work/ (such as "/work/title.ttf").`)
   return workFile(dez.workFolder, spec).path
 }
 
@@ -530,7 +530,7 @@ export default async function main(p: Record<string, any>, dez: any) {
   }
   // a wrong or missing font fails here, before the paid transcription (a shipped font is a file)
   if (!(await stat(fontPath(dez, o.font)).then((s) => s.isFile(), () => false))) {
-    throw new RangeError(`${APP}: the font ${JSON.stringify(o.font)} is no file in /work/: give a font file that is there (such as "/work/data-1.ttf") or the file name of a shipped font (such as "Montserrat-Black.otf").`)
+    throw new RangeError(`${APP}: the font ${JSON.stringify(o.font)} is no file in /work/: give a font file that is there (such as "/work/title.ttf") or the file name of a shipped font (such as "Montserrat-Black.otf").`)
   }
   const dir = `${dez.workFolder}/captions`
   await mkdir(dir, { recursive: true })

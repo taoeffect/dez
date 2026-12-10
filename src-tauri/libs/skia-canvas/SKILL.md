@@ -39,20 +39,21 @@ export default async function main(parameters, dez) {
 ```
 
 - Make each canvas with `{ gpu: false }`: the run has no GPU.
-- The run sees no font of the computer, only the shipped fonts and the font files of the work folder. A canvas
-  draws no text before `useShippedFonts(dez.fonts)` of `dez-media/canvas`. It gives the shipped families as one list
-  for `ctx.font`, which draws each script that the fonts cover. One family of `dez.fonts` alone draws only its own
-  scripts.
+- The run sees no font of the computer, only the shipped fonts, the fonts of its inputs, and the font files of the
+  work folder. A canvas draws no text before `useShippedFonts(dez.fonts)` of `dez-media/canvas`. It gives the shipped
+  families as one list for `ctx.font`, which draws each script that the fonts cover. One family of `dez.fonts` alone
+  draws only its own scripts.
 - The list leaves out the poster fonts (`display: true` in `dez.fonts`: Anton, Bebas Neue, Montserrat ExtraBold,
   Montserrat Black). A text draws with one only when it names it first:
   ``ctx.font = `96px "Bebas Neue", ${families}` ``.
 - Each entry of `dez.fonts` has the `family` and the `weight` of its face. A light, condensed, extra-bold, or black
   face has a family of its own: ``ctx.font = `48px "Noto Sans Light", ${families}` ``, `"Montserrat Black"`. `bold`
   takes the bold face of a family that has one.
-- A font file that the user added is in the work folder, as `/work/data-1.ttf`. Load it with `FontLibrary` of
-  `skia-canvas` (``FontLibrary.use("My Font", `${dez.workFolder}/data-1.ttf`)``), and name it first:
+- A font that the user added is an asset with an id, as `@c`. Name its id in the `inputs` of the run: its copy is in
+  `dez.inputs` (kind `font`). Load it with `FontLibrary` of `skia-canvas`
+  (``FontLibrary.use("My Font", dez.inputs.find((input) => input.kind === "font").path)``), and name it first:
   ``ctx.font = `48px "My Font", ${families}` ``. Its own family name does not matter: the first argument is the
-  family of `ctx.font`.
+  family of `ctx.font`. A font file of the work folder loads the same way, by its path.
 - `loadImage(path)` reads an image file: an input copy (`dez.inputs[i].path`) or a file of the work folder.
 - `await canvas.toBuffer("png")` (or `"jpg"`, `"webp"`) gives the bytes of a file. Dez keeps the image files of
   `dez.outputFolder` as new images of the conversation.

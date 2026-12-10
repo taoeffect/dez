@@ -25,7 +25,17 @@ let descriptions: { inputs: { id: string }[] }[]
 let consoleError: MockInstance<typeof console.error>
 
 function preview(src: string): Promise<FontPreviewResult> {
-  return sbp('dez.controller/fonts/preview', src) as Promise<FontPreviewResult>
+  return sbp('dez.controller/fonts/preview', { kind: 'stored', src }) as Promise<FontPreviewResult>
+}
+
+function shippedPreview(file: string): Promise<FontPreviewResult> {
+  return sbp('dez.controller/fonts/preview', { kind: 'shipped', file }) as Promise<FontPreviewResult>
+}
+
+// The reason of a shipped font that Dez cannot find, with the details
+// `details`.
+function notFound(details: string): FontPreviewResult {
+  return { kind: 'failed', reason: `Dez cannot find this font, which it ships with the app: the install of Dez lacks its fonts. Install Dez again.\n\nDetails: ${details}` }
 }
 
 // The stored font file of the `src` of a font tag of this Dez folder.
@@ -207,6 +217,59 @@ describe('dez.controller/fonts/preview', () => {
     expect(await Promise.all(srcs.map(preview))).toStrictEqual([{ kind: 'failed', reason: expect.stringMatching(reason) }, { kind: 'failed', reason: expect.stringMatching(reason) }])
     expect(srcs.map(keptPreviewOf)).toStrictEqual([undefined, undefined])
     expect(consoleError).toHaveBeenCalled()
+  })
+})
+
+// Each test takes shipped fonts that no test before it took: the previews
+// of the module stay from one test to the next.
+describe('dez.controller/fonts/preview of a shipped font', () => {
+  it('runs the copy of its resource file, in one run with a stored font, and keeps the preview in memory only', async () => {
+    const [src] = newFonts(1)
+    storeFonts([src])
+
+    expect(await Promise.all([shippedPreview('NotoSans-Regular.ttf'), preview(src), shippedPreview('Montserrat-Black.otf')])).toStrictEqual([READY, READY, READY])
+
+    // The stored font joins the run after its look for a kept preview.
+    expect(native.runs.map(({ run }) => run.inputs)).toStrictEqual([[
+      { name: 'f1.ttf', source: `${RESOURCE_DIR}/fonts/NotoSans-Regular.ttf` },
+      { name: 'f2.otf', source: `${RESOURCE_DIR}/fonts/Montserrat-Black.otf` },
+      { name: 'f3.ttf', source: src },
+    ]])
+    // Only the stored font has a kept preview, and only it was looked for.
+    const cacheReads = native.listedTrees.filter(({ root }) => root === 'cache').map(({ path }) => path)
+    expect(cacheReads.filter((path) => path.startsWith('font-previews/'))).toStrictEqual([fontPreviewCachePath(fileOf(src))])
+    expect([...cache.keys()]).toStrictEqual([fontPreviewCachePath(fileOf(src))])
+
+    // A second request of the session runs nothing.
+    expect(await shippedPreview('NotoSans-Regular.ttf')).toStrictEqual(READY)
+    expect(native.runs).toHaveLength(1)
+  })
+
+  it('fails a shipped font that Dez cannot find, runs the others, and runs it no more in the session', async () => {
+    native.fileSize = (path) => (path === `${RESOURCE_DIR}/fonts/Anton-Regular.ttf` ? null : 10)
+    native.resourcePath = (relative) => {
+      if (relative === 'fonts/BebasNeue-Regular.ttf') throw new Error('Failed to find the resource folder')
+      return `${RESOURCE_DIR}/${relative}`
+    }
+
+    expect(await Promise.all(['Anton-Regular.ttf', 'BebasNeue-Regular.ttf', 'JetBrainsMono-Bold.ttf'].map(shippedPreview))).toStrictEqual([
+      notFound('The install of Dez has no file fonts/Anton-Regular.ttf.'),
+      notFound('The install of Dez has no file fonts/BebasNeue-Regular.ttf.'),
+      READY,
+    ])
+    expect(native.runs.map(({ run }) => run.inputs)).toStrictEqual([[{ name: 'f1.ttf', source: `${RESOURCE_DIR}/fonts/JetBrainsMono-Bold.ttf` }]])
+    expect(consoleError).toHaveBeenCalled()
+
+    expect(await shippedPreview('Anton-Regular.ttf')).toStrictEqual(notFound('The install of Dez has no file fonts/Anton-Regular.ttf.'))
+    expect(native.runs).toHaveLength(1)
+  })
+
+  it('runs no font whose name is no font of the manifest', async () => {
+    expect(await Promise.all(['../secret.ttf', 'NotoSans-Regular.woff'].map(shippedPreview))).toStrictEqual([
+      notFound('The install of Dez has no font ../secret.ttf.'),
+      notFound('The install of Dez has no font NotoSans-Regular.woff.'),
+    ])
+    expect(native.runs).toStrictEqual([])
   })
 })
 

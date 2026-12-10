@@ -126,7 +126,8 @@ into the frame sequence `<name>.frames`, which Dez encodes into one clip after t
 - `fonts`: font files that Wanim tries before the shipped fonts: each the path of a file, or a face
   `{ path, family, weight, fallback }`. The family and the weight are those of the file by default; a face with
   `fallback: false` draws only text that names its family, as `new W.Text("Hi", { font: "My Font" })`. A font
-  file that the user added is in the work folder: ``fonts: [`${dez.workFolder}/data-1.ttf`]``.
+  that the user added comes as an input of the run (its id in `inputs`):
+  ``fonts: [dez.inputs.find((input) => input.kind === "font").path]``.
 
 It sets the fonts of Wanim (each font of `dez.fonts`, with its family and its weight) and loads MathJax before the
 scene, so make each `Text` and each `MathTex` in `construct`: a `Text` that the code makes before `renderScene` runs

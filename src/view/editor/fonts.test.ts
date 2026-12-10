@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactionBlockText } from '../../model/chat/compaction'
 import type { Role } from '../../model/chat/types'
 import { compactionChipData } from './compactionChip'
-import { deleteFont, renderedFonts, shownFontAt } from './fonts'
+import { deleteFont, renderedFonts, shippedFontName, shownFontAt } from './fonts'
 import { applyEdits, conversationEdits, createState, FONT_SRC, fontTag, joinSections, keptFont, longConversation, placeOf, runCommand, sameAsNewState } from './testing'
 
 interface ConfirmCall {
@@ -233,5 +233,14 @@ describe('deleteFont (the font trash)', () => {
       expect(toasts).toEqual([expect.objectContaining({ title: 'Font not deleted', variant: 'warning' })])
       activeTabId = 'tab-1'
     }
+  })
+})
+
+describe('shippedFontName', () => {
+  it('adds the style to the family, but not "Regular": a light or a black face is a family of its own', () => {
+    expect(shippedFontName('Noto Sans', 'Regular')).toBe('Noto Sans')
+    expect(shippedFontName('Noto Sans', 'Bold')).toBe('Noto Sans Bold')
+    expect(shippedFontName('Noto Sans Light', 'Regular')).toBe('Noto Sans Light')
+    expect(shippedFontName('Noto Sans ExtraCondensed', 'Bold')).toBe('Noto Sans ExtraCondensed Bold')
   })
 })
