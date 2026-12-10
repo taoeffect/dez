@@ -71,7 +71,7 @@ import { pasteMentions, recordCopy } from '../editor/mentionPaste'
 import { focusKeepingScrollOnMouseDown } from '../editor/focus'
 import { activeFindQuery, findState } from '../editor/findState'
 import { applyCostChanges, costReset, tabCostSource } from '../editor/costReset'
-import { goneJobStarts } from '../editor/jobStartEdits'
+import { goneJobStarts, hasUserEdit } from '../editor/jobStartEdits'
 import { replyLock, replyLocked, selectionStep, setReplyLock } from '../editor/replyLock'
 import { isModalOpen } from '../composables/useKeyboardShortcuts'
 import { putViewTop, readViewPlace, showViewPlace } from '../editor/viewPlace'
@@ -981,9 +981,10 @@ function buildState(carried?: CarriedState): EditorState {
             else schedulePersistTab(tabId)
             // After the sync, as the check reads the sections of the store:
             // an edit of the user that took out the start of an open job
-            // asks whether to end the job (controller/goneJobs.ts). A tab
-            // with no open job reads no start.
-            if ((sbp('dez.model/openJobs/get', viewConversationId) as ConversationJobs | null)?.jobs) {
+            // asks whether to end the job (controller/goneJobs.ts). Only an
+            // edit of the user reads the open jobs (a copy), not each stream
+            // frame; a tab with no open job reads no start.
+            if (hasUserEdit(update.transactions) && (sbp('dez.model/openJobs/get', viewConversationId) as ConversationJobs | null)?.jobs) {
               const gone = goneJobStarts(update)
               if (gone.length > 0) {
                 (sbp('dez.controller/jobs/checkGone', tabId, gone) as Promise<void>).catch((error: unknown) => {
