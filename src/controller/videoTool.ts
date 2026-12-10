@@ -325,7 +325,7 @@ export function runFfmpegJob(call: FfmpegCall, signal: AbortSignal, report: (sta
     const listed = await sbp('dez.native/listAppFiles', folder, 'cache') as AppFileEntry[]
     const inputNames = new Set([...call.inputs.map((input) => input.name), ...call.textFiles.map((file) => file.name)])
     if (call.saveTo !== null) {
-      const files = savedOutputFiles(listed, inputNames)
+      const files = savedOutputFiles(listed, inputNames, call.saveTo)
       return savedOutcome(ffmpegSaveResult(call.saveTo, call, end, files, log, output), folder, call.saveTo, files.names)
     }
     const files = outputFiles(listed, inputNames)

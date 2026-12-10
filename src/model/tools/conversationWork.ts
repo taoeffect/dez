@@ -42,10 +42,15 @@ export const COMPACTION_HISTORY_VIRTUAL_FOLDER = `${WORK_VIRTUAL_ROOT}/${COMPACT
 /** Whether the path `virtual`, as a model writes it, is the folder of the
  *  compaction history or a path in it. The Dez tools that change files
  *  refuse such a path (`checkChangeable` in appsTool.ts, the `save_to` of
- *  `video ffmpeg` and of the alias subcommands): the history is the text
- *  of the conversation as it was. */
+ *  `video ffmpeg` and of the alias subcommands, and a new file of a
+ *  `video ffmpeg` run that moves into `/work`): the history is the text of
+ *  the conversation as it was. */
 export function isCompactionHistoryPath(virtual: string): boolean {
-  return virtual === COMPACTION_HISTORY_VIRTUAL_FOLDER || virtual.startsWith(`${COMPACTION_HISTORY_VIRTUAL_FOLDER}/`)
+  // The default macOS file system ignores case: /work/Compaction-History is
+  // the same folder there. On Linux this also refuses a folder whose name
+  // differs from the history only in case.
+  const path = virtual.toLowerCase()
+  return path === COMPACTION_HISTORY_VIRTUAL_FOLDER || path.startsWith(`${COMPACTION_HISTORY_VIRTUAL_FOLDER}/`)
 }
 
 /** What the folder of the compaction history holds, for the texts that

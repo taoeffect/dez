@@ -3,6 +3,7 @@ import { MAX_SAVED_CLIP_BYTES } from '../chat/mediaFiles'
 import { mediaTagText } from '../chat/mediaTags'
 import type { Section } from '../chat/types'
 import { reply, user } from '../streams/testing'
+import { appsPath } from './appsTool'
 import { CONVERSATION, CONVERSATION_ID, FILM, FOCO, FONT_CONVERSATION, OPUS, PLAN, probeOutput, RED, refusal, SKY, SONG, videoContext, VP9, WEBM } from './testing'
 import type { ToolArguments } from './types'
 import { SHIPPED_FONTS } from './videoFonts'
@@ -509,6 +510,8 @@ describe('ffmpegCall', () => {
     ['/work/out.MP4', 'looks like the name of a file'],
     ['/work/compaction-history', 'holds the text of this conversation before each of its compactions, and no call saves a file there.'],
     ['/work/compaction-history/frames/', 'holds the text of this conversation before each of its compactions, and no call saves a file there.'],
+    // The default macOS file system ignores case: the same folder there.
+    ['/work/Compaction-History/frames', 'holds the text of this conversation before each of its compactions, and no call saves a file there.'],
   ])('refuses the save_to %j', (saveTo, cause) => {
     const message = refusal(() => ffmpegCall({ arguments: '-i @c -vf fps=1 f%04d.png', save_to: saveTo }, videoContext(CONVERSATION)))
 
@@ -765,6 +768,8 @@ describe('outputFiles', () => {
 })
 
 describe('savedOutputFiles', () => {
+  const workFolder = (virtual: string) => appsPath(virtual, 'save_to', CONVERSATION_ID)
+
   it('saves every new file of any type in the order of its name, but an empty file and a name that a result could not show', () => {
     const files = [
       { name: 'c.webm', size: 900 },
@@ -776,12 +781,30 @@ describe('savedOutputFiles', () => {
       { name: 'empty.wav', size: 0 },
       { name: 'home', size: 4 },
     ]
-    const { names, notKept } = savedOutputFiles(files, new Set(['c.webm']))
+    const { names, notKept } = savedOutputFiles(files, new Set(['c.webm']), workFolder('/work'))
 
     expect(names).toStrictEqual(['big.webm', 'f2.png', 'f10.png', 'graph.svg', 'notes.txt'])
     expect(notKept).toHaveLength(2)
     expect(notKept[0]).toBe('empty.wav (it is empty)')
     expect(notKept[1]).toMatch(/^home \(/)
+  })
+
+  // A file named like the history, moved into /work, would take the path
+  // of the folder: every later compaction would then fail to make it.
+  it('does not save a file into /work with the name of the compaction history, in any case, and saves one with that name in another folder', () => {
+    const files = [
+      { name: 'compaction-history', size: 900 },
+      { name: 'Compaction-History', size: 900 },
+      { name: 'compaction-history.mp4', size: 900 },
+    ]
+    const { names, notKept } = savedOutputFiles(files, new Set(), workFolder('/work'))
+
+    expect(names).toStrictEqual(['compaction-history.mp4'])
+    expect(notKept).toStrictEqual([
+      'compaction-history (/work/compaction-history/ holds the text of this conversation before each of its compactions)',
+      'Compaction-History (/work/compaction-history/ holds the text of this conversation before each of its compactions)',
+    ])
+    expect(savedOutputFiles(files, new Set(), workFolder('/work/frames')).names).toStrictEqual(['compaction-history', 'Compaction-History', 'compaction-history.mp4'])
   })
 })
 

@@ -396,6 +396,9 @@ describe('/libs and /work', () => {
     expect(refusal(() => mvCall(args('mv', { moves: [{ from: file, to: '/work/notes.md' }] }), CONVERSATION_ID))).toBe(historyRefusal(file))
     expect(refusal(() => mvCall(args('mv', { moves: [{ from: '/work/notes.md', to: '/work/compaction-history/compaction-009.md' }] }), CONVERSATION_ID)))
       .toBe(historyRefusal('/work/compaction-history/compaction-009.md'))
+    // The default macOS file system ignores case: the same folder there.
+    expect(refusal(() => write('/work/Compaction-History/compaction-001.md'))).toBe(historyRefusal('/work/Compaction-History/compaction-001.md'))
+    expect(refusal(() => rmCall(args('rm', { paths: ['/work/COMPACTION-HISTORY'] }), CONVERSATION_ID))).toBe(historyRefusal('/work/COMPACTION-HISTORY'))
   })
 
   it('reads, lists, counts, and searches the compaction history, and changes a folder whose name only starts like it', () => {

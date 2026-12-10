@@ -1276,16 +1276,19 @@ export interface SavedFiles {
   notKept: string[]
 }
 
-/** The new files of a run (`newFiles`) that Dez saves into a folder of
- *  `/work`: a file of any type, as a script can read each one. An empty
- *  file is not saved, and nor is a file with a name that no later result
- *  could show (`HIDDEN_NAMES`). */
-export function savedOutputFiles(files: readonly WorkFile[], inputNames: ReadonlySet<string>): SavedFiles {
+/** The new files of a run (`newFiles`) that Dez saves into the folder
+ *  `saveTo` of `/work`: a file of any type, as a script can read each one.
+ *  An empty file is not saved, nor a file with a name that no later result
+ *  could show (`HIDDEN_NAMES`), nor a file that would take the path of the
+ *  compaction history (`compaction-history` in `/work`), as no Dez tool
+ *  changes it. */
+export function savedOutputFiles(files: readonly WorkFile[], inputNames: ReadonlySet<string>, saveTo: AppsPath): SavedFiles {
   const names: string[] = []
   const notKept: string[] = []
   for (const { name, size } of newFiles(files, inputNames)) {
     if (size === 0) notKept.push(`${name} (it is empty)`)
     else if (HIDDEN_NAMES.includes(name)) notKept.push(`${name} (Dez takes a path with this name for a path of the user's computer)`)
+    else if (isCompactionHistoryPath(`${saveTo.virtual}/${name}`)) notKept.push(`${name} (${COMPACTION_HISTORY_HOLDS})`)
     else names.push(name)
   }
   return { names, notKept }
