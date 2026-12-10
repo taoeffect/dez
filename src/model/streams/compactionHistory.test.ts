@@ -3,6 +3,7 @@ import { COMPACTION_MESSAGE_INTRO, compactionBlockText } from '../chat/compactio
 import { toolBlockText } from '../chat/toolBlocks'
 import type { Section } from '../chat/types'
 import { READ_MAX_CHARACTERS } from '../tools/appsTool'
+import { textOfBytes } from '../tools/lineEdits'
 import { compactionHistoryFiles, historyFileName, nextHistoryNumber, type HistoryFile } from './compactionHistory'
 import { model, reply, user } from './testing'
 
@@ -87,6 +88,14 @@ describe('compactionHistoryFiles', () => {
       'Make it red.',
       '',
     ].join('\n'))
+  })
+
+  // The `apps` tool reads and searches no file with a zero byte.
+  it('writes a zero character as U+FFFD, so that the apps tool reads the file', () => {
+    const call = toolBlockText({ id: 'call_1', name: 'js_eval', status: 'success', arguments: { code: 'header()' }, result: 'RIFF\u0000\u0000WAVE' })
+    const [file] = compactionHistoryFiles([user('u1', 'Read the header.'), reply('a1', call)], model, 1)
+
+    expect(textOfBytes(new TextEncoder().encode(file.text))).toContain('RIFF\uFFFD\uFFFDWAVE')
   })
 
   it('breaks each line that one apps read call cannot show whole, between words when it can, and never inside a character', () => {

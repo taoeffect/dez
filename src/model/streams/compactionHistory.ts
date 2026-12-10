@@ -87,6 +87,12 @@ const NOTES_HEADING = 'Notes of the compaction before'
 // The end of the heading of a message again at the start of the next part.
 const CONTINUED = ' (continued)'
 
+// The `apps` tool reads and searches no file with a zero byte
+// (`textOfBytes`, tools/lineEdits.ts), and a message can hold U+0000 (for
+// example the output of a js_eval call in a tool result). So it goes into
+// the file as U+FFFD, before `messageLines` measures the text.
+const ZERO_CHARACTER = '\u0000'
+
 /** The files of history `number` (`nextHistoryNumber`): the text of
  *  `sections`, the sections that a compaction replaces, as the request
  *  model `model` read them (see the top comment). One file when the text
@@ -125,7 +131,7 @@ function historyMessages(sections: readonly Section[], model: ModelRef): History
   return messages.flatMap((message, index) => {
     if (message.role === 'tool' || typeof message.content !== 'string') return []
     const role = index === 0 && notesFirst ? NOTES_HEADING : ROLE_HEADINGS[message.role]
-    return [{ heading: `## ${index + 1}. ${role}`, text: message.content }]
+    return [{ heading: `## ${index + 1}. ${role}`, text: message.content.replaceAll(ZERO_CHARACTER, '\uFFFD') }]
   })
 }
 
