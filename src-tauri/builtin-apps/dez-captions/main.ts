@@ -6,13 +6,15 @@
 // It is not for subtitles (lines of the speech at the bottom of the picture, a translation, a
 // long or a wide video): make those with the subtitles filter of video ffmpeg.
 //
-// Call: apps invoke dez-captions, with the video clip as its one input ("@a"). The run is one
-// job, and the end of the run ends the jobs that it started: a clip of more than about a minute
-// needs a larger timeout_seconds of the apps invoke call (default 300 s, at most 3600 s).
+// Call: apps invoke dez-captions, with the video clip as its input ("@a"), and the font of the
+// user when the captions use one ("@a @c", see font). The run is one job, and the end of the run
+// ends the jobs that it started: a clip of more than about a minute needs a larger
+// timeout_seconds of the apps invoke call (default 300 s, at most 3600 s).
 // A run that ends early keeps the transcripts of the chunks that it finished: a new run on the
 // clip, with the same router, stt_model, and max_chunk, pays only for the rest.
 //
-// Input: one video clip with speech (Dez decodes its sound at 16 kHz, see manifest.json).
+// Inputs: one video clip with speech (Dez decodes its sound at 16 kHz, see manifest.json), and
+// the font of the user that font names, if any.
 //
 // Pipeline
 // 1. Voice activity from the sound -> chunks of speech cut at pauses (<= max_chunk s).
@@ -62,10 +64,12 @@
 //                  auto_keywords (its "key" marks are the keywords), so the run calls no model
 //   stt_model      speech-to-text model: a full id ("venice/openai/whisper-large-v3") or an id
 //                  within the router ("openai/whisper-large-v3"); default: the table above
-//   font           shipped font file (default Montserrat-Black.otf, the font of the reference
-//                  video; also Montserrat-ExtraBold.otf, Anton-Regular.ttf, NotoSans-Bold.ttf...)
-//                  or a /work/*.ttf|otf path. Words with glyphs the font lacks switch the run to
-//                  a shipped Noto face that has them.
+//   font           the font of the words: the id of a font of the user, which is also an input
+//                  ("@c", with "@a @c" as the inputs; the default when the inputs have one font),
+//                  the file name of a shipped font (else the default, Montserrat-Black.otf, the
+//                  font of the reference video; also Montserrat-ExtraBold.otf, Anton-Regular.ttf,
+//                  NotoSans-Bold.ttf...), or a /work/*.ttf|otf path. Words with glyphs the font
+//                  lacks switch the run to a shipped Noto face that has them.
 //   uppercase      true
 //   color          "#FFFFFF"   normal words
 //   highlight      "#2BFF2B"   spoken word
@@ -407,11 +411,14 @@ export const modelText = (body: string) => {
 /** The name of the file in /work/ with the word times of a transcription job, from its result. */
 export const timesFile = (body: string) => body.match(/\/work\/(transcript-[^\s,]+?\.json)/)?.[1]
 
-/** The path of a font: a shipped font by its file name, or a font file in /work/. */
+/** The path of a font: a shipped font by its file name, a font input of the run by its id
+ *  ("@c"), or a font file in /work/. */
 function fontPath(dez: any, spec: unknown): string {
   const shipped = dez.fonts.find((f: any) => f.file === spec)
   if (shipped) return shipped.path
-  if (typeof spec !== 'string' || !spec.startsWith('/work/')) throw new RangeError(`${APP}: the font ${JSON.stringify(spec)} is neither the file name of a shipped font (such as "Montserrat-Black.otf") nor a font file in /work/ (such as "/work/title.ttf").`)
+  const input = dez.inputs.find((i: any) => i.kind === 'font' && `@${i.id}` === spec)
+  if (input) return input.path
+  if (typeof spec !== 'string' || !spec.startsWith('/work/')) throw new RangeError(`${APP}: the font ${JSON.stringify(spec)} is neither the file name of a shipped font (such as "Montserrat-Black.otf"), nor the id of a font input of the run (such as "@c", with "@a @c" as the inputs), nor a font file in /work/ (such as "/work/title.ttf").`)
   return workFile(dez.workFolder, spec).path
 }
 
@@ -490,8 +497,13 @@ export default async function main(p: Record<string, any>, dez: any) {
   if (p.keywords != null && !(Array.isArray(p.keywords) && p.keywords.every((k: unknown) => typeof k === 'string'))) {
     throw new RangeError(`${APP}: keywords is a list of words, as in {"keywords": ["social"]}, not ${JSON.stringify(p.keywords)}.`)
   }
-  const input = dez.inputs[0]
+  // The inputs keep the order of the call, so the font of the captions can come first ("@c @a")
+  const input = dez.inputs.find((i: any) => i.kind !== 'font')
   if (!input || input.kind !== 'video') throw new RangeError(`${APP} needs one video clip in inputs, as "@a".`)
+  const fontInputs = dez.inputs.filter((i: any) => i.kind === 'font')
+  if (p.font == null && fontInputs.length > 1) {
+    throw new RangeError(`${APP}: the inputs have ${fontInputs.length} fonts (${fontInputs.map((i: any) => `@${i.id}`).join(' ')}): name the font of the captions in "font", as {"font": "@${fontInputs[0].id}"}.`)
+  }
 
   // ---- router (required, but for a run on a words file)
   // A run on a words file calls no model: the file gives the words and their keyword marks
@@ -515,7 +527,7 @@ export default async function main(p: Record<string, any>, dez: any) {
 
   const o = {
     sttModel,
-    font: p.font ?? 'Montserrat-Black.otf',
+    font: p.font ?? (fontInputs.length ? `@${fontInputs[0].id}` : 'Montserrat-Black.otf'),
     uppercase: p.uppercase ?? true,
     color: p.color ?? '#FFFFFF', highlight: p.highlight ?? '#2BFF2B', keywordColor: p.keyword_color ?? '#FFE81A',
     keywords: (p.keywords ?? []).map((k: string) => k.toLowerCase()),
@@ -530,7 +542,7 @@ export default async function main(p: Record<string, any>, dez: any) {
   }
   // a wrong or missing font fails here, before the paid transcription (a shipped font is a file)
   if (!(await stat(fontPath(dez, o.font)).then((s) => s.isFile(), () => false))) {
-    throw new RangeError(`${APP}: the font ${JSON.stringify(o.font)} is no file in /work/: give a font file that is there (such as "/work/title.ttf") or the file name of a shipped font (such as "Montserrat-Black.otf").`)
+    throw new RangeError(`${APP}: the font ${JSON.stringify(o.font)} is no file in /work/: give a font file that is there (such as "/work/title.ttf"), the id of a font input of the run (such as "@c", with "@a @c" as the inputs), or the file name of a shipped font (such as "Montserrat-Black.otf").`)
   }
   const dir = `${dez.workFolder}/captions`
   await mkdir(dir, { recursive: true })
