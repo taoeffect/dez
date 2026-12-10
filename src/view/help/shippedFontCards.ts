@@ -121,12 +121,20 @@ const helpTheme = Prec.highest(EditorView.theme({
   },
 }))
 
+// The nearest ancestor of `element` that scrolls: the page of Help.
+function scrollerOf(element: HTMLElement): HTMLElement {
+  let node = element.parentElement
+  while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement
+  return node ?? document.documentElement
+}
+
 /** Draws the cards of the shipped fonts, in the order of
  *  `src-tauri/fonts/manifest.json`, into `parent`. The zoom of a card
- *  covers `cover` (the Help panel), and its tooltips stay inside it.
- *  Returns the destroy of the view, which also closes an open zoom of it
- *  (`zoomFollow`). */
+ *  covers `cover` (the Help panel), and its tooltips stay inside the part
+ *  of the page that shows. Returns the destroy of the view, which also
+ *  closes an open zoom of it (`zoomFollow`). */
 export function mountShippedFontCards(parent: HTMLElement, cover: HTMLElement): () => void {
+  const scroller = scrollerOf(parent)
   const doc = SHIPPED_FONTS.map((font) => font.file).join('\n')
   let from = 0
   const decorations = Decoration.set(SHIPPED_FONTS.map((font) => {
@@ -147,7 +155,20 @@ export function mountShippedFontCards(parent: HTMLElement, cover: HTMLElement): 
     EditorView.atomicRanges.of(() => decorations),
     assetOverlay(),
     zoomFollow,
-    tooltips({ tooltipSpace: () => cover.getBoundingClientRect() }),
+    // Tooltips stay across the cards and in the shown part of the page. On
+    // WebKit, CM moves a tooltip into the box of the view (position:
+    // absolute) after its first measure: the page then cuts a tooltip that
+    // goes past its top or bottom, and the width of the view limits the
+    // width of a tooltip. A wider space gives a narrow tooltip at the zoom
+    // button, at the right edge of the view.
+    tooltips({
+      tooltipSpace: (view) => {
+        const { left, right } = view.dom.getBoundingClientRect()
+        const { top, bottom } = scroller.getBoundingClientRect()
+        const gap = 8
+        return { left, right, top: top + gap, bottom: bottom - gap }
+      },
+    }),
   ]
   const view = new EditorView({ state: EditorState.create({ doc, extensions }), parent })
   return () => view.destroy()
