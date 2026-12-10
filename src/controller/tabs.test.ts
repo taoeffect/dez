@@ -12,13 +12,15 @@ import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 // their own tests (model/state/index.test.ts).
 
 // What the stubs saw, in order: the stop of the reply of a tab, the delete
-// of a conversation file, and the delete of a folder.
+// of a conversation file, the delete of a folder, and the close of a panel.
 let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
 let saveConversation: () => Promise<void>
 let toasts: { area: string, title?: string, message: string, variant?: string, duration?: number, group?: string }[] = []
 // The shows and the closes of the toasts that have a group, in order.
 let toastGroups: string[] = []
+// Whether a panel of Dez (or the image zoom) is open over the tab.
+let panelOpen = false
 let consoleError: MockInstance<typeof console.error>
 
 sbp('sbp/selectors/register', {
@@ -43,6 +45,12 @@ sbp('sbp/selectors/register', {
   'dez.ui/closeToasts' (area: string, group: string): void {
     toastGroups.push(`close ${area} ${group}`)
   },
+  'dez.ui/closeTopPanel' (): boolean {
+    if (!panelOpen) return false
+    panelOpen = false
+    events.push('close panel')
+    return true
+  },
 })
 
 function activeTab(): Tab {
@@ -63,6 +71,7 @@ beforeEach(() => {
   toastGroups = []
   deleteConversation = async () => {}
   saveConversation = async () => {}
+  panelOpen = false
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -132,6 +141,34 @@ describe('dez.controller/closeTab', () => {
     await sbp('dez.controller/closeTab', tab.id)
 
     expect(events).toStrictEqual([`stop ${tab.id}`])
+  })
+
+  it('closes the top panel and no tab when the key or the menu closes a tab under a panel', async () => {
+    const first = activeTab()
+    const tab = newTab('Some notes.')
+    panelOpen = true
+
+    await sbp('dez.controller/closeTab', tab.id, { panelFirst: true })
+
+    expect(events).toStrictEqual(['close panel'])
+    expect(activeTab().id).toBe(tab.id)
+
+    await sbp('dez.controller/closeTab', tab.id, { panelFirst: true })
+
+    expect(events).toStrictEqual(['close panel', `stop ${tab.id}`])
+    expect(activeTab().id).toBe(first.id)
+  })
+
+  it('closes the tab of a click on its × also while the image zoom is open', async () => {
+    const first = activeTab()
+    const tab = newTab('Some notes.')
+    panelOpen = true
+
+    await sbp('dez.controller/closeTab', tab.id)
+
+    expect(events).toStrictEqual([`stop ${tab.id}`])
+    expect(activeTab().id).toBe(first.id)
+    expect(panelOpen).toBe(true)
   })
 })
 

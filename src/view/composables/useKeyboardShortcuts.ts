@@ -3,7 +3,7 @@ import sbp from "@sbp/sbp";
 import { closeExpandedApp, isAppExpanded } from "../apps/appFrameHost";
 import { findState } from "../editor/findState";
 import { useModelState } from "../modelState";
-import { closeTopPanel, isPanelOpen } from "../panels";
+import { isPanelOpen } from "../panels";
 import { matchShortcut, type ShortcutIdOfScope } from "../../model/shortcuts";
 
 // While the confirm prompt, Settings, History, Help, or the image zoom is
@@ -20,8 +20,8 @@ export function isModalOpen(): boolean {
 // picker and of the model settings popup, and the model dropdown
 // (`useDropdownDismiss` and ModelSelector.vue take the key before this
 // handler), the confirm prompt, the zoom over Help, the panels, then the
-// image zoom under them (`closeTopPanel`), the expanded view of an app
-// (the panels show over it), the prompt autocomplete, find. With none
+// image zoom under them (`dez.ui/closeTopPanel`), the expanded view of an
+// app (the panels show over it), the prompt autocomplete, find. With none
 // open, it is the Stop key (Esc by default).
 // tests/e2e/submit-stop.e2e.ts covers the order.
 //
@@ -35,7 +35,7 @@ export function isModalOpen(): boolean {
 //
 // Returns whether one of them was open.
 function closeOnEscape(e: KeyboardEvent): boolean {
-  if (closeTopPanel() || closeExpandedApp()) {
+  if ((sbp("dez.ui/closeTopPanel") as boolean) || closeExpandedApp()) {
     e.preventDefault();
   } else if (findState.open) {
     // Esc in the editor was already handled by CodeMirror, which prevents
@@ -80,7 +80,7 @@ const windowActions: Record<WindowShortcutId, (e: KeyboardEvent) => boolean | un
   findPrevious: () => sbp("dez.editor/selectFindMatch", "previous") as boolean,
   newTab: () => void sbp("dez.controller/newTab"),
   reopenClosedTab: () => void sbp("dez.model/tabs/reopenClosed"),
-  closeTab: () => void sbp("dez.controller/closeTab", sbp("dez.model/tabs/activeId")),
+  closeTab: () => void sbp("dez.controller/closeTab", sbp("dez.model/tabs/activeId"), { panelFirst: true }),
   previousTab: () => void sbp("dez.controller/goToTab", { step: -1 }),
   nextTab: () => void sbp("dez.controller/goToTab", { step: 1 }),
   goToTab1: () => void sbp("dez.controller/goToTab", { index: 0 }),

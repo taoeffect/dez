@@ -106,7 +106,16 @@ export default sbp('sbp/selectors/register', {
   // jobs goes too. The last tab does not close (`dez.model/tabs/close`), so
   // it keeps its jobs. The close of an empty tab deletes its conversation,
   // and so its work folder too.
-  async 'dez.controller/closeTab' (tabId: string): Promise<void> {
+  //
+  // The Close Tab key and its menu item pass `panelFirst`: while a panel
+  // of Dez covers the tab (the confirm prompt, Settings, History, Help, the
+  // image zoom), they close the top one, as Escape does, and no tab. The
+  // user would not see the tab go, and its reply would stop. The × and the
+  // middle click of a tab close that tab: the image zoom covers only the
+  // conversation view, so a click on the tab bar is for the tab. The
+  // expanded view of an app is no panel.
+  async 'dez.controller/closeTab' (tabId: string, { panelFirst = false }: { panelFirst?: boolean } = {}): Promise<void> {
+    if (panelFirst && (sbp('dez.ui/closeTopPanel') as boolean)) return
     const closes = (sbp('dez.model/tabs/list') as Tab[]).length > 1
     await sbp('dez.stream/stop', tabId, { endJobs: closes })
     const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId

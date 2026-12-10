@@ -2,8 +2,9 @@ import { shallowRef } from 'vue'
 
 // The state of the confirm prompt. It is in its own module, apart from the
 // `dez.ui/confirm` selector (selectors.ts), so that code that only reads or
-// answers the open prompt (the Escape rule of view/panels.ts, which the
-// editor modules import) does not register the selector: a unit test of an
+// answers the open prompt (the Escape rule of view/panels.ts, and the
+// preview box of a mention chip, editor/assetPreview.ts, which the editor
+// modules import) does not register the selector: a unit test of an
 // editor module registers its own `dez.ui/confirm`.
 
 export interface ConfirmRequest {

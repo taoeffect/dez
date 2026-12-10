@@ -212,7 +212,7 @@ export default sbp('sbp/selectors/register', {
               SEPARATOR,
               await shortcutMenuItem(shortcuts, 'closeTab', {
                 text: 'Close Tab',
-                action: () => void sbp('dez.controller/closeTab', sbp('dez.model/tabs/activeId')),
+                action: () => void sbp('dez.controller/closeTab', sbp('dez.model/tabs/activeId'), { panelFirst: true }),
               }),
               // Closing the last window exits, as the window close button does.
               ...(isMacPlatform

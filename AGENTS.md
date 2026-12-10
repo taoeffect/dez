@@ -104,7 +104,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/media.ts`, `view/media/`: `<dez:audio>` and `<dez:video>` tags shown as players (`MediaPlayer.vue`, video.js parts in Dez's own skin); `clipVolume.ts`, `model/clipVolume.ts`: the one remembered volume of each clip kind, and its saved value; `clipReads.ts`: the turns of the clip file reads.
 - `view/editor/apps.ts`: `<dez:app>` tags shown as app cards (a poster with Run, the size, a trash), the apps that run in the editor, and the delete of an app.
 - `view/apps/`: `appFrame.ts` (the frame of one app, and its messages), `appFrameHost.ts` (the frames of the apps that run, each over its card, with its bar, the expanded view, and fullscreen), `hiddenAppFrame.ts` (`dez.ui/runAppFrame`: the frame of one `apps invoke` run of a UI app, which the user does not see), `appFacts.ts` (the facts of an app for its card and its bar), `appIcon.ts`.
-- `view/fullscreen.ts`, `view/panels.ts`, `view/focusBack.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and the Escape that closes the top one; the focus that goes back when the prompt or History closes.
+- `view/fullscreen.ts`, `view/panels.ts`, `view/focusBack.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and `dez.ui/closeTopPanel`, which closes the top one (Escape, and the Close Tab key and menu item); the focus that goes back when the prompt or History closes.
 - `view/editor/toolCalls.ts`: `<dez:tool>` blocks shown as chips, each with a panel.
 - `view/editor/hiddenAssets.ts`, `compactionChip.ts`, `AssetList.vue`: the hidden assets of a chip, the two compaction chips (assets, summary) with their panels, and the long list of kept assets.
 - `view/editor/lineBlocks.ts`, `compaction.ts`, `compactionBlock.ts`, `lineCommands.ts`: the edit rules of whole-line blocks (chips, players, font cards, app cards, the compaction block).
@@ -186,7 +186,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `dez.native/*`: `src/controller/native.ts`, the only frontend module that calls Tauri `invoke()`
 - `dez.diagnostics/*`: `src/controller/diagnostics/` (sanitized probes, and the developer's request log; no secrets)
 - `dez.editor/*`: `src/view/editor/selectors.ts`
-- `dez.ui/*`: `src/view/toast/selectors.ts`, `src/view/confirm/selectors.ts`, `src/view/theme.ts`, `src/view/clipboard.ts`, `src/view/sound.ts`, `src/view/apps/hiddenAppFrame.ts`
+- `dez.ui/*`: `src/view/toast/selectors.ts`, `src/view/confirm/selectors.ts`, `src/view/theme.ts`, `src/view/clipboard.ts`, `src/view/sound.ts`, `src/view/apps/hiddenAppFrame.ts`, `src/view/panels.ts`
 
 Rules:
 
@@ -312,7 +312,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **Never change a section object, or an array, that a memo by section got or gave** (`ChipSection`, `src/model/chat/hiddenAssets.ts`; `MentionSection`, `src/model/chat/assetMentions.ts`).
 - **The apps that run are a part of the editor state**: code that gives the view a new state carries them over (`carriedAppRuns`) and calls `syncAppFrames` (`view/editor/apps.ts`). A tab switch stops them.
 - **The frame of an app is never in a widget**: CodeMirror makes each widget again, and a frame that moves in the DOM loads again. The host puts it over the card (`view/apps/appFrameHost.ts`).
-- **An app that covers the conversation is a modal** for the app keys (`isAppExpanded`, `view/apps/appFrameHost.ts`), and Escape closes a panel of Dez before it (`closeTopPanel`, `view/panels.ts`).
+- **An app that covers the conversation is a modal** for the app keys (`isAppExpanded`, `view/apps/appFrameHost.ts`), and Escape closes a panel of Dez before it (`dez.ui/closeTopPanel`, `view/panels.ts`).
 - **The image zoom is a modal too** (`isPanelOpen`, `view/panels.ts`), at z-index 40: under the model pickers of the bottom bar, which open over the editor. It follows its image or font into each new editor state (`zoomFollow`, `view/editor/imageZoom.ts`). A zoom over the Help panel closes with Escape before Help (`isZoomOverPanel`).
 - **An app in fullscreen on Linux gets no Escape, `f`, or `F`**: WebKitGTK takes the three keys to leave fullscreen (`stepOut`, `view/apps/appFrameHost.ts`).
 - **Never hard-code a shortcut key**: every binding path reads the effective keys from `src/model/shortcuts.ts` and the settings store.

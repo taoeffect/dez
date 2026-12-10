@@ -6,7 +6,6 @@ import { coverBox, type Box } from '../editor/coverBox'
 import { focusKeepingScroll } from '../editor/focus'
 import { ROUND_STROKE, svgIcon, trashIcon } from '../editor/svgIcon'
 import { leaveFullscreen } from '../fullscreen'
-import { closeTopPanel } from '../panels'
 import { appSizeLabel, knownAppFacts } from './appFacts'
 import { closeAppFrame, openAppFrame } from './appFrame'
 import { appIcon } from './appIcon'
@@ -232,7 +231,7 @@ function toggleFullscreen({ element }: HostedFrame): void {
 // letter.
 function stepOut(view: EditorView, hosted: HostedFrame): void {
   if (document.fullscreenElement === hosted.element) void leaveFullscreen(hosted.element)
-  else if (closeTopPanel()) return
+  else if (sbp('dez.ui/closeTopPanel') as boolean) return
   else if (expanded?.hosted === hosted) collapse()
   else focusKeepingScroll(view)
 }

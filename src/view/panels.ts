@@ -8,7 +8,8 @@ import { closeImageZoom, isImageZoomOpen, isZoomOverPanel } from './editor/image
 // opens it. Escape closes the top one of them before anything under it,
 // from each place that gets the key: Dez's own page
 // (composables/useKeyboardShortcuts.ts), and the page of an app that has
-// the keyboard under a panel (apps/appFrameHost.ts).
+// the keyboard under a panel (apps/appFrameHost.ts). Close Tab, from its
+// key and its menu item, does the same (`dez.controller/closeTab`).
 
 /** Whether the confirm prompt, Settings, History, Help, or the image zoom
  *  is open. */
@@ -22,18 +23,20 @@ export function isPanelOpen(): boolean {
   )
 }
 
-/** Escape for the top one of them: answers the confirm prompt `false`, as
- *  its cancel button does (the prompt can be over Settings or History; a
- *  prompt with only an OK button closes too), or closes the zoom over
- *  Help (`isZoomOverPanel`), or Settings, History, or Help (only one of
- *  them is open at a time), or else the image zoom of the conversation,
- *  which is under them. Returns whether one was open. */
-export function closeTopPanel(): boolean {
-  if (confirmRequest.value) answerConfirm(false)
-  else if (isZoomOverPanel()) closeImageZoom()
-  else if (sbp('dez.model/settings/isOpen') as boolean) sbp('dez.model/settings/close')
-  else if (sbp('dez.model/settings/isHistoryOpen') as boolean) sbp('dez.model/settings/historyClose')
-  else if (sbp('dez.model/settings/isHelpOpen') as boolean) sbp('dez.model/settings/helpClose')
-  else return closeImageZoom()
-  return true
-}
+export default sbp('sbp/selectors/register', {
+  /** Escape for the top one of them: answers the confirm prompt `false`,
+   *  as its cancel button does (the prompt can be over Settings or
+   *  History; a prompt with only an OK button closes too), or closes the
+   *  zoom over Help (`isZoomOverPanel`), or Settings, History, or Help
+   *  (only one of them is open at a time), or else the image zoom of the
+   *  conversation, which is under them. Returns whether one was open. */
+  'dez.ui/closeTopPanel' (): boolean {
+    if (confirmRequest.value) answerConfirm(false)
+    else if (isZoomOverPanel()) closeImageZoom()
+    else if (sbp('dez.model/settings/isOpen') as boolean) sbp('dez.model/settings/close')
+    else if (sbp('dez.model/settings/isHistoryOpen') as boolean) sbp('dez.model/settings/historyClose')
+    else if (sbp('dez.model/settings/isHelpOpen') as boolean) sbp('dez.model/settings/helpClose')
+    else return closeImageZoom()
+    return true
+  },
+})

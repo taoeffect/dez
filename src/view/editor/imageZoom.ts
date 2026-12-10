@@ -314,7 +314,7 @@ function buildZoom(view: EditorView, { content: shows, ...request }: ZoomRequest
   // The X is the only control, so Tab puts the keyboard on it, and keeps
   // it there: the text under the layer must not get the keyboard. Escape
   // goes on to the window, whose handler closes the top layer
-  // (`closeTopPanel`). `keyName`, not `event.key`: WebKitGTK gives
+  // (`dez.ui/closeTopPanel`). `keyName`, not `event.key`: WebKitGTK gives
   // Shift+Tab the key `Unidentified` (GTK's `ISO_Left_Tab` has no key
   // value there), and `keyName` reads its key code.
   layer.addEventListener('keydown', (event) => {
