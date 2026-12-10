@@ -188,9 +188,13 @@ export interface EndedJob {
    *  took none gave null): the reader then writes them itself
    *  (`writeJobAssets`). */
   written?: WrittenJobAsset[]
+  /** The agent section of the reply that started the job (`Job.startedIn`).
+   *  Absent for a job that started while no reply held the jobs: a job of
+   *  an earlier start of Dez (`restore`). */
+  startedIn?: string
 }
 
-interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs' | 'written'> {
+interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs' | 'written' | 'startedIn'> {
   status: JobStatus
   // While the job runs, the files that its work kept so far (`keepAsset`);
   // from its end, the assets of its result.
@@ -238,6 +242,12 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   // (`EndedJob.written`); null until a writer took them. A text names these
   // files, so no discard of an unread result deletes them (`stopAll`).
   written: WrittenJobAsset[] | null
+  // The agent section of the reply that held the jobs at the start of the
+  // job (`take`); for a job of the code of a script run, that of its run,
+  // as another reply can hold the jobs by then. Null when no reply held
+  // them: a job of an earlier start of Dez (`restore` runs before any
+  // `take`), which an earlier reply started.
+  startedIn: string | null
 }
 
 // A job that has its number, so the views can hold it (`Job.number`).
@@ -255,7 +265,7 @@ function jobTimeMs(job: Job, now?: number): number {
 
 // The result of `job`, which ended with `status`, as its reader gets it.
 function resultOf(job: Job, status: JobResultStatus): Omit<EndedJob, 'call'> {
-  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }), ...(job.written !== null && { written: job.written }) }
+  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }), ...(job.written !== null && { written: job.written }), ...(job.startedIn !== null && { startedIn: job.startedIn }) }
 }
 
 // The start of the job of `record` when `TabJobs.restore` makes it again, so
@@ -395,8 +405,9 @@ export class TabJobs implements ToolJobs {
   // The ids of the agent sections of the replies that took the jobs, in
   // the order of the takes.
   private readonly sections: string[] = []
-  // The lease of the reply that took the jobs last (`take`).
-  private lease: AbortController | null = null
+  // The lease of the reply that took the jobs last (`take`), and the id of
+  // its agent section.
+  private lease: { controller: AbortController, sectionId: string } | null = null
   // The last number that a job got (`Job.number`).
   private lastNumber = 0
   // The jobs of the model: the ones that no tool call of the code of a run
@@ -419,11 +430,11 @@ export class TabJobs implements ToolJobs {
   ) {}
 
   // Gives `onChange` the open numbered jobs, in the order of the starts:
-  // the jobs that run, and those whose result waits for a reader. A job
-  // with no number is in no view, so in no record (`Job.number`). The
-  // record holds the price only of a job that runs and waits for a
-  // provider: an ended job counted its price (`end`), and the work of any
-  // other job is lost at a quit.
+  // the jobs that run, and those whose result waits for a reader, with
+  // their end and its status. A job with no number is in no view, so in no
+  // record (`Job.number`). The record holds the price only of a job that
+  // runs and waits for a provider: an ended job counted its price (`end`),
+  // and the work of any other job is lost at a quit.
   private changed(): void {
     if (this.changesHeld > 0) return
     const open = [...this.jobs.values()].filter((job): job is NumberedJob => isNumbered(job) && (job.status === 'running' || this.unread.includes(job)))
@@ -438,6 +449,7 @@ export class TabJobs implements ToolJobs {
       timeoutMs: job.timeoutMs,
       startedAt: job.startedAt,
       ...(job.endedAt !== null && { endedAt: job.endedAt }),
+      ...(hasJobResult(job.status) && { status: job.status }),
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
     })))
@@ -491,14 +503,14 @@ export class TabJobs implements ToolJobs {
   take(sectionId: string): AbortSignal {
     this.release()
     if (!this.sections.includes(sectionId)) this.sections.push(sectionId)
-    this.lease = new AbortController()
-    return this.lease.signal
+    this.lease = { controller: new AbortController(), sectionId }
+    return this.lease.controller.signal
   }
 
   /** The reply that holds the jobs hands them on: its lease aborts, and
    *  the jobs go on, for the next reply that takes them. */
   release(): void {
-    this.lease?.abort()
+    this.lease?.controller.abort()
     this.lease = null
   }
 
@@ -665,6 +677,7 @@ export class TabJobs implements ToolJobs {
       inputs,
       scope,
       written: null,
+      startedIn: this.startingSection(scope),
       ...(restored?.cost !== undefined && { cost: restored.cost }),
       ...(restored?.providerJob && { providerJob: restored.providerJob }),
     }
@@ -705,6 +718,14 @@ export class TabJobs implements ToolJobs {
       this.end(job, 'failed', error instanceof ToolError ? error.message : unexpectedToolErrorText(tool))
     })
     return job
+  }
+
+  // The agent section of the reply that starts a job of the scope `scope`
+  // now (`Job.startedIn`): the reply that holds the lease, or, for a job of
+  // the code of a script run, the reply that started the run.
+  private startingSection(scope: string | null): string | null {
+    if (scope === null) return this.lease?.sectionId ?? null
+    return this.jobs.get(scope)?.startedIn ?? null
   }
 
   // Starts the timer of what is left of the time limit of `job`.

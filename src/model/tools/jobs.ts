@@ -30,9 +30,9 @@ import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefin
  *  job: the next reply of the tab gets it (`TabJobs`, controller/jobs.ts). */
 export type JobStatus = 'running' | JobResultStatus | 'cancelled' | 'stopped'
 
-// The statuses of a job that ended with a result for `jobs_wait`. A job
-// that a cancel or a stop ended before its work has none.
-const JOB_RESULT_STATUSES = ['finished', 'failed', 'timed out'] as const
+/** The statuses of a job that ended with a result for `jobs_wait`. A job
+ *  that a cancel or a stop ended before its work has none. */
+export const JOB_RESULT_STATUSES = ['finished', 'failed', 'timed out'] as const
 
 /** The status of a job that has a result for `jobs_wait`. */
 export type JobResultStatus = typeof JOB_RESULT_STATUSES[number]

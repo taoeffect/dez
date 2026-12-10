@@ -702,6 +702,31 @@ describe('TabJobs', () => {
       expect((await jobs.wait(running(), { ids: [id] })).map((job) => job.text)).toStrictEqual(['Done.'])
     })
 
+    // A job of the code of a script run belongs to the reply that started
+    // the run, also when the next reply holds the jobs at its start.
+    it('tells which reply started each job: the one that held the jobs, or the one that started the run of its code', async () => {
+      const before = heldWork()
+      const { id: beforeId } = jobs.start('video', before.work, LONG)
+      jobs.take('r1')
+      const run = heldWork()
+      const { id: runId } = jobs.start('js_eval', run.work, LONG)
+      jobs.release()
+      jobs.take('r2')
+      const inner = heldWork()
+      const { id: innerId } = run.jobs().start('model_invoke', inner.work, LONG)
+      const later = heldWork()
+      const { id: laterId } = jobs.start('video', later.work, LONG)
+      for (const held of [before, inner, run, later]) held.finish()
+      await settled()
+
+      expect((await jobs.wait(running(), { all: true })).map((job) => [job.id, job.startedIn])).toStrictEqual([
+        [beforeId, undefined],
+        [innerId, 'r1'],
+        [runId, 'r1'],
+        [laterId, 'r2'],
+      ])
+    })
+
     // A runner of a reply that a stop cut can call `start` after the stop.
     it('starts no job for a call whose signal aborted, and starts jobs for later calls', () => {
       const stopped = new AbortController()
@@ -1050,7 +1075,7 @@ describe('TabJobs', () => {
       jobs = new TabJobs(() => {}, (open) => records.push(open))
     })
 
-    it('gives the open numbered jobs at each change, with their start, the end of a job that ended, and the price only of a job of a provider that runs', async () => {
+    it('gives the open numbered jobs at each change, with their start, the end and the status of a job that ended, and the price only of a job of a provider that runs', async () => {
       const start = Date.now()
       const media = heldWork()
       const local = heldWork()
@@ -1068,12 +1093,14 @@ describe('TabJobs', () => {
       // takes its result.
       await vi.advanceTimersByTimeAsync(5000)
       media.finish()
-      local.finish()
+      local.finish({ text: 'No file.', isError: true })
       await settled()
       const ended = { endedAt: start + 5000 }
-      expect(records.slice(3)).toStrictEqual([[{ ...mediaRecord, ...ended }, localRecord], [{ ...mediaRecord, ...ended }, { ...localRecord, ...ended }]])
+      const mediaEnded: StoredJob = { ...mediaRecord, ...ended, status: 'finished' }
+      const localEnded: StoredJob = { ...localRecord, ...ended, status: 'failed' }
+      expect(records.slice(3)).toStrictEqual([[mediaEnded, localRecord], [mediaEnded, localEnded]])
       await jobs.wait(running(), { ids: [localId] })
-      expect(records.at(-1)).toStrictEqual([{ ...mediaRecord, ...ended }])
+      expect(records.at(-1)).toStrictEqual([mediaEnded])
 
       // A stop of all the jobs tells its end once.
       const before = records.length

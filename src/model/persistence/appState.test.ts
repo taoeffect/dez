@@ -434,12 +434,13 @@ describe('open jobs in app state', () => {
     expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...job, cost: undefined, providerJob: undefined }] } })
   })
 
-  it('keeps the start and the end of a job, and drops only that field when it is bad', () => {
-    const timed = { ...job, startedAt: 1_700_000_000_000, endedAt: 1_700_000_005_000 }
+  it('keeps the start, the end, and the status of a job, and drops only that field when it is bad', () => {
+    const timed = { ...job, startedAt: 1_700_000_000_000, endedAt: 1_700_000_005_000, status: 'timed out' }
     expect(parseOpenJobs({ conversation: { jobs: [timed] } })).toStrictEqual({ conversation: { jobs: [timed] } })
 
-    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...timed, startedAt: 'today' }, { ...timed, id: 'j-efgh', number: 2, endedAt: -1 }] } })
-    expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...timed, startedAt: undefined }, { ...timed, id: 'j-efgh', number: 2, endedAt: undefined }] } })
+    // A job that a cancel ended has no result, so no record holds its status.
+    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...timed, startedAt: 'today' }, { ...timed, id: 'j-efgh', number: 2, endedAt: -1 }, { ...timed, id: 'j-ijkl', number: 3, status: 'cancelled' }] } })
+    expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...timed, startedAt: undefined }, { ...timed, id: 'j-efgh', number: 2, endedAt: undefined }, { ...timed, id: 'j-ijkl', number: 3, status: undefined }] } })
   })
 
   it('gives no key to a conversation with nothing left, and keeps the jobs when only the media reply is bad', () => {

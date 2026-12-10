@@ -14,6 +14,7 @@ import type { MediaKind, ModelInfo, ProviderId } from '../providers/types'
 import type { Prompt } from '../state/prompts'
 import type { DefaultModel, Theme, WindowGeometry } from '../state/settings'
 import type { ShortcutOverrides } from '../shortcuts'
+import type { JobResultStatus } from '../tools/jobs'
 import type { JsonObject } from '../../utils/json'
 
 export type PromptData = Prompt
@@ -175,6 +176,9 @@ export interface StoredJob {
    *  restored job counts only the time that it ran before the quit, plus
    *  the new poll of its provider (`restoredStart`). */
   endedAt?: number
+  /** How the job ended: present with `endedAt`. Absent while the job runs,
+   *  and in a record of an older Dez. */
+  status?: JobResultStatus
   /** The price that the job holds and counts at its end (`TabJobs`;
    *  null: no price is known). Absent when the job counted it already (it
    *  ended), or sent no paid request. */

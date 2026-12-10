@@ -21,7 +21,7 @@ import { MODEL_SETTINGS_SIZE_DEFAULT, clampModelSettingsSize, type ModelSettings
 import { currentShortcutPlatform, parseShortcutOverrides } from '../shortcuts'
 import { normalizeOutputs } from '../modelOutputs'
 import { MEDIA_KINDS, type MediaKind } from '../providers/types'
-import { MAX_OPEN_JOBS } from '../tools/jobs'
+import { JOB_RESULT_STATUSES, MAX_OPEN_JOBS } from '../tools/jobs'
 import { cloneJsonObject, isJsonObject, type JsonObject } from '../../utils/json'
 
 const themeSchema = z.enum(['light', 'dark', 'system'])
@@ -97,7 +97,7 @@ const providerJobSchema = z.object({
 
 // `StoredJob`. A bad provider job or cost drops only that field: the job
 // then comes back as a job whose work is lost, and its number stays taken.
-// A bad start or end drops only that field too (`restoredStart`,
+// A bad start, end, or status drops only that field too (`restoredStart`,
 // controller/jobs.ts).
 const storedJobSchema = z.object({
   id: z.string().min(1),
@@ -110,6 +110,7 @@ const storedJobSchema = z.object({
   timeoutMs: z.number().positive(),
   startedAt: z.number().nonnegative().optional().catch(undefined),
   endedAt: z.number().nonnegative().optional().catch(undefined),
+  status: z.enum(JOB_RESULT_STATUSES).optional().catch(undefined),
   cost: z.number().nonnegative().nullable().optional().catch(undefined),
   providerJob: providerJobSchema.optional().catch(undefined),
 })
