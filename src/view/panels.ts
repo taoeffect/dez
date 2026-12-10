@@ -4,11 +4,11 @@ import { closeImageZoom, isImageZoomOpen, isZoomOverPanel } from './editor/image
 
 // The layers of Dez that cover the window: the confirm prompt, and the
 // panels Settings, History, and Help; and the image zoom, which covers the
-// conversation view under them, or the font cards of Help over it. Escape
-// closes the top one of them before anything under it, from each place
-// that gets the key: Dez's own page (composables/useKeyboardShortcuts.ts),
-// and the page of an app that has the keyboard under a panel
-// (apps/appFrameHost.ts).
+// conversation view under them, or the Help panel when a font card of Help
+// opens it. Escape closes the top one of them before anything under it,
+// from each place that gets the key: Dez's own page
+// (composables/useKeyboardShortcuts.ts), and the page of an app that has
+// the keyboard under a panel (apps/appFrameHost.ts).
 
 /** Whether the confirm prompt, Settings, History, Help, or the image zoom
  *  is open. */

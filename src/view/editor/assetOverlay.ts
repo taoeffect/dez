@@ -91,11 +91,11 @@ const OFF_SCREEN: Rect = { left: -1e5, right: -1e5, top: -1e5, bottom: -1e5 }
 /** The rect that CM places the tooltip `dom` of `item` against (above, or
  *  below when there is no room above): the top and the bottom of the row
  *  of the toolbar's pills (in the "Image not found" box, of the item's
- *  pill; on a font card, of the item itself), so that the tooltip never
- *  covers an item, and the tooltip's width centered on the item. CM keeps
- *  it inside the window. An item that is no longer in the editor (its
- *  widget was drawn again, or scrolled out of the viewport) hides the
- *  tooltip. */
+ *  pill; for the "No preview" note of a font card, which is in no
+ *  toolbar, of the note itself), so that the tooltip never covers an
+ *  item, and the tooltip's width centered on the item. CM keeps it inside
+ *  the window. An item that is no longer in the editor (its widget was
+ *  drawn again, or scrolled out of the viewport) hides the tooltip. */
 function tooltipAnchor(item: HTMLElement, dom: HTMLElement): Rect {
   if (!item.isConnected) return OFF_SCREEN
   const { left, right } = item.getBoundingClientRect()

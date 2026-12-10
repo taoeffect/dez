@@ -598,11 +598,12 @@ function onOverlayClick(event: MouseEvent) {
               work folder that it reads, in a run folder in
               <code v-if="runFoldersDir">{{ runFoldersDir }}</code><template v-else>the cache folder of the system</template>,
               so the files that it reads stay as they are. When the tool draws text, the run
-              folder also holds copies of the fonts that it uses (fonts that come with Dez, see
-              the <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button>
-              page, your fonts that the model names by id, and font files that a script wrote into
-              the work folder), and the text files that the model writes for it, for example
-              subtitles or a title.
+              folder also holds copies of the fonts that it uses: the fonts that come with Dez
+              (see the
+              <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button>
+              page), your fonts that the model names by id, and font files that a script wrote
+              into the work folder. It also holds the text files that the model writes for the
+              tool, for example subtitles or a title.
               Dez does not store these files as assets. Dez deletes the run folder at the end
               of the work, or {{ WORK_FOLDER_HOURS }} hours later if Dez closed before that. Before
               that time, Delete Unreferenced Files deletes such a run folder.

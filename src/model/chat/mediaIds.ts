@@ -93,12 +93,12 @@ export function highestConversationMediaId(texts: readonly string[]): string | n
   ])
 }
 
-/** `count` ids, in order, for the image references and the media tags that
- *  Dez itself adds to a conversation (a generated image, a generated clip):
- *  the ids after the highest one of `texts`
- *  (`highestConversationMediaId`). The caller must write the references
- *  and the tags in the same tick, so that no paste in between takes an
- *  id. */
+/** `count` ids, in order, for the image references, the media tags, and
+ *  the font tags that Dez adds to a conversation (a generated image or
+ *  clip, a pasted or dropped file, a file that a shown app saved): the ids
+ *  after the highest one of `texts` (`highestConversationMediaId`). The
+ *  caller must write the references and the tags in the same tick, so
+ *  that no paste in between takes an id. */
 export function newMediaIds(texts: readonly string[], count: number): string[] {
   let id = highestConversationMediaId(texts)
   return Array.from({ length: count }, () => (id = nextMediaId(id)))

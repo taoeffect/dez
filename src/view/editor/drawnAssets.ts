@@ -10,30 +10,32 @@ import type { EditorView } from '@codemirror/view'
 // images.ts, media.ts, fonts.ts, and toolCalls.ts read this module. It must
 // import none of them.
 
-/** Tells where the text of a drawn image or player starts in the doc now;
- *  null when it is not in the doc any more. The trash, the Save, and the
- *  tooltips of an asset work on its text. An asset at its own place finds
- *  its text by its DOM. A hidden asset is drawn in the panel of its chip,
- *  whose DOM is at the place of the chip, so the chip gives this. */
+/** Tells where the text of a drawn image, player, or font card starts in
+ *  the doc now; null when it is not in the doc any more. The trash, the
+ *  Save, and the tooltips of an asset work on its text. An asset at its
+ *  own place finds its text by its DOM. A hidden asset is drawn in the
+ *  panel of its chip, whose DOM is at the place of the chip, so the chip
+ *  gives this. */
 export type AssetPlace = () => number | null
 
-/** The class of the root element of each drawn image and player, so that
- *  `drawnAssetAt` can find the roots. */
+/** The class of the root element of each drawn image, player, and font
+ *  card, so that `drawnAssetAt` can find the roots. */
 const DRAWN_ASSET_CLASS = 'dez-drawn-asset'
 
 const places = new WeakMap<Element, AssetPlace>()
 
-/** Notes `root`, the root element of a drawn image or player, with its
- *  place. */
+/** Notes `root`, the root element of a drawn image, player, or font card,
+ *  with its place. */
 export function noteDrawnAsset(root: HTMLElement, place: AssetPlace): void {
   root.classList.add(DRAWN_ASSET_CLASS)
   places.set(root, place)
 }
 
-/** The root of the first drawn image or player of `view` whose text starts
- *  at `from` now; null when the editor draws none there now: CM draws only
- *  the lines near the view, a closed panel draws nothing, and the long list
- *  of a panel draws only the rows near its own view (`AssetList.vue`). */
+/** The root of the first drawn image, player, or font card of `view` whose
+ *  text starts at `from` now; null when the editor draws none there now: CM
+ *  draws only the lines near the view, a closed panel draws nothing, and
+ *  the long list of a panel draws only the rows near its own view
+ *  (`AssetList.vue`). */
 export function drawnAssetAt(view: EditorView, from: number): HTMLElement | null {
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>(`.${DRAWN_ASSET_CLASS}`)) {
     if (places.get(root)?.() === from) return root

@@ -5,9 +5,10 @@
 // compaction tag, the data of its notes, a message part and a reply part
 // of its notes, and an origin of its notes; the start of a JPEG file with
 // no picture data, which the model tests and the controller tests share;
-// and the start of a font file, and a font file with names, which the
-// model tests and the editor tests share; and the preview of a font, which
-// the model tests and the controller tests share.
+// the start of a font file, which the model tests and the editor tests
+// share; a font file with names, which the model, the editor, and the
+// controller tests share; and the preview of a font, which the model tests
+// and the controller tests share.
 import type { PromptInput } from '../streams/mediaRequest'
 import { jobStartedText } from '../tools/jobs'
 import { invocationInputsText } from '../tools/modelInvoke'

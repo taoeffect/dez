@@ -1,12 +1,12 @@
 import type { AssetKind } from '../model/chat/assetMentions'
 import { ROUND_STROKE, svgIcon, type IconShapes } from './editor/svgIcon'
 
-// The symbol of each kind of asset: in the id badge of an image
-// (editor/images.ts), of a font card (editor/fonts.ts), and of a player
-// (media/MediaPlayer.vue), and on the chip of a call that hides an asset
-// (editor/toolCalls.ts). A kind has one symbol in the whole editor. The
-// shapes fill a 16 by 16 view box and carry their own stroke, so that each
-// place draws them the same.
+// The symbol of each kind of asset: in the id badge of an image, of a font
+// card (`idBadge`, editor/assetOverlay.ts), and of a player
+// (media/MediaPlayer.vue), in the square of a font card (editor/fonts.ts),
+// and on the chip of a call that hides an asset (editor/toolCalls.ts). A
+// kind has one symbol in the whole editor. The shapes fill a 16 by 16 view
+// box and carry their own stroke, so that each place draws them the same.
 
 const LINE = { ...ROUND_STROKE, 'stroke-width': '1.3' }
 

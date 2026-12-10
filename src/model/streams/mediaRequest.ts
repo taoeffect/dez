@@ -146,8 +146,8 @@ export interface PromptRequestSource extends MediaRequestSource {
 }
 
 /** The source of a media request that a tool sends for a model: `prompt`
- *  is the text that the model wrote, and `assets` are the images and the
- *  clips of its conversation (`conversationAssets`).
+ *  is the text that the model wrote, and `assets` are the images, the
+ *  clips, and the fonts of its conversation (`conversationAssets`).
  *
  *  Only an `@id` mention (imageMentions.ts) is an input: the image or the
  *  clip with that id, at the place of its first mention. The text keeps
