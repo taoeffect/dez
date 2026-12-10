@@ -100,7 +100,8 @@ describe('compactionHistoryFiles', () => {
 
   it('breaks each line that one apps read call cannot show whole, between words when it can, and never inside a character', () => {
     const words = Array.from({ length: 30_000 }, (_, index) => `w${index}`).join(' ')
-    const emoji = '😀'.repeat(40_000)
+    // One ASCII letter first, so that a cut at the limit falls inside an emoji.
+    const emoji = `x${'😀'.repeat(40_000)}`
     const letters = 'x'.repeat(120_000)
     const [file] = compactionHistoryFiles([user('u1', words), user('u2', emoji), user('u3', letters)], model, 1)
 
@@ -126,7 +127,8 @@ describe('compactionHistoryFiles', () => {
     const sections: Section[] = [
       user('u1', 'Short message, é.'),
       reply('a1', Array.from({ length: 800 }, (_, index) => `é${index}`).join(' ')),
-      user('u2', '😀'.repeat(1_000)),
+      // One ASCII letter first, so that a cut at the limit falls inside an emoji.
+      user('u2', `x${'😀'.repeat(1_000)}`),
       ...Array.from({ length: 12 }, (_, index) => reply(`r${index}`, `Reply ${index}: ${'ü'.repeat(150)}`)),
     ]
     const limits = { fileBytes: 4096, lineCharacters: 300 }
@@ -142,6 +144,7 @@ describe('compactionHistoryFiles', () => {
         expect(text.startsWith('# Conversation history 2\n')).toBe(true)
         expect(text).toContain(`This text is in ${files.length} parts, compaction-002-part-1.md to compaction-002-part-${files.length}.md, and this is part ${index + 1}.`)
         expect(text.split('\n').some(brokenCharacter)).toBe(false)
+        expect(body(text).split('\n').every((line) => line.length <= limits.lineCharacters)).toBe(true)
       })
       // The long reply goes on in the next part, under its heading again.
       expect(files.some(({ text }) => text.includes('\n## 2. Assistant (continued)\n'))).toBe(true)
