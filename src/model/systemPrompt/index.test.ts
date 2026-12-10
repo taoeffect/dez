@@ -66,7 +66,7 @@ describe('the built-in template', () => {
 
   it('makes a paragraph depend only on a tool that Dez has', () => {
     const tools = TOOL_DEFINITIONS.map(({ name }) => name)
-    const named = [...BUILT_IN_SYSTEM_PROMPT.matchAll(/the list of Dez tools above has ((?:`[a-z_]+`(?:, or |, | or )?)+)/g)]
+    const named = [...BUILT_IN_SYSTEM_PROMPT.matchAll(/\b[Ii]f ((?:`[a-z_]+`(?:, or |, | or )?)+) is listed\b/g)]
       .flatMap(([, names]) => [...names.matchAll(/`([a-z_]+)`/g)].map(([, name]) => name))
 
     // The paragraphs of the two tools of this file are among them, so the
