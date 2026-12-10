@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import type { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { STORED_FILE_FOLDERS } from '../../src/model/chat/unusedFiles'
@@ -7,27 +8,46 @@ import bundledPrograms from '../../src-tauri/binaries/manifest.json'
 import bundledFonts from '../../src-tauri/fonts/manifest.json'
 import { libraries as shippedLibraries } from '../../src-tauri/libs/manifest.json'
 import { startApp, type RunningApp } from './harness/app'
-import { clearOpenedUrls, consoleErrors, openedUrls, pointerClick, pointerClickAt, pointerDrag, resetConsoleErrors, screenshotOnFailure, stopOpenUrl, waitFor, waitForValue } from './harness/dom'
+import { clearOpenedUrls, consoleErrors, movePointer, openedUrls, pointerClick, pointerClickAt, pointerDrag, resetConsoleErrors, screenshotOnFailure, stopOpenUrl, waitFor, waitForValue, type Point } from './harness/dom'
 import { seedAppState } from './harness/fixtures'
+import { menuRecord, recordAssetMenus, resetMenuRecord } from './harness/menus'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { focusEditor, focusedArea, sbpCall } from './harness/thread'
+import { zoomFocus, zoomPhase } from './harness/zoom'
 
 // The Help panel: the `?` button at the right end of the bottom bar and
 // Help › Dez Help open it. No spec can click a native menu item, so the
 // menu item is tested through the selector that it calls.
 //
+// The Fonts page shows a card for each font that Dez ships, with a sample
+// line that the real built-in app dez-font-preview draws in Deno, and the
+// magnifier of a card shows the specimen of its font in the zoom over the
+// panel.
+//
 // The spec stops every `dez.controller/openUrl` call (`stopOpenUrl`), so no
-// real browser opens.
+// real browser opens, and records the asset menus that the page asks for
+// (`recordAssetMenus`), so no native menu opens.
 
 // The nav buttons, in their order.
 const NAV = {
   General: '.help-nav-btn:nth-child(1)',
   Tips: '.help-nav-btn:nth-child(2)',
   Assets: '.help-nav-btn:nth-child(3)',
-  Apps: '.help-nav-btn:nth-child(4)',
-  Providers: '.help-nav-btn:nth-child(5)',
-  Support: '.help-nav-btn:nth-child(6)',
-  ThankYou: '.help-nav-btn:nth-child(7)',
+  Fonts: '.help-nav-btn:nth-child(4)',
+  Apps: '.help-nav-btn:nth-child(5)',
+  Providers: '.help-nav-btn:nth-child(6)',
+  Support: '.help-nav-btn:nth-child(7)',
+  ThankYou: '.help-nav-btn:nth-child(8)',
+}
+
+/** What the card of a shipped font on the Fonts page shows. */
+interface ShippedCard {
+  state: string | null
+  name: string
+  details: string
+  id: boolean
+  trash: boolean
+  zoom: boolean
 }
 
 describe('Help panel', () => {
@@ -79,6 +99,50 @@ describe('Help panel', () => {
     return browser.execute((selector) => [...document.querySelectorAll(selector)].map((code) => code.textContent ?? '').filter((text) => text.startsWith('~/')), selector)
   }
 
+  // Scrolls the card of the shipped font `file` to the middle of the panel,
+  // and gives what it shows; null while CM has not drawn it. The page draws
+  // the cards in a small editor view with one line for each font (its file
+  // name; shippedFontCards.ts), and CM draws only the lines near the view
+  // of the panel: a far card has no DOM. The height map of the view gives
+  // the place of a line that is not drawn.
+  async function shippedCard (file: string): Promise<ShippedCard | null> {
+    return browser.execute((wanted: string) => {
+      const content = document.querySelector('.shipped-fonts .cm-content')
+      const scroller = document.querySelector('.help-content')
+      if (!content || !scroller) throw new Error('shippedCard: no Fonts page')
+      const view = Reflect.get(Reflect.get(content, 'cmTile'), 'root').view as EditorView
+      const { doc } = view.state
+      const line = Array.from({ length: doc.lines }, (_, index) => doc.line(index + 1)).find(({ text }) => text === wanted)
+      if (!line) throw new Error(`shippedCard: no line of ${wanted}`)
+      const block = view.lineBlockAt(line.from)
+      const box = scroller.getBoundingClientRect()
+      scroller.scrollTop += view.documentTop + block.top + block.height / 2 - (box.top + box.height / 2)
+      const entry = Array.from(content.querySelectorAll('.dez-help-font'))
+        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
+      if (!entry) return null
+      return {
+        state: entry.querySelector('.dez-font__card')?.getAttribute('data-state') ?? null,
+        name: entry.querySelector('.dez-help-font__name')?.textContent ?? '',
+        details: entry.querySelector('.dez-help-font__details')?.textContent ?? '',
+        id: entry.querySelector('.dez-image__id') !== null,
+        trash: entry.querySelector('.dez-image__trash') !== null,
+        zoom: entry.querySelector('.dez-image__zoom') !== null,
+      }
+    }, file)
+  }
+
+  // The center of the part `part` of the card of the shipped font `file`,
+  // which `shippedCard` drew.
+  async function shippedCardPart (file: string, part: string): Promise<Point> {
+    return browser.execute((wanted: string, wantedPart: string) => {
+      const entry = Array.from(document.querySelectorAll('.shipped-fonts .dez-help-font'))
+        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
+      const box = entry?.querySelector(wantedPart)?.getBoundingClientRect()
+      if (!box) throw new Error(`shippedCardPart: no ${wantedPart} in the card of ${wanted}`)
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    }, file, part)
+  }
+
   beforeAll(async () => {
     app = await startApp()
     try {
@@ -92,6 +156,7 @@ describe('Help panel', () => {
     }
     await waitFor(browser, 'header.tab-bar', 60_000)
     await stopOpenUrl(browser)
+    await recordAssetMenus(browser)
   })
 
   beforeEach(async () => {
@@ -128,6 +193,8 @@ describe('Help panel', () => {
     await waitForValue(browser, 'Tips page', shownPage, { nav: 'Tips', page: 'help-page--tips' })
     await pointerClick(browser, NAV.Assets)
     await waitForValue(browser, 'Assets page', shownPage, { nav: 'Assets', page: 'help-page--assets' })
+    await pointerClick(browser, NAV.Fonts)
+    await waitForValue(browser, 'Fonts page', shownPage, { nav: 'Fonts', page: 'help-page--fonts' })
     await pointerClick(browser, NAV.Apps)
     await waitForValue(browser, 'Apps page', shownPage, { nav: 'Apps', page: 'help-page--apps' })
     await pointerClick(browser, NAV.Providers)
@@ -198,13 +265,12 @@ describe('Help panel', () => {
     expect(await helpOpen()).toBe(true)
   })
 
-  it('opens Thank You from the fonts link of Assets, and its links with the system browser', async () => {
+  it('opens Thank You from the fonts link of Fonts, and its links with the system browser', async () => {
     await openWithButton()
-    await pointerClick(browser, NAV.Assets)
-    await waitFor(browser, '.help-page--assets')
-    // The link is in the paragraph of the run folders, below the first view
-    // of the page.
-    await clickPageLink('.help-page--assets', 'Thank You')
+    await pointerClick(browser, NAV.Fonts)
+    await waitFor(browser, '.help-page--fonts')
+    // The link is in the first paragraph of the page.
+    await clickPageLink('.help-page--fonts', 'Thank You')
     await waitForValue(browser, 'Thank You page', shownPage, { nav: 'Thank You', page: 'help-page--thanks' })
 
     // The page can be longer than the panel: a click needs its link in view.
@@ -315,5 +381,66 @@ describe('Help panel', () => {
     expect(await findOpen()).toBe(true)
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'find open after the second Esc', findOpen, false)
+  })
+
+  it('shows a card with a sample for each font that Dez ships on Fonts, and the specimen of a font in the zoom over the panel', async () => {
+    await openWithButton()
+    await pointerClick(browser, NAV.Fonts)
+    await waitFor(browser, '.shipped-fonts .dez-help-font')
+
+    // The card of each font of the manifest, with the sample that the real
+    // dez-font-preview drew. A shipped font has no id and no trash.
+    for (const [file, { family, style, scripts }] of Object.entries(bundledFonts.fonts)) {
+      await waitForValue(browser, `the card of ${file}`, () => shippedCard(file), {
+        state: 'ready',
+        name: style === 'Regular' ? family : `${family} ${style}`,
+        details: `${file} · ${scripts}`,
+        id: false,
+        trash: false,
+        zoom: true,
+      })
+    }
+
+    // The zoom covers the Help panel, and Escape closes it before the panel.
+    const [file, { family }] = Object.entries(bundledFonts.fonts)[0]
+    expect(await shippedCard(file)).not.toBeNull()
+    await movePointer(browser, await shippedCardPart(file, '.dez-font__sample'))
+    await waitForValue(browser, 'the toolbar of the card', () => browser.execute((wanted: string) => {
+      const toolbar = Array.from(document.querySelectorAll('.shipped-fonts .dez-help-font'))
+        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
+        ?.querySelector('.dez-image__actions')
+      return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
+    }, file), true)
+    await pointerClickAt(browser, await shippedCardPart(file, '.dez-image__zoom'))
+    await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
+    expect(await browser.execute(() => {
+      const layer = document.querySelector('.dez-image-zoom')
+      return {
+        overPanel: layer?.closest('.help-modal') != null,
+        label: layer?.getAttribute('aria-label') ?? null,
+      }
+    })).toStrictEqual({ overPanel: true, label: `Zoom of font ${family}` })
+
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
+    expect(await helpOpen()).toBe(true)
+    expect(await zoomFocus(browser)).toBe('help')
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'Help open after the second Escape', helpOpen, false)
+  })
+
+  // A shipped font has no file of the user: its card asks for no asset
+  // menu. Nothing cancels the event, so a real right-click would open the
+  // menu of the webview, which WebDriver cannot close: the spec sends the
+  // event of one.
+  it('asks for no asset menu on a context click on the card of a shipped font', async () => {
+    await openWithButton()
+    await pointerClick(browser, NAV.Fonts)
+    await waitFor(browser, '.shipped-fonts .dez-font__card')
+    await resetMenuRecord(browser)
+    await browser.execute(() => {
+      document.querySelector('.shipped-fonts .dez-font__card')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    })
+    expect((await menuRecord(browser)).menus).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { FONT_PREVIEW_CACHE_FOLDER, FONT_PREVIEW_VERSION } from '../../src/model/chat/fontPreviews'
 import { startApp, type RunningApp } from './harness/app'
 import { ageApp, seedApp } from './harness/apps'
 import { consoleErrors, pointerClick, promptMessage, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
@@ -15,8 +16,8 @@ import { activeTabId, closeToasts, newTab, openToasts, sbpCall } from './harness
 // progress bar, a prompt states the count and the size of what nothing
 // uses (and names each app), and a "Yes" deletes them. Delete Unreferenced
 // Files scans the stored files (pasted, dropped, and generated images and
-// clips) and the cache folder, and never deletes an app. Delete
-// Unreferenced Apps scans only the apps.
+// clips, and stored fonts) and the cache folder, and never deletes an app.
+// Delete Unreferenced Apps scans only the apps.
 //
 // The seeded stored files, with what must happen to each one:
 // - an image that a saved conversation refers to: stays;
@@ -26,12 +27,18 @@ import { activeTabId, closeToasts, newTab, openToasts, sbpCall } from './harness
 // - an image and a video that no text names: deleted;
 // - an image that no text names, with a new file time: stays (a paste
 //   writes its file before its text);
-// - a file in an image folder that is not an image: stays.
+// - a file in an image folder that is not an image: stays;
+// - a font that a saved conversation's font tag names: stays;
+// - a font that no text names: deleted.
 // The seeded entries of the cache folder:
 // - a temp copy of a clip that a saved conversation's media tag names:
 //   stays;
+// - the kept preview of the font that a text names, of the preview version
+//   of this Dez: stays;
 // - a temp copy that no text names, the part file of a download that did
-//   not end, and a work folder with its files: deleted;
+//   not end, a work folder with its files, the kept preview of the font
+//   that no text names, and a kept preview of an old version (of the font
+//   that a text names): deleted;
 // - a work folder with a new file time: stays (a run can be in it).
 // The seeded apps (folders of `apps/` in the app folder):
 // - an app that a saved conversation shows with its tag: stays;
@@ -48,6 +55,9 @@ const UNUSED_IMAGE_BYTES = 300_000
 const UNUSED_VIDEO_BYTES = 1_800_000
 const UNUSED_COPY_BYTES = 100_000
 const PART_BYTES = 50_000
+const UNUSED_FONT_BYTES = 120_000
+const UNUSED_PREVIEW_BYTES = 20_000
+const OLD_PREVIEW_BYTES = 30_000
 // The two files of the work folder that no run holds.
 const WORK_INPUT_BYTES = 200_000
 const WORK_OUTPUT_BYTES = 300_000
@@ -56,23 +66,32 @@ const APP_CODE_FILE = 'main.ts'
 // The size of that file in the app that no text names. Its manifest adds
 // less than 100 B.
 const LEFT_APP_BYTES = 150_000
-// Two stored files, two cache files, and one work folder: 2_750_000 B.
-const FILES_PROMPT = 'Are you sure you want to delete 5 unreferenced files? This frees 2.6 MB, and it cannot be undone.'
+// Three stored files, four cache files, and one work folder: 2_920_000 B.
+const FILES_PROMPT = 'Are you sure you want to delete 8 unreferenced files? This frees 2.8 MB, and it cannot be undone.'
 // The app that no text names: a bit more than 150_000 B.
 const APPS_PROMPT = 'Are you sure you want to delete 1 unreferenced app (left-app) with all its files? This frees 147 KB, and it cannot be undone.'
 
 const KEPT_FILES = [
+  'assets/fonts/font-used.ttf',
   'assets/generated/audio/clip-saved.wav',
   'assets/generated/images/image-tab.png',
   'assets/images/image-saved.png',
   'assets/images/image-young.png',
   'assets/images/notes.txt',
 ]
-const UNUSED_FILES = ['assets/generated/video/video-unused.webm', 'assets/images/image-unused.png']
+const UNUSED_FILES = ['assets/fonts/font-unused.ttf', 'assets/generated/video/video-unused.webm', 'assets/images/image-unused.png']
 
 // The entries of the cache folder that this spec seeds, relative to it.
-const KEPT_CACHE_ENTRIES = ['media/copy-used.webm', 'work/work-young/in.webm']
-const UNUSED_CACHE_ENTRIES = ['media/copy-unused.webm', 'media/download-left.part', 'work/work-left/in.webm', 'work/work-left/out.webm']
+const USED_PREVIEW = `${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v${FONT_PREVIEW_VERSION}.json`
+const KEPT_CACHE_ENTRIES = [USED_PREVIEW, 'media/copy-used.webm', 'work/work-young/in.webm']
+const UNUSED_CACHE_ENTRIES = [
+  `${FONT_PREVIEW_CACHE_FOLDER}/font-unused.ttf.v${FONT_PREVIEW_VERSION}.json`,
+  `${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v1.json`,
+  'media/copy-unused.webm',
+  'media/download-left.part',
+  'work/work-left/in.webm',
+  'work/work-left/out.webm',
+]
 
 const KEPT_APPS = ['shown-app', 'young-app']
 const UNUSED_APPS = ['left-app']
@@ -109,10 +128,10 @@ describe('Settings: delete unreferenced files and apps', () => {
     fs.utimesSync(file, old, old)
   }
 
-  // Writes the cache file `relative` (in the media folder or a work
-  // folder). Its file time is one hour ago with `old`, else now. The time
-  // of a work folder is the last change of its list, so the folder gets
-  // the time of its file.
+  // Writes the cache file `relative` (in the media folder, the folder of
+  // the font previews, or a work folder). Its file time is one hour ago
+  // with `old`, else now. The time of a work folder is the last change of
+  // its list, so the folder gets the time of its file.
   function seedCacheFile (relative: string, bytes: Buffer, { old }: { old: boolean }): void {
     const file = path.join(path.dirname(mediaTempDir(app.home)), relative)
     fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -136,19 +155,21 @@ describe('Settings: delete unreferenced files and apps', () => {
     return fs.readdirSync(appFilePath(app.home, 'apps')).sort()
   }
 
-  // The files of the media folder and of the work folders of the cache
-  // folder, relative to it.
+  // The files of the media folder, of the folder of the font previews, and
+  // of the work folders of the cache folder, relative to it.
   function cacheFiles (): string[] {
+    const cacheDir = path.dirname(mediaTempDir(app.home))
     const media = fs.readdirSync(mediaTempDir(app.home)).map((name) => `media/${name}`)
+    const previews = fs.readdirSync(path.join(cacheDir, FONT_PREVIEW_CACHE_FOLDER)).map((name) => `${FONT_PREVIEW_CACHE_FOLDER}/${name}`)
     const work = fs.readdirSync(workDir(app.home))
       .flatMap((folder) => fs.readdirSync(path.join(workDir(app.home), folder)).map((name) => `work/${folder}/${name}`))
-    return [...media, ...work].sort()
+    return [...media, ...previews, ...work].sort()
   }
 
-  // The files of the four stored-file folders that this spec seeds,
+  // The files of the five stored-file folders that this spec seeds,
   // relative to the app folder.
   function storedFiles (): string[] {
-    return ['assets/images', 'assets/generated/images', 'assets/generated/audio', 'assets/generated/video']
+    return ['assets/images', 'assets/generated/images', 'assets/generated/audio', 'assets/generated/video', 'assets/fonts']
       .flatMap((folder) => fs.readdirSync(appFilePath(app.home, folder)).map((name) => `${folder}/${name}`))
       .sort()
   }
@@ -215,19 +236,31 @@ describe('Settings: delete unreferenced files and apps', () => {
       seedStoredFile('assets/generated/video/video-unused.webm', Buffer.alloc(UNUSED_VIDEO_BYTES))
       seedStoredFile('assets/images/image-young.png', solidPng(4, 4, [0, 0, 200]))
       seedStoredFile('assets/images/notes.txt', Buffer.from('notes'))
+      seedStoredFile('assets/fonts/font-used.ttf', Buffer.alloc(1000))
+      seedStoredFile('assets/fonts/font-unused.ttf', Buffer.alloc(UNUSED_FONT_BYTES))
       seedCacheFile('media/copy-used.webm', Buffer.alloc(10), { old: true })
       seedCacheFile('media/copy-unused.webm', Buffer.alloc(UNUSED_COPY_BYTES), { old: true })
       seedCacheFile('media/download-left.part', Buffer.alloc(PART_BYTES), { old: true })
       seedCacheFile('work/work-left/in.webm', Buffer.alloc(WORK_INPUT_BYTES), { old: true })
       seedCacheFile('work/work-left/out.webm', Buffer.alloc(WORK_OUTPUT_BYTES), { old: true })
       seedCacheFile('work/work-young/in.webm', Buffer.alloc(10), { old: false })
+      seedCacheFile(USED_PREVIEW, Buffer.alloc(100), { old: true })
+      seedCacheFile(`${FONT_PREVIEW_CACHE_FOLDER}/font-unused.ttf.v${FONT_PREVIEW_VERSION}.json`, Buffer.alloc(UNUSED_PREVIEW_BYTES), { old: true })
+      seedCacheFile(`${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v1.json`, Buffer.alloc(OLD_PREVIEW_BYTES), { old: true })
       await seedOldApp('shown-app', 'export default () => "shown"\n')
       await seedOldApp('left-app', `// ${'x'.repeat(LEFT_APP_BYTES - 4)}\n`)
       await seedOldApp('young-app', 'export default () => "young"\n')
       await seedConversation(app.home, makeConversation({
         id: 'with-image',
         title: 'With image',
-        sections: [{ role: 'user', nodes: [{ kind: 'text', text: `Look at ![id=a](${appFilePath(app.home, 'assets/images/image-saved.png')})` }] }],
+        sections: [{
+          role: 'user',
+          nodes: [{
+            kind: 'text',
+            text: `Look at ![id=a](${appFilePath(app.home, 'assets/images/image-saved.png')})\n`
+              + `<dez:font id="b" type="font/ttf" src="${appFilePath(app.home, 'assets/fonts/font-used.ttf')}" name="Used"/>`,
+          }],
+        }],
       }))
       await seedConversation(app.home, makeConversation({
         id: 'with-clip',
@@ -313,7 +346,7 @@ describe('Settings: delete unreferenced files and apps', () => {
     await waitForValue(browser, 'prompt', () => promptMessage(browser), FILES_PROMPT)
     await pointerClick(browser, '.confirm-btn--confirm')
 
-    await waitForValue(browser, 'result toast', () => openToasts(browser), [{ title: '', message: 'Deleted 5 unreferenced files (2.6 MB).' }])
+    await waitForValue(browser, 'result toast', () => openToasts(browser), [{ title: '', message: 'Deleted 8 unreferenced files (2.8 MB).' }])
     await waitForValue(browser, 'state after the delete', cleanupState, IDLE)
     expect(storedFiles()).toStrictEqual(KEPT_FILES)
     expect(cacheFiles()).toStrictEqual(KEPT_CACHE_ENTRIES)

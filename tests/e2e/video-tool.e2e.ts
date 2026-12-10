@@ -11,6 +11,7 @@ import { sentImageUrls } from './harness/chatBody'
 import { consoleErrors, pointerClick, resetConsoleErrors, screenshotOnFailure, waitForValue } from './harness/dom'
 import { linkedDropDir } from './harness/drops'
 import { appFilePath, filesIn, mediaTempDir, newFileIn, savedTextCount, storedFileName, workDir, writeTestFile } from './harness/fixtures'
+import { shippedFont, shownFontCards, storedFontPath, storedFontTag } from './harness/fonts'
 import { generatedImagesDir, shownImages, solidPng } from './harness/images'
 import { NO_JOBS_LIST_TEXT, runToolJob, startedJob, waitCall, type EndedJob } from './harness/jobs'
 import { clipTag, MP4_VIDEO, shownPlayers, silentWav, startClipServer, WEBM_VIDEO, type ClipServer, type ShownPlayer } from './harness/media'
@@ -37,9 +38,10 @@ import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolC
 //   image keeps the transparent pixels of its source; drawtext and
 //   `subtitles` (the examples of the help) draw text with the fonts that
 //   Dez ships, the subtitles from a text file of the call; drawtext draws
-//   with a font file of `/work` that `fonts` names; a run with
-//   `-f null -` gives only its log; with `is_intermediate`, its new clip
-//   is hidden under the chip of its call;
+//   with a font file of `/work` that `fonts` names, and with a font of the
+//   conversation that `fonts` names by its id; a run with `-f null -` gives
+//   only its log; with `is_intermediate`, its new clip is hidden under the
+//   chip of its call;
 // - `ffprobe` gives its output as the result of its call, with the neutral
 //   names of the copies;
 // - `ffmpeg` with `save_to` moves the frames of a clip into a folder of
@@ -56,7 +58,8 @@ import { hiddenAssetNotes, hiddenPart, hidingPart, intermediateParts, pressToolC
 //   stable;
 // - a call whose arguments name a file of the computer (a font too), the
 //   network, a device, or a commands file of a filter is refused at once:
-//   no job, and no run folder;
+//   no job, and no run folder; so is a call whose arguments name a font of
+//   the conversation by its id, as an input;
 // - Stop leaves the program of a job to the next reply; a close of the tab
 //   and the time limit of a call end it;
 // - every run folder is gone after its call, and no file of the
@@ -151,8 +154,9 @@ const ALPHA_COLOR = '32,128,255,127'
 // clip `@a`.
 const TITLE_FONT = 'NotoSans-Bold.ttf'
 const TITLE_ARGS = `-ss 1 -i @a -frames:v 1 -vf "drawtext=fontfile=fonts/${TITLE_FONT}:text='Night Drive':fontsize=64:fontcolor=white:borderw=4:x=(w-text_w)/2:y=h-text_h-40" -update 1 title.png`
-// The bytes of `TITLE_FONT`, as a font file that the user added to /work.
-const USER_FONT = fs.readFileSync(new URL(`../../src-tauri/fonts/${TITLE_FONT}`, import.meta.url))
+// The bytes of `TITLE_FONT`, as a font file that the user added: to /work,
+// or to the conversation.
+const USER_FONT = shippedFont(TITLE_FONT)
 // The font, the text file, and the arguments of the subtitles example of
 // the help, for the clip `@a`. The subtitle ends at 2.5 s. The help encodes
 // H.264 in MP4; here VP9 in WebM takes its place, as the GStreamer of CI has
@@ -1047,9 +1051,9 @@ describe('video tool', () => {
     await expectCleanEnd({})
   })
 
-  // A font of the user is a data file of /work: the run gets a copy of it in
-  // its fonts folder, under its own name. A copy of a font that Dez ships
-  // stands in for it.
+  // A font file of /work (one that a script wrote, for example) is named by
+  // its path: the run gets a copy of it in its fonts folder, under its own
+  // name. A copy of a font that Dez ships stands in for it.
   it('draws a title with a font file of /work that fonts names, and refuses a font of /work that is not there', async () => {
     const imagesBefore = await filesIn(imagesDir)
     await submit(browser, 'Write a title in my font.')
@@ -1078,6 +1082,47 @@ describe('video tool', () => {
     expect(lightPixels(titlePath)).toBeGreaterThan(100)
     expect(await filesIn(workFolder)).toStrictEqual(['data-1.ttf'])
     await expectCleanEnd({})
+  })
+
+  // A font of the conversation is named by its id: the run gets a copy of
+  // its stored file in its fonts folder, as `<id>.ttf`. A copy of a font
+  // that Dez ships stands in for it.
+  it('draws a title with a font of the conversation that fonts names by its id, and refuses its id in arguments', async () => {
+    const { home } = setup.app
+    const fontPath = storedFontPath(home, 'video-font.ttf')
+    const tag = await storedFontTag(home, 'a', TITLE_FONT, 'video-font.ttf', 'Noto Sans Bold')
+    await openSeededConversation(browser, home, 'video-font-asset', [
+      { role: 'user', text: `My font:\n${tag}` },
+      { role: 'agent', text: 'Got it.' },
+      { role: 'user', text: '' },
+    ])
+    await pickModel(browser, CALLER.name, CALLER.modelName)
+    // The preview of the card is a run of a bundled program: it ends before
+    // the calls, so that `expectCleanEnd` sees only their run folders.
+    await waitForValue(browser, 'the card of the font', async () => (await shownFontCards(browser)).map(({ state }) => state), ['ready'])
+
+    const imagesBefore = await filesIn(imagesDir)
+    await submit(browser, 'Write a title in my font.')
+    const args = '-f lavfi -i color=c=black:size=320x180 -frames:v 1 -vf "drawtext=fontfile=fonts/a.ttf:text=\'Night Drive\':fontsize=40:fontcolor=white:x=20:y=60" -update 1 title.png'
+    const title = await runJob(await chatRequest(), 'call_title', 'ffmpeg', { arguments: args, fonts: '@a' })
+    expect(title.started).toBe(`${jobStartedText(title.jobId, 1)}\nThe run has no input image and no input clip. The fonts of the run, in its fonts folder: the font @a as a.ttf.`)
+    expect(title.result.text).toMatch(/^ffmpeg ended with no error and made 1 file that Dez keeps: title\.png \(image\)\. [\s\S]+\nMade the image @b\.$/)
+
+    sendToolCalls(title.next.reply, [videoCall('call_bad', 'ffmpeg', { arguments: '-i @a -f null -' })])
+    const refused = await chatRequest()
+    expect(toolResult(refused, 'call_bad')).toBe('`arguments` names the font @a of this conversation, but a font is no input: '
+      + 'ffmpeg reads a font only from the fonts folder of the run. Name it in `fonts`, as "@a", and in a filter name its copy fonts/a.ttf, '
+      + 'as in drawtext=fontfile=fonts/a.ttf. Dez started no job.')
+    // Each refused call logs its error too.
+    expect(await consoleErrors(browser)).toStrictEqual([expect.stringContaining('names the font @a')])
+    await resetConsoleErrors(browser)
+    expect(refused.body).not.toContain(fontPath)
+    await sendChatReply(refused.reply, CALLER.modelName)
+
+    await endedReply(browser, 3)
+    // White text on black: drawtext fails with no font.
+    expect(lightPixels(path.join(imagesDir, await newFileIn(browser, imagesDir, imagesBefore)))).toBeGreaterThan(100)
+    await expectCleanEnd({ a: fontPath }, { a: USER_FONT })
   })
 
   // The overlay example of the help, with VP9 in WebM in place of H.264 in

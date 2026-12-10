@@ -9,6 +9,7 @@ import { appFilePath, seedAppState, writeTestFile } from './harness/fixtures'
 import { colorDistance, screenPixels, shownImages, solidPng, type Rgb } from './harness/images'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
 import { activeTabId, assetPartPoint, editorCaret, editorScrollTop, focusEditor, newTab, openPicker, openSeededConversation, sbpCall, setCaret } from './harness/thread'
+import { zoomFocus, zoomPhase } from './harness/zoom'
 
 // The image zoom, driven through the real app: the magnifier of an image's
 // toolbar shows the image over the conversation view, as large as it fits
@@ -32,10 +33,6 @@ const LINES = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}.`).joi
 const ZOOM = '.dez-image-zoom'
 const ZOOM_IMAGE = '.dez-image-zoom__img'
 const ZOOM_CLOSE = '.dez-image-zoom__close'
-
-/** The state of the zoom: `opening` until its image shows and its
- *  animations are over. */
-type ZoomPhase = 'none' | 'opening' | 'open' | 'closing'
 
 interface Edges {
   left: number
@@ -88,17 +85,6 @@ describe('image zoom', () => {
   let browser: E2EBrowser
   let imageFile: string
 
-  async function zoomPhase (): Promise<ZoomPhase> {
-    return browser.execute(() => {
-      const layer = document.querySelector('.dez-image-zoom')
-      if (!layer) return 'none'
-      if (layer.hasAttribute('data-closing')) return 'closing'
-      const image = layer.querySelector<HTMLElement>('.dez-image-zoom__img')
-      const shown = image !== null && image.style.visibility !== 'hidden' && layer.getAnimations({ subtree: true }).length === 0
-      return shown ? 'open' : 'opening'
-    })
-  }
-
   async function zoomLayout (): Promise<ZoomLayout> {
     return browser.execute(() => {
       const layer = document.querySelector('.dez-image-zoom')
@@ -117,19 +103,6 @@ describe('image zoom', () => {
         size: { width: shown.width, height: shown.height },
         natural: { width: image.naturalWidth, height: image.naturalHeight },
       }
-    })
-  }
-
-  // Where the keyboard is: the zoom's layer, its X, the editor, or the tag
-  // name of another element.
-  async function zoomFocus (): Promise<string> {
-    return browser.execute(() => {
-      const focused = document.activeElement
-      if (!focused) return 'none'
-      if (focused.classList.contains('dez-image-zoom')) return 'layer'
-      if (focused.classList.contains('dez-image-zoom__close')) return 'close'
-      if (focused.matches('.cm-content')) return 'editor'
-      return focused.tagName.toLowerCase()
     })
   }
 
@@ -173,7 +146,7 @@ describe('image zoom', () => {
     const magnifier = await assetPartPoint(browser, '.dez-image', index, '.dez-image__zoom')
     const scrollTop = await editorScrollTop(browser)
     await pointerClickAt(browser, magnifier)
-    await waitForValue(browser, `the zoom of image ${index}`, zoomPhase, 'open')
+    await waitForValue(browser, `the zoom of image ${index}`, () => zoomPhase(browser), 'open')
     return scrollTop
   }
 
@@ -225,17 +198,17 @@ describe('image zoom', () => {
     expect(colorDistance(pixel, COLOR), `the middle of the zoomed image: ${JSON.stringify(pixel)}`).toBeLessThanOrEqual(3)
     // The image in the text keeps its room, empty, while the zoom shows it.
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 1 })
-    expect(await zoomFocus()).toBe('layer')
+    expect(await zoomFocus(browser)).toBe('layer')
 
     // A click on the image itself does not close the zoom.
     await pointerClick(browser, ZOOM_IMAGE)
     // A wrong close would start in the next frames.
     await browser.pause(300)
-    expect(await zoomPhase()).toBe('open')
+    expect(await zoomPhase(browser)).toBe('open')
 
     await pointerClick(browser, ZOOM_CLOSE)
-    await waitForValue(browser, 'the zoom after a click on the X', zoomPhase, 'none')
-    expect(await zoomFocus()).toBe('editor')
+    await waitForValue(browser, 'the zoom after a click on the X', () => zoomPhase(browser), 'none')
+    expect(await zoomFocus(browser)).toBe('editor')
     expect(await editorCaret(browser)).toBe(0)
     expect(await editorScrollTop(browser)).toBe(scrollTop)
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 0 })
@@ -251,7 +224,7 @@ describe('image zoom', () => {
     // Find has no text to show under the zoom.
     await openZoom()
     expect(await findDropdownOpen(browser)).toBe(false)
-    expect(await zoomFocus()).toBe('layer')
+    expect(await zoomFocus(browser)).toBe('layer')
     await browser.keys([Key.Control, 'f'])
     // A wrong Find would open in the next frames.
     await browser.pause(300)
@@ -259,15 +232,15 @@ describe('image zoom', () => {
 
     // Tab puts the keyboard on the X, the only control, and keeps it there.
     await browser.keys(Key.Tab)
-    expect(await zoomFocus()).toBe('close')
+    expect(await zoomFocus(browser)).toBe('close')
     await browser.keys(Key.Tab)
-    expect(await zoomFocus()).toBe('close')
+    expect(await zoomFocus(browser)).toBe('close')
     await browser.keys([Key.Shift, Key.Tab])
-    expect(await zoomFocus()).toBe('close')
+    expect(await zoomFocus(browser)).toBe('close')
 
     await browser.keys(Key.Escape)
-    await waitForValue(browser, 'the zoom after Escape', zoomPhase, 'none')
-    expect(await zoomFocus()).toBe('editor')
+    await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
+    expect(await zoomFocus(browser)).toBe('editor')
 
     // A click on the backdrop, out in the margin of the image.
     await openZoom()
@@ -277,8 +250,8 @@ describe('image zoom', () => {
       return { x: box.left + 20, y: box.top + 20 }
     }, ZOOM)
     await pointerClickAt(browser, corner)
-    await waitForValue(browser, 'the zoom after a click on the backdrop', zoomPhase, 'none')
-    expect(await zoomFocus()).toBe('editor')
+    await waitForValue(browser, 'the zoom after a click on the backdrop', () => zoomPhase(browser), 'none')
+    expect(await zoomFocus(browser)).toBe('editor')
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 0 })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
@@ -291,14 +264,14 @@ describe('image zoom', () => {
     await waitFor(browser, '.settings-overlay', 10_000)
     expect(await isOnTop(browser, '.settings-overlay')).toBe(true)
     await closeSettings(browser)
-    expect(await zoomPhase()).toBe('open')
+    expect(await zoomPhase(browser)).toBe('open')
 
     await pointerClick(browser, '.help-button')
     await waitFor(browser, '.help-overlay', 10_000)
     expect(await isOnTop(browser, '.help-overlay')).toBe(true)
     await browser.keys(Key.Escape)
     await waitForValue(browser, 'Help after Escape', () => browser.execute(() => document.querySelector('.help-overlay') !== null), false)
-    expect(await zoomPhase()).toBe('open')
+    expect(await zoomPhase(browser)).toBe('open')
 
     // The picker opens upward from the bottom bar, over the conversation
     // view.
@@ -306,11 +279,11 @@ describe('image zoom', () => {
     expect(await isOnTop(browser, '.model-dropdown')).toBe(true)
     await browser.keys(Key.Escape)
     await waitForValue(browser, 'the model picker after Escape', () => browser.execute(() => document.querySelector('.model-dropdown') !== null), false)
-    expect(await zoomPhase()).toBe('open')
+    expect(await zoomPhase(browser)).toBe('open')
 
     await browser.keys(Key.Escape)
-    await waitForValue(browser, 'the zoom after the last Escape', zoomPhase, 'none')
-    expect(await zoomFocus()).toBe('editor')
+    await waitForValue(browser, 'the zoom after the last Escape', () => zoomPhase(browser), 'none')
+    expect(await zoomFocus(browser)).toBe('editor')
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
@@ -334,11 +307,11 @@ describe('image zoom', () => {
     expect(await sbpCall(browser, 'dez.editor/rebuildIfVisible', await activeTabId(browser))).toBe(true)
     // A wrong close would start in the next frames.
     await browser.pause(300)
-    expect(await zoomPhase()).toBe('open')
+    expect(await zoomPhase(browser)).toBe('open')
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 1 })
 
     await browser.keys(Key.Escape)
-    await waitForValue(browser, 'the zoom after Escape', zoomPhase, 'none')
+    await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 0 })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
@@ -365,20 +338,20 @@ describe('image zoom', () => {
     expect((await zoomLayout()).label).toBe('Zoom of image a')
 
     await newTab(browser)
-    await waitForValue(browser, 'the zoom in another tab', zoomPhase, 'none')
+    await waitForValue(browser, 'the zoom in another tab', () => zoomPhase(browser), 'none')
     await sbpCall(browser, 'dez.model/tabs/switch', tabId)
     await waitForValue(browser, 'the images back in their tab', drawnImages, { drawn: 2, hidden: 0 })
-    expect(await zoomPhase()).toBe('none')
+    expect(await zoomPhase(browser)).toBe('none')
 
     await openZoom(0)
     await removeText(`\n![id=b](${imageFile})`)
     await waitForValue(browser, 'the images after the reference of b went', async () => (await drawnImages()).drawn, 1)
-    expect(await zoomPhase()).toBe('open')
+    expect(await zoomPhase(browser)).toBe('open')
     expect(await drawnImages()).toStrictEqual({ drawn: 1, hidden: 1 })
 
     await removeText(`\n![id=a](${imageFile})`)
-    await waitForValue(browser, 'the zoom after its reference went', zoomPhase, 'none')
-    expect(await zoomFocus()).toBe('editor')
+    await waitForValue(browser, 'the zoom after its reference went', () => zoomPhase(browser), 'none')
+    expect(await zoomFocus(browser)).toBe('editor')
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })

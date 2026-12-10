@@ -9,7 +9,7 @@ import { clipTag, WEBM_VIDEO } from './media'
 import type { MockProviderApp } from './mockProviderApp'
 import type { HeldRequest, MockProvider } from './mockServer'
 import type { E2EBrowser } from './session'
-import { openSeededConversation, pickModel } from './thread'
+import { docPosPoint, openSeededConversation, pickModel } from './thread'
 
 const linkedDropsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../artifacts/linked-drops')
 
@@ -18,6 +18,14 @@ export interface DroppedFile {
   name: string
   type: string
   base64: string
+}
+
+/** A viewport point just inside the char after doc position `pos` of the
+ *  active editor, on the middle of its line: CodeMirror maps a drop there
+ *  back to `pos`. */
+export async function dropPoint (browser: E2EBrowser, pos: number): Promise<Point> {
+  const point = await docPosPoint(browser, pos, 1)
+  return { x: point.x + 1, y: point.y }
 }
 
 /** Drags `files` over `point` and drops them there, on the element at that

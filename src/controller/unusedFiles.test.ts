@@ -1,6 +1,7 @@
 import sbp from '@sbp/sbp'
 import '@sbp/okturtles.eventqueue'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { FONT_PREVIEW_VERSION } from '../model/chat/fontPreviews'
 import { UNUSED_FILE_MIN_AGE_MS, type CleanupKind, type UnusedFiles, type UnusedFilesDeleted } from '../model/chat/unusedFiles'
 import { holdingCachePath } from './cacheHolds'
 import type { AppFileEntry, AppFileRoot, FileTree } from './nativeTypes'
@@ -17,6 +18,8 @@ const CACHE_DIR = '/home/ann/.cache/dez'
 const NOW = 1_800_000_000_000
 const OLD = NOW - UNUSED_FILE_MIN_AGE_MS
 const NO_TREE: FileTree = { kind: 'missing', size: 0, updatedAt: null, entries: [], more: false }
+// The end of the name of a kept preview of a font of this Dez's version.
+const PREVIEW_END = `.v${FONT_PREVIEW_VERSION}.json`
 
 // What the stub selectors below give, and what they were asked for. Reset
 // in beforeEach. A key of `folders` is the root and the path of a listing
@@ -234,11 +237,11 @@ describe('dez.controller/unusedFiles/find', () => {
   it('gives the old previews of fonts that no text names the font of, and those of an old version', async () => {
     folders = {
       'cache:font-previews': [
-        file('font-used.ttf.v1.json', 1),
-        file('font-free.otf.v1.json', 20),
+        file(`font-used.ttf${PREVIEW_END}`, 1),
+        file(`font-free.otf${PREVIEW_END}`, 20),
         file('font-used.ttf.v0.json', 300),
-        file('font-new.ttf.v1.json', 4, OLD + 1),
-        file('font-used.ttf.v1.json.4012.7.tmp', 5000),
+        file(`font-new.ttf${PREVIEW_END}`, 4, OLD + 1),
+        file(`font-used.ttf${PREVIEW_END}.4012.7.tmp`, 5000),
         file('notes.json', 6),
       ],
     }
@@ -249,9 +252,9 @@ describe('dez.controller/unusedFiles/find', () => {
     expect(unused).toStrictEqual({
       kind: 'files',
       files: [
-        { root: 'cache', path: 'font-previews/font-free.otf.v1.json', size: 20 },
+        { root: 'cache', path: `font-previews/font-free.otf${PREVIEW_END}`, size: 20 },
         { root: 'cache', path: 'font-previews/font-used.ttf.v0.json', size: 300 },
-        { root: 'cache', path: 'font-previews/font-used.ttf.v1.json.4012.7.tmp', size: 5000 },
+        { root: 'cache', path: `font-previews/font-used.ttf${PREVIEW_END}.4012.7.tmp`, size: 5000 },
       ],
       bytes: 5320,
     })
@@ -479,12 +482,12 @@ describe('dez.controller/unusedFiles/delete', () => {
     heldTexts = [`<dez:font id="f" type="font/ttf" src="${APP_DIR}/assets/fonts/k1.ttf"/>`]
     const previews: UnusedFiles = {
       kind: 'files',
-      files: [{ root: 'cache', path: 'font-previews/k1.ttf.v1.json', size: 1 }, { root: 'cache', path: 'font-previews/k2.otf.v1.json', size: 20 }],
+      files: [{ root: 'cache', path: `font-previews/k1.ttf${PREVIEW_END}`, size: 1 }, { root: 'cache', path: `font-previews/k2.otf${PREVIEW_END}`, size: 20 }],
       bytes: 21,
     }
 
     expect(await deleteUnused(previews)).toStrictEqual({ deleted: 1, bytes: 20, inUse: 1, failed: 0 })
-    expect(deletedFiles).toEqual(['cache:font-previews/k2.otf.v1.json'])
+    expect(deletedFiles).toEqual([`cache:font-previews/k2.otf${PREVIEW_END}`])
   })
 
   it('counts a file that cannot be deleted, and still deletes the others', async () => {

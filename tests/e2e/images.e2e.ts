@@ -5,13 +5,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Key } from 'webdriverio'
 import { openAiSystemMessage, sentImageUrls } from './harness/chatBody'
 import { consoleErrors, elementCenter, movePointer, pointerClick, pointerClickAt, resetConsoleErrors, screenshotOnFailure, typeKeys, waitForValue, type Point } from './harness/dom'
-import { dropFiles, linkedDropDir, nativeDrop } from './harness/drops'
+import { dropFiles, dropPoint, linkedDropDir, nativeDrop } from './harness/drops'
 import { appFilePath, conversationFilePath, filesIn, savedTextCount, storedFileName, writeTestFile } from './harness/fixtures'
 import { colorDistance, decodedImage, pasteImage, pasteImageReference, referencePath, shownImages, solidPng, STRIPE_COLORS, stripedPng, type ShownImage } from './harness/images'
 import { startMockProviderApp, type MockProviderApp } from './harness/mockProviderApp'
 import { mockChatPath, replyText, sendAnthropicReply, sendChatReply, type HeldRequest, type MockProvider } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeConversationId, activeTabTitle, closeToasts, copySelection, docPos, docPosPoint, editorCaret, editorDoc, focusEditor, newTab, openToasts, pasteText, pickModel, pressRolePill, sbpCall, setCaret, threadSections, waitForThread } from './harness/thread'
+import { activeConversationId, activeTabTitle, closeToasts, copySelection, docPos, editorCaret, editorDoc, focusEditor, newTab, openToasts, pasteText, pickModel, pressRolePill, sbpCall, setCaret, threadSections, waitForThread } from './harness/thread'
 
 // Images in a conversation, driven through the real app: a paste or a drop
 // stores the file and puts its reference, with a new image id, in the doc,
@@ -56,10 +56,8 @@ const CLAUDE: MockProvider = { id: 'claude', name: 'Claude Mock', modelId: 'clau
 const UNDO_STEP_MS = 600
 
 const QUESTION = ' What color?'
-const UNSUPPORTED_DROP_MESSAGE = 'Only images, audio and video clips, and data files can be dropped into a conversation. '
-  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, and data files csv, tsv, json, txt, ttf, or otf files.'
-// A small font that Dez ships, as the font file of a user.
-const USER_FONT = fs.readFileSync(new URL('../../src-tauri/fonts/NotoSansHebrew-Regular.ttf', import.meta.url))
+const UNSUPPORTED_DROP_MESSAGE = 'Only images, audio and video clips, fonts, and data files can be dropped into a conversation. '
+  + 'Clips must be mp4, webm, mov, mp3, wav, ogg, flac, m4a, aac, or opus files, fonts ttf or otf files, and data files csv, tsv, json, or txt files.'
 const PASTED_PNG = solidPng(48, 32, [220, 40, 40])
 const DROPPED_PNG = solidPng(40, 24, [40, 90, 220])
 // PASTED_PNG as an OpenAI-format image part.
@@ -341,13 +339,6 @@ describe('images', () => {
       const view = Reflect.get(Reflect.get(content, 'cmTile'), 'root').view as EditorView
       view.dispatch({ changes: { from: view.state.doc.length, insert }, userEvent: 'input.type' })
     }, text)
-  }
-
-  // A viewport point just inside the char after doc position `pos`, on the
-  // middle of its line: CodeMirror maps it back to `pos`.
-  async function docPoint (pos: number): Promise<Point> {
-    const point = await docPosPoint(browser, pos, 1)
-    return { x: point.x + 1, y: point.y }
   }
 
   // Waits for the drop of DROPPED_PNG into the doc `Before after`, after
@@ -828,7 +819,7 @@ describe('images', () => {
     await typeKeys(browser, 'Before after')
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Before after')
 
-    const accepted = await dropFiles(browser, await docPoint('Before '.length), [
+    const accepted = await dropFiles(browser, await dropPoint(browser, 'Before '.length), [
       { name: 'blue.png', type: 'image/png', base64: DROPPED_PNG.toString('base64') },
     ])
     expect(accepted).toEqual({ dragover: true, drop: true })
@@ -842,7 +833,7 @@ describe('images', () => {
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Some text')
     const before = await storedImages()
 
-    const accepted = await dropFiles(browser, await docPoint('Some '.length), [
+    const accepted = await dropFiles(browser, await dropPoint(browser, 'Some '.length), [
       { name: 'report.pdf', type: 'application/pdf', base64: Buffer.from('%PDF-1.7').toString('base64') },
     ])
     expect(accepted).toEqual({ dragover: true, drop: true })
@@ -869,7 +860,7 @@ describe('images', () => {
     await typeKeys(browser, 'Before after')
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Before after')
 
-    await nativeDrop(browser, await docPoint('Before '.length), [source])
+    await nativeDrop(browser, await dropPoint(browser, 'Before '.length), [source])
     await expectDroppedImage(before)
   })
 
@@ -880,14 +871,14 @@ describe('images', () => {
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Some text')
     const before = await storedImages()
 
-    await nativeDrop(browser, await docPoint('Some '.length), [path.join(setup.app.home, 'report.pdf')])
+    await nativeDrop(browser, await dropPoint(browser, 'Some '.length), [path.join(setup.app.home, 'report.pdf')])
     await waitForValue(browser, 'toast', async () => (await openToasts(browser)).some((toast) => toast.message === UNSUPPORTED_DROP_MESSAGE), true)
     expect(await editorDoc(browser)).toBe('Some text')
     expect(await storedImages()).toEqual(before)
 
     // wry passes on a URI that is not a `file://` URI as it is.
     const link = 'https://example.com/page'
-    await nativeDrop(browser, await docPoint('Some '.length), [link])
+    await nativeDrop(browser, await dropPoint(browser, 'Some '.length), [link])
     await waitForValue(browser, 'dropped link', docAndCaret, { doc: `Some ${link}text`, caret: 'Some '.length + link.length })
     expect(await storedImages()).toEqual(before)
   })
@@ -905,13 +896,13 @@ describe('images', () => {
     await typeKeys(browser, 'Plot ')
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Plot ')
 
-    const accepted = await dropFiles(browser, await docPoint('Plot '.length), [
+    const accepted = await dropFiles(browser, await dropPoint(browser, 'Plot '.length), [
       { name: 'quarterly-sales.csv', type: 'text/csv', base64: salesCsv.toString('base64') },
     ])
     expect(accepted).toEqual({ dragover: true, drop: true })
     const firstDoc = 'Plot \n/work/data-1.csv'
     await waitForValue(browser, 'dropped data file', docAndCaret, { doc: firstDoc, caret: firstDoc.length })
-    await nativeDrop(browser, await docPoint(firstDoc.length), [source])
+    await nativeDrop(browser, await dropPoint(browser, firstDoc.length), [source])
     const doc = `${firstDoc}\n/work/data-2.json`
     await waitForValue(browser, 'native-dropped data file', docAndCaret, { doc, caret: doc.length })
 
@@ -920,29 +911,6 @@ describe('images', () => {
     expect(await fs.promises.readFile(path.join(workDir, 'data-1.csv'))).toEqual(salesCsv)
     expect(await fs.promises.readFile(path.join(workDir, 'data-2.json'))).toEqual(budgetJson)
     expect(await openToasts(browser)).toEqual([])
-  })
-
-  // A font file is a data file too, after a check of its bytes: a model
-  // cannot read a font file to see that it is broken.
-  it('copies a dropped font file into the work folder, and leaves out a .ttf file whose bytes are no font', async () => {
-    await newTab(browser)
-    await focusEditor(browser)
-    await typeKeys(browser, 'Use ')
-    await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Use ')
-
-    const accepted = await dropFiles(browser, await docPoint('Use '.length), [
-      { name: 'Notes.ttf', type: '', base64: Buffer.from('no font here\n').toString('base64') },
-      { name: 'My Hebrew.ttf', type: 'font/ttf', base64: USER_FONT.toString('base64') },
-    ])
-    expect(accepted).toEqual({ dragover: true, drop: true })
-    const doc = 'Use \n/work/data-1.ttf'
-    await waitForValue(browser, 'dropped font file', docAndCaret, { doc, caret: doc.length })
-
-    const workDir = appFilePath(setup.app.home, 'work', await activeConversationId(browser))
-    expect(await filesIn(workDir)).toEqual(['data-1.ttf'])
-    expect(await fs.promises.readFile(path.join(workDir, 'data-1.ttf'))).toEqual(USER_FONT)
-    await waitForValue(browser, 'not-a-font toast', async () => (await openToasts(browser, 'warning')).map(({ title }) => title), ['Data file not added'])
-    expect((await openToasts(browser, 'warning'))[0].message).toContain('Notes.ttf: the file is no TrueType or OpenType font')
   })
 
   // A file in a dot folder, with a space and parens in its name: the asset
@@ -956,7 +924,7 @@ describe('images', () => {
     await typeKeys(browser, 'Before after')
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'Before after')
 
-    await nativeDrop(browser, await docPoint('Before '.length), [source])
+    await nativeDrop(browser, await dropPoint(browser, 'Before '.length), [source])
     // The path has a space and parens, so it is in `<…>`.
     const message = `Before ![id=a](<${source}>)after`
     await waitForValue(browser, 'linked reference', docAndCaret, { doc: message, caret: message.length - 'after'.length })
@@ -994,7 +962,7 @@ describe('images', () => {
     await focusEditor(browser)
     await typeKeys(browser, 'See  here')
     await waitForValue(browser, 'typed text', () => editorDoc(browser), 'See  here')
-    await nativeDrop(browser, await docPoint('See '.length), [source])
+    await nativeDrop(browser, await dropPoint(browser, 'See '.length), [source])
     await waitForValue(browser, 'shown image', () => shownImages(browser), [{ alt: 'kept.png', width: 40, height: 24 }])
     expect(await editorDoc(browser)).toBe(`See ![id=a](${source}) here`)
     await setCaret(browser, 2)
@@ -1030,7 +998,7 @@ describe('images', () => {
     await waitForThread(browser, [{ role: 'user', text: 'Hi' }, { role: 'agent', text: reply }, { role: 'user', text: '' }])
 
     const before = await storedImages()
-    await nativeDrop(browser, await docPoint(await docPos(browser, reply)), [source])
+    await nativeDrop(browser, await dropPoint(browser, await docPos(browser, reply)), [source])
     await waitForValue(browser, 'stored copy', async () => (await storedImages()).length, before.length + 1)
     const fileName = (await storedImages()).find((name) => !before.includes(name)) ?? ''
     expect(await fs.promises.readFile(path.join(imagesDir(), fileName))).toEqual(DROPPED_PNG)
@@ -1039,7 +1007,7 @@ describe('images', () => {
     await waitForThread(browser, [{ role: 'user', text: 'Hi' }, { role: 'agent', text: copied }, { role: 'user', text: '' }])
     await waitForValue(browser, 'shown copy', () => shownImages(browser), [copiedImage])
 
-    await nativeDrop(browser, await docPoint((await editorDoc(browser)).length), [source])
+    await nativeDrop(browser, await dropPoint(browser, (await editorDoc(browser)).length), [source])
     const sections = [{ role: 'user', text: 'Hi' }, { role: 'agent', text: copied }, { role: 'user', text: `![id=b](${source})` }]
     const shown = [copiedImage, { alt: 'switch.png', width: 40, height: 24 }]
     await waitForThread(browser, sections)

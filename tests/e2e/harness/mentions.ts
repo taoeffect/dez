@@ -3,9 +3,9 @@ import type { E2EBrowser } from './session'
 
 // The mention chips of the active editor (src/view/editor/mentions.ts), and
 // what a click on one does (src/view/editor/assetJump.ts): it scrolls the
-// asset that the chip names into view and flashes it. Each image and player
-// is named here by its kind and the text of its id badge: `image a`,
-// `player b`.
+// asset that the chip names into view and flashes it. Each image, player,
+// and font card is named here by its kind and the text of its id badge:
+// `image a`, `player b`, `font c`.
 
 /** Presses the mention chip `index` (doc order) with a pointer click. CM
  *  draws only the lines near its view, so the chip must be drawn. The
@@ -29,8 +29,9 @@ export async function pressMention (browser: E2EBrowser, index: number): Promise
 }
 
 /** Starts a new record of the flashes of the active editor. A flash shows
- *  for a second only, so a `MutationObserver` records each image and player
- *  that gets the flash attribute, and `flashedAssets` reads the record. */
+ *  for a second only, so a `MutationObserver` records each image, player,
+ *  and font card that gets the flash attribute, and `flashedAssets` reads
+ *  the record. */
 export async function recordFlashes (browser: E2EBrowser): Promise<void> {
   await browser.execute(() => {
     const content = document.querySelector('.cm-content')
@@ -41,9 +42,9 @@ export async function recordFlashes (browser: E2EBrowser): Promise<void> {
     const observer = new MutationObserver((records) => {
       for (const { target } of records) {
         if (!(target instanceof Element) || !target.hasAttribute('data-flash')) continue
-        const image = target.classList.contains('dez-image')
-        const badge = target.querySelector(image ? '.dez-image__id' : '.media-player__id-text')
-        flashes.push(`${image ? 'image' : 'player'} ${badge?.textContent?.trim() ?? ''}`)
+        const kind = target.classList.contains('dez-image') ? 'image' : target.classList.contains('dez-font') ? 'font' : 'player'
+        const badge = target.querySelector(kind === 'player' ? '.media-player__id-text' : '.dez-image__id')
+        flashes.push(`${kind} ${badge?.textContent?.trim() ?? ''}`)
       }
     })
     observer.observe(content, { subtree: true, attributes: true, attributeFilter: ['data-flash'] })
@@ -63,14 +64,14 @@ export async function flashedAssets (browser: E2EBrowser): Promise<string[]> {
   }))
 }
 
-/** Whether the editor draws the image or the player with the id `id`, and
- *  its whole box is in the visible part of the editor's scroller and of
- *  the kept assets list that holds it, within 1 px: the sizes of the rows
- *  of the list are fractions of a px, so its last row can end a fraction
- *  past the list's box when the list is at its end. */
+/** Whether the editor draws the image, the player, or the font card with
+ *  the id `id`, and its whole box is in the visible part of the editor's
+ *  scroller and of the kept assets list that holds it, within 1 px: the
+ *  sizes of the rows of the list are fractions of a px, so its last row can
+ *  end a fraction past the list's box when the list is at its end. */
 export async function assetInView (browser: E2EBrowser, id: string): Promise<boolean> {
   return browser.execute((wanted: string) => {
-    const root = Array.from(document.querySelectorAll('.cm-content :is(.dez-image, .dez-media)'))
+    const root = Array.from(document.querySelectorAll('.cm-content :is(.dez-image, .dez-media, .dez-font)'))
       .find((candidate) => candidate.querySelector('.dez-image__id, .media-player__id-text')?.textContent?.trim() === wanted)
     if (!root) return false
     const rect = root.getBoundingClientRect()
