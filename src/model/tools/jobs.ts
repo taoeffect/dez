@@ -748,8 +748,9 @@ export const JOBS_WAIT_TOOL: ToolDefinition = {
     + 'The first line tells how many jobs still run: call `jobs_wait` again until none runs. Get the result of every job before you end your reply. '
     + 'A media request can wait for its turn at its provider, which takes only a few at one time: that wait does not count toward the time limit of its job. '
     + 'A stop of the user does not end the jobs: they count as jobs of the next reply, which gets their results with `jobs_wait`, and their numbers count on. '
-    + 'Dez ends them when the user closes the tab, and `job_cancel` ends the jobs that you name. '
-    + 'When Dez quits, a `model_invoke` request that its provider runs as a job of its own goes on at the next start of Dez, and any other job ends as failed.',
+    + 'Dez ends the jobs when the user closes the tab or cancels them, and `job_cancel` ends the jobs that you name. '
+    + 'When Dez quits, a `model_invoke` request that its provider runs as a job of its own goes on at the next start of Dez, and any other job ends as failed. '
+    + 'The result of a job that an earlier reply started (before a stop or a quit) has `earlier-reply="yes"`, and its images and clips have an `earlier-reply` mark: that work is not of your reply.',
   parameters: [
     {
       name: 'all',
@@ -795,7 +796,8 @@ export const JOB_CANCEL_TOOL: ToolDefinition = {
   description: 'Cancel jobs of this reply that run, when their work is no longer needed: the user changed what they want, or a job has a wrong model or a wrong input. '
     + 'A cancelled job ends its requests at once, gives no result and no image or clip, and makes room for a new job; `jobs_list` shows it as cancelled. '
     + 'A request that the provider took before the cancel can still cost money. '
-    + 'A job that already ended keeps its result. You can start new jobs after a cancel.',
+    + 'A job that already ended keeps its result. You can start new jobs after a cancel. '
+    + 'The user can cancel jobs too, also a job that ended and whose result you did not get: `jobs_wait` and `jobs_list` then tell that the job was cancelled.',
   parameters: [
     {
       name: 'jobs',

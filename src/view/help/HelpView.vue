@@ -174,6 +174,7 @@ const keys = computed(() => ({
   newMessage: shortcutKeyText(shortcuts.value, 'newMessage'),
   settings: shortcutKeyText(shortcuts.value, 'settings'),
   history: shortcutKeyText(shortcuts.value, 'history'),
+  closeTab: shortcutKeyText(shortcuts.value, 'closeTab'),
 }))
 
 // The Dez folder, Dez's cache folder (which the bundled programs can open),
@@ -262,7 +263,11 @@ function onOverlayClick(event: MouseEvent) {
               press <kbd>{{ keys.submit }}</kbd> or click Submit: Dez sends the conversation to the
               model, and the reply comes in below your message. <kbd>{{ keys.stop }}</kbd> stops a
               reply, and <kbd>{{ keys.newMessage }}</kbd> starts a new message. You can edit all of
-              the text, the replies too, before you send it again.
+              the text, the replies too, before you send it again. While a reply runs, the
+              conversation cannot change: you cannot type, paste, replace, undo, or delete an asset
+              until the reply ends or you stop it, and the Submit button is a Stop button. This is
+              also true for a reply of an image or clip model, which can take minutes. You can still
+              select, copy, and find text, and open the chips.
             </p>
             <p>
               The model picker at the lower left sets the model of the tab, and the gear next to it
@@ -274,21 +279,40 @@ function onOverlayClick(event: MouseEvent) {
               own providers in Settings (<kbd>{{ keys.settings }}</kbd>) › Providers. Models
               can use Dez tools, for example to
               find other models, to ask them for images and clips, to cut and join clips, to run
-              code, and to write small apps. Slow
-              tool work, such as a request for an image, runs as a job. Dez sends one provider at
-              most {{ DEFAULT_MEDIA_REQUESTS_AT_ONCE }} requests to its media models (images, clips,
-              speech, transcriptions) at one time, from all tabs together, unless the settings of a
-              custom provider set another number: the others wait for their turn. A stop does not
-              end the jobs of a reply: the next reply of the tab can wait for them and get their
-              results. To end a job that you no longer need, ask the model to cancel it. A close of
-              the tab ends all its jobs. When you quit Dez while jobs run, the next start picks them
-              up: a job at a provider (an image or a clip that the provider makes over time) goes
-              on, and its result comes with your next message; the work of any other job is lost. A
-              reply of an image or clip model that waits for its result at the provider goes on too.
+              code, and to write small apps.
+            </p>
+            <p>
               Dez saves each conversation: History (<kbd>{{ keys.history }}</kbd>) opens it again.
+              When Dez cannot save a conversation, for example because the disk is full, a message
+              tells you, and it stays until a save of that conversation works. The text stays in
+              the tab, and File › Save As Markdown… saves a copy in another folder.
               A context click on a tab shows Reveal in File Manager, which shows the file of its
               conversation, and Delete…, which deletes the conversation after a question. A tab
-              with no text has no file, so both are not available for it.
+              with no text has no file, so both are not available for it. Close Tab
+              (<kbd>{{ keys.closeTab }}</kbd>) first closes an open panel, as Escape does. Else it
+              saves the conversation, then closes the tab. When the save fails, Dez asks whether to
+              close the tab anyway.
+            </p>
+            <p>
+              Slow tool work, such as a request for an image, runs as a job. Dez sends one provider
+              at most {{ DEFAULT_MEDIA_REQUESTS_AT_ONCE }} requests to its media models (images,
+              clips, speech, transcriptions) at one time, from all tabs together, unless the
+              settings of a custom provider set another number: the others wait for their turn. A
+              stop does not end the jobs of a reply: the next reply of the tab can wait for them and
+              get their results. While a tab has open jobs, the bottom bar shows how many, for
+              example <code>2 jobs</code>. An open job runs, or it ended and its result waits for a
+              reply of the tab. Click the count to see each job: its tool and its model, how its
+              call begins, its status, and its time. To end a job that you no longer need, click its
+              X there, or click Cancel All, which asks first. You can also ask the model to cancel
+              it. A cancelled job gives no result, but the price of a request that it sent still
+              counts. When the job had ended, its result and the images and clips that it made go.
+              When your edit takes out the chip of the call that started an open job (or the notes
+              of a compaction that name the job), Dez asks whether to cancel the job. When you keep
+              it, an undo or a redo of that edit does not ask again. A close of the tab ends all its
+              jobs. When you quit Dez while jobs run, the next start picks them up: a job at a
+              provider (an image or a clip that the provider makes over time) goes on, and its
+              result comes with your next message; the work of any other job is lost. A reply of an
+              image or clip model that waits for its result at the provider goes on too.
             </p>
             <p>
               The Agent pill of a reply counts the seconds while the reply comes in, then shows how
@@ -300,7 +324,12 @@ function onOverlayClick(event: MouseEvent) {
               job makes shows in a reply when that reply waits for the job: when the model waits
               for it, or at the end of the reply, where Dez waits for all the jobs that still run.
               During such a wait, it shows as soon as its job ends, also while other jobs still
-              run.
+              run. The chip of a call that started jobs also shows their results, under Job result:
+              the status of each job, how long it ran, its text, and the ids of the images and clips
+              that it made. These ids work as the <code>@</code> names of a message (see the
+              <button type="button" class="help-link" @click="page = 'assets'">Assets</button> page):
+              point at one to see its asset, or click it to go there. An id whose asset is gone is
+              plain text.
             </p>
             <p>
               The two numbers in the middle of the bottom bar are the size and the cost of the
@@ -493,6 +522,14 @@ function onOverlayClick(event: MouseEvent) {
               <code>model_invoke</code> call. Point at the name to see the model, its provider, and
               its full id. An asset that you pasted or dropped, or that a Dez tool made (for example
               <code>video</code>), names no model.
+            </p>
+            <p>
+              A job can end after its reply: when you stop a reply while its jobs run, or when a job
+              at a provider goes on after a restart of Dez. A later reply of the tab then gets its
+              result, and an image or a clip that the job made goes into that reply. When you point
+              at such an asset, it shows the label Earlier reply: point at the label to see which
+              job made it. The model sees the same mark, so it knows that its own reply did not
+              start that work.
             </p>
             <p>
               To see an image large, point at it and click the magnifier at its top right: the image

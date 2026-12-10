@@ -63,6 +63,7 @@ The main path of one reply. The comments of each step tell the rest; start at th
 ```text
 ThreadEditor (CodeMirror doc) syncs to the active tab's sections
   -> Mod-Enter (key, Submit button, Conversation › Send) -> dez.controller/submitTab
+    -> a tab whose reply runs sends nothing (the conversation is read-only until the reply ends)
     -> a message that cannot go gets a "Cannot send" toast and no request
     -> dez.stream/start: one reply is one agent section
       -> chat rounds: dez.provider/streamChat -> dez.http/stream
@@ -105,15 +106,16 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/apps.ts`: `<dez:app>` tags shown as app cards (a poster with Run, the size, a trash), the apps that run in the editor, and the delete of an app.
 - `view/apps/`: `appFrame.ts` (the frame of one app, and its messages), `appFrameHost.ts` (the frames of the apps that run, each over its card, with its bar, the expanded view, and fullscreen), `hiddenAppFrame.ts` (`dez.ui/runAppFrame`: the frame of one `apps invoke` run of a UI app, which the user does not see), `appFacts.ts` (the facts of an app for its card and its bar), `appIcon.ts`.
 - `view/fullscreen.ts`, `view/panels.ts`, `view/focusBack.ts`: `leaveFullscreen` (players and apps); the panels and the prompt of Dez that are open, and `dez.ui/closeTopPanel`, which closes the top one (Escape, and the Close Tab key and menu item); the focus that goes back when the prompt or History closes.
-- `view/editor/toolCalls.ts`: `<dez:tool>` blocks shown as chips, each with a panel.
+- `view/editor/toolCalls.ts`: `<dez:tool>` blocks shown as chips, each with a panel (the call, its result, and the Job result part of the jobs that it started).
 - `view/editor/hiddenAssets.ts`, `compactionChip.ts`, `AssetList.vue`: the hidden assets of a chip, the two compaction chips (assets, summary) with their panels, and the long list of kept assets.
 - `view/editor/lineBlocks.ts`, `compaction.ts`, `compactionBlock.ts`, `lineCommands.ts`: the edit rules of whole-line blocks (chips, players, font cards, app cards, the compaction block).
 - `view/editor/sectionSpans.ts`: the place and the key of each section of the doc (`sectionSpansField`); the editor fields keep what they read of a section by its key.
 - `view/editor/agentTextEdits.ts`: whether a user edit changed the text of a reply (the edited mark of a tab).
 - `view/editor/replyLock.ts`: the lock of the conversation while its reply runs (read-only, and the checks of the paths that change files).
+- `view/editor/jobStartEdits.ts`: the job starts that a user edit took out of the doc (`goneJobStarts`).
 - `view/editor/costReset.ts`: Select All, then a delete, sets the cost numbers of the tab back to those of a new tab, as one undo step.
 - `view/editor/assetSelection.ts`, `view/assetFacts.ts`, `view/assetIcons.ts`: the selected look, the facts text, and the symbol of an asset.
-- `view/assetModelLabel.ts`: the model label of an asset's overlay (name, tooltip, symbol).
+- `view/assetModelLabel.ts`: the model label of an asset's overlay (name, tooltip, symbol). `view/earlierReplyLabel.ts`: the label of an asset that a job of an earlier reply made.
 - `controller/images.ts`: `dez.controller/images/*`: store, delete, read, and redraw images; file drops.
 - `controller/media.ts`, `clipSources.ts`: `dez.controller/media/*`: save, delete, read, and decode clips; the cleanup of old temp copies.
 - `controller/playCopies.ts`, `model/chat/playCopies.ts`: `dez.controller/media/playCopy`, the copy that a local video plays from when this computer cannot play its file, and its memo.
@@ -123,9 +125,9 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `model/chat/`: `Section` / `ContentNode` types and helpers, and the text forms of a conversation, each with one writer and recognizer:
   - `images.ts` (image references), `mediaTags.ts` (clips), `appTags.ts` (shown apps), `lineTags.ts` (the scan and the writer that the one-line tags of clips, fonts, and apps share), `toolBlocks.ts` (tool calls), `bridgedCalls.ts` (the tool calls of the code of a `js_eval` call), `pillMarker.ts` (pill markers), `compaction.ts`, `compactionNotes.ts`, `notesTable.ts` (the compaction block, the notes, and the tables of the notes).
   - `mediaIds.ts`, `imageMentions.ts`, `assetMentions.ts` (asset ids and `@id` mentions), `codeRanges.ts` (Markdown code), `hiddenAssets.ts`, `shownPictures.ts`, `fileSignatures.ts` (the type of a file from its first bytes), `assetModels.ts` (the model that made an image or a clip: its `model` mark, and the one rule that reads it).
-  - `storedFilePaths.ts`, `linkedFiles.ts`, `mediaFiles.ts`, `unusedFiles.ts` (stored, linked, and unused files), `appNames.ts` (the apps that a text names).
+  - `storedFilePaths.ts`, `linkedFiles.ts`, `mediaFiles.ts`, `unusedFiles.ts` (stored, linked, and unused files), `appNames.ts` (the apps that a text names), `jobStarts.ts` (where a conversation holds the start of a job), `promptNames.ts` (the one rule of a prompt name).
 - `model/state/`: Pinia stores (internal) and `dez.model/*` selectors; views read state through `view/modelState.ts`.
-- `controller/thread.ts`: `dez.controller/submitTab`. `controller/tabs.ts`: `dez.controller/newTab`, `closeTab`, `deleteConversation` (a delete of a conversation deletes its work folder).
+- `controller/thread.ts`: `dez.controller/submitTab`. `controller/tabs.ts`: `dez.controller/newTab`, `closeTab`, `deleteConversation` (a delete of a conversation deletes its work folder), `revealConversation`, and the error toast of a failed save (`CONVERSATION_SAVE_EVENT`, `model/state/events.ts`).
 - Incognito tabs: `model/chat/incognito.ts` (the rules), `view/thread/IncognitoButton.vue` (the mask of the bottom bar, shown only when `incognitoOption` is true in `app_state.json`), `dez.controller/turnOnIncognito` (`controller/tabs.ts`).
 - `controller/stream.ts`, `model/state/streams.ts`, `controller/http.ts`: stream lifecycle (one reply), per-tab sessions, native HTTP streams.
 - `model/streams/`: the pure parts of a reply: `messages.ts` (request messages), `toolRound.ts`, `mediaRequest.ts`, `pictureBudget.ts`.
@@ -136,7 +138,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/tools.ts`: `dez.controller/tools/run`, the runner of each tool (`ToolRunContext`).
 - `controller/modelInvoke.ts`, `videoTool.ts`, `audioTool.ts`, `assetInfo.ts`, `assetView.ts`, `jsEval.ts`: the work of a tool; they register no selector.
 - `model/tools/modelInvoke.ts`, `model/tools/chatClips.ts`, `controller/chatClips.ts`: `model_invoke`; the clips that it sends to a text model that reads them (copies with no metadata), and the word times of a transcription, written to `/work/transcript-<clip id>-<provider>-<model>.json` (`transcriptTimesJson`).
-- `controller/jobs.ts`, `model/tools/jobs.ts`: `TabJobs`, the jobs of a tab, and the job tools.
+- `controller/jobs.ts`, `model/tools/jobs.ts`: `TabJobs`, the jobs of a tab, and the job tools. `dez.stream/cancelJobs` (`controller/stream.ts`): the cancel of the user. `controller/goneJobs.ts`: `dez.controller/jobs/checkGone`, the question after an edit that took out the start of an open job.
 - `model/tools/programRuns.ts`, `controller/programRuns.ts`, `model/tools/workFolders.ts`: what the tools that run a bundled program (ffmpeg, ffprobe, Deno) share (`runFfmpegLog`, `ffmpegRunDetails`, `errorOutputEnd`), and their run folders in the cache root (`/run` to a model).
 - `model/tools/conversationWork.ts`: the work folder of a conversation (`/work` to a model), which `js_eval`, script apps, the `apps` tool, and `video ffmpeg` (`/work/` inputs, `save_to`) read and write.
 - `model/tools/videoFonts.ts`, `videoTextFiles.ts`: the fonts (shipped, by font id, or from `/work`) and the text files of an ffmpeg run (the `fonts` and `text_files` parameters).
@@ -159,8 +161,9 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `model/shortcuts.ts`: the editable shortcut registry; user overrides are in the settings store.
 - `controller/menu.ts`: the native menubar and the context menus (Tauri only; the asset menu has Reveal in File Manager and Export; the tab menu has Reveal in File Manager and Delete…). `view/composables/useKeyboardShortcuts.ts`: app keys.
 - `controller/window.ts`, `windowFit.ts`: restore and save the window size and position.
-- `view/app/AppLayout.vue`: layout and bottom bar (`ModelSelector.vue`, `view/thread/UsageLabel.vue`, `view/thread/SubmitButton.vue`, `view/thread/IncognitoButton.vue`, the Help button).
+- `view/app/AppLayout.vue`: layout and bottom bar (`ModelSelector.vue`, `view/thread/UsageLabel.vue`, `view/thread/JobsButton.vue`, `view/thread/SubmitButton.vue`, `view/thread/IncognitoButton.vue`, the Help button).
 - `view/thread/UsageLabel.vue`, `tokenLabel.ts`, `costLabel.ts`, `moneyLimitLabel.ts`: the token count, the cost, and the money limit (with its popup) of the active tab's conversation.
+- `view/thread/JobsButton.vue`, `jobsLabel.ts`: the jobs tag of the bottom bar, shown while the active tab has open jobs, and its popup (the list, cancel one, Cancel All).
 - `view/composables/useActiveContextSize.ts`: the one view read of the context size; never read it in a `computed`.
 - `view/model-selector/`: `ModelPicker.vue` (a virtual list), `ModelOutputFilter.vue`, `ProviderSettingsPopup.vue` (toggles and "Model Parameters" of the active model), `pickerResize.ts` and `PickerHandles.vue` (the resize of the picker and of the settings panel of the bottom bar).
 - `view/history/HistoryPanel.vue`: saved conversations.
@@ -286,7 +289,7 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 
 ### Editor and sections
 
-- **Do not leak sentinels**: the section and prompt pill sentinels (`cmEditor.ts`) live only in the editor doc, never on disk or in the clipboard.
+- **Do not leak sentinels**: the section and prompt pill sentinels (`cmEditor.ts`) live only in the editor doc, never on disk or in the clipboard. Model text loses them before the store (`ModelTextEscaper`, `readCompactionAnswer`), and a prompt name cannot hold one (`src/model/chat/promptNames.ts`).
 - **First section is `user`, or the compaction section** of a compacted conversation: the compaction block, then the reply that ran at the compaction. Its role follows its text and never toggles (`firstSectionRole`, `src/model/chat/compaction.ts`).
 - **A role pill belongs to the section after it**, so separator index math is easy to get off by one (`cmEditor.ts`).
 - **`model`, `thinking`, and `durationMs` are agent-only**: show, save, or send them only when `role === 'agent'`, and copy them only when set (`src/model/chat/types.ts`).
@@ -355,13 +358,16 @@ Each line names a trap and the code whose comments tell it in full. Read those c
 - **A request names a tool's image or clip only in the tool result** (`madeAssetText`, `src/model/tools/jobs.ts`; `roundRequestText`, `src/model/streams/messages.ts`).
 - **A request names a shown app only in the tool result** (`shownAppText`, `src/model/tools/appShow.ts`; `roundRequestText`): the tag of the app does not go in the round after its call.
 - **Slow tool work is a job** (`TabJobs`, `controller/jobs.ts`): the tool returns the job's id at once, and the work writes nothing into the reply. Exception: a `js_eval` call first waits a short time for its job, and gives the result itself when the job ends in that time (`startWithWait`).
-- **A reply that the user cuts hands its jobs to the next reply of the tab**; a reply that ends on its own ends them, and so does a tab close (`handOverJobs`, `controller/stream.ts`). A model ends the jobs that it names with `job_cancel`.
-- **A quit of Dez loses no job of a provider**: the open jobs and the waiting media reply of each conversation are in `app_state.json` while they run, and the next start picks them up (`dez.stream/restoreJobs`, `controller/stream.ts`; `TabJobs.restore`). A new end of a job or of a reply must clear its record.
+- **A reply that the user cuts hands its jobs to the next reply of the tab**; a reply that ends on its own ends them, and so does a tab close (`handOverJobs`, `controller/stream.ts`). A model ends the jobs that it names with `job_cancel`; the user ends them from the jobs tag (`dez.stream/cancelJobs`), which also drops a result that no reply got, with its files.
+- **A quit of Dez loses no job of a provider**: the open jobs and the waiting media reply of each conversation are in `app_state.json` while they run, and the next start picks them up (`dez.stream/restoreJobs`, `controller/stream.ts`; `TabJobs.restore`). The record of a new job or media reply reaches `app_state.json` only after a save of the conversation file (`holdJobRecordUntilSaved`, `src/model/state/index.ts`). A new end of a job or of a reply must clear its record.
+- **The output of a job of an earlier reply has a mark** (`earlier-reply`: `IMAGE_EARLIER_REPLY_KEY`, `src/model/chat/images.ts`; `MEDIA_EARLIER_REPLY_ATTRIBUTE`, `mediaTags.ts`): Dez writes it with the asset, never later, as a request keeps it; a mention paste drops it.
+- **An edit that takes out the last start of an open job asks whether to end it** (`dez.controller/jobs/checkGone`): a new place of a conversation that holds a job start must join `src/model/chat/jobStarts.ts`.
 - **Reply images and clips are written only while the reply is current** (`replyIsCurrent`, `controller/stream.ts`): a cancelled request can still give a response.
 - **Raw model entries are in memory only** (`dez.model/modelCache/rawModel`): a fact of a model that a request or the UI needs must be a field of `ModelInfo`.
 - **Provider data in a tool result** goes through `jsonWithoutLocalPaths` (`src/model/tools/localPaths.ts`): a tool result is stored as it was sent.
 - **The tool calls of the code of a `js_eval` call are for its panel only** (the `bridged` attribute, `src/model/chat/bridgedCalls.ts`): no request sends them. A job that one of them started belongs to the chip of the `js_eval` call (`blockJobStarts`, `src/model/tools/jobs.ts`).
 - **Persistence starts after init**: settings changes made before `dez.model/settings/startPersistence` can be lost.
+- **One file queue for each conversation**: its saves and file deletes run in call order (`queueConversationFileTask`, `src/model/state/index.ts`). A task of the queue never awaits a save or a delete of its own conversation: it would wait for itself.
 - **Every paid request path checks the money limit of its tab** (`moneyProblem`, `src/model/chat/moneyLimit.ts`): the gates of `controller/stream.ts`, `ToolRunContext.checkMoney` for a tool, and `beforeSend` of `dez.provider/generateMedia` for a media request. A new paid path needs a gate.
 - **A media request waits for its turn of the provider before its last money check** (`takeMediaTurn`, `src/model/providers/mediaTurns.ts`; `beforeSend`): never put a wait between the check and the send.
 
