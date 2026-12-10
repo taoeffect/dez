@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assetModel, clipModelMark, imageModelMark, type MarkedAsset } from './assetModels'
+import { assetModel, clipModelMark, earlierReplyJob, imageModelMark, type MarkedAsset } from './assetModels'
 import { findImageReferences, imageMarkdown } from './images'
 import { findMediaTags, mediaTagText } from './mediaTags'
 import type { ModelRef } from './types'
@@ -84,5 +84,24 @@ describe('assetModel', () => {
     ['an image of an agent section whose model is not known', image('id=a'), { role: 'agent' }, false],
   ])('gives no model for %s with no mark', (_case, asset, section, inCompactionBlock) => {
     expect(assetModel(asset, section, inCompactionBlock)).toBeNull()
+  })
+})
+
+describe('earlierReplyJob', () => {
+  it.each<[string, MarkedAsset]>([
+    ['an image', image('id=a|tool=model_invoke|made-by=j-1|earlier-reply=yes')],
+    ['a hidden image', image('id=a|tool=model_invoke|made-by=j-1|hidden=j-1|earlier-reply=yes')],
+    ['a clip', clip(' tool="model_invoke" job="q-1" made-by="j-1" earlier-reply="yes"')],
+  ])('gives the job of the mark of an earlier reply of %s', (_case, asset) => {
+    expect(earlierReplyJob(asset)).toBe('j-1')
+  })
+
+  it.each<[string, MarkedAsset]>([
+    ['an image of a job of its own reply', image('id=a|tool=model_invoke|made-by=j-1')],
+    ['a clip of a job of its own reply', clip(' tool="model_invoke" made-by="j-1"')],
+    ['an image whose mark has another value', image('id=a|made-by=j-1|earlier-reply=no')],
+    ['a clip with the mark and no job', clip(' earlier-reply="yes"')],
+  ])('gives none for %s', (_case, asset) => {
+    expect(earlierReplyJob(asset)).toBeNull()
   })
 })

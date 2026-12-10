@@ -137,7 +137,7 @@ export interface JobWaitOptions {
 }
 
 /** What a writer of the assets of an ended job reads of the job. */
-export type JobAssets = Pick<EndedJob, 'id' | 'tool' | 'assets' | 'hidesAssets' | 'model'>
+export type JobAssets = Pick<EndedJob, 'id' | 'tool' | 'assets' | 'hidesAssets' | 'model' | 'earlierReply'>
 
 /** Puts the assets of an ended job into the reply (`writeJobAssets`, with
  *  the writers of the reply), and gives what it wrote, in the tick of the
@@ -188,13 +188,17 @@ export interface EndedJob {
    *  took none gave null): the reader then writes them itself
    *  (`writeJobAssets`). */
   written?: WrittenJobAsset[]
-  /** The agent section of the reply that started the job (`Job.startedIn`).
-   *  Absent for a job that started while no reply held the jobs: a job of
-   *  an earlier start of Dez (`restore`). */
-  startedIn?: string
+  /** An earlier reply than the one that reads the result started the job:
+   *  a reply that the user cut, or a reply of an earlier start of Dez
+   *  (`Job.startedIn`). Its assets get the mark of an earlier reply
+   *  (`writeJobAssets`), and its part of a `jobs_wait` result tells it
+   *  (`JobResult.earlierReply`, tools/jobs.ts). The code of a script run
+   *  reads only the jobs of its run, which belong to the reply of that run,
+   *  so it never gets the mark. */
+  earlierReply?: true
 }
 
-interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs' | 'written' | 'startedIn'> {
+interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs' | 'written' | 'earlierReply'> {
   status: JobStatus
   // While the job runs, the files that its work kept so far (`keepAsset`);
   // from its end, the assets of its result.
@@ -246,7 +250,8 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   // job (`take`); for a job of the code of a script run, that of its run,
   // as another reply can hold the jobs by then. Null when no reply held
   // them: a job of an earlier start of Dez (`restore` runs before any
-  // `take`), which an earlier reply started.
+  // `take`), which an earlier reply started. A reader of another reply
+  // gets the job with `EndedJob.earlierReply` (`TabJobs.fromEarlierReply`).
   startedIn: string | null
 }
 
@@ -263,9 +268,10 @@ function jobTimeMs(job: Job, now?: number): number {
   return (job.endedAt ?? now ?? Date.now()) - job.startedAt
 }
 
-// The result of `job`, which ended with `status`, as its reader gets it.
-function resultOf(job: Job, status: JobResultStatus): Omit<EndedJob, 'call'> {
-  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }), ...(job.written !== null && { written: job.written }), ...(job.startedIn !== null && { startedIn: job.startedIn }) }
+// The result of `job`, which ended with `status`, as its reader gets it;
+// `earlierReply`: an earlier reply than the reader's started the job.
+function resultOf(job: Job, status: JobResultStatus, earlierReply: boolean): Omit<EndedJob, 'call'> {
+  return { id: job.id, tool: job.tool, status, durationMs: jobTimeMs(job), text: job.text, assets: job.assets, hidesAssets: job.hidesAssets, ...(job.model && { model: job.model }), ...(job.written !== null && { written: job.written }), ...(earlierReply && { earlierReply: true }) }
 }
 
 // The start of the job of `record` when `TabJobs.restore` makes it again, so
@@ -319,7 +325,7 @@ export async function discardMadeAssets(assets: readonly MadeAsset[]): Promise<v
 export function writeMadeAssets(
   assets: readonly MadeAsset[],
   writers: Pick<ToolRunContext, 'writeImage' | 'writeClip'>,
-  options: (asset: MadeAsset) => { tool?: string, model?: ModelRef, madeBy?: string, hidden?: string } = () => ({}),
+  options: (asset: MadeAsset) => { tool?: string, model?: ModelRef, madeBy?: string, hidden?: string, earlierReply?: true } = () => ({}),
 ): WrittenJobAsset[] {
   const written: WrittenJobAsset[] = []
   const lost: MadeAsset[] = []
@@ -337,7 +343,9 @@ export function writeMadeAssets(
 /** Puts the assets of an ended job into the reply (`writeMadeAssets`),
  *  under the name of the job's tool, with the job's id (`madeBy`), and
  *  with the model that made them when the job has one. The assets of a
- *  job that hides them get the job's id as their hidden marker too.
+ *  job that hides them get the job's id as their hidden marker too, and
+ *  the assets of a job of an earlier reply get its mark
+ *  (`EndedJob.earlierReply`).
  *
  *  An asset with marks of its own (`MadeAsset`: a tool call of the code of
  *  the job made it) keeps its tool and its model, is hidden when its call
@@ -345,7 +353,13 @@ export function writeMadeAssets(
 export function writeJobAssets(job: JobAssets, writers: Pick<ToolRunContext, 'writeImage' | 'writeClip'>): WrittenJobAsset[] {
   return writeMadeAssets(job.assets, writers, (asset) => {
     const model = asset.model ?? job.model
-    return { tool: asset.tool ?? job.tool, madeBy: job.id, ...(model && { model }), ...((job.hidesAssets || asset.hidden !== undefined) && { hidden: job.id }) }
+    return {
+      tool: asset.tool ?? job.tool,
+      madeBy: job.id,
+      ...(model && { model }),
+      ...((job.hidesAssets || asset.hidden !== undefined) && { hidden: job.id }),
+      ...(job.earlierReply && { earlierReply: true }),
+    }
   })
 }
 
@@ -626,7 +640,7 @@ export class TabJobs implements ToolJobs {
     const { status } = job
     if (!hasJobResult(status)) return { ended: null }
     job.delivered = true
-    return { ended: resultOf(job, status) }
+    return { ended: resultOf(job, status, false) }
   }
 
   private nextNumber(): number {
@@ -728,6 +742,15 @@ export class TabJobs implements ToolJobs {
     return this.jobs.get(scope)?.startedIn ?? null
   }
 
+  // Whether an earlier reply than the one that reads `job` now started it
+  // (`EndedJob.earlierReply`). `reader` is the scope of the reader, as
+  // `startingSection` takes it: null for the model, or the job of a script
+  // run, whose jobs have the section of that run, so they are never of an
+  // earlier reply for its code.
+  private fromEarlierReply(job: Job, reader: string | null): boolean {
+    return job.startedIn !== this.startingSection(reader)
+  }
+
   // Starts the timer of what is left of the time limit of `job`.
   private runLimit(job: Job): void {
     job.timerStartedAt = Date.now()
@@ -769,7 +792,7 @@ export class TabJobs implements ToolJobs {
       // assets of its job, by handles (`ScriptRunBridge.keep`), and give
       // ids that stand for them. A result that such a wait wrote and that
       // the end of the run left unread would name those ids to the model.
-      wait: (signal, options) => this.waitIn(view, signal, options),
+      wait: (signal, options) => this.waitIn(view, scope, signal, options),
       list: () => this.listIn(view),
       cancel: (ids) => this.cancelIn(view, ids),
     }
@@ -803,8 +826,9 @@ export class TabJobs implements ToolJobs {
 
   // The results of the view `view` that no reader took, which count as
   // read from now on: of the jobs `ids`, or of every job of the view. The
-  // other results stay unread.
-  private takeUnread(view: JobView, ids?: readonly string[]): EndedJob[] {
+  // other results stay unread. `reader` is the scope of the reader
+  // (`fromEarlierReply`).
+  private takeUnread(view: JobView, reader: string | null, ids?: readonly string[]): EndedJob[] {
     const wanted = ids && new Set(ids)
     const taken: NumberedJob[] = []
     const kept: NumberedJob[] = []
@@ -813,19 +837,22 @@ export class TabJobs implements ToolJobs {
     if (taken.length > 0) this.changed()
     return taken.map((job) => {
       job.delivered = true
-      return { ...resultOf(job, job.status as JobResultStatus), call: { number: job.number, label: job.label } }
+      return { ...resultOf(job, job.status as JobResultStatus, this.fromEarlierReply(job, reader)), call: { number: job.number, label: job.label } }
     })
   }
 
-  // Puts the assets of each result that `takeUnread(view, ids)` would give,
-  // and whose assets no wait wrote yet, into the reply with `write`, in the
-  // order of the ends. The job keeps what was written (`Job.written`) in
-  // the tick of the write, so no later reader writes it again. A job whose
-  // assets `write` did not take (null) keeps no record, so the next pass,
-  // or a later reader, tries again.
-  private writeUnread(view: JobView, ids: readonly string[] | undefined, write: JobAssetWriter): void {
+  // Puts the assets of each result that `takeUnread(view, reader, ids)`
+  // would give, and whose assets no wait wrote yet, into the reply with
+  // `write`, in the order of the ends, with the mark of an earlier reply
+  // as that result has it. The job keeps what was written (`Job.written`)
+  // in the tick of the write, so no later reader writes it again. A job
+  // whose assets `write` did not take (null) keeps no record, so the next
+  // pass, or a later reader, tries again.
+  private writeUnread(view: JobView, reader: string | null, ids: readonly string[] | undefined, write: JobAssetWriter): void {
     for (const job of this.unread) {
-      if (job.written === null && view(job) && (!ids || ids.includes(job.id))) job.written = write(job)
+      if (job.written === null && view(job) && (!ids || ids.includes(job.id))) {
+        job.written = write(this.fromEarlierReply(job, reader) ? { ...job, earlierReply: true } : job)
+      }
     }
   }
 
@@ -876,13 +903,14 @@ export class TabJobs implements ToolJobs {
    *  Rejects with the reason of `signal` when it aborts; the jobs go on,
    *  and the results stay for the next reader, with what was written. */
   wait(signal: AbortSignal, options?: JobWaitOptions): Promise<EndedJob[]> {
-    return this.waitIn(this.modelView, signal, options, options?.write)
+    return this.waitIn(this.modelView, null, signal, options, options?.write)
   }
 
   // `wait` for the jobs of the view `view`: a job of another view counts
-  // as a job of no id. `write` is the `write` of the model's wait; a wait of
-  // the code of a script run has none (`scoped`).
-  private async waitIn(view: JobView, signal: AbortSignal, { all = false, ids, onWaiting }: JobWaitOptions = {}, write?: JobAssetWriter): Promise<EndedJob[]> {
+  // as a job of no id. `reader` is the scope of the reader
+  // (`fromEarlierReply`). `write` is the `write` of the model's wait; a
+  // wait of the code of a script run has none (`scoped`).
+  private async waitIn(view: JobView, reader: string | null, signal: AbortSignal, { all = false, ids, onWaiting }: JobWaitOptions = {}, write?: JobAssetWriter): Promise<EndedJob[]> {
     const isAwaited = (job: Job | undefined): boolean => job?.status === 'running' && view(job)
     const done = ids
       ? () => !ids.some((id) => isAwaited(this.jobs.get(id)))
@@ -890,8 +918,8 @@ export class TabJobs implements ToolJobs {
     for (;;) {
       // After the check: a stop takes no more assets into the reply.
       signal.throwIfAborted()
-      if (write) this.writeUnread(view, ids, write)
-      if (done()) return this.takeUnread(view, ids)
+      if (write) this.writeUnread(view, reader, ids, write)
+      if (done()) return this.takeUnread(view, reader, ids)
       if (onWaiting) {
         const awaited = [...this.jobs.values()].filter((job) => isAwaited(job) && (!ids || ids.includes(job.id)))
         onWaiting(awaited.map(({ tool, label, model }) => ({ tool, label, ...(model && { model }) })))
@@ -916,10 +944,10 @@ export class TabJobs implements ToolJobs {
   async settle(lease: AbortSignal, write: JobAssetWriter): Promise<EndedJob[] | null> {
     for (;;) {
       if (lease.aborted) return null
-      this.writeUnread(this.modelView, undefined, write)
+      this.writeUnread(this.modelView, null, undefined, write)
       // With no job that runs, every job is in the view of the model, so
       // each result has its write.
-      if (this.runningIn(ALL_JOBS) === 0) return this.takeUnread(ALL_JOBS)
+      if (this.runningIn(ALL_JOBS) === 0) return this.takeUnread(ALL_JOBS, null)
       await this.nextEnd(lease).catch(() => {})
     }
   }

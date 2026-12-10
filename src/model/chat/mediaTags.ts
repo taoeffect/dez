@@ -1,5 +1,5 @@
 import { MARKER_ATTRIBUTES, markerAttributes } from '../../utils/markerAttribute'
-import { IMAGE_ID_SOURCE, KEPT_MARK_VALUE, linkedPathCounts, type LinkedPathRule } from './images'
+import { EARLIER_REPLY_MARK_VALUE, IMAGE_ID_SOURCE, KEPT_MARK_VALUE, linkedPathCounts, type LinkedPathRule } from './images'
 import { findLineTags, lineTagText, splitLineTags, type LineTagPiece } from './lineTags'
 
 // A clip (audio or video) is plain text, as an image reference and a tool
@@ -44,11 +44,11 @@ import { findLineTags, lineTagText, splitLineTags, type LineTagPiece } from './l
 //   <dez:video id="c" type="video/mp4" src="/home/u/.cache/dez/media/c.mp4" expires="2026-11-11T09:30:00.000Z" fetch-url="https://files.example/c.mp4?sig=2" fetch-expires="2026-11-11T09:00:00.000Z"/>
 //
 //   - Any other attribute is metadata that the tag code does not read, as
-//     the marks of the work of a tool (`tool`, `job`, `made-by`, `hidden`),
-//     the mark of the model that made the clip (`model`), and the mark of a
-//     compaction (`kept`): the constants below. A rewrite (read a tag,
-//     change fields, write it) keeps it, after the known attributes and in
-//     its order.
+//     the marks of the work of a tool (`tool`, `job`, `made-by`, `hidden`,
+//     `earlier-reply`), the mark of the model that made the clip (`model`),
+//     and the mark of a compaction (`kept`): the constants below. A rewrite
+//     (read a tag, change fields, write it) keeps it, after the known
+//     attributes and in its order.
 // - Tags count in every section, and callers find them in one section at a
 //   time. A tag in a user section comes from a paste or a drop of a clip
 //   file. A linked `src` counts only where the user put it
@@ -193,8 +193,8 @@ export const MEDIA_TOOL_ATTRIBUTE = 'tool'
  *  `<dez:audio id="c" type="audio/wav" src="…" model="openai/gpt-audio"/>`
  *  for a clip of a reply, as `IMAGE_MODEL_KEY` (images.ts) for an image;
  *  its value is the `modelRefKey` of that model (assetModels.ts). A request
- *  leaves it out, as every attribute of a tag other than `id` and `type`
- *  (`mediaTagRequestText`). */
+ *  leaves it out, as every attribute of a tag other than `id`, `type`, and
+ *  the mark of an earlier reply (`mediaTagRequestText`). */
 export const MEDIA_MODEL_ATTRIBUTE = 'model'
 
 /** The attribute of a clip that a provider made as a job, as in
@@ -213,8 +213,15 @@ export const MEDIA_HIDDEN_ATTRIBUTE = 'hidden'
 /** The attribute of a clip that a Dez job made, hidden or not, as
  *  `IMAGE_MADE_BY_KEY` (images.ts) for an image: its value is the id of
  *  the Dez job. A request leaves it out, as every attribute of a tag other
- *  than `id` and `type` (`mediaTagRequestText`). */
+ *  than `id`, `type`, and the mark of an earlier reply
+ *  (`mediaTagRequestText`). */
 export const MEDIA_MADE_BY_ATTRIBUTE = 'made-by'
+
+/** The attribute of a clip that a Dez job of an earlier reply made, as
+ *  `IMAGE_EARLIER_REPLY_KEY` (images.ts) for an image; its value is
+ *  `EARLIER_REPLY_MARK_VALUE`. Dez writes it with the tag, never later, as
+ *  the request form keeps it (`mediaTagRequestText`). */
+export const MEDIA_EARLIER_REPLY_ATTRIBUTE = 'earlier-reply'
 
 /** The attribute of a clip that a compaction kept as one line of its
  *  notes, as `IMAGE_KEPT_KEY` (images.ts) for an image; its value is
@@ -293,16 +300,23 @@ export function mediaTagTextWithKeptMark(tag: MediaTagData, kept: boolean): stri
   return mediaTagText({ ...tag, other: attributesWithKeptMark(tag.other, kept) })
 }
 
-/** A tag as a provider gets it: only its `id` and `type`.
+/** A tag as a provider gets it: only its `id` and `type`, and the mark of
+ *  an earlier reply when the tag has it (`MEDIA_EARLIER_REPLY_ATTRIBUTE`).
  *
  *    <dez:video id="b" type="video/mp4"/>
+ *    <dez:video id="b" type="video/mp4" earlier-reply="yes"/>
  *
- *  So a model reads the id and can name the clip. The form has no `src`,
- *  `url`, `expires`, or other attribute: no local path and no signed URL
- *  goes to a provider, and a save, a delete, or an expiry of the clip never
- *  changes the bytes of an earlier message (prompt cache). */
-export function mediaTagRequestText(tag: Pick<MediaTagData, 'kind' | 'id' | 'type'>): string {
-  return tagText(tag.kind, [['id', tag.id], ['type', tag.type]])
+ *  So a model reads the id and can name the clip, and it reads that a job
+ *  of an earlier reply made the clip, not its own reply. The form has no
+ *  `src`, `url`, `expires`, or other attribute: no local path and no signed
+ *  URL goes to a provider, and a save, a delete, or an expiry of the clip
+ *  never changes the bytes of an earlier message (prompt cache). Dez writes
+ *  the mark only with the tag, so it never changes them either. */
+export function mediaTagRequestText(tag: Pick<MediaTagData, 'kind' | 'id' | 'type' | 'other'>): string {
+  const earlier = tag.other.some(({ name, value }) => name === MEDIA_EARLIER_REPLY_ATTRIBUTE && value === EARLIER_REPLY_MARK_VALUE)
+  return tagText(tag.kind, earlier
+    ? [['id', tag.id], ['type', tag.type], [MEDIA_EARLIER_REPLY_ATTRIBUTE, EARLIER_REPLY_MARK_VALUE]]
+    : [['id', tag.id], ['type', tag.type]])
 }
 
 // `expires` tells the end of the source that is not saved. Both functions

@@ -2,6 +2,7 @@ import { countOf } from '../../utils/countText'
 import { longDuration, longDurationMs } from '../../utils/durationText'
 import { oneLineCut } from '../../utils/oneLineCut'
 import type { AssetKind } from '../chat/assetMentions'
+import { EARLIER_REPLY_MARK_VALUE } from '../chat/images'
 import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
 import { tagEscape } from '../chat/tagEscape'
 import type { ToolBlockData } from '../chat/toolBlocks'
@@ -401,6 +402,13 @@ export interface JobResult {
    *  gives it back as those words round it. Absent in a result that an
    *  older Dez wrote. */
   durationMs?: number
+  /** An earlier reply than the one of the call started the job
+   *  (`EndedJob.earlierReply`, controller/jobs.ts): a reply that the user
+   *  cut, or a reply of an earlier start of Dez. The part tells it with
+   *  `earlier-reply="yes"`, as the assets of the job tell it
+   *  (`IMAGE_EARLIER_REPLY_KEY`, chat/images.ts), so the model reads that
+   *  the job is no work of its own reply. */
+  earlierReply?: true
 }
 
 /** The result of a `jobs_wait` call when no job runs and no result waits. */
@@ -418,11 +426,12 @@ const jobTextEscape = tagEscape('job')
 
 // The attributes of a part: `call` is the last one, as it is the free text
 // of the label.
-function jobPart({ id, tool, status, text, call, durationMs }: JobResult): string {
+function jobPart({ id, tool, status, text, call, durationMs, earlierReply }: JobResult): string {
   const body = text.trim() === '' ? NO_JOB_OUTPUT_TEXT : jobTextEscape.escape(text)
   const duration = durationMs === undefined ? '' : ` duration="${longDuration(durationMs)}"`
+  const earlier = earlierReply ? ` earlier-reply="${EARLIER_REPLY_MARK_VALUE}"` : ''
   const label = call.label === '' ? '' : ` call="${call.label}"`
-  return `<job id="${id}" number="${call.number}" tool="${tool}" status="${status}"${duration}${label}>\n${body}\n</job>`
+  return `<job id="${id}" number="${call.number}" tool="${tool}" status="${status}"${duration}${earlier}${label}>\n${body}\n</job>`
 }
 
 // A list of words in an English sentence, as in "j-aaaa, j-bbbb, and j-cccc".
@@ -434,11 +443,15 @@ function wordList(words: readonly string[]): string {
  *  ended, how many of the reply's jobs still run (`running`), and how many
  *  results of other jobs wait for a later call (`ready`, only after a call
  *  that names its jobs), then one part for each job of `results`, which
- *  tells how long the job ran (`JobResult.durationMs`) and names its call
+ *  tells how long the job ran (`JobResult.durationMs`), whether an earlier
+ *  reply started it (`JobResult.earlierReply`), and names its call
  *  (`JobCall`):
  *
  *      <job id="j-k3x9" number="2" tool="model_invoke" status="finished" duration="1 minute 5 seconds" call="A red fox in the snow">
  *      Made the image @c.
+ *      </job>
+ *      <job id="j-ab12" number="1" tool="video" status="finished" duration="3 minutes" earlier-reply="yes" call="Cut the intro">
+ *      Made the clip @d.
  *      </job>
  *
  *  `results` is empty when no job runs and no result waits
@@ -498,18 +511,19 @@ export function cancelledJobIds(args: ToolArguments, knownIds: readonly string[]
 
 // One part of `jobPart`. The body is escaped, so its first `\n</job>` line
 // is the end of the part, and a part inside a body does not start one. A
-// part that an older Dez wrote has no `duration`.
+// part that an older Dez wrote has no `duration` and no `earlier-reply`.
 const JOB_PART = new RegExp(
-  `<job id="(${JOB_ID_SOURCE})" number="(\\d+)" tool="([^"\\n]*)" status="(${JOB_RESULT_STATUSES.join('|')})"(?: duration="([^"\\n]*)")?(?: call="([^"\\n]*)")?>\\n([\\s\\S]*?)\\n</job>`,
+  `<job id="(${JOB_ID_SOURCE})" number="(\\d+)" tool="([^"\\n]*)" status="(${JOB_RESULT_STATUSES.join('|')})"(?: duration="([^"\\n]*)")?(?: earlier-reply="(${EARLIER_REPLY_MARK_VALUE})")?(?: call="([^"\\n]*)")?>\\n([\\s\\S]*?)\\n</job>`,
   'g',
 )
 
 /** The results in the result text of a `jobs_wait` call (`jobsWaitText`),
  *  in order, each with the text that `jobResultText` gave (blank for a job
- *  with no output), and with the time that the words of its part tell
- *  (`JobResult.durationMs`). None for any other text. */
+ *  with no output), with the time that the words of its part tell
+ *  (`JobResult.durationMs`), and with the mark of an earlier reply when
+ *  its part has it. None for any other text. */
 export function jobsWaitResults(resultText: string): JobResult[] {
-  return [...resultText.matchAll(JOB_PART)].map(([, id, number, tool, status, duration, label, body]) => {
+  return [...resultText.matchAll(JOB_PART)].map(([, id, number, tool, status, duration, earlier, label, body]) => {
     const durationMs = duration === undefined ? null : longDurationMs(duration)
     return {
       id,
@@ -518,6 +532,7 @@ export function jobsWaitResults(resultText: string): JobResult[] {
       text: body === NO_JOB_OUTPUT_TEXT ? '' : jobTextEscape.unescape(body),
       call: { number: Number(number), label: label ?? '' },
       ...(durationMs === null ? {} : { durationMs }),
+      ...(earlier !== undefined && { earlierReply: true as const }),
     }
   })
 }

@@ -31,6 +31,7 @@ import { playCopyTarget } from '../../model/chat/playCopies'
 import { assetFactsText } from '../assetFacts'
 import { ASSET_ICON_SHAPES } from '../assetIcons'
 import { MODEL_ICON_SHAPES, assetModelTexts } from '../assetModelLabel'
+import { EARLIER_REPLY_ICON_SHAPES, earlierReplyTexts } from '../earlierReplyLabel'
 import type { ModelFacts } from '../modelLabel'
 import { clipReads } from './clipReads'
 import { clipExportSource, clipFile, clipPlayType, clipProblem, clipSourceKind, expiryNotice, problemCard, type ClipLoadFailure, type ClipProblem } from './clipState'
@@ -73,6 +74,9 @@ const props = defineProps<{
   /** The facts of the model that made the clip (`assetModelLabel`); null
    *  for a clip that no known model made. */
   model: ModelFacts | null
+  /** The id of the job of an earlier reply that made the clip
+   *  (`earlierReplyJob`); null for any other clip. */
+  earlierJob: string | null
   /** The scroll box that the player is in. The clip loads when the player
    *  comes near the view of that box (`near`). Null: the clip loads at
    *  once. */
@@ -523,6 +527,10 @@ const factsText = computed(() => unavailable.value === 'gone' ? '' : assetFactsT
 // tooltip and of its accessible name.
 const modelView = computed(() => props.model && { name: props.model.name, ...assetModelTexts(props.model, props.kind) })
 
+// The label of a clip of a job of an earlier reply, after the model label
+// (earlierReplyLabel.ts).
+const earlierView = computed(() => props.earlierJob === null ? null : earlierReplyTexts(props.earlierJob, props.kind))
+
 // How long the clock's tooltip stays after the pointer left it or the
 // clock. A move from the clock to the tooltip that leaves the clock through
 // its side misses the bridge for a moment.
@@ -903,13 +911,13 @@ function onContextMenu(event: MouseEvent): void {
         <video v-if="kind === 'video' && !card" class="media-player__stand-in" />
       </div>
     </media-container>
-    <!-- The id badge, the facts, and the model label of the clip, in one
-         toolbar as an image has them (`ImageWidget` in
-         src/view/editor/images.ts). A model gets the id in the request form
-         of the clip's tag (`mediaTagRequestText`), or in the result of the
-         tool that made the clip, so a message can name the clip by it. A
-         tooltip belongs to the element before it. The symbol of the kind is
-         the one of the editor's chips (assetIcons.ts). -->
+    <!-- The id badge, the facts, the model label, and the label of an
+         earlier reply of the clip, in one toolbar as an image has them
+         (`ImageWidget` in src/view/editor/images.ts). A model gets the id in
+         the request form of the clip's tag (`mediaTagRequestText`), or in
+         the result of the tool that made the clip, so a message can name the
+         clip by it. A tooltip belongs to the element before it. The symbol
+         of the kind is the one of the editor's chips (assetIcons.ts). -->
     <span class="media-player__overlay">
       <span class="media-player__id" role="img" :aria-label="`${kindName} id: ${id}`">
         <svg class="media-player__icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -934,6 +942,18 @@ function onContextMenu(event: MouseEvent): void {
           <span class="media-player__tooltip-text">
             <span v-for="(line, index) in modelView.lines" :key="index" class="media-player__tooltip-line">{{ line }}</span>
           </span>
+        </media-tooltip>
+      </template>
+      <template v-if="earlierView">
+        <span class="media-player__earlier" role="img" :aria-label="earlierView.ariaLabel">
+          <svg class="media-player__icon" viewBox="0 0 16 16" aria-hidden="true">
+            <component :is="tag" v-for="([tag, attributes], index) in EARLIER_REPLY_ICON_SHAPES" :key="index" v-bind="attributes" />
+          </svg>
+          <span class="media-player__earlier-name">{{ earlierView.name }}</span>
+        </span>
+        <media-tooltip class="media-player__tooltip media-player__tooltip--notice" boundary="viewport">
+          <span class="media-player__tooltip-title">{{ earlierView.title }}</span>
+          <span class="media-player__tooltip-text">{{ earlierView.text }}</span>
         </media-tooltip>
       </template>
     </span>
@@ -1391,9 +1411,10 @@ function onContextMenu(event: MouseEvent): void {
   border-radius: 50%;
 }
 
-/* The toolbar of the id badge, the facts, and the model label has the look
-   of an image's toolbar (`.dez-image__overlay`, `.dez-image__id`,
-   `.dez-image__facts`, and `.dez-image__model` in `dezTheme`, cmEditor.ts):
+/* The toolbar of the id badge, the facts, the model label, and the label
+   of an earlier reply has the look of an image's toolbar
+   (`.dez-image__overlay`, `.dez-image__id`, `.dez-image__facts`,
+   `.dez-image__model`, and `.dez-image__earlier` in `dezTheme`, cmEditor.ts):
    dark glass with white text in both themes, shown only while the pointer
    is over the player. Beside an audio card and the card of a clip that
    does not play, it covers no control of the bar, and it keeps its room
@@ -1451,7 +1472,8 @@ function onContextMenu(event: MouseEvent): void {
 }
 
 .media-player__id > .media-player__icon,
-.media-player__model > .media-player__icon {
+.media-player__model > .media-player__icon,
+.media-player__earlier > .media-player__icon {
   width: calc(var(--u) * 14);
   height: calc(var(--u) * 14);
   opacity: 0.72;
@@ -1462,7 +1484,8 @@ function onContextMenu(event: MouseEvent): void {
    model name ends in an ellipsis too. The line height keeps `overflow`
    from cutting the letters that go below the line. */
 .media-player__id-text,
-.media-player__model-name {
+.media-player__model-name,
+.media-player__earlier-name {
   min-width: 0;
   overflow: hidden;
   line-height: 1.4;
@@ -1485,8 +1508,10 @@ function onContextMenu(event: MouseEvent): void {
 
 /* The model that made the clip, as an image shows it (`.dez-image__model`
    in `dezTheme`): a sparkle, then the model name, as quiet as the facts. A
-   long name ends in an ellipsis. */
-.media-player__model {
+   long name ends in an ellipsis. The label of an earlier reply has the same
+   look. */
+.media-player__model,
+.media-player__earlier {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1500,11 +1525,12 @@ function onContextMenu(event: MouseEvent): void {
   font-weight: 500;
 }
 
-/* The divider in the middle of the gap before the facts or the model
-   label. The two video.js tooltips of the toolbar (of the id and of the
-   model label) are popovers, which take no room in it. */
+/* The divider in the middle of the gap before the facts, the model label,
+   or the label of an earlier reply. The video.js tooltips of the toolbar
+   (of the id and of the labels) are popovers, which take no room in it. */
 .media-player__facts::before,
-.media-player__model::before {
+.media-player__model::before,
+.media-player__earlier::before {
   content: "";
   position: absolute;
   top: 25%;

@@ -3449,6 +3449,8 @@ describe('dez.stream/start jobs', () => {
   // The reference of the image of the job of the call `callId`, which the
   // invoked model made.
   const foxReference = (callId: string) => `![id=a|tool=model_invoke|model=${PAINTER}|made-by=${jobId(callId)}](${fox})`
+  // The image of a job that an earlier reply started.
+  const earlierFoxReference = (callId: string) => `![id=a|tool=model_invoke|model=${PAINTER}|made-by=${jobId(callId)}|earlier-reply=yes](${fox})`
   // A clip that the provider made as its job `q-17`, in a temp copy.
   const run: GeneratedClip = { kind: 'video', mediaType: 'video/mp4', src: '/home/u/.cache/dez/media/run.mp4', url: null, expires: '2026-12-01T00:00:00.000Z', fetchUrl: null, fetchExpires: null, jobId: 'q-17' }
   // The requests of the jobs, in the order of the starts: the signal of
@@ -3736,12 +3738,12 @@ describe('dez.stream/start jobs', () => {
     await next
 
     expect(callResult('c4', 'a2')).toBe(jobsWaitText([
-      { id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
-      { id: jobId('c2'), tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+      { id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true },
+      { id: jobId('c2'), tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0, earlierReply: true },
     ], 0))
     const reply = sectionVisibleText(agentSection('a2'))
     expect(reply).not.toContain(fox)
-    expect(reply).toContain(`<dez:video id="b" type="video/mp4" src="${run.src}" expires="${run.expires}" tool="model_invoke" model="${FILMER}" job="q-17" made-by="${jobId('c2')}"/>`)
+    expect(reply).toContain(`<dez:video id="b" type="video/mp4" src="${run.src}" expires="${run.expires}" tool="model_invoke" model="${FILMER}" job="q-17" made-by="${jobId('c2')}" earlier-reply="yes"/>`)
     expect(sectionVisibleText(agentSection('a1'))).toBe(stopped)
     expect(deletedImages).toStrictEqual([])
     expect(toasts).toStrictEqual([])
@@ -3773,10 +3775,10 @@ describe('dez.stream/start jobs', () => {
     await next
 
     expect(callResult('c4', 'a2')).toBe(jobsWaitText([
-      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
-      { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true },
+      { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0, earlierReply: true },
     ], 0))
-    expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=a|tool=model_invoke|model=${PAINTER}|made-by=${first}](${fox})`)
+    expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=a|tool=model_invoke|model=${PAINTER}|made-by=${first}|earlier-reply=yes](${fox})`)
     expect(deletedImages).toStrictEqual([])
     expect(toasts).toStrictEqual([])
   })
@@ -3889,10 +3891,10 @@ describe('dez.stream/start jobs', () => {
 
     const second = jobId('c3', 'a2')
     expect(callResult('c4', 'a2')).toBe(jobsWaitText([
-      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
+      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true },
       { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
     ], 0))
-    expect(sectionVisibleText(agentSection('a2'))).toContain(`made-by="${first}"/>`)
+    expect(sectionVisibleText(agentSection('a2'))).toContain(`made-by="${first}" earlier-reply="yes"/>`)
     expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=b|tool=model_invoke|model=${PAINTER}|made-by=${second}](${fox})`)
     expect(sectionVisibleText(agentSection('a1'))).toBe(invokeBlock('c1', FILMER))
     expect(toasts).toStrictEqual([])
@@ -3933,8 +3935,8 @@ describe('dez.stream/start jobs', () => {
 
     await nextReply('a2')
 
-    expect(callResult('c2', 'a2')).toBe(jobsWaitText([{ id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 }], 0))
-    expect(sectionVisibleText(agentSection('a2'))).toContain(foxReference('c1'))
+    expect(callResult('c2', 'a2')).toBe(jobsWaitText([{ id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true }], 0))
+    expect(sectionVisibleText(agentSection('a2'))).toContain(earlierFoxReference('c1'))
   })
 
   // As for a `jobs_wait` call: the section took no asset, so a stop while
@@ -3965,10 +3967,10 @@ describe('dez.stream/start jobs', () => {
     await next
 
     expect(callResult('c3', 'a2')).toBe(jobsWaitText([
-      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
-      { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0 },
+      { id: first, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true },
+      { id: second, tool: 'model_invoke', status: 'finished', text: 'Made the video clip @b.', call: { number: 2, label: PROMPT }, durationMs: 0, earlierReply: true },
     ], 0))
-    expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=a|tool=model_invoke|model=${PAINTER}|made-by=${first}](${fox})`)
+    expect(sectionVisibleText(agentSection('a2'))).toContain(`![id=a|tool=model_invoke|model=${PAINTER}|made-by=${first}|earlier-reply=yes](${fox})`)
     expect(deletedImages).toStrictEqual([])
   })
 
@@ -4045,8 +4047,8 @@ describe('dez.stream/start jobs', () => {
     await settled()
     await nextReply('a3')
 
-    expect(callResult('c4', 'a3')).toBe(jobsWaitText([{ id: started, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 }], 0))
-    expect(sectionVisibleText(agentSection('a3'))).toContain(foxReference('c1'))
+    expect(callResult('c4', 'a3')).toBe(jobsWaitText([{ id: started, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true }], 0))
+    expect(sectionVisibleText(agentSection('a3'))).toContain(earlierFoxReference('c1'))
   })
 
   // A runner reads the providers before it starts its job, and the user
@@ -4087,7 +4089,7 @@ describe('dez.stream/start jobs', () => {
     jobs[0].end({ media: [png], clips: [] })
     await nextReply('a2')
 
-    expect(callResult('c2', 'a2')).toBe(jobsWaitText([{ id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 1, label: PROMPT }, durationMs: 0 }], 0))
+    expect(callResult('c2', 'a2')).toBe(jobsWaitText([{ id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @b.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true }], 0))
   })
 
   it('ends the jobs that a stopped reply left when the tab closes, and deletes what a job still makes', async () => {
@@ -4337,10 +4339,10 @@ describe('dez.stream/start jobs', () => {
       expect(mediaInputs).toMatchObject([{ resume: { data: { queue_id: 'q-17' }, quote: 0.5 }, timeoutMs: 600_000 }])
       expect(mediaInputs[0]).not.toHaveProperty('beforeSend')
       // In the order of their ends: the job that could not go on ended at
-      // once.
+      // once. No reply of this start of Dez started the jobs.
       expect(callResult('c1', 'a2')).toBe(jobsWaitText([
-        { id: 'j-bbbb', tool: 'js_eval', status: 'failed', text: JOB_LOST_AT_QUIT_TEXT, call: { number: 2, label: 'count' }, durationMs: 0 },
-        { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'Made the video clip @a.', call: { number: 1, label: PROMPT }, durationMs: 0 },
+        { id: 'j-bbbb', tool: 'js_eval', status: 'failed', text: JOB_LOST_AT_QUIT_TEXT, call: { number: 2, label: 'count' }, durationMs: 0, earlierReply: true },
+        { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'Made the video clip @a.', call: { number: 1, label: PROMPT }, durationMs: 0, earlierReply: true },
       ], 0))
       expect(activeTab().cost?.usd).toBe(0.3)
       expect(openJobs()).toBeNull()

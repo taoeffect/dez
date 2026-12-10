@@ -2,13 +2,14 @@ import sbp from '@sbp/sbp'
 import { StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { imageExport, shownPictureExport } from '../../model/chat/assetExport'
-import { assetModel } from '../../model/chat/assetModels'
+import { assetModel, earlierReplyJob } from '../../model/chat/assetModels'
 import { SENTINEL_CHAR, plainLiveText } from '../../model/chat/content'
 import { findImageReferences, imageExtension, imageMediaType, type ImageReference, type LinkedPathRule } from '../../model/chat/images'
 import { shownPictureSize, type ShownPicture } from '../../model/chat/shownPictures'
 import { fileNameOf } from '../../utils/fileName'
 import { assetFactsText } from '../assetFacts'
 import { assetModelLabel, assetModelTexts, modelIcon } from '../assetModelLabel'
+import { earlierReplyIcon, earlierReplyTexts } from '../earlierReplyLabel'
 import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, editorSizePx, sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
@@ -142,6 +143,23 @@ function modelTooltip(label: ModelFacts): HTMLElement {
   }))
 }
 
+/** The label of an image that the job `jobId` of an earlier reply made
+ *  (`.dez-image__earlier` in `dezTheme`), with a tooltip that tells why the
+ *  image is in this reply. `place` is as `createImage` takes it. */
+function earlierItem(view: EditorView, place: AssetPlace, jobId: string): HTMLElement {
+  const { name, title, text, ariaLabel } = earlierReplyTexts(jobId, 'image')
+  const item = document.createElement('span')
+  item.className = 'dez-image__earlier'
+  item.setAttribute('role', 'img')
+  item.setAttribute('aria-label', ariaLabel)
+  const label = document.createElement('span')
+  label.className = 'dez-image__earlier-name'
+  label.textContent = name
+  item.append(earlierReplyIcon(), label)
+  addTooltip(view, imageTooltipKey, place, item, () => tooltipContent(title, text))
+  return item
+}
+
 /** The magnifier's tooltip, for the drawn image `noun`. */
 function zoomTooltip(noun: 'image' | 'picture'): HTMLElement {
   return tooltipContent('Zoom', `Shows the ${noun} as large as the conversation view. Press Escape or click next to the ${noun} to close it.`)
@@ -180,8 +198,9 @@ export const imageTooltipKey: OverlayAssetKey = (state, from) => {
 const modelUpdaters = new WeakMap<HTMLElement, (label: ModelFacts | null) => void>()
 
 /** What `createImage` draws: an image reference, with the label of the
- *  model that made it (null for none). */
-export type ImageToDraw = Pick<ImageReference, 'path' | 'id' | 'linked'> & { model: ModelFacts | null }
+ *  model that made it (null for none), and the id of the job of an earlier
+ *  reply that made it (`earlierReplyJob`; null for none). */
+export type ImageToDraw = Pick<ImageReference, 'path' | 'id' | 'linked'> & { model: ModelFacts | null, earlierJob: string | null }
 
 /** The asset menu of a drawn image whose file is not there: both items
  *  disabled. */
@@ -190,7 +209,8 @@ const NO_ASSET_MENU: AssetMenu = { file: null, export: null }
 /** Draws an image, with an overlay that shows while the pointer is over
  *  the image: a small toolbar in its top-right corner with its id (null for
  *  an old reference with no id) in a badge, the facts of the image, the
- *  label of the model that made it (`model`), a magnifier that zooms the
+ *  label of the model that made it (`model`), the label of the job of an
+ *  earlier reply that made it (`earlierJob`), a magnifier that zooms the
  *  image (imageZoom.ts), and a trash button; each item but the facts has a
  *  tooltip. A reference to a file that does not load shows an "Image not
  *  found" box with the same overlay after its text, with no facts and no
@@ -203,7 +223,7 @@ const NO_ASSET_MENU: AssetMenu = { file: null, export: null }
  *  the panel of its chip (toolCalls.ts), whose DOM is at the chip's place,
  *  so the chip gives the place; the preview box of a mention
  *  (assetPreview.ts) gives the place of the image that it shows. */
-export function createImage(view: EditorView, { path, id, linked, model }: ImageToDraw, place?: AssetPlace): HTMLElement {
+export function createImage(view: EditorView, { path, id, linked, model, earlierJob }: ImageToDraw, place?: AssetPlace): HTMLElement {
   // The image is in a wrapper, so that the root element stays the same
   // when an image that fails to load becomes a box. The wrapper is as big
   // as the image (`.dez-image` in `dezTheme`), so the overlay can be placed
@@ -217,8 +237,8 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   img.alt = fileNameOf(path)
   img.draggable = false
   // The toolbar is two pills (`.dez-image__overlay` in `dezTheme`): the
-  // info (the id badge, the facts, the model label) and the actions (the
-  // magnifier, the trash).
+  // info (the id badge, the facts, the model label, the label of an
+  // earlier reply) and the actions (the magnifier, the trash).
   const info = overlayPill('info')
   if (id !== null) {
     const badge = idBadge('image', id)
@@ -230,6 +250,10 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   facts.className = 'dez-image__facts'
   facts.textContent = imageFactsText(path)
   info.appendChild(facts)
+  // The mark of an earlier reply is in the text of the reference, so a
+  // change of it is a new widget (`ImageWidget.updateDOM`).
+  const earlier = earlierJob === null ? null : earlierItem(view, placeNow, earlierJob)
+  if (earlier) info.appendChild(earlier)
   const actions = overlayPill('actions')
   const zoom = zoomButton(view, img, 'Zoom image', {
     path,
@@ -244,7 +268,8 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   addTooltip(view, imageTooltipKey, placeNow, trash, () => trashTooltip('image', trash.closest('.dez-image-missing') !== null, linked))
   actions.append(zoom, trash)
   // The names of the models can come in after the draw: the label changes
-  // in place (`updateImageModel`), so the image does not load again.
+  // in place (`updateImageModel`), so the image does not load again. It
+  // goes before the label of an earlier reply.
   let modelElement: HTMLElement | null = null
   const showModel = (label: ModelFacts | null): void => {
     let next: HTMLElement | null = null
@@ -254,7 +279,7 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
     }
     if (modelElement && next) modelElement.replaceWith(next)
     else if (modelElement) modelElement.remove()
-    else if (next) info.appendChild(next)
+    else if (next) info.insertBefore(next, earlier)
     modelElement = next
   }
   showModel(model)
@@ -397,12 +422,12 @@ export function updateImageModel(root: HTMLElement, label: ModelFacts | null): b
 
 /** An image in place of its reference (`createImage`). */
 class ImageWidget extends WidgetType {
-  constructor(readonly path: string, readonly id: string | null, readonly linked: boolean, readonly model: ModelFacts | null) {
+  constructor(readonly path: string, readonly id: string | null, readonly linked: boolean, readonly model: ModelFacts | null, readonly earlierJob: string | null) {
     super()
   }
   eq(other: WidgetType): boolean {
     return other instanceof ImageWidget && other.path === this.path && other.id === this.id && other.linked === this.linked
-      && sameModelFacts(other.model, this.model)
+      && sameModelFacts(other.model, this.model) && other.earlierJob === this.earlierJob
   }
   toDOM(view: EditorView): HTMLElement {
     return createImage(view, this)
@@ -410,7 +435,8 @@ class ImageWidget extends WidgetType {
   // A new model label (the names came in, or the section got its model)
   // goes into the drawn overlay, so the image does not load again.
   updateDOM(dom: HTMLElement, _view: EditorView, from: ImageWidget): boolean {
-    return from.path === this.path && from.id === this.id && from.linked === this.linked && updateImageModel(dom, this.model)
+    return from.path === this.path && from.id === this.id && from.linked === this.linked && from.earlierJob === this.earlierJob
+      && updateImageModel(dom, this.model)
   }
   // CM uses this for the lines that it has not drawn yet: the image's box at
   // the editor font size of now, as `dezTheme` scales its max height. The
@@ -540,7 +566,7 @@ function buildImageDecorations(state: EditorState): ImageDecorations {
     // The filter leaves out the images of the compaction block.
     const model = owner ? null : assetModelLabel(assetModel(image, section, false), names)
     return Decoration.replace({
-      widget: owner ? new HiddenAssetWidget('image', image.id, owner) : new ImageWidget(image.path, image.id, image.linked, model),
+      widget: owner ? new HiddenAssetWidget('image', image.id, owner) : new ImageWidget(image.path, image.id, image.linked, model, earlierReplyJob(image)),
     }).range(image.from, image.to)
   }))
   return { images: rendered.map(({ image }) => image), decorations }
@@ -583,8 +609,8 @@ export function shownImageAt(state: EditorState, from: number): ImageToDraw | nu
   let shown: ImageToDraw | null = null
   state.field(imageDecorationsField, false)?.decorations.between(from, from, (start, _end, { spec }) => {
     if (start !== from || !(spec.widget instanceof ImageWidget)) return
-    const { path, id, linked, model } = spec.widget
-    shown = { path, id, linked, model }
+    const { path, id, linked, model, earlierJob } = spec.widget
+    shown = { path, id, linked, model, earlierJob }
     return false
   })
   return shown

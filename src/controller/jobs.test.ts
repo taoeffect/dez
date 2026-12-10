@@ -703,8 +703,10 @@ describe('TabJobs', () => {
     })
 
     // A job of the code of a script run belongs to the reply that started
-    // the run, also when the next reply holds the jobs at its start.
-    it('tells which reply started each job: the one that held the jobs, or the one that started the run of its code', async () => {
+    // the run, also when the next reply holds the jobs at its start. A job
+    // that started while no reply held the jobs (a job of an earlier start
+    // of Dez) is of an earlier reply too.
+    it('marks each job that an earlier reply than the reader started: the one that held the jobs, or the one that started the run of its code', async () => {
       const before = heldWork()
       const { id: beforeId } = jobs.start('video', before.work, LONG)
       jobs.take('r1')
@@ -716,15 +718,34 @@ describe('TabJobs', () => {
       const { id: innerId } = run.jobs().start('model_invoke', inner.work, LONG)
       const later = heldWork()
       const { id: laterId } = jobs.start('video', later.work, LONG)
-      for (const held of [before, inner, run, later]) held.finish()
+      for (const held of [before, inner, run, later]) held.finish({ assets: [image] })
       await settled()
+      const { write } = assetWriter()
+      const marks: Array<[string, true | undefined]> = []
 
-      expect((await jobs.wait(running(), { all: true })).map((job) => [job.id, job.startedIn])).toStrictEqual([
-        [beforeId, undefined],
-        [innerId, 'r1'],
-        [runId, 'r1'],
-        [laterId, 'r2'],
+      expect((await jobs.wait(running(), { all: true, write: (job) => { marks.push([job.id, job.earlierReply]); return write(job) } })).map((job) => [job.id, job.earlierReply])).toStrictEqual([
+        [beforeId, true],
+        [innerId, true],
+        [runId, true],
+        [laterId, undefined],
       ])
+      // The writer of the assets gets the same marks.
+      expect(marks).toStrictEqual([[beforeId, true], [innerId, true], [runId, true], [laterId, undefined]])
+    })
+
+    // The code of the run reads only the jobs of its run, which all belong
+    // to the reply of the run.
+    it('marks no job for the code of a script run, also in a later reply', async () => {
+      jobs.take('r1')
+      const run = heldWork()
+      jobs.start('js_eval', run.work, LONG)
+      jobs.release()
+      jobs.take('r2')
+      const inner = heldWork()
+      const { id: innerId } = run.jobs().start('model_invoke', inner.work, LONG)
+      inner.finish()
+
+      expect((await run.jobs().wait(running())).map((job) => [job.id, job.earlierReply])).toStrictEqual([[innerId, undefined]])
     })
 
     // A runner of a reply that a stop cut can call `start` after the stop.
@@ -1310,6 +1331,20 @@ describe('writeJobAssets', () => {
       { tool: 'model_invoke', madeBy: 'j-aaaa', hidden: 'j-aaaa' },
       { tool: 'model_invoke', madeBy: 'j-aaaa', hidden: 'j-aaaa' },
       { tool: 'model_invoke', madeBy: 'j-aaaa', hidden: 'j-aaaa', jobId: 'q-1' },
+    ])
+  })
+
+  it('marks each asset of a job of an earlier reply', () => {
+    const writes: unknown[] = []
+    writeJobAssets({ ...job, earlierReply: true }, {
+      writeImage: (_path, options) => { writes.push(options); return 'c' },
+      writeClip: (_made, options) => { writes.push(options); return 'd' },
+    })
+
+    expect(writes).toStrictEqual([
+      { tool: 'model_invoke', madeBy: 'j-aaaa', earlierReply: true },
+      { tool: 'model_invoke', madeBy: 'j-aaaa', earlierReply: true },
+      { tool: 'model_invoke', madeBy: 'j-aaaa', earlierReply: true, jobId: 'q-1' },
     ])
   })
 

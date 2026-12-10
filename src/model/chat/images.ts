@@ -187,6 +187,21 @@ export const IMAGE_HIDDEN_KEY = 'hidden'
  *  only in its reply, which is one agent section. */
 export const IMAGE_MADE_BY_KEY = 'made-by'
 
+/** The metadata key of an image that a Dez job made, when an earlier reply
+ *  than the one that Dez wrote the image into started that job (a reply
+ *  that the user cut, or a reply of an earlier start of Dez), as in
+ *  `![id=b|tool=model_invoke|made-by=j-k3x9|earlier-reply=yes](<path>)`;
+ *  its value is `EARLIER_REPLY_MARK_VALUE`. Dez writes it with the image,
+ *  never later, as a request keeps it (`imageMetadataForRequest`): the
+ *  model reads that the image is no work of its own reply. The overlay of
+ *  the image names the job (`earlierReplyJob`, assetModels.ts). */
+export const IMAGE_EARLIER_REPLY_KEY = 'earlier-reply'
+
+/** The value of the mark of an earlier reply of an image
+ *  (`IMAGE_EARLIER_REPLY_KEY`) and of a clip
+ *  (`MEDIA_EARLIER_REPLY_ATTRIBUTE`, mediaTags.ts). */
+export const EARLIER_REPLY_MARK_VALUE = 'yes'
+
 /** The metadata key of an image that a compaction kept as one line of its
  *  notes and not as pixels (compaction.ts), as in
  *  `![id=b|kept=compaction](<path>)`; its value is `KEPT_MARK_VALUE`. In

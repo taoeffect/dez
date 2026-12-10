@@ -2549,8 +2549,10 @@ export const dezTheme = EditorView.theme({
     fontVariantNumeric: 'tabular-nums',
   },
   // The model that made the image (assetModelLabel.ts): a sparkle, then the
-  // model name, as quiet as the facts. A long name ends in an ellipsis.
-  '.dez-image__model': {
+  // model name, as quiet as the facts. A long name ends in an ellipsis. The
+  // label of an image of a job of an earlier reply (earlierReplyLabel.ts)
+  // has the same look.
+  '.dez-image__model, .dez-image__earlier': {
     position: 'relative',
     display: 'inline-flex',
     alignItems: 'center',
@@ -2562,7 +2564,7 @@ export const dezTheme = EditorView.theme({
     color: 'rgba(255, 255, 255, 0.78)',
     fontWeight: '500',
   },
-  '.dez-image__model svg': {
+  '.dez-image__model svg, .dez-image__earlier svg': {
     display: 'block',
     flex: 'none',
     width: editorSize(14),
@@ -2571,7 +2573,7 @@ export const dezTheme = EditorView.theme({
   },
   // The line height keeps `overflow` from cutting the letters that go
   // below the line.
-  '.dez-image__model-name, .dez-image__name-text': {
+  '.dez-image__model-name, .dez-image__earlier-name, .dez-image__name-text': {
     minWidth: '0',
     overflow: 'hidden',
     lineHeight: '1.4',

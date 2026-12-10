@@ -494,16 +494,17 @@ describe('model_invoke', () => {
     writeChatFrame(asked.reply, { content: ' upon a time.' })
     asked.reply.end('data: [DONE]\n\n')
     const fourth = await requestTo(CHAT_PATH)
+    // Both jobs are of the stopped reply, not of the reply that waits.
     expect(waitedText(fourth, 'call_wait_2')).toBe(jobsWaitText([
-      { id: paintJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } },
-      { id: askJob, tool: 'model_invoke', status: 'finished', text: invocationAnswerText('Once upon a time.'), call: { number: 2, label: prompt } },
+      { id: paintJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT }, earlierReply: true },
+      { id: askJob, tool: 'model_invoke', status: 'finished', text: invocationAnswerText('Once upon a time.'), call: { number: 2, label: prompt }, earlierReply: true },
     ], 0))
     await sendChatReply(fourth.reply, CALLER.modelName)
 
     // The image goes into the reply that took the job over.
     const reply = await endedReply(browser, 3)
     const madePath = path.join(generatedDir, await newFileIn(browser, generatedDir, before))
-    expect(reply.endsWith(`</dez:tool>\n\n![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${paintJob}](${madePath})\n\n${replyText(CALLER.modelName)}`)).toBe(true)
+    expect(reply.endsWith(`</dez:tool>\n\n![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${paintJob}|earlier-reply=yes](${madePath})\n\n${replyText(CALLER.modelName)}`)).toBe(true)
     await waitForValue(browser, 'shown image', async () => (await shownImages(browser)).map(({ width, height }) => ({ width, height })), [{ width: 48, height: 36 }])
     expect(setup.mock.hasWaitingRequest()).toBe(false)
     expect(await openToasts(browser, 'error')).toStrictEqual([])
@@ -549,7 +550,7 @@ describe('model_invoke', () => {
 
     const fifth = await requestTo(CHAT_PATH)
     expect(waitedText(fifth, 'call_wait_2')).toBe(jobsWaitText([
-      { id: snowJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } },
+      { id: snowJob, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT }, earlierReply: true },
     ], 0))
     expect(toolResult(fifth, 'call_list').split('\n')).toContainEqual(expect.stringMatching(new RegExp(`^2 \\| ${rainJob} \\| model_invoke \\| cancelled \\| - \\| \\d+ \\| ${rainPrompt}$`)))
     await sendChatReply(fifth.reply, CALLER.modelName)
@@ -558,7 +559,7 @@ describe('model_invoke', () => {
     const reply = await endedReply(browser, 3)
     const madeName = await newFileIn(browser, generatedDir, before)
     expect((await filesIn(generatedDir)).filter((name) => !before.includes(name))).toStrictEqual([madeName])
-    expect(reply.endsWith(`</dez:tool>\n\n![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${snowJob}](${path.join(generatedDir, madeName)})\n\n${replyText(CALLER.modelName)}`)).toBe(true)
+    expect(reply.endsWith(`</dez:tool>\n\n![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${snowJob}|earlier-reply=yes](${path.join(generatedDir, madeName)})\n\n${replyText(CALLER.modelName)}`)).toBe(true)
     expect(setup.mock.hasWaitingRequest()).toBe(false)
     expect(await openToasts(browser, 'error')).toStrictEqual([])
     expect(await consoleErrors(browser)).toStrictEqual([])
@@ -843,12 +844,12 @@ describe('model_invoke', () => {
     sendToolCalls(third.reply, [waitCall('call_wait')])
     answerHeld(paint.reply, 'application/json', JSON.stringify({ images: [MADE_PNG.toString('base64')] }))
     const fourth = await requestTo(CHAT_PATH)
-    expect(waitedText(fourth, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT } }], 0))
+    expect(waitedText(fourth, 'call_wait')).toBe(jobsWaitText([{ id: jobId, tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PAINT_PROMPT }, earlierReply: true }], 0))
     await sendChatReply(fourth.reply, CALLER.modelName)
 
     const reply = await endedReply(browser, 3)
     const madePath = path.join(generatedDir, await newFileIn(browser, generatedDir, before))
-    expect(reply.endsWith(`</dez:tool>\n\n![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${jobId}|hidden=${jobId}](${madePath})\n\n${replyText(CALLER.modelName)}`)).toBe(true)
+    expect(reply.endsWith(`</dez:tool>\n\n![id=a|tool=model_invoke|${PAINT_MARK}|made-by=${jobId}|hidden=${jobId}|earlier-reply=yes](${madePath})\n\n${replyText(CALLER.modelName)}`)).toBe(true)
     // The chip of the call in the stopped reply hides the image; the
     // `jobs_wait` chip of the next reply does not.
     await waitForValue(browser, 'chips after the reply', () => intermediateParts(browser), [hidingPart('image'), null])
@@ -1065,16 +1066,17 @@ describe('model_invoke', () => {
     expect(setup.mock.hasWaitingRequest()).toBe(false)
     answerHeld(retrieve.reply, 'audio/wav', SONG_WAV)
 
+    // No reply of the new start of Dez started the jobs.
     const fourth = await requestTo(CHAT_PATH)
     expect(waitedText(fourth, 'call_wait')).toBe(jobsWaitText([
-      { id: askJob, tool: 'model_invoke', status: 'failed', text: JOB_LOST_AT_QUIT_TEXT, call: { number: 2, label: 'Tell a story.' } },
-      { id: songJob, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @a.', call: { number: 1, label: 'A slow song' } },
+      { id: askJob, tool: 'model_invoke', status: 'failed', text: JOB_LOST_AT_QUIT_TEXT, call: { number: 2, label: 'Tell a story.' }, earlierReply: true },
+      { id: songJob, tool: 'model_invoke', status: 'finished', text: 'Made the audio clip @a.', call: { number: 1, label: 'A slow song' }, earlierReply: true },
     ], 0))
     await sendChatReply(fourth.reply, CALLER.modelName)
 
     // The reply after the cut one and the message "Go on.".
     const reply = await endedReply(browser, 3)
-    expect(reply).toMatch(new RegExp(String.raw`<dez:audio id="a" type="audio\/wav" src="[^"]+\.wav" expires="[^"]+" tool="model_invoke" ${SONG_MARK} job="queue-1" made-by="${songJob}"\/>`))
+    expect(reply).toMatch(new RegExp(String.raw`<dez:audio id="a" type="audio\/wav" src="[^"]+\.wav" expires="[^"]+" tool="model_invoke" ${SONG_MARK} job="queue-1" made-by="${songJob}" earlier-reply="yes"\/>`))
     // The price of the song counts once, at the end of its job.
     expect(await activeTabCost(browser)).toMatchObject({ cost: { usd: 0.05 } })
     await waitForValue(browser, 'no record left', async () => (await readAppState(setup.app.home))?.openJobs?.[conversationId], undefined)

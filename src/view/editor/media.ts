@@ -2,7 +2,7 @@ import sbp from '@sbp/sbp'
 import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { createApp, h, reactive, shallowRef, type App, type ShallowRef } from 'vue'
-import { assetModel } from '../../model/chat/assetModels'
+import { assetModel, earlierReplyJob } from '../../model/chat/assetModels'
 import { findMediaTags, isLinkedMediaPath, isPastedMediaPath, isTempMediaPath, mediaTagText, savedMediaTag, unsavedMediaTag, type MediaTag, type MediaTagData } from '../../model/chat/mediaTags'
 import { assetModelLabel } from '../assetModelLabel'
 import { sameModelFacts, type ModelFacts } from '../modelLabel'
@@ -115,7 +115,8 @@ const mountedPlayers = new WeakMap<HTMLElement, MountedPlayer>()
 /** Mounts the player of the clip `shownTag`, and returns its root element.
  *  `linkedSrc` tells whether a linked `src` counts where the tag is
  *  (`clipSourceKind`), and `shownModel` is the label of the model that
- *  made the clip. `destroyPlayer` must take it down.
+ *  made the clip. The tag tells the job of an earlier reply that made the
+ *  clip (`earlierReplyJob`). `destroyPlayer` must take it down.
  *
  *  `scroller` is the scroll box that the player is in: the player loads its
  *  clip only when it comes near the view of that box. With null, it loads
@@ -149,6 +150,7 @@ export function createPlayer(view: EditorView, shownTag: MediaTagData, linkedSrc
         expires,
         busy: src !== null && busyClips.has(src),
         model: model.value,
+        earlierJob: earlierReplyJob(tag.value),
         scroller,
         onSave: () => { void saveClip(view, root, tagPlace, tag.value) },
         onDelete: () => { void deleteSavedClip(view, root, tagPlace, tag.value) },
@@ -267,13 +269,15 @@ interface PlayerFacts {
 }
 
 /** Whether two players show the same clip in the same way: every field
- *  that a player shows or that Save and Delete read. Doc offsets are left
- *  out: a stream token before a player moves it. A drawn player gets
+ *  that a player shows or that Save and Delete read, with the job of an
+ *  earlier reply that made the clip (`earlierReplyJob`). Doc offsets are
+ *  left out: a stream token before a player moves it. A drawn player gets
  *  `updatePlayer` only when this is false, as a new tag object makes Vue
  *  draw it again. */
 export function samePlayerFacts(a: PlayerFacts, b: PlayerFacts): boolean {
   return a.linkedSrc === b.linkedSrc && a.tag.kind === b.tag.kind && a.tag.id === b.tag.id && a.tag.type === b.tag.type
     && a.tag.src === b.tag.src && a.tag.url === b.tag.url && a.tag.expires === b.tag.expires && sameModelFacts(a.model, b.model)
+    && earlierReplyJob(a.tag) === earlierReplyJob(b.tag)
 }
 
 /** The player of one clip, in place of its tag. */

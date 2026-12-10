@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SENTINEL_CHAR } from './content'
-import { KEPT_MARK_VALUE } from './images'
+import { EARLIER_REPLY_MARK_VALUE, KEPT_MARK_VALUE } from './images'
 import {
   findMediaTags,
   isKeptClip,
@@ -8,6 +8,7 @@ import {
   isPastedMediaPath,
   isSavedMediaPath,
   labelMediaTags,
+  MEDIA_EARLIER_REPLY_ATTRIBUTE,
   MEDIA_KEPT_ATTRIBUTE,
   mediaTagRequestText,
   mediaTagsForRequest,
@@ -168,6 +169,15 @@ describe('mediaTagRequestText', () => {
     expect(mediaTagRequestText(VIDEO)).toBe('<dez:video id="b" type="video/mp4"/>')
     expect(mediaTagRequestText(withJob)).toBe('<dez:audio id="c" type="audio/mpeg"/>')
     expect(mediaTagRequestText(FETCHED)).toBe('<dez:video id="b" type="video/mp4"/>')
+  })
+
+  // The model reads that a job of an earlier reply made the clip, not its
+  // own reply.
+  it('keeps the mark of an earlier reply, after the type', () => {
+    const earlier: MediaTagData = { ...AUDIO, other: [{ name: 'made-by', value: 'j-1' }, { name: MEDIA_EARLIER_REPLY_ATTRIBUTE, value: EARLIER_REPLY_MARK_VALUE }] }
+
+    expect(mediaTagRequestText(earlier)).toBe('<dez:audio id="c" type="audio/mpeg" earlier-reply="yes"/>')
+    expect(mediaTagRequestText({ ...AUDIO, other: [{ name: MEDIA_EARLIER_REPLY_ATTRIBUTE, value: 'no' }] })).toBe('<dez:audio id="c" type="audio/mpeg"/>')
   })
 
   it('stays the same when the source of the clip changes', () => {

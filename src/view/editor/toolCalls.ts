@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { Facet, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { createApp, h, shallowRef, type App, type ShallowRef } from 'vue'
+import { earlierReplyJob } from '../../model/chat/assetModels'
 import type { BridgedCalls, BridgedCallStatus } from '../../model/chat/bridgedCalls'
 import { findJobResults, type BlockJobResult, type ChipSection, type HiddenAsset } from '../../model/chat/hiddenAssets'
 import type { FontTagData } from '../../model/chat/fontTags'
@@ -92,9 +93,10 @@ function toolCallState(block: ToolBlock, streaming: boolean): ToolCallState {
  *  where its tag is (an image's `linked` tells that already). `model` is
  *  the facts of the model that made the asset (`assetModelLabel`); a font
  *  has none, as the user gives every font. Only the assets chip of a
- *  compaction shows a font: no job makes one. */
+ *  compaction shows a font: no job makes one. An image has the job of an
+ *  earlier reply that made it (`earlierJob`); a clip has it in its tag. */
 export type PanelAsset =
-  | { kind: 'image', path: string, id: string | null, linked: boolean, model: ModelFacts | null }
+  | { kind: 'image', path: string, id: string | null, linked: boolean, model: ModelFacts | null, earlierJob: string | null }
   | { kind: 'clip', tag: MediaTagData, linkedSrc: boolean, model: ModelFacts | null }
   | { kind: 'font', tag: FontTagData }
 
@@ -105,7 +107,7 @@ export type PanelAsset =
 export function panelAsset(asset: HiddenDocAsset, linkedSrc: boolean, names: ModelDisplayNames): PanelAsset {
   if (asset.kind === 'font') return { kind: 'font', tag: fontTagData(asset.tag) }
   const model = assetModelLabel(asset.model, names)
-  if (asset.kind === 'image') return { kind: 'image', path: asset.image.path, id: asset.image.id, linked: asset.image.linked, model }
+  if (asset.kind === 'image') return { kind: 'image', path: asset.image.path, id: asset.image.id, linked: asset.image.linked, model, earlierJob: earlierReplyJob(asset.image) }
   const { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other } = asset.tag
   return { kind: 'clip', tag: { kind, id, type, src, url, expires, fetchUrl, fetchExpires, other }, linkedSrc, model }
 }
@@ -113,11 +115,13 @@ export function panelAsset(asset: HiddenDocAsset, linkedSrc: boolean, names: Mod
 /** Whether a panel draws `a` and `b` as the same asset in the same way:
  *  every field of an image (`ImageWidget.eq`), for a clip what its player
  *  shows (`samePlayerFacts`, the rule of a player in the text), and for a
- *  font what its card shows (`sameFontFacts`). The `other` attributes of a
- *  clip tag are not compared: no part of the view reads them, and the
- *  model mark among them is in `model`. */
+ *  font what its card shows (`sameFontFacts`). Of the `other` attributes of
+ *  a clip tag, the player reads only the model mark, which is in `model`,
+ *  and the mark of an earlier reply. */
 export function samePanelAsset(a: PanelAsset, b: PanelAsset): boolean {
-  if (a.kind === 'image') return b.kind === 'image' && a.path === b.path && a.id === b.id && a.linked === b.linked && sameModelFacts(a.model, b.model)
+  if (a.kind === 'image') {
+    return b.kind === 'image' && a.path === b.path && a.id === b.id && a.linked === b.linked && sameModelFacts(a.model, b.model) && a.earlierJob === b.earlierJob
+  }
   if (a.kind === 'font') return b.kind === 'font' && sameFontFacts(a.tag, b.tag)
   return b.kind === 'clip' && samePlayerFacts(a, b)
 }
@@ -871,12 +875,15 @@ function assetKey(asset: { kind: 'image', path: string, id: string | null, linke
   return JSON.stringify([asset.tag.kind, asset.tag.id])
 }
 
-/** The key of a drawn asset: `assetKey`, and `linkedSrc` for a clip (the
- *  `linkedSrc` of a player is the one of its mount). A drawn element whose
- *  key stays can stay: in a panel (`PanelAssetRow.key`) and in the preview
- *  box of a mention (assetPreview.ts). */
+/** The key of a drawn asset: `assetKey`, `linkedSrc` for a clip (the
+ *  `linkedSrc` of a player is the one of its mount), and the job of an
+ *  earlier reply for an image (`updateImageModel` changes only the model
+ *  label of a drawn image). A drawn element whose key stays can stay: in a
+ *  panel (`PanelAssetRow.key`) and in the preview box of a mention
+ *  (assetPreview.ts). */
 export function drawnAssetKey(asset: PanelAsset): string {
-  return asset.kind === 'clip' ? `${assetKey(asset)}:${asset.linkedSrc}` : assetKey(asset)
+  if (asset.kind === 'clip') return `${assetKey(asset)}:${asset.linkedSrc}`
+  return asset.kind === 'image' ? `${assetKey(asset)}:${JSON.stringify(asset.earlierJob)}` : assetKey(asset)
 }
 
 /** The key (`DrawnRow.key`) of each row that a panel draws. */

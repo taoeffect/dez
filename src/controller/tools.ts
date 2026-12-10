@@ -92,23 +92,27 @@ export interface ToolRunContext {
    *  `asset_info` reads. `hidden` is the id of the Dez job that made the
    *  image as a part of its work: the reference keeps it
    *  (`IMAGE_HIDDEN_KEY`), and the editor shows the image under the chip
-   *  of that job's call. Null when the reply takes no image any more (a
-   *  stop ended the tool round): the runner then deletes the file.
+   *  of that job's call. `earlierReply`: an earlier reply started that job
+   *  (`EndedJob.earlierReply`, jobs.ts), which the reference keeps as its
+   *  mark (`IMAGE_EARLIER_REPLY_KEY`). Null when the reply takes no image
+   *  any more (a stop ended the tool round): the runner then deletes the
+   *  file.
    *
    *  The result of the call must name the new id with `madeAssetText`
    *  (tools/jobs.ts): a request sends that result and not the reference,
    *  so only the result tells the model of the image. */
-  writeImage(path: string, options?: { tool?: string, model?: ModelRef, madeBy?: string, hidden?: string }): string | null
+  writeImage(path: string, options?: { tool?: string, model?: ModelRef, madeBy?: string, hidden?: string, earlierReply?: true }): string | null
   /** Writes the tag of a clip that the tool made into the reply, with a new
    *  media id and the tool's name (`tool`, as for `writeImage`), and
    *  returns that id. `jobId` is the provider's id of the job that made
    *  the clip, which the tag keeps (`MEDIA_JOB_ATTRIBUTE`); `model`,
-   *  `madeBy`, and `hidden` are as for `writeImage` (`clipModelMark`,
-   *  `MEDIA_MADE_BY_ATTRIBUTE`, `MEDIA_HIDDEN_ATTRIBUTE`). Null when the
-   *  reply takes no clip any more (a stop ended the tool round): the
-   *  runner then deletes the file. The result of the call must name the
-   *  new id, as for `writeImage`. */
-  writeClip(clip: Omit<MediaTagData, 'id' | 'other'>, options?: { tool?: string, model?: ModelRef, jobId?: string, madeBy?: string, hidden?: string }): string | null
+   *  `madeBy`, `hidden`, and `earlierReply` are as for `writeImage`
+   *  (`clipModelMark`, `MEDIA_MADE_BY_ATTRIBUTE`, `MEDIA_HIDDEN_ATTRIBUTE`,
+   *  `MEDIA_EARLIER_REPLY_ATTRIBUTE`). Null when the reply takes no clip
+   *  any more (a stop ended the tool round): the runner then deletes the
+   *  file. The result of the call must name the new id, as for
+   *  `writeImage`. */
+  writeClip(clip: Omit<MediaTagData, 'id' | 'other'>, options?: { tool?: string, model?: ModelRef, jobId?: string, madeBy?: string, hidden?: string, earlierReply?: true }): string | null
   /** Writes the tag of the app `name` into the reply (`<dez:app>`,
    *  chat/appTags.ts), after the blocks of the calls, as the writers above
    *  write an asset. False when the reply takes no text any more (a stop
@@ -446,7 +450,9 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
   // job that it names, or with no `jobs`, an open job at its start, which
   // the user can cancel during the wait (`dez.stream/cancelJobs`). Each part
   // tells how long its job ran, from its start to its end, also for a call
-  // long after that end.
+  // long after that end. A part of a job that an earlier reply started,
+  // and the assets of that job, have the mark of an earlier reply
+  // (`EndedJob.earlierReply`).
   // Its chip names the jobs that it waits on (`showAwaitedJobs`).
   async jobs_wait (args, signal, context) {
     const jobs = context.jobs.list()
@@ -456,7 +462,7 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
     const writeEarly = (job: JobAssets) => (context.takesAssets() ? write(job) : null)
     const results: JobResult[] = []
     for (const job of await context.jobs.wait(signal, { all: args.all === true, ids, onWaiting: context.showAwaitedJobs, write: writeEarly })) {
-      results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, job.written ?? write(job)), call: job.call, durationMs: job.durationMs })
+      results.push({ id: job.id, tool: job.tool, status: job.status, text: jobResultText(job.text, job.written ?? write(job)), call: job.call, durationMs: job.durationMs, ...(job.earlierReply && { earlierReply: true }) })
     }
     const cancelled = context.jobs.list().filter((job) => job.status === 'cancelled' && awaited.includes(job.id)).map((job) => job.id)
     return jobsWaitText(results, context.jobs.running, context.jobs.ready, cancelled)

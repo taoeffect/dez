@@ -1,7 +1,7 @@
 import type { MentionSection } from './assetMentions'
 import { compactionLastId, linkedRuleParts, partsFontTags, partsImageReferences, partsMediaTags } from './compaction'
 import { fontTagText, type FontTagData } from './fontTags'
-import { IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, type ImageReference } from './images'
+import { IMAGE_EARLIER_REPLY_KEY, IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, type ImageReference } from './images'
 import {
   findAssets,
   highestMediaId,
@@ -15,6 +15,7 @@ import {
 } from './mediaIds'
 import {
   isLinkedMediaPath,
+  MEDIA_EARLIER_REPLY_ATTRIBUTE,
   MEDIA_HIDDEN_ATTRIBUTE,
   MEDIA_KEPT_ATTRIBUTE,
   MEDIA_MADE_BY_ATTRIBUTE,
@@ -151,10 +152,11 @@ export interface MentionPastePlan {
 }
 
 // The marks that tie an asset to its own conversation: a copy leaves them
-// out. The model mark (assetModels.ts) stays: the copy shows the same
-// file, which the same model made.
-const COPY_LEFT_OUT_IMAGE_KEYS: ReadonlySet<string> = new Set([IMAGE_TOOL_KEY, IMAGE_MADE_BY_KEY, IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY])
-const COPY_LEFT_OUT_TAG_ATTRIBUTES: ReadonlySet<string> = new Set([MEDIA_TOOL_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_HIDDEN_ATTRIBUTE, MEDIA_KEPT_ATTRIBUTE])
+// out. The mark of an earlier reply goes too, as it names a job of that
+// conversation. The model mark (assetModels.ts) stays: the copy shows the
+// same file, which the same model made.
+const COPY_LEFT_OUT_IMAGE_KEYS: ReadonlySet<string> = new Set([IMAGE_TOOL_KEY, IMAGE_MADE_BY_KEY, IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_EARLIER_REPLY_KEY])
+const COPY_LEFT_OUT_TAG_ATTRIBUTES: ReadonlySet<string> = new Set([MEDIA_TOOL_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_HIDDEN_ATTRIBUTE, MEDIA_KEPT_ATTRIBUTE, MEDIA_EARLIER_REPLY_ATTRIBUTE])
 
 // What makes two assets the same asset: the path of an image; the `src` of
 // a clip, or its `url` when it has no `src`; the `src` of a font. Null for

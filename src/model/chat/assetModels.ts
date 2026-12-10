@@ -1,6 +1,6 @@
 import { SENTINEL_CHAR } from './content'
-import { IMAGE_MODEL_KEY, IMAGE_TOOL_KEY, type ImageMetadataItem, type ImageReference } from './images'
-import { MEDIA_MODEL_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, type MediaTagAttribute, type MediaTagData } from './mediaTags'
+import { EARLIER_REPLY_MARK_VALUE, IMAGE_EARLIER_REPLY_KEY, IMAGE_MADE_BY_KEY, IMAGE_MODEL_KEY, IMAGE_TOOL_KEY, type ImageMetadataItem, type ImageReference } from './images'
+import { MEDIA_EARLIER_REPLY_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_MODEL_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, type MediaTagAttribute, type MediaTagData } from './mediaTags'
 import { modelRefKey, parseModelRefKey } from './modelRef'
 import type { ModelRef, Section } from './types'
 
@@ -50,6 +50,14 @@ export function assetMark(asset: MarkedAsset, imageKey: string, clipName: string
   return 'metadata' in asset
     ? asset.metadata.find((item) => item.key === imageKey)?.value ?? null
     : asset.other.find((attribute) => attribute.name === clipName)?.value ?? null
+}
+
+/** The id of the Dez job that made `asset` when an earlier reply started
+ *  that job (`IMAGE_EARLIER_REPLY_KEY`, `MEDIA_EARLIER_REPLY_ATTRIBUTE`),
+ *  for the label of its view; null for any other asset. */
+export function earlierReplyJob(asset: MarkedAsset): string | null {
+  if (assetMark(asset, IMAGE_EARLIER_REPLY_KEY, MEDIA_EARLIER_REPLY_ATTRIBUTE) !== EARLIER_REPLY_MARK_VALUE) return null
+  return assetMark(asset, IMAGE_MADE_BY_KEY, MEDIA_MADE_BY_ATTRIBUTE)
 }
 
 /** The model that made `asset`, in `section`, for the label of its view.

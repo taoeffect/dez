@@ -56,12 +56,12 @@ export function imageOptionsOf(model: Pick<ModelInfo, 'id' | 'imageInput' | 'ima
 // and agent text, prompt bodies, tool arguments and results) goes through
 // `withoutStoredFilePaths`, so an image reference goes as `![id=a](image)`,
 // with the ids and other metadata that later requests can name. A clip goes
-// as its tag with only the id and the type (`mediaTagRequestText`), in a
-// user section (a clip file that the user pasted or dropped) and in an
-// agent section: no path and no signed URL. A font goes as its tag with
-// only the id, the type, and the name (`fontTagRequestText`). Each message
-// is built from its own section and, for the images that it mentions, the
-// sections before it.
+// as its tag with only the id, the type, and the mark of an earlier reply
+// (`mediaTagRequestText`), in a user section (a clip file that the user
+// pasted or dropped) and in an agent section: no path and no signed URL. A
+// font goes as its tag with only the id, the type, and the name
+// (`fontTagRequestText`). Each message is built from its own section and,
+// for the images that it mentions, the sections before it.
 //
 // Every user message carries its images (image parts), unless `sendImages`
 // is false: its image references, and the images that it names with an

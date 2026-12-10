@@ -116,7 +116,7 @@ describe('compactionChipData', () => {
     const tag = compactionTagText({ count: 2, lastId: 'z', pictures: [] }).replace(/>$/, '/>')
     const state = createState([`${tag}\nNotes.\n\n${keptImage('k')}`, 'Ask.'], ['agent', 'user'])
 
-    expect(compactionChipData(state)).toStrictEqual({ count: 2, dropped: null, assets: [{ kind: 'image', path: expect.any(String), id: 'k', linked: false, model: null }], pictures: [], assetsText: '', summary: 'Notes.\n\n[image @k]' })
+    expect(compactionChipData(state)).toStrictEqual({ count: 2, dropped: null, assets: [{ kind: 'image', path: expect.any(String), id: 'k', linked: false, model: null, earlierJob: null }], pictures: [], assetsText: '', summary: 'Notes.\n\n[image @k]' })
   })
 
   it('gives null for a doc with no compaction tag, and after a change takes the tag away', () => {

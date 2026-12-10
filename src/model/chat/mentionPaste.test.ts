@@ -3,9 +3,10 @@ import type { MentionSection } from './assetMentions'
 import { compactionTagText } from './compaction'
 import { fontTagText, type FontTagData } from './fontTags'
 import { findAssetMentions } from './imageMentions'
-import { IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_MADE_BY_KEY, IMAGE_MODEL_KEY, IMAGE_TOOL_KEY, imageMarkdown, KEPT_MARK_VALUE } from './images'
+import { EARLIER_REPLY_MARK_VALUE, IMAGE_EARLIER_REPLY_KEY, IMAGE_HIDDEN_KEY, IMAGE_KEPT_KEY, IMAGE_MADE_BY_KEY, IMAGE_MODEL_KEY, IMAGE_TOOL_KEY, imageMarkdown, KEPT_MARK_VALUE } from './images'
 import { pastedMediaIdChanges } from './mediaIds'
 import {
+  MEDIA_EARLIER_REPLY_ATTRIBUTE,
   MEDIA_HIDDEN_ATTRIBUTE,
   MEDIA_JOB_ATTRIBUTE,
   MEDIA_KEPT_ATTRIBUTE,
@@ -265,6 +266,7 @@ describe('mentionPastePlan', () => {
       { key: IMAGE_MADE_BY_KEY, value },
       { key: IMAGE_HIDDEN_KEY, value },
       { key: IMAGE_KEPT_KEY, value: KEPT_MARK_VALUE },
+      { key: IMAGE_EARLIER_REPLY_KEY, value: EARLIER_REPLY_MARK_VALUE },
     ]
     const model = { key: IMAGE_MODEL_KEY, value: 'venice/painter' }
     const other = [
@@ -273,6 +275,7 @@ describe('mentionPastePlan', () => {
       { name: MEDIA_MADE_BY_ATTRIBUTE, value: 'j-1' },
       { name: MEDIA_HIDDEN_ATTRIBUTE, value: 'j-1' },
       { name: MEDIA_KEPT_ATTRIBUTE, value: KEPT_MARK_VALUE },
+      { name: MEDIA_EARLIER_REPLY_ATTRIBUTE, value: EARLIER_REPLY_MARK_VALUE },
       { name: MEDIA_JOB_ATTRIBUTE, value: 'q-1' },
     ]
     const marked: MentionSection[] = [

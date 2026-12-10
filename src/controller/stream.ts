@@ -6,11 +6,11 @@ import { sectionsBeforeReply, sectionTextParts, type Compactions } from '../mode
 import { sectionPlainText } from '../model/chat/content'
 import { compactionDueSize, type ContextSize } from '../model/chat/contextSize'
 import type { ConversationCost } from '../model/chat/conversationCost'
-import { IMAGE_HIDDEN_KEY, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown } from '../model/chat/images'
+import { EARLIER_REPLY_MARK_VALUE, IMAGE_EARLIER_REPLY_KEY, IMAGE_HIDDEN_KEY, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown } from '../model/chat/images'
 import { requestParts } from '../model/chat/incognito'
 import { modelRefKey, sameModelRef } from '../model/chat/modelRef'
 import { newMediaIds } from '../model/chat/mediaIds'
-import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_JOB_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from '../model/chat/mediaTags'
+import { MEDIA_EARLIER_REPLY_ATTRIBUTE, MEDIA_HIDDEN_ATTRIBUTE, MEDIA_JOB_ATTRIBUTE, MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from '../model/chat/mediaTags'
 import { chatRequestPrice, moneyProblem, MoneyLimitError, type MoneyLimit, type MoneyReader, type MoneySpent, type RequestPrice, type TabMoney } from '../model/chat/moneyLimit'
 import { findToolBlocks, ModelTextEscaper } from '../model/chat/toolBlocks'
 import { effectiveOutputs } from '../model/modelOutputs'
@@ -529,10 +529,12 @@ function stopToolRun(tabId: string, reply: ReplyRuntime): void {
 // clip that a provider made as a job keeps the provider's job id too
 // (`MEDIA_JOB_ATTRIBUTE`), as the clip of a media reply does. An asset of
 // a Dez job keeps the id of that job (`IMAGE_MADE_BY_KEY`,
-// `MEDIA_MADE_BY_ATTRIBUTE`), and an asset that its call made as a part of
-// its work keeps the id again last (`IMAGE_HIDDEN_KEY`,
-// `MEDIA_HIDDEN_ATTRIBUTE`). A write while `takesAssets` gives false
-// writes nothing and gives null.
+// `MEDIA_MADE_BY_ATTRIBUTE`), an asset that its call made as a part of its
+// work keeps the id again (`IMAGE_HIDDEN_KEY`, `MEDIA_HIDDEN_ATTRIBUTE`),
+// and an asset of a job that an earlier reply started keeps the mark of an
+// earlier reply last (`IMAGE_EARLIER_REPLY_KEY`,
+// `MEDIA_EARLIER_REPLY_ATTRIBUTE`). A write while `takesAssets` gives
+// false writes nothing and gives null.
 function toolAssetWriters(tabId: string, reply: ReplyRuntime, tool: string, takesAssets: () => boolean): Pick<ToolRunContext, 'writeImage' | 'writeClip'> {
   return {
     writeImage: (path, options) => (takesAssets()
@@ -542,6 +544,7 @@ function toolAssetWriters(tabId: string, reply: ReplyRuntime, tool: string, take
         ...imageModelMark(options?.model),
         ...(options?.madeBy === undefined ? [] : [{ key: IMAGE_MADE_BY_KEY, value: options.madeBy }]),
         ...(options?.hidden === undefined ? [] : [{ key: IMAGE_HIDDEN_KEY, value: options.hidden }]),
+        ...(options?.earlierReply ? [{ key: IMAGE_EARLIER_REPLY_KEY, value: EARLIER_REPLY_MARK_VALUE }] : []),
       ]))
       : null),
     writeClip: (clip, options) => (takesAssets()
@@ -554,6 +557,7 @@ function toolAssetWriters(tabId: string, reply: ReplyRuntime, tool: string, take
           ...(options?.jobId === undefined ? [] : [{ name: MEDIA_JOB_ATTRIBUTE, value: options.jobId }]),
           ...(options?.madeBy === undefined ? [] : [{ name: MEDIA_MADE_BY_ATTRIBUTE, value: options.madeBy }]),
           ...(options?.hidden === undefined ? [] : [{ name: MEDIA_HIDDEN_ATTRIBUTE, value: options.hidden }]),
+          ...(options?.earlierReply ? [{ name: MEDIA_EARLIER_REPLY_ATTRIBUTE, value: EARLIER_REPLY_MARK_VALUE }] : []),
         ],
       }))
       : null),

@@ -28,7 +28,7 @@ describe('mentionPreviewAsset', () => {
 
     expect(previews(createState(texts, ['user', 'user']))).toStrictEqual([{
       target: { from: 0, holder: null },
-      asset: { kind: 'image', path: '/home/u/.config/dez/assets/images/red.png', id: 'a', linked: false, model: null },
+      asset: { kind: 'image', path: '/home/u/.config/dez/assets/images/red.png', id: 'a', linked: false, model: null, earlierJob: null },
     }])
   })
 
