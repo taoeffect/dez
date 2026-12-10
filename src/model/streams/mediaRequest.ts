@@ -70,6 +70,13 @@ export function foundAssetFrom(asset: FoundAsset): number {
   return asset.kind === 'image' ? asset.reference.from : asset.tag.from
 }
 
+/** The source of the file of `asset`: the path of its image, the `src` of
+ *  its clip (a saved file, a temp copy, or a URL), or the `src` of its
+ *  font; null for a clip or a font with none. */
+export function foundAssetSource(asset: FoundAsset): string | null {
+  return asset.kind === 'image' ? asset.reference.path : asset.kind === 'clip' ? asset.clip.src : asset.tag.src
+}
+
 /** The images, the clips, and the fonts that an `@id` mention can name,
  *  and the text of each asset of the conversation. */
 export interface ConversationAssets {

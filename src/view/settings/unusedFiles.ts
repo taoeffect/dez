@@ -1,13 +1,15 @@
 import sbp from '@sbp/sbp'
 import { ref } from 'vue'
-import { cleanupAppName, cleanupNoun, type CleanupKind, type UnusedFiles, type UnusedFilesDeleted } from '../../model/chat/unusedFiles'
+import { cleanupAppName, cleanupChoice, cleanupNoun, type CleanupKind, type UnusedFiles, type UnusedFilesDeleted } from '../../model/chat/unusedFiles'
 import { byteSizeText } from '../../utils/byteSize'
 import type { ToastData } from '../toast/selectors'
 
 // The cleanup row of Settings › General › Storage, "Unreferenced files
 // and apps", with one button for each kind: the scan with its progress,
 // the prompt with the count and the size, the delete, and the toast that
-// tells the result. The file work is in `dez.controller/unusedFiles/*`.
+// tells the result. The prompt has a checkbox that counts the compaction
+// history as references: the user sees the count and the size of each
+// choice. The file work is in `dez.controller/unusedFiles/*`.
 
 /** The cleanup that runs, with the part of its scan that is done, from 0
  *  to 1 (it stays 1 during the prompt and the delete); `null` while none
@@ -23,19 +25,39 @@ export const CLEANUP_BUTTONS: Readonly<Record<CleanupKind, string>> = {
   apps: 'Delete Unreferenced Apps',
 }
 
+/** The label of the checkbox of each prompt of a cleanup. */
+export const COUNT_HISTORY_LABEL = 'Count compaction history as references'
+
 // `1 file`, `12 files`.
 function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
-/** The question of the prompt that comes after a scan that found
- *  something. The question of the apps names each app, as an app is the
- *  work of a model for the user and not a copy of a file. */
-export function deleteQuestion(unused: UnusedFiles): string {
-  const size = `This frees ${byteSizeText(unused.bytes)}, and it cannot be undone.`
-  if (unused.kind === 'files') return `Are you sure you want to delete ${counted(unused.files.length, 'unreferenced file')}? ${size}`
-  const names = unused.files.flatMap((file) => cleanupAppName(file) ?? [])
-  return `Are you sure you want to delete ${counted(names.length, 'unreferenced app')} (${names.join(', ')}) with all ${names.length === 1 ? 'its' : 'their'} files? ${size}`
+// `2 unreferenced files`, or `2 unreferenced apps (notes, timer)`.
+function unreferenced(kind: CleanupKind, files: UnusedFiles['files']): string {
+  if (kind === 'files') return counted(files.length, 'unreferenced file')
+  const names = files.flatMap((file) => cleanupAppName(file) ?? [])
+  return `${counted(names.length, 'unreferenced app')} (${names.join(', ')})`
+}
+
+/** The text of the prompt that comes after a scan that found something,
+ *  for the choice of the checkbox (`countHistory`): the count and the size
+ *  of what Yes deletes. The question of the apps names each app, as an app
+ *  is the work of a model for the user and not a copy of a file. When the
+ *  compaction history names every candidate and the box is checked, Yes
+ *  deletes nothing: the text tells that, and how to delete them. */
+export function deleteQuestion(unused: UnusedFiles, countHistory: boolean): string {
+  const { files, bytes } = cleanupChoice(unused, countHistory)
+  if (files.length === 0) {
+    const all = cleanupChoice(unused, false)
+    const one = all.files.length === 1
+    const them = one ? 'it' : 'them'
+    return `The compaction history names ${one ? 'the' : 'each of the'} ${unreferenced(unused.kind, all.files)}, which ${one ? 'takes' : 'take'} ${byteSizeText(all.bytes)}. Dez keeps ${them} while the box is checked: uncheck the box to delete ${them}.`
+  }
+  const what = unreferenced(unused.kind, files)
+  const size = `This frees ${byteSizeText(bytes)}, and it cannot be undone.`
+  if (unused.kind === 'files') return `Are you sure you want to delete ${what}? ${size}`
+  return `Are you sure you want to delete ${what} with all ${files.length === 1 ? 'its' : 'their'} files? ${size}`
 }
 
 /** The toast that tells what a delete of a cleanup of the kind `kind` did.
@@ -55,8 +77,9 @@ export function deletedToast(kind: CleanupKind, { deleted, bytes, inUse, failed 
 
 /** Runs one cleanup of the kind `kind`: scans for the stored files and the
  *  cache entries, or for the apps, that nothing uses, asks the user with
- *  the count and the size, and deletes them on a yes. Does nothing while a
- *  cleanup runs. */
+ *  the count and the size of each choice of the checkbox, and deletes the
+ *  choice on a yes. Asks nothing when neither choice has anything. Does
+ *  nothing while a cleanup runs. */
 export async function deleteUnreferenced(kind: CleanupKind): Promise<void> {
   if (runningCleanup.value !== null) return
   runningCleanup.value = { kind, progress: 0 }
@@ -64,13 +87,18 @@ export async function deleteUnreferenced(kind: CleanupKind): Promise<void> {
     const unused = await sbp('dez.controller/unusedFiles/find', kind, (fraction: number) => {
       runningCleanup.value = { kind, progress: fraction }
     }) as UnusedFiles
-    if (unused.files.length === 0) {
+    if (cleanupChoice(unused, false).files.length === 0) {
       sbp('dez.ui/toast', 'app-global', { message: `No unreferenced ${kind} found`, duration: 5000 })
       return
     }
-    const confirmed = await sbp('dez.ui/confirm', { message: deleteQuestion(unused) }) as boolean | null
+    // Checked at each prompt: the safe choice keeps what a history names.
+    const countHistory = ref(true)
+    const confirmed = await sbp('dez.ui/confirm', {
+      message: () => deleteQuestion(unused, countHistory.value),
+      checkbox: { label: COUNT_HISTORY_LABEL, checked: countHistory },
+    }) as boolean | null
     if (!confirmed) return
-    const result = await sbp('dez.controller/unusedFiles/delete', unused) as UnusedFilesDeleted
+    const result = await sbp('dez.controller/unusedFiles/delete', unused, countHistory.value) as UnusedFilesDeleted
     sbp('dez.ui/toast', 'app-global', deletedToast(kind, result))
   } catch {
     // The controller logged the failure and showed an error toast.

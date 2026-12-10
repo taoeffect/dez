@@ -624,7 +624,8 @@ function onOverlayClick(event: MouseEvent) {
               of an earlier reply, name it in your message with <code>@</code> and its id. A dropped
               asset leaves the conversation. Dez deletes the file of a dropped intermediate asset at
               once. The file of any other dropped asset stays until you click Delete Unreferenced
-              Files.
+              Files, and then too while the compaction history names it, unless you uncheck Count
+              compaction history as references in the question.
             </p>
 
             <h3>Where the files are</h3>
@@ -770,12 +771,13 @@ function onOverlayClick(event: MouseEvent) {
               yourself. Nothing limits how much a work folder holds.
             </p>
             <!-- The compaction history: src/model/streams/compactionHistory.ts
-                 (the text and the names), src/controller/compactionHistory.ts
-                 (the save), `isCompactionHistoryPath`
-                 (src/model/tools/conversationWork.ts: the Dez tools that
-                 write files refuse it), and `workMentionFolder`
-                 (src/model/streams/compactionApps.ts: the mention scan
-                 of a compaction leaves it out). -->
+                 (the text, the names, and the list of the stored files),
+                 src/controller/compactionHistory.ts (the save),
+                 `isCompactionHistoryPath` (src/model/tools/conversationWork.ts:
+                 the Dez tools that write files refuse it), `workMentionFolder`
+                 (src/model/streams/compactionApps.ts: the mention scan of a
+                 compaction leaves it out), and src/controller/unusedFiles.ts
+                 (the two cleanups read it while the box is checked). -->
             <p>
               At each compaction (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
@@ -785,12 +787,16 @@ function onOverlayClick(event: MouseEvent) {
               <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
               on: each message of yours, and each reply with its tool calls and their results as
               text, as the model read them. It holds no thinking, and no path of the files of your
-              assets. A text of more than {{ HISTORY_FILE_SIZE }} goes into several files. So the
+              assets: at its end, it lists the id of each asset of that text with the name of its
+              stored file, a name that Dez made. A text of more than {{ HISTORY_FILE_SIZE }} goes
+              into several files. So the
               model can search the earlier work with the <code>apps</code> tool for the details
               that the notes leave out. The Dez tools that write files refuse to change or delete
               these files, but the code that a model runs can, as it can change every file of the
-              work folder. A file of the history keeps no asset: the next compaction can drop an
-              asset that only the history names.
+              work folder. A file of the history keeps no asset in the conversation: the next
+              compaction can drop an asset that only the history names. But Delete Unreferenced
+              Files and Delete Unreferenced Apps keep the files and the apps that the history names,
+              unless you uncheck Count compaction history as references in their question.
             </p>
 
             <h3>Copy or link</h3>
@@ -824,7 +830,11 @@ function onOverlayClick(event: MouseEvent) {
                 temporary copies of clips that no conversation uses, the pictures of the font cards
                 of fonts that no conversation uses or that this version of Dez does not use (see the
                 <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button>
-                page), and the run folders and downloads that Dez did not finish. It never deletes an
+                page), and the run folders and downloads that Dez did not finish. The question has
+                a box, Count compaction history as references, which is checked: while it is
+                checked, Dez keeps a file that the compaction history of a conversation names (see
+                The work folder above). The question tells the count and the size of the files
+                that each state of the box deletes. It never deletes an
                 app: Delete Unreferenced Apps does that (see the
                 <button type="button" class="help-link" @click="page = 'apps'">Apps</button>
                 page).
@@ -1228,8 +1238,12 @@ function onOverlayClick(event: MouseEvent) {
                 (<code>{{ APPS_VIRTUAL_ROOT }}/</code> and its name), by its card, or by a call of
                 the <code>apps</code> tool with its name. Dez keeps an app that changed in the last
                 {{ APP_LIMITS.unusedMinutes }} minutes, and an app with more than
-                {{ APP_LIMITS.entries }} files and folders. Delete Unreferenced Files never deletes
-                an app.
+                {{ APP_LIMITS.entries }} files and folders. The question has a box, Count
+                compaction history as references, which is checked: while it is checked, Dez keeps
+                an app that the compaction history of a conversation names (see The work folder on
+                the
+                <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
+                page). Delete Unreferenced Files never deletes an app.
               </li>
               <li>
                 A model deletes the app, or files of it, with the <code>apps</code> tool. Dez does

@@ -1,8 +1,12 @@
 import sbp from '@sbp/sbp'
-import { answerConfirm, confirmRequest, type ConfirmButton } from './request'
+import { answerConfirm, confirmRequest, type ConfirmButton, type ConfirmCheckbox } from './request'
 
 export interface ConfirmOptions {
-  message: string
+  /** The text of the prompt; a function for a text that follows the
+   *  `checkbox` (`ConfirmRequest.message`). */
+  message: string | (() => string)
+  /** A checkbox between the message and the buttons; none by default. */
+  checkbox?: ConfirmCheckbox
   confirmLabel?: string
   /** `null` gives a prompt with only the confirm button: a notice that the
    *  user can only take note of (an "OK"). */
@@ -24,10 +28,10 @@ export default sbp('sbp/selectors/register', {
    *  one. A caller that acts only on a yes reads `null` as a no; a caller
    *  that remembers a no tells the two apart, as the user picked nothing
    *  (`dez.controller/jobs/checkGone`). */
-  'dez.ui/confirm' ({ message, confirmLabel = 'Yes', cancelLabel = 'No', defaultButton = 'confirm' }: ConfirmOptions): Promise<boolean | null> {
+  'dez.ui/confirm' ({ message, checkbox, confirmLabel = 'Yes', cancelLabel = 'No', defaultButton = 'confirm' }: ConfirmOptions): Promise<boolean | null> {
     answerConfirm(null)
     return new Promise((resolve) => {
-      confirmRequest.value = { message, confirmLabel, cancelLabel, defaultButton, resolve }
+      confirmRequest.value = { message, checkbox: checkbox ?? null, confirmLabel, cancelLabel, defaultButton, resolve }
     })
   },
 })

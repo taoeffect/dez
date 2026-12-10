@@ -4,7 +4,7 @@ import { fontTagText } from './fontTags'
 import { imageMarkdown } from './images'
 import { mediaTagText } from './mediaTags'
 import { toolBlockText } from './toolBlocks'
-import { STORED_FILE_FOLDERS, UNUSED_FILE_MIN_AGE_MS, cacheEntryKind, isHeldCacheEntry, isNamed, oldCacheEntries, oldStoredFiles, removeNamed, removeNamedFiles, storedFilePath, unnamedFiles, type FileRef } from './unusedFiles'
+import { STORED_FILE_FOLDERS, UNUSED_FILE_MIN_AGE_MS, cacheEntryKind, cleanupChoice, isHeldCacheEntry, isNamed, oldCacheEntries, oldStoredFiles, removeNamed, removeNamedFiles, storedFilePath, unnamedFiles, type FileRef } from './unusedFiles'
 
 const APP_DIR = '/home/ann/.config/dez'
 const CACHE_DIR = '/home/ann/.cache/dez'
@@ -216,6 +216,19 @@ describe('oldCacheEntries', () => {
       { root: 'cache', path: 'font-previews/k1.ttf.v1.json', size: 10 },
       { root: 'cache', path: 'font-previews/k2.ttf.v0.json', size: 20 },
     ])
+  })
+})
+
+describe('cleanupChoice', () => {
+  const unused = {
+    kind: 'files' as const,
+    files: [{ root: 'app' as const, path: 'assets/images/a.png', size: 10 }, { root: 'cache' as const, path: 'work/w1', size: 0 }],
+    historyNamed: [{ root: 'app' as const, path: 'assets/images/b.png', size: 200 }],
+  }
+
+  it('takes what no text names, and what only a compaction history names only when the user does not count the history', () => {
+    expect(cleanupChoice(unused, true)).toStrictEqual({ files: unused.files, bytes: 10 })
+    expect(cleanupChoice(unused, false)).toStrictEqual({ files: [...unused.files, ...unused.historyNamed], bytes: 210 })
   })
 })
 

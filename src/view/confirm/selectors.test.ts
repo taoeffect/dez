@@ -1,6 +1,7 @@
 import sbp from '@sbp/sbp'
 import { afterEach, describe, expect, it } from 'vitest'
-import { answerConfirm, answerDefault, confirmRequest } from './request'
+import { ref } from 'vue'
+import { answerConfirm, answerDefault, confirmMessage, confirmRequest } from './request'
 import './selectors'
 import type { ConfirmOptions } from './selectors'
 
@@ -70,5 +71,24 @@ describe('dez.ui/confirm', () => {
     expect(confirmRequest.value?.defaultButton).toBe('cancel')
     answerDefault()
     await expect(keep).resolves.toBe(false)
+  })
+
+  // The prompt sets the state of the box, and draws the message again
+  // from it; the caller reads the state after the answer.
+  it('shows a checkbox with a message that follows it', async () => {
+    const checked = ref(true)
+    const answer = confirm({ message: () => (checked.value ? 'Delete 1 file?' : 'Delete 3 files?'), checkbox: { label: 'Count it', checked } })
+    const request = confirmRequest.value
+    expect(request?.checkbox).toStrictEqual({ label: 'Count it', checked })
+    expect(request && confirmMessage(request)).toBe('Delete 1 file?')
+
+    checked.value = false
+    expect(request && confirmMessage(request)).toBe('Delete 3 files?')
+    answerConfirm(true)
+    await expect(answer).resolves.toBe(true)
+
+    confirm({ message: 'Close?' })
+    expect(confirmRequest.value?.checkbox).toBeNull()
+    expect(confirmRequest.value && confirmMessage(confirmRequest.value)).toBe('Close?')
   })
 })

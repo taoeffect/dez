@@ -486,6 +486,23 @@ export async function promptButtons (browser: E2EBrowser): Promise<string[] | nu
   })
 }
 
+/** The checkbox of the open `dez.ui/confirm` prompt: its label, whether it
+ *  is checked, and whether it has the focus; null when the prompt has none
+ *  or no prompt is open. */
+export async function promptCheckbox (browser: E2EBrowser): Promise<{ label: string, checked: boolean, focused: boolean } | null> {
+  return browser.execute(() => {
+    const row = document.querySelector('.confirm-dialog .confirm-checkbox')
+    const input = row?.querySelector('input')
+    return row && input ? { label: row.textContent?.trim() ?? '', checked: input.checked, focused: document.activeElement === input } : null
+  })
+}
+
+/** Toggles the checkbox of the open `dez.ui/confirm` prompt with a click
+ *  (`pointerClick`). */
+export async function clickPromptCheckbox (browser: E2EBrowser): Promise<void> {
+  await pointerClick(browser, '.confirm-dialog .confirm-checkbox input')
+}
+
 /** A new path in `tests/e2e/artifacts/`, which CI uploads, for a file of a
  *  failed test: `<name>-<time>.png`. */
 export async function artifactPath (name: string): Promise<string> {

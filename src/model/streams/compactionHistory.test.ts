@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { COMPACTION_MESSAGE_INTRO, compactionBlockText } from '../chat/compaction'
+import { fontTagText } from '../chat/fontTags'
+import { mediaTagText } from '../chat/mediaTags'
+import { idImage } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import type { Section } from '../chat/types'
 import { READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { textOfBytes } from '../tools/lineEdits'
-import { compactionHistoryFiles, historyFileName, nextHistoryNumber, type HistoryFile } from './compactionHistory'
+import { compactionHistoryFiles, historyAssetFiles, historyFileName, isHistoryFileName, nextHistoryNumber, type HistoryFile } from './compactionHistory'
+import { conversationAssets } from './mediaRequest'
 import { reply, user } from './testing'
 
 const IMAGE = '/home/u/.config/dez/assets/images/red.png'
@@ -35,7 +39,7 @@ describe('compactionHistoryFiles', () => {
       { ...reply('a2', 'Red it is.'), thinking: { text: 'Second plan', replay: { kind: 'field', field: 'reasoning' } } },
     ]
 
-    const files = compactionHistoryFiles(sections, 4, new Map([[0, 1], [2, 2]]))
+    const files = compactionHistoryFiles(sections, 4, new Map([[0, 1], [2, 2]]), [])
 
     expect(files.map(({ name }) => name)).toStrictEqual(['compaction-004.md'])
     expect(files[0].text.startsWith('# Conversation history 4\n')).toBe(true)
@@ -71,7 +75,7 @@ describe('compactionHistoryFiles', () => {
     const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
     const sections = [reply('c', `${block}\nTyped after it.`), user('u1', 'Make it red.')]
 
-    expect(body(compactionHistoryFiles(sections, 2, new Map([[1, 4]]))[0].text)).toBe([
+    expect(body(compactionHistoryFiles(sections, 2, new Map([[1, 4]]), [])[0].text)).toBe([
       '',
       '## 1. Notes of the compaction before',
       '',
@@ -95,7 +99,7 @@ describe('compactionHistoryFiles', () => {
   it('gives each message of the user the number of its section, past the user sections in the compaction message and the empty ones', () => {
     const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
     const sections = [reply('c', block), user('u0', 'In the compaction message.'), reply('a1', 'Done.'), user('u1', ''), user('u2', 'Make it red.')]
-    const headings = body(compactionHistoryFiles(sections, 2, new Map([[1, 3], [4, 5]]))[0].text).split('\n').filter((line) => line.startsWith('## '))
+    const headings = body(compactionHistoryFiles(sections, 2, new Map([[1, 3], [4, 5]]), [])[0].text).split('\n').filter((line) => line.startsWith('## '))
 
     expect(headings).toStrictEqual(['## 1. Notes of the compaction before', '## 2. Assistant', '## 3. User message 5'])
   })
@@ -110,7 +114,7 @@ describe('compactionHistoryFiles', () => {
       user('u1', 'Plan the film.'),
       reply('a1', `${ownHeadings[0]}\n\n${'Long step. '.repeat(600)}\n\n${ownHeadings[1]}`),
     ]
-    const files = compactionHistoryFiles(sections, 2, new Map([[1, 1]]), { fileBytes: 4096, lineCharacters: 300 })
+    const files = compactionHistoryFiles(sections, 2, new Map([[1, 1]]), [], { fileBytes: 4096, lineCharacters: 300 })
     const lines = files.flatMap(({ text }) => text.split('\n'))
     const found = files.flatMap(({ text }) => {
       const pattern = new RegExp(/The pattern "([^"]+)" finds them\./.exec(text)?.[1] ?? '$^')
@@ -127,7 +131,7 @@ describe('compactionHistoryFiles', () => {
   // The `apps` tool reads and searches no file with a zero byte.
   it('writes a zero character as U+FFFD, so that the apps tool reads the file', () => {
     const call = toolBlockText({ id: 'call_1', name: 'js_eval', status: 'success', arguments: { code: 'header()' }, result: 'RIFF\u0000\u0000WAVE' })
-    const [file] = compactionHistoryFiles([user('u1', 'Read the header.'), reply('a1', call)], 1, new Map())
+    const [file] = compactionHistoryFiles([user('u1', 'Read the header.'), reply('a1', call)], 1, new Map(), [])
 
     expect(textOfBytes(new TextEncoder().encode(file.text))).toContain('RIFF\uFFFD\uFFFDWAVE')
   })
@@ -137,7 +141,7 @@ describe('compactionHistoryFiles', () => {
     // One ASCII letter first, so that a cut at the limit falls inside an emoji.
     const emoji = `x${'😀'.repeat(40_000)}`
     const letters = 'x'.repeat(120_000)
-    const [file] = compactionHistoryFiles([user('u1', words), user('u2', emoji), user('u3', letters)], 1, new Map())
+    const [file] = compactionHistoryFiles([user('u1', words), user('u2', emoji), user('u3', letters)], 1, new Map(), [])
 
     const lines = file.text.split('\n')
     lines.forEach((line, index) => {
@@ -166,10 +170,10 @@ describe('compactionHistoryFiles', () => {
       ...Array.from({ length: 12 }, (_, index) => reply(`r${index}`, `Reply ${index}: ${'ü'.repeat(150)}`)),
     ]
     const limits = { fileBytes: 4096, lineCharacters: 300 }
-    const [whole] = compactionHistoryFiles(sections, 2, new Map(), { ...limits, fileBytes: Infinity })
+    const [whole] = compactionHistoryFiles(sections, 2, new Map(), [], { ...limits, fileBytes: Infinity })
 
     it('goes into parts within the size, each with the header, that hold the whole text in order', () => {
-      const files = compactionHistoryFiles(sections, 2, new Map(), limits)
+      const files = compactionHistoryFiles(sections, 2, new Map(), [], limits)
 
       expect(files.length).toBeGreaterThan(2)
       expect(files.map(({ name }) => name)).toStrictEqual(files.map((_, index) => historyFileName(2, index + 1)))
@@ -188,13 +192,13 @@ describe('compactionHistoryFiles', () => {
     it('is one file when it fits the size exactly', () => {
       const size = utf8Size(whole.text)
 
-      expect(compactionHistoryFiles(sections, 2, new Map(), { ...limits, fileBytes: size })).toStrictEqual([whole])
-      expect(compactionHistoryFiles(sections, 2, new Map(), { ...limits, fileBytes: size - 1 }).length).toBeGreaterThan(1)
+      expect(compactionHistoryFiles(sections, 2, new Map(), [], { ...limits, fileBytes: size })).toStrictEqual([whole])
+      expect(compactionHistoryFiles(sections, 2, new Map(), [], { ...limits, fileBytes: size - 1 }).length).toBeGreaterThan(1)
     })
 
     it('breaks a line by its bytes, when it holds more than a part does', () => {
       const emoji = '😀'.repeat(3_000)
-      const files = compactionHistoryFiles([user('u1', emoji)], 1, new Map(), { fileBytes: 4096, lineCharacters: Infinity })
+      const files = compactionHistoryFiles([user('u1', emoji)], 1, new Map(), [], { fileBytes: 4096, lineCharacters: Infinity })
 
       expect(files.length).toBeGreaterThan(1)
       files.forEach(({ text }) => {
@@ -202,6 +206,28 @@ describe('compactionHistoryFiles', () => {
         expect(text.split('\n').some(brokenCharacter)).toBe(false)
       })
       expect(joinedParts(files).replace(/^\n## 1\. User\n\n/, '').replaceAll('\n', '')).toBe(emoji)
+    })
+  })
+
+  describe('the stored files of the assets', () => {
+    const LIST_HEADING = '## Stored files of the assets'
+
+    it('lists them after the messages, under the heading that the header tells', () => {
+      const [file] = compactionHistoryFiles([user('u1', 'Make a fox.'), reply('a1', 'Done.')], 1, new Map([[0, 1]]), [{ id: 'b', file: 'k1.png' }, { id: 'c', file: 'k2.mp4' }])
+
+      expect(body(file.text)).toBe(['', '## 1. User message 1', '', 'Make a fox.', '', '## 2. Assistant', '', 'Done.', '', LIST_HEADING, '', '@b: k1.png', '@c: k2.mp4', ''].join('\n'))
+      expect(file.text.slice(0, file.text.indexOf('\n\n## '))).toContain(`"${LIST_HEADING}"`)
+    })
+
+    it('goes on with a long list in the next part, under its heading again, within the size', () => {
+      const assetFiles = Array.from({ length: 200 }, (_, index) => ({ id: `a${index}`, file: `${String(index).padStart(36, '0')}.png` }))
+      const files = compactionHistoryFiles([user('u1', 'Hi.')], 1, new Map(), assetFiles, { fileBytes: 4096, lineCharacters: 300 })
+
+      expect(files.length).toBeGreaterThan(3)
+      files.forEach(({ text }) => expect(utf8Size(text)).toBeLessThanOrEqual(4096))
+      // A message that does not fit in the rest of a part starts a new one.
+      expect(files.map(({ text }) => body(text).split('\n')[1])).toStrictEqual(['## 1. User', LIST_HEADING, ...files.slice(2).map(() => `${LIST_HEADING} (continued)`)])
+      expect(files.flatMap(({ text }) => text.split('\n').filter((line) => line.startsWith('@')))).toStrictEqual(assetFiles.map(({ id, file }) => `@${id}: ${file}`))
     })
   })
 })
@@ -219,5 +245,37 @@ describe('history file names', () => {
     // No history file: another name, another ending, no number, or a
     // number too large to count.
     expect(nextHistoryNumber(['notes.md', 'compaction-009.md.bak', 'compaction-x.md', `compaction-${'9'.repeat(20)}.md`, 'compaction-003.md'])).toBe(4)
+  })
+
+  it('tells the name of a history file and of a part from any other name', () => {
+    expect(['compaction-001.md', 'compaction-012-part-2.md', 'compaction-1000.md'].every(isHistoryFileName)).toBe(true)
+    expect(['notes.md', 'compaction-009.md.bak', 'compaction-x.md', 'Compaction-001.md', 'compaction-001-part-.md'].some(isHistoryFileName)).toBe(false)
+  })
+})
+
+describe('historyAssetFiles', () => {
+  const APP = '/home/u/.config/dez'
+  const CACHE = '/home/u/.cache/dez'
+  const clip = { url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }
+
+  // A linked file is the user's own, with the user's own name, and no
+  // cleanup deletes it.
+  it('names the stored file and the temp copy of each asset, in the order of the text, and no linked file and no clip of a URL', () => {
+    const sections = [
+      user('u1', `Like ${idImage('/home/u/Pictures/fox.png', 'a')} and ${idImage(`${APP}/assets/images/k1.png`, 'b')}.`),
+      reply('a1', [
+        mediaTagText({ ...clip, kind: 'video', id: 'c', type: 'video/mp4', src: `${CACHE}/media/k2.mp4` }),
+        mediaTagText({ ...clip, kind: 'audio', id: 'd', type: 'audio/mpeg', src: null, url: 'https://clips.example/d.mp3' }),
+        fontTagText({ id: 'e', type: 'font/ttf', src: `${APP}/assets/fonts/k3.ttf`, name: 'Foco', other: [] }),
+      ].join('\n')),
+      user('u2', idImage(`${APP}/assets/generated/images/k4.webp`, 'f')),
+    ]
+
+    expect(historyAssetFiles(conversationAssets(sections).found.values(), APP, CACHE)).toStrictEqual([
+      { id: 'b', file: 'k1.png' },
+      { id: 'c', file: 'k2.mp4' },
+      { id: 'e', file: 'k3.ttf' },
+      { id: 'f', file: 'k4.webp' },
+    ])
   })
 })

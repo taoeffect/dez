@@ -51,6 +51,15 @@ import { SHOWN_PICTURE_FOLDER, shownPictureFile } from './shownPictures'
 // accident. The files of an app are not read for the names of stored
 // files: a run of an app gets copies of its inputs, or their bytes, and
 // never a path of a stored file, so Dez writes no such path into an app.
+//
+// The compaction history of a conversation (model/streams/
+// compactionHistory.ts) is a text place of the two cleanups only by the
+// choice of the user, in the prompt of each cleanup: its files hold the
+// text that a compaction took out, with the names of the stored files of
+// its assets, and of its apps. So a scan gives two lists (`UnusedFiles`):
+// what no text names, and what only a history names. Only the histories
+// of the conversations that keep their work folder count: the history of
+// a conversation that is gone goes with its folder.
 
 /** What one cleanup of Settings › General looks for. */
 export type CleanupKind = 'files' | 'apps'
@@ -94,13 +103,25 @@ export interface StoredFile {
 export type FileRef = Pick<StoredFile, 'root' | 'path'>
 
 /** What a scan for unreferenced files or apps found
- *  (`dez.controller/unusedFiles/find`). */
+ *  (`dez.controller/unusedFiles/find`). `cleanupChoice` gives what a
+ *  delete takes of it. */
 export interface UnusedFiles {
-  /** What the scan looked for: `files` holds only things of this kind. */
+  /** What the scan looked for: `files` and `historyNamed` hold only things
+   *  of this kind. */
   kind: CleanupKind
+  /** What no text names, the compaction histories too. */
   files: StoredFile[]
-  /** The total size of `files`, in bytes. */
-  bytes: number
+  /** What only a compaction history names. */
+  historyNamed: StoredFile[]
+}
+
+/** What a delete takes of the scan `unused`: with `countHistory` (the
+ *  user counts the compaction history as references) only what no text
+ *  names, else also what only a history names. `bytes` is the total size
+ *  of `files`. */
+export function cleanupChoice(unused: UnusedFiles, countHistory: boolean): { files: StoredFile[], bytes: number } {
+  const files = countHistory ? unused.files : [...unused.files, ...unused.historyNamed]
+  return { files, bytes: files.reduce((sum, file) => sum + file.size, 0) }
 }
 
 /** What a delete did with the files or the apps of a scan

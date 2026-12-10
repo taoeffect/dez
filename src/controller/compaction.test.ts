@@ -423,6 +423,16 @@ describe('compactConversation', () => {
       expect(notesOf(compaction)).toContain('/work/compaction-history/compaction-001.md')
     })
 
+    // The cleanups of Settings read the list: the text holds no path.
+    it('lists the file name of the stored file of each asset of the replaced text', async () => {
+      const files = fakeAppFiles()
+
+      await compactConversation(compactionInput())
+
+      const saved = text(files, HISTORY_FILE)
+      expect(saved.slice(saved.indexOf('\n## Stored files of the assets\n'))).toBe('\n## Stored files of the assets\n\n@a: fox.png\n@b: draft.png\n@c: scene.mp4\n')
+    })
+
     it('gives the next compaction the next number, and its file starts with the notes before, which name the file before', async () => {
       const files = fakeAppFiles()
       const first = await compactConversation(compactionInput())

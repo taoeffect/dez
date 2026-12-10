@@ -1379,6 +1379,25 @@ describe('a compacted conversation', () => {
     // The user saw the dropped image in the reply, so its file stays until
     // Delete Unreferenced Files.
     expect((await filesIn(madeDir)).filter((name) => name === names.kept || name === names.gone)).toStrictEqual([names.gone, names.kept])
+
+    // The history lists the stored file of each asset of the text that it
+    // holds, by its name only. So Delete Unreferenced Files keeps the file
+    // of the dropped image while the user counts the history (an old file:
+    // the scan takes no new file).
+    const historyFile = await fs.promises.readFile(path.join(historyDir('compaction-first-drop'), 'compaction-001.md'), 'utf8')
+    expect(historyFile.slice(historyFile.indexOf('\n## Stored files of the assets\n')))
+      .toBe(`\n## Stored files of the assets\n\n@a: ${names.kept}\n@b: ${names.gone}\n@c: ${path.basename(photo)}\n`)
+    expect(historyFile).not.toContain(home)
+    const old = new Date(Date.now() - 60 * 60 * 1000)
+    await fs.promises.utimes(goneFile, old, old)
+    await waitForValue(browser, 'saved compaction', () => savedNumbers('compaction-first-drop', /^compactions/), ['compactions: 1'])
+    const scan = await browser.execute(async () => {
+      const sbp = Reflect.get(window, 'sbp') as (selector: string, kind: 'files', onProgress: () => void) => Promise<{ files: Array<{ path: string }>, historyNamed: Array<{ path: string }> }>
+      const { files, historyNamed } = await sbp('dez.controller/unusedFiles/find', 'files', () => {})
+      return { files: files.map(({ path }) => path), historyNamed: historyNamed.map(({ path }) => path) }
+    })
+    const gone = `assets/generated/images/${names.gone}`
+    expect([scan.files.includes(gone), scan.historyNamed.includes(gone)]).toStrictEqual([false, true])
   })
 
   // The first message of the user holds a pasted image and a linked one: a
@@ -1421,8 +1440,10 @@ describe('a compacted conversation', () => {
     expect(request.body).not.toContain(linkedDir)
     expect(request.body).not.toContain(setup.app.home)
     // The history holds the messages in their request form, with no path.
+    // Its list names the stored file of the pasted image by its name only,
+    // and no linked file.
     const saved = await fs.promises.readFile(path.join(historyDir('compaction-messages'), 'compaction-001.md'), 'utf8')
-    expect(historyMessages(saved)).toBe('## 1. User message 1\n\nFilm ![id=a](image) and ![id=b](image)\n\n## 2. Assistant\n\nAn earlier answer.\n\n## 3. User message 2\n\nGo on.\n')
+    expect(historyMessages(saved)).toBe('## 1. User message 1\n\nFilm ![id=a](image) and ![id=b](image)\n\n## 2. Assistant\n\nAn earlier answer.\n\n## 3. User message 2\n\nGo on.\n\n## Stored files of the assets\n\n@b: compaction-message.png\n')
     expect(saved).not.toContain(linkedDir)
     expect(saved).not.toContain(setup.app.home)
     await sendChatReply(request.reply, 'the film')

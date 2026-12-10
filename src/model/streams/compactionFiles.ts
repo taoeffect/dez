@@ -3,6 +3,7 @@ import type { ShownPicture } from '../chat/shownPictures'
 import { findToolBlocks } from '../chat/toolBlocks'
 import type { Section } from '../chat/types'
 import { compactionScope, type CompactionAsset } from './compactionAssets'
+import { foundAssetSource } from './mediaRequest'
 
 // The files that a compaction leaves with no text that names them. A
 // compaction takes text out of a conversation, and the editor cannot bring
@@ -19,12 +20,16 @@ import { compactionScope, type CompactionAsset } from './compactionAssets'
 //
 // The file of any other dropped asset stays: the user saw that asset in
 // the conversation, and can still have a use for its file. Delete
-// Unreferenced Files finds it.
+// Unreferenced Files finds it, and keeps it while the list of the
+// compaction history names it and the user counts the history as
+// references (compactionHistory.ts).
 //
 // This list is only what the compaction itself tells. Another text (a
 // second conversation, a saved prompt) can still name one of the files, so
 // the delete checks every text first
-// (`dez.controller/unusedFiles/deleteUnnamed`).
+// (`dez.controller/unusedFiles/deleteUnnamed`). It does not read the
+// compaction history, whose list names the intermediate files too: they
+// were of use only to the calls that made them.
 
 /** The files of a compaction that no text of its conversation names any
  *  more. A file can be in a list more than one time: the delete takes each
@@ -51,7 +56,7 @@ export function compactionLeftFiles({ sections, replySectionId, dropped, keptPic
 }): CompactionLeftFiles {
   const sources = dropped.flatMap(({ asset, intermediate, fromUser }) => {
     if (!intermediate || fromUser) return []
-    const source = asset.kind === 'image' ? asset.reference.path : asset.kind === 'clip' ? asset.clip.src : asset.tag.src
+    const source = foundAssetSource(asset)
     return source === null ? [] : [source]
   })
   const keptFiles = new Set(keptPictures.map((picture) => picture.file))

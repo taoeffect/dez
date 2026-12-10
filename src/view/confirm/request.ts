@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { shallowRef, type Ref } from 'vue'
 
 // The state of the confirm prompt. It is in its own module, apart from the
 // `dez.ui/confirm` selector (selectors.ts), so that code that only reads or
@@ -10,8 +10,21 @@ import { shallowRef } from 'vue'
 /** A button of the prompt. */
 export type ConfirmButton = 'confirm' | 'cancel'
 
+/** A checkbox of the prompt, between its message and its buttons: its
+ *  label, and its state, which the prompt sets when the user toggles the
+ *  box. The caller reads `checked` after the answer. */
+export interface ConfirmCheckbox {
+  label: string
+  checked: Ref<boolean>
+}
+
 export interface ConfirmRequest {
-  message: string
+  /** The text of the prompt. A function gives a text that follows the
+   *  state that it reads (the `checked` of the checkbox): the prompt
+   *  draws it again when that state changes. */
+  message: string | (() => string)
+  /** `null`: the prompt has no checkbox. */
+  checkbox: ConfirmCheckbox | null
   confirmLabel: string
   /** `null`: the prompt has no cancel button. */
   cancelLabel: string | null
@@ -21,6 +34,11 @@ export interface ConfirmRequest {
   /** `true` for the confirm button, `false` for the cancel button, and
    *  `null` for a close with no button (`answerConfirm`). */
   resolve: (answer: boolean | null) => void
+}
+
+/** The text of the prompt `request` now (`ConfirmRequest.message`). */
+export function confirmMessage(request: ConfirmRequest): string {
+  return typeof request.message === 'function' ? request.message() : request.message
 }
 
 /** The open prompt, drawn by `ConfirmDialog.vue`; `null` while none is

@@ -28,7 +28,8 @@ const PREVIEW_END = `.v${FONT_PREVIEW_VERSION}.json`
 // an entry of `deletedFiles` is the root and the path, with ` (folder)` for
 // a folder delete; `goneApps` are the apps that the editor was told of.
 // `savedConversations` are the ids of the conversation files, and
-// `tabConversations` those of the open and closed tabs.
+// `tabConversations` those of the open and closed tabs. A key of
+// `fileTexts` and an entry of `fileReads` is a path in the app folder.
 let folders: Record<string, AppFileEntry[]> = {}
 let listAppFiles: (key: string) => Promise<AppFileEntry[]>
 let trees: Record<string, FileTree> = {}
@@ -44,6 +45,8 @@ let savedConversationsError: unknown = null
 let tabConversations: string[] = []
 let deletedFiles: string[] = []
 let deleteAppFile: (path: string) => Promise<void>
+let fileTexts: Record<string, string> = {}
+let fileReads: string[] = []
 let toasts: Toast[] = []
 let consoleError: MockInstance<typeof console.error>
 
@@ -65,6 +68,11 @@ sbp('sbp/selectors/register', {
   async 'dez.native/deleteAppFile' (path: string, root: AppFileRoot = 'app', { folder = false }: { folder?: boolean } = {}): Promise<void> {
     await deleteAppFile(path)
     deletedFiles.push(`${root}:${path}${folder ? ' (folder)' : ''}`)
+  },
+  async 'dez.native/loadAppFileBytes' (path: string): Promise<Uint8Array> {
+    fileReads.push(path)
+    if (!(path in fileTexts)) throw new Error(`Failed to read ${path}: No such file or directory (os error 2)`)
+    return new TextEncoder().encode(fileTexts[path])
   },
   async 'dez.persistence/eachConversationText' (visit: (text: string, index: number, count: number) => void): Promise<void> {
     conversationReads++
@@ -109,8 +117,17 @@ async function find (kind: CleanupKind = 'files'): Promise<{ unused: UnusedFiles
   return { unused, progress }
 }
 
-function deleteUnused (unused: UnusedFiles): Promise<UnusedFilesDeleted> {
-  return sbp('dez.controller/unusedFiles/delete', unused) as Promise<UnusedFilesDeleted>
+// The delete of the choice of a user who counts the compaction history as
+// references, unless `countHistory` is false.
+function deleteUnused (unused: UnusedFiles, countHistory = true): Promise<UnusedFilesDeleted> {
+  return sbp('dez.controller/unusedFiles/delete', unused, countHistory) as Promise<UnusedFilesDeleted>
+}
+
+// The `folders` entries of the compaction history of the conversation
+// `id`, with the files `names` (in a work folder that holds only that
+// history folder).
+function historyFolder (id: string, names: string[]): Record<string, AppFileEntry[]> {
+  return { [`app:work/${id}:folders`]: [file('compaction-history', 0)], [`app:work/${id}/compaction-history`]: names.map((name) => file(name, 1)) }
 }
 
 // Runs `scan` while work of this app holds the cache entries `paths`, and
@@ -145,6 +162,8 @@ beforeEach(() => {
   tabConversations = []
   deletedFiles = []
   deleteAppFile = async () => {}
+  fileTexts = {}
+  fileReads = []
   toasts = []
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -159,7 +178,7 @@ describe('dez.controller/unusedFiles/find', () => {
     return `The system did not let Dez read all of its files, so Dez deletes no ${noun}. The details tell why (for example, Dez has no permission to read a file). Fix that, and try again.`
   }
 
-  it('gives the old files of every stored-file folder that no text names, with their total size', async () => {
+  it('gives the old files of every stored-file folder that no text names', async () => {
     folders = {
       'app:assets/images': [file('pasted-used.png', 1), file('pasted-old.png', 5), file('pasted-free.png', 20), file('pasted-new.png', 300, OLD + 1)],
       'app:assets/generated/images': [file('made-held.webp', 4000), file('made-free.jpg', 50_000), file('made-by-job.png', 9)],
@@ -194,7 +213,7 @@ describe('dez.controller/unusedFiles/find', () => {
         { root: 'app', path: 'assets/audio/memo-free.m4a', size: 100 },
         { root: 'app', path: 'assets/fonts/font-free.otf', size: 2_000 },
       ],
-      bytes: 7_052_120,
+      historyNamed: [],
     })
     expect(progress).toEqual([0, 1 / 3, 2 / 3, 1, 1])
     expect(deletedFiles).toEqual([])
@@ -230,7 +249,7 @@ describe('dez.controller/unusedFiles/find', () => {
         { root: 'cache', path: 'media/d2.part.4012.7.tmp', size: 6000 },
         { root: 'cache', path: 'work/w1', size: 870_000 },
       ],
-      bytes: 876_530,
+      historyNamed: [],
     })
   })
 
@@ -256,7 +275,7 @@ describe('dez.controller/unusedFiles/find', () => {
         { root: 'cache', path: 'font-previews/font-used.ttf.v0.json', size: 300 },
         { root: 'cache', path: `font-previews/font-used.ttf${PREVIEW_END}.4012.7.tmp`, size: 5000 },
       ],
-      bytes: 5320,
+      historyNamed: [],
     })
     expect(conversationReads).toBe(1)
   })
@@ -275,7 +294,7 @@ describe('dez.controller/unusedFiles/find', () => {
     expect(unused).toStrictEqual({
       kind: 'files',
       files: [{ root: 'app', path: 'work/gone', size: 30 }, { root: 'app', path: 'work/gone-now', size: 0 }],
-      bytes: 30,
+      historyNamed: [],
     })
     expect(conversationReads).toBe(0)
   })
@@ -297,7 +316,7 @@ describe('dez.controller/unusedFiles/find', () => {
 
     const { unused, progress } = await find()
 
-    expect(unused).toStrictEqual({ kind: 'files', files: [], bytes: 0 })
+    expect(unused).toStrictEqual({ kind: 'files', files: [], historyNamed: [] })
     expect(progress).toEqual([0, 1])
     expect(conversationReads).toBe(0)
   })
@@ -313,7 +332,7 @@ describe('dez.controller/unusedFiles/find', () => {
     expect(unused).toStrictEqual({
       kind: 'files',
       files: [{ root: 'cache', path: 'media/d1.part', size: 500 }, { root: 'cache', path: 'work/w1', size: 0 }],
-      bytes: 500,
+      historyNamed: [],
     })
     expect(progress).toEqual([0, 1])
     expect(conversationReads).toBe(0)
@@ -322,7 +341,7 @@ describe('dez.controller/unusedFiles/find', () => {
   it('gives every old file when there is no conversation', async () => {
     folders = { 'app:assets/images': [file('a.png', 5)] }
 
-    expect((await find()).unused).toStrictEqual({ kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 5 }], bytes: 5 })
+    expect((await find()).unused).toStrictEqual({ kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 5 }], historyNamed: [] })
   })
 
   // Delete Unreferenced Files must never delete an app, and Delete
@@ -331,8 +350,8 @@ describe('dez.controller/unusedFiles/find', () => {
     folders = { 'app:assets/images': [file('a.png', 5)], 'app:apps:folders': [file('notes', 0)] }
     trees = { 'apps/notes': appTree({ 'manifest.json': 100 }) }
 
-    expect((await find('files')).unused).toStrictEqual({ kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 5 }], bytes: 5 })
-    expect((await find('apps')).unused).toStrictEqual({ kind: 'apps', files: [{ root: 'app', path: 'apps/notes', size: 100 }], bytes: 100 })
+    expect((await find('files')).unused).toStrictEqual({ kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 5 }], historyNamed: [] })
+    expect((await find('apps')).unused).toStrictEqual({ kind: 'apps', files: [{ root: 'app', path: 'apps/notes', size: 100 }], historyNamed: [] })
   })
 
   it('gives the old apps that no text names, each with the size of its files', async () => {
@@ -361,7 +380,7 @@ describe('dez.controller/unusedFiles/find', () => {
     expect(unused).toStrictEqual({
       kind: 'apps',
       files: [{ root: 'app', path: 'apps/free', size: 4100 }, { root: 'app', path: 'apps/listed', size: 7 }],
-      bytes: 4107,
+      historyNamed: [],
     })
     expect(progress).toEqual([0, 1 / 2, 1, 1])
     expect(deletedFiles).toEqual([])
@@ -389,7 +408,7 @@ describe('dez.controller/unusedFiles/find', () => {
     // scan.
     treeErrors = { 'apps/Not-An-App': 'Failed to list apps/Not-An-App: Permission denied (os error 13)' }
 
-    expect((await find('apps')).unused).toStrictEqual({ kind: 'apps', files: [{ root: 'app', path: 'apps/old', size: 3 }], bytes: 3 })
+    expect((await find('apps')).unused).toStrictEqual({ kind: 'apps', files: [{ root: 'app', path: 'apps/old', size: 3 }], historyNamed: [] })
   })
 
   // A scan that took the conversations it could read for all of them would
@@ -434,6 +453,114 @@ describe('dez.controller/unusedFiles/find', () => {
     expect(toasts).toStrictEqual([{ title: 'Could not look for unreferenced apps', message: `${readFailure('app')}\n\nDetails: ${treeError}`, variant: 'error' }])
     expect(conversationReads).toBe(0)
   })
+
+  describe('with compaction histories', () => {
+    const IMAGES = ['in-text.png', 'in-history.png', 'in-part.png', 'free.png', 'in-tab-history.png'].map((name, index) => file(name, 10 ** index))
+    const image = (name: string) => ({ root: 'app', path: `assets/images/${name}`, size: IMAGES.find((entry) => entry.name === name)?.size })
+
+    // A compaction keeps the file of a dropped asset, and its history lists
+    // the name of the file (compactionHistory.ts). The history of a
+    // conversation that is gone goes with its work folder.
+    it('gives apart the files that only a history of a conversation that keeps its work folder names, and counts the history files in the progress', async () => {
+      folders = {
+        'app:assets/images': IMAGES,
+        'app:work:folders': [file('saved', 0), file('open', 0), file('gone', 0)],
+        ...historyFolder('saved', ['compaction-001.md', 'compaction-002-part-1.md', 'notes.md']),
+        ...historyFolder('open', ['compaction-001.md']),
+        ...historyFolder('gone', ['compaction-001.md']),
+      }
+      trees = { 'work/gone': appTree({ 'compaction-history/compaction-001.md': 9 }) }
+      savedConversations = ['saved']
+      tabConversations = ['open']
+      conversations = [`![id=a](${APP_DIR}/assets/images/in-text.png)`]
+      fileTexts = {
+        'work/saved/compaction-history/compaction-001.md': '## Stored files of the assets\n\n@a: in-text.png\n@b: in-history.png',
+        'work/saved/compaction-history/compaction-002-part-1.md': '## Stored files of the assets (continued)\n\n@c: in-part.png',
+        'work/saved/compaction-history/notes.md': '@d: free.png',
+        'work/open/compaction-history/compaction-001.md': '@e: in-tab-history.png',
+        'work/gone/compaction-history/compaction-001.md': '@d: free.png',
+      }
+
+      const { unused, progress } = await find()
+
+      expect(unused).toStrictEqual({
+        kind: 'files',
+        files: [image('free.png'), { root: 'app', path: 'work/gone', size: 9 }],
+        historyNamed: [image('in-history.png'), image('in-part.png'), image('in-tab-history.png')],
+      })
+      expect(progress).toEqual([0, 1 / 4, 2 / 4, 3 / 4, 1, 1])
+      expect(fileReads).toEqual([
+        'work/saved/compaction-history/compaction-001.md',
+        'work/saved/compaction-history/compaction-002-part-1.md',
+        'work/open/compaction-history/compaction-001.md',
+      ])
+    })
+
+    it('gives apart the apps that only a history names', async () => {
+      folders = {
+        'app:apps:folders': [file('kept', 0), file('free', 0)],
+        'app:work:folders': [file('c1', 0)],
+        ...historyFolder('c1', ['compaction-001.md']),
+      }
+      trees = { 'apps/kept': appTree({ 'main.js': 10 }), 'apps/free': appTree({ 'main.js': 20 }) }
+      tabConversations = ['c1']
+      fileTexts = { 'work/c1/compaction-history/compaction-001.md': '[Tool call: apps read {"path":"/apps/kept/main.js"}]' }
+
+      expect((await find('apps')).unused).toStrictEqual({
+        kind: 'apps',
+        files: [{ root: 'app', path: 'apps/free', size: 20 }],
+        historyNamed: [{ root: 'app', path: 'apps/kept', size: 10 }],
+      })
+    })
+
+    // A compaction saves its history before its tab drops the text that
+    // named the file.
+    it('reads a history that a compaction saved during the scan', async () => {
+      folders = { 'app:assets/images': [file('dropped.png', 20)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', []) }
+      tabConversations = ['c1']
+      fileTexts = { 'work/c1/compaction-history/compaction-001.md': '@a: dropped.png' }
+      let listings = 0
+      listAppFiles = async (key) => (key === 'app:work/c1/compaction-history' && ++listings > 1 ? [file('compaction-001.md', 1)] : folders[key] ?? [])
+
+      const { unused, progress } = await find()
+
+      expect(unused).toStrictEqual({ kind: 'files', files: [], historyNamed: [{ root: 'app', path: 'assets/images/dropped.png', size: 20 }] })
+      expect(progress).toEqual([0, 1, 1])
+    })
+
+    it('reads no history when the other texts name every old file, or when there is no old file', async () => {
+      folders = { 'app:assets/images': [file('in-text.png', 1)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', ['compaction-001.md']) }
+      tabConversations = ['c1']
+      heldTexts = [`![id=a](${APP_DIR}/assets/images/in-text.png)`]
+      fileTexts = { 'work/c1/compaction-history/compaction-001.md': '' }
+
+      expect((await find()).unused).toStrictEqual({ kind: 'files', files: [], historyNamed: [] })
+      expect(fileReads).toEqual([])
+
+      const listed: string[] = []
+      listAppFiles = async (key) => {
+        listed.push(key)
+        return key === 'app:assets/images' ? [] : folders[key] ?? []
+      }
+      await find()
+      expect(listed).not.toContain('app:work/c1/compaction-history')
+    })
+
+    // A scan that took the histories it could read for all of them would
+    // give the files that the others name.
+    it('rejects with an error toast when a history cannot be read', async () => {
+      folders = { 'app:assets/images': [file('a.png', 5)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', ['compaction-001.md']) }
+      tabConversations = ['c1']
+
+      await expect(find()).rejects.toThrow('Failed to read work/c1/compaction-history/compaction-001.md')
+
+      expect(toasts).toStrictEqual([{
+        title: 'Could not look for unreferenced files',
+        message: `${readFailure('file')}\n\nDetails: Failed to read work/c1/compaction-history/compaction-001.md: No such file or directory (os error 2)`,
+        variant: 'error',
+      }])
+    })
+  })
 })
 
 describe('dez.controller/unusedFiles/delete', () => {
@@ -447,7 +574,7 @@ describe('dez.controller/unusedFiles/delete', () => {
       { root: 'cache', path: 'media/e.part.4012.7.tmp', size: 500_000 },
       { root: 'cache', path: 'work/f', size: 6_000_000 },
     ],
-    bytes: 6_543_210,
+    historyNamed: [],
   }
 
   it('deletes the files and counts them, a work folder as a folder', async () => {
@@ -483,7 +610,7 @@ describe('dez.controller/unusedFiles/delete', () => {
     const previews: UnusedFiles = {
       kind: 'files',
       files: [{ root: 'cache', path: `font-previews/k1.ttf${PREVIEW_END}`, size: 1 }, { root: 'cache', path: `font-previews/k2.otf${PREVIEW_END}`, size: 20 }],
-      bytes: 21,
+      historyNamed: [],
     }
 
     expect(await deleteUnused(previews)).toStrictEqual({ deleted: 1, bytes: 20, inUse: 1, failed: 0 })
@@ -504,13 +631,24 @@ describe('dez.controller/unusedFiles/delete', () => {
     const workFolders: UnusedFiles = {
       kind: 'files',
       files: [{ root: 'app', path: 'work/c1', size: 10 }, { root: 'app', path: 'work/c2', size: 200 }, { root: 'app', path: 'work/c3', size: 3000 }],
-      bytes: 3210,
+      historyNamed: [],
     }
     savedConversations = ['c2']
     tabConversations = ['c3']
 
     expect(await deleteUnused(workFolders)).toStrictEqual({ deleted: 1, bytes: 10, inUse: 2, failed: 0 })
     expect(deletedFiles).toEqual(['app:work/c1 (folder)'])
+  })
+
+  it('deletes the files that only a compaction history names only when the user does not count the history', async () => {
+    const scan: UnusedFiles = { kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 10 }], historyNamed: [{ root: 'app', path: 'assets/images/b.png', size: 200 }] }
+
+    expect(await deleteUnused(scan)).toStrictEqual({ deleted: 1, bytes: 10, inUse: 0, failed: 0 })
+    expect(deletedFiles).toEqual(['app:assets/images/a.png'])
+
+    deletedFiles = []
+    expect(await deleteUnused(scan, false)).toStrictEqual({ deleted: 2, bytes: 210, inUse: 0, failed: 0 })
+    expect(deletedFiles).toEqual(['app:assets/images/a.png', 'app:assets/images/b.png'])
   })
 
   describe('of the apps', () => {
@@ -520,7 +658,7 @@ describe('dez.controller/unusedFiles/delete', () => {
         { root: 'app', path: 'apps/notes', size: 500 },
         { root: 'app', path: 'apps/timer', size: 7000 },
       ],
-      bytes: 7500,
+      historyNamed: [],
     }
 
     it('deletes the folder of each app, and tells the editor', async () => {
@@ -571,13 +709,13 @@ describe('dez.controller/unusedFiles/delete', () => {
     ]
 
     it('deletes in a cleanup of the files only a stored file, the work folder of a conversation, or a cache entry, and never an app', async () => {
-      expect(await deleteUnused({ kind: 'files', files, bytes: 210 })).toStrictEqual({ deleted: 2, bytes: 17, inUse: 0, failed: 20 })
+      expect(await deleteUnused({ kind: 'files', files, historyNamed: [] })).toStrictEqual({ deleted: 2, bytes: 17, inUse: 0, failed: 20 })
       expect(deletedFiles).toEqual(['app:work/w1 (folder)', 'app:assets/images/a.png'])
       expect(goneApps).toEqual([])
     })
 
     it('deletes in a cleanup of the apps only the folder of an app', async () => {
-      expect(await deleteUnused({ kind: 'apps', files, bytes: 210 })).toStrictEqual({ deleted: 1, bytes: 17, inUse: 0, failed: 21 })
+      expect(await deleteUnused({ kind: 'apps', files, historyNamed: [] })).toStrictEqual({ deleted: 1, bytes: 17, inUse: 0, failed: 21 })
       expect(deletedFiles).toEqual(['app:apps/notes (folder)'])
       expect(goneApps).toEqual(['notes'])
     })
@@ -670,12 +808,12 @@ describe('dez.controller/unusedFiles', () => {
       }
     })
 
-    const deleted = deleteUnused({ kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 10 }], bytes: 10 })
+    const deleted = deleteUnused({ kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 10 }], historyNamed: [] })
     const found = find()
     await vi.advanceTimersByTimeAsync(0)
     release()
 
     expect(await deleted).toStrictEqual({ deleted: 1, bytes: 10, inUse: 0, failed: 0 })
-    expect((await found).unused).toStrictEqual({ kind: 'files', files: [{ root: 'app', path: 'assets/images/b.png', size: 20 }], bytes: 20 })
+    expect((await found).unused).toStrictEqual({ kind: 'files', files: [{ root: 'app', path: 'assets/images/b.png', size: 20 }], historyNamed: [] })
   })
 })

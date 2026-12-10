@@ -1,9 +1,13 @@
 import { compactionMessageEnd, sectionCompactionBlock } from '../chat/compaction'
 import { sectionIsEmpty } from '../chat/content'
+import { tempMediaFile } from '../chat/mediaFiles'
 import type { Section } from '../chat/types'
+import { storedFilePath } from '../chat/unusedFiles'
 import { APPS_MAX_FILE_BYTES, READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
 import { countText } from '../../utils/countText'
+import { fileNameOf } from '../../utils/fileName'
+import { foundAssetFrom, foundAssetSource, type FoundAsset } from './mediaRequest'
 import { sectionsToStreamMessages } from './messages'
 
 // The compaction history of a conversation (`COMPACTION_HISTORY_FOLDER`,
@@ -29,6 +33,15 @@ import { sectionsToStreamMessages } from './messages'
 // lines (`lineParts`), and a longer text goes into parts, each one with
 // the header (`partLines`).
 //
+// After the messages, a part lists the stored file of each image, clip,
+// and font of the text, by its file name (`historyAssetFiles`): the text
+// holds no path, and after a compaction drops an asset, no text of the
+// conversation names its file. The two cleanups of Settings read the list,
+// and keep such a file while the user counts the history as references
+// (chat/unusedFiles.ts). A name holds nothing of the user, as Dez names
+// each stored file and temp copy with `crypto.randomUUID()`. A linked file
+// is never in the list: no cleanup deletes one.
+//
 // All pure: controller/compactionHistory.ts lists the folder and writes
 // the files.
 
@@ -37,6 +50,13 @@ import { sectionsToStreamMessages } from './messages'
 export interface HistoryFile {
   name: string
   text: string
+}
+
+/** The stored file of an asset of the text of a history: the id of the
+ *  asset, and the name of its file, with no path. */
+export interface HistoryAssetFile {
+  id: string
+  file: string
 }
 
 /** The two limits of a history file (see the top comment). */
@@ -66,6 +86,12 @@ const HISTORY_LIMITS: HistoryLimits = { fileBytes: HISTORY_FILE_MAX_BYTES, lineC
 const NUMBER_DIGITS = 3
 const HISTORY_FILE_NAME = /^compaction-(\d+)(?:-part-\d+)?\.md$/
 
+/** Whether `name` has the form of the name of a history file or of a part
+ *  of one (`historyFileName`). */
+export function isHistoryFileName(name: string): boolean {
+  return HISTORY_FILE_NAME.test(name)
+}
+
 /** The name of history file `number`, or of its part `part` (from 1). */
 export function historyFileName(number: number, part?: number): string {
   const stem = `compaction-${String(number).padStart(NUMBER_DIGITS, '0')}`
@@ -87,10 +113,28 @@ export function nextHistoryNumber(names: Iterable<string>): number {
   return highest + 1
 }
 
+/** The stored files of the assets `found` of the text of a history, in
+ *  the order of the text: for each asset whose source is a stored file
+ *  (`storedFilePath`, in the app folder `appDir`) or a temp copy of a clip
+ *  (`tempMediaFile`, in the cache folder `cacheDir`), the name of that
+ *  file. A linked file, a clip of a URL, and an asset with no source give
+ *  nothing. */
+export function historyAssetFiles(found: Iterable<FoundAsset>, appDir: string, cacheDir: string): HistoryAssetFile[] {
+  const ordered = [...found].sort((a, b) => a.section - b.section || foundAssetFrom(a) - foundAssetFrom(b))
+  return ordered.flatMap((asset) => {
+    const source = foundAssetSource(asset)
+    const path = source === null ? null : storedFilePath(source, appDir) ?? tempMediaFile(source, cacheDir)
+    return path === null ? [] : [{ id: asset.id, file: fileNameOf(path) }]
+  })
+}
+
 // The role in the heading of a message. The first message of a
 // conversation that was compacted before is the notes of that compaction.
 const ROLE_HEADINGS = { user: 'User', agent: 'Assistant' } as const
 const NOTES_HEADING = 'Notes of the compaction before'
+// The heading of the list of the stored files (see the top comment). The
+// pattern of the header finds no such heading.
+const ASSET_FILES_HEADING = 'Stored files of the assets'
 // The end of the heading of a message again at the start of the next part.
 const CONTINUED = ' (continued)'
 
@@ -102,18 +146,23 @@ const ZERO_CHARACTER = '\u0000'
 
 /** The files of history `number` (`nextHistoryNumber`): the text of
  *  `sections`, the sections that a compaction replaces, as a request with
- *  no tools and no image parts sends them (see the top comment).
- *  `numbers` gives the number of the message of each user section, by its
- *  index (`CompactionScope.sectionNumbers`, compactionAssets.ts). One file
- *  when the text is within `limits.fileBytes`, else parts of at most that
- *  size. */
-export function compactionHistoryFiles(sections: readonly Section[], number: number, numbers: ReadonlyMap<number, number>, limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
+ *  no tools and no image parts sends them (see the top comment), and the
+ *  list of `assetFiles`, the stored files of its assets
+ *  (`historyAssetFiles`). `numbers` gives the number of the message of
+ *  each user section, by its index (`CompactionScope.sectionNumbers`,
+ *  compactionAssets.ts). One file when the text is within
+ *  `limits.fileBytes`, else parts of at most that size. */
+export function compactionHistoryFiles(sections: readonly Section[], number: number, numbers: ReadonlyMap<number, number>, assetFiles: readonly HistoryAssetFile[], limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
   // The header of a part names the count of parts, which only the split
   // gives. Its room is that of the largest count, so that each part stays
   // within the limit.
   const most = Number.MAX_SAFE_INTEGER
   const budget = limits.fileBytes - linesSize(historyHeader(number, { index: most, count: most }, limits.lineCharacters))
-  const messages = historyMessages(sections, numbers).map((message) => messageLines(message, limits.lineCharacters, budget))
+  // The list goes into the parts as one more message, so that a long list
+  // goes on in the next part under its heading again.
+  const texts = historyMessages(sections, numbers)
+  if (assetFiles.length > 0) texts.push({ heading: `## ${ASSET_FILES_HEADING}`, text: assetFiles.map(({ id, file }) => `@${id}: ${file}`).join('\n') })
+  const messages = texts.map((message) => messageLines(message, limits.lineCharacters, budget))
   const header = historyHeader(number, null, limits.lineCharacters)
   if (linesSize(header) + messages.reduce((sum, message) => sum + message.bytes, 0) <= limits.fileBytes) {
     return [{ name: historyFileName(number), text: fileText(header, messages.flatMap((message) => ['', message.heading, '', ...message.lines])) }]
@@ -174,7 +223,10 @@ function historyHeader(number: number, part: { index: number, count: number } | 
       + 'Here <place> is the place of the message in this text, and <n> is the number that the notes give that message of the user, for good. '
       + `The pattern "^## \\d+\\. (User message \\d+|User|Assistant|${NOTES_HEADING})" finds them.`,
     `The files of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the text before the earlier compactions.`,
-    'An @id, an image reference, or a tag in this text can name an image, a clip, a font, or an app that is gone now: a name in this folder does not keep it.',
+    'An @id, an image reference, or a tag in this text can name an image, a clip, or a font that the conversation no longer has, or an app that is gone now. '
+      + 'A name in this folder keeps no asset in the conversation.',
+    `When the text names an image, a clip, or a font whose file Dez stored, the part "## ${ASSET_FILES_HEADING}" at its end gives the name of that file after the @id. `
+      + 'The names are for Dez: no tool opens a file by such a name.',
     `Dez broke each line of more than ${countText(lineCharacters)} characters into shorter lines.`,
   ]
   if (part !== null) {

@@ -7,6 +7,7 @@ import {
   STORED_FILE_FOLDERS,
   cacheEntryKind,
   cleanupAppName,
+  cleanupChoice,
   cleanupNoun,
   cleanupWorkFolderId,
   goneConversationWorkFolders,
@@ -23,12 +24,14 @@ import {
   type CleanupKind,
   type FileRef,
   type StoredFile,
+  type UnnamedFiles,
   type UnusedFiles,
   type UnusedFilesDeleted,
 } from '../model/chat/unusedFiles'
+import { isHistoryFileName } from '../model/streams/compactionHistory'
 import { isAppName, isBuiltInApp } from '../model/tools/appManifest'
 import { APPS_MAX_ENTRIES, APPS_ROOT, appSize, pathIn } from '../model/tools/appsTool'
-import { CONVERSATION_WORK_ROOT } from '../model/tools/conversationWork'
+import { COMPACTION_HISTORY_FOLDER, CONVERSATION_WORK_ROOT, conversationWorkFolder } from '../model/tools/conversationWork'
 import { WORK_ROOT } from '../model/tools/workFolders'
 import { REPORT_ADVICE, errorText, explainedError, rawErrorText } from '../utils/errorText'
 import { fileNameOf } from '../utils/fileName'
@@ -42,9 +45,10 @@ import type { AppFileEntry, FileTree } from './nativeTypes'
 // entries of Dez's cache folder that nothing uses (temp copies of clips,
 // previews of fonts, left-over downloads, and work folders), and the work
 // folders of the conversations that are gone.
-// Delete Unreferenced Apps takes the apps that no text names. The rules
-// are in src/model/chat/unusedFiles.ts. A compaction deletes some of its
-// files at once, by the same rules
+// Delete Unreferenced Apps takes the apps that no text names. The user
+// chooses in the prompt whether the compaction histories count as texts
+// (`cleanupChoice`). The rules are in src/model/chat/unusedFiles.ts. A
+// compaction deletes some of its files at once, by the same rules
 // (`dez.controller/unusedFiles/deleteUnnamed`).
 
 // One scan or delete at a time: a scan that ran together with a delete
@@ -99,6 +103,35 @@ async function deleteCleanupFile(file: FileRef, kind: CleanupKind, appDir: strin
 // which can have no file yet.
 async function heldConversationIds(): Promise<Set<string>> {
   return new Set([...await sbp('dez.persistence/conversationIds') as string[], ...sbp('dez.model/heldConversationIds') as string[]])
+}
+
+// The files of the compaction histories (model/streams/
+// compactionHistory.ts) of the conversations that keep their work folder
+// (`heldConversationIds`), as paths in the app folder: the files directly
+// in a history folder, with the name form of a history file. The path to
+// each history folder comes from listings, folder by folder: a listing
+// leaves out the links, and Dez goes through no link in a work folder
+// (`is_program_owned`, src-tauri/src/persistence.rs), so a link that code
+// put there does not stop the scan.
+async function historyFiles(): Promise<string[]> {
+  const ids = await heldConversationIds()
+  const works = await sbp('dez.native/listAppFiles', CONVERSATION_WORK_ROOT, 'app', { folders: true }) as AppFileEntry[]
+  const paths: string[] = []
+  for (const { name } of works) {
+    const work = ids.has(name) ? conversationWorkFolder(name) : null
+    if (work === null) continue
+    const inWork = await sbp('dez.native/listAppFiles', work, 'app', { folders: true }) as AppFileEntry[]
+    if (!inWork.some((entry) => entry.name === COMPACTION_HISTORY_FOLDER)) continue
+    const folder = `${work}/${COMPACTION_HISTORY_FOLDER}`
+    for (const entry of await sbp('dez.native/listAppFiles', folder) as AppFileEntry[]) {
+      if (isHistoryFileName(entry.name)) paths.push(`${folder}/${entry.name}`)
+    }
+  }
+  return paths
+}
+
+function copyOfUnnamed(unnamed: UnnamedFiles): UnnamedFiles {
+  return { fileNames: new Set(unnamed.fileNames), apps: new Set(unnamed.apps) }
 }
 
 // The work folders of the conversations that are gone, with their size.
@@ -172,14 +205,16 @@ export default sbp('sbp/selectors/register', {
   // work of a reply that runs (a job result, a picture copy of a tool
   // round) names, the cache entries that nothing uses, and the work folders
   // of the conversations that are gone; for `apps`, the apps that no such
-  // text names. It adds up their size. `onProgress` gets the part of the
-  // scan that is done, from 0 to 1: the conversation files are the slow
-  // part, so it counts them. Nothing is deleted here.
+  // text names. Of these, the ones that a compaction history names go into
+  // `historyNamed`, the others into `files` (`cleanupChoice`). `onProgress`
+  // gets the part of the scan that is done, from 0 to 1: the conversation
+  // files and the history files are the slow part, so it counts them.
+  // Nothing is deleted here.
   //
   // The files are listed first, and the texts are read after that: the
-  // conversation files, and then the texts in memory, which hold what is
-  // not saved yet. The other order could miss the text of a new file. A
-  // file gets its text in two ways:
+  // conversation files, then the texts in memory, which hold what is not
+  // saved yet, and then the history files. The other order could miss the
+  // text of a new file. A file gets its text in two ways:
   // - A paste, a reply, and a Save that downloads write a new file, and
   //   its text after that. The age rule keeps such a file.
   // - A Save of a temp copy moves the file with its old file time, and
@@ -187,6 +222,10 @@ export default sbp('sbp/selectors/register', {
   //   memory are read after the listing, and once more before the delete.
   // An app gets its text in the first way: `apps init` makes its folder,
   // and the block of the call names it after that.
+  // A compaction saves its history before its tab drops the text, so the
+  // history files are listed again after the texts in memory: a
+  // compaction that ended during the scan has its history in the second
+  // listing. The first listing only gives the count for the progress.
   //
   // A failure is logged, shows an error toast, and rejects: a scan that did
   // not read everything must not give a list of files to delete.
@@ -199,18 +238,39 @@ export default sbp('sbp/selectors/register', {
         const now = Date.now()
         const candidates = kind === 'apps' ? await oldApps(now) : await oldFiles(appDir, cacheDir, now)
         const unnamed = unnamedFiles(candidates, cacheDir)
+        // What no text but a history names: the same as `unnamed` until the
+        // histories are read.
+        let noText = unnamed
         // With no file and no app that a text can name, no text needs a
         // read.
         if (hasUnnamed(unnamed)) {
+          const histories = (await historyFiles()).length
+          let read = 0
           await sbp('dez.persistence/eachConversationText', (text: string, index: number, count: number) => {
             removeNamed(unnamed, text)
-            onProgress((index + 1) / count)
+            read = count
+            onProgress((index + 1) / (count + histories))
           })
           for (const text of textsInMemory()) removeNamed(unnamed, text)
+          if (hasUnnamed(unnamed)) {
+            noText = copyOfUnnamed(unnamed)
+            const paths = await historyFiles()
+            // Not UTF-8 checked, as for the conversation files: code can
+            // change these files, and such bytes read as U+FFFD.
+            const decoder = new TextDecoder()
+            for (const [index, path] of paths.entries()) {
+              removeNamed(unnamed, decoder.decode(await sbp('dez.native/loadAppFileBytes', path) as Uint8Array))
+              onProgress((read + index + 1) / (read + paths.length))
+            }
+          }
         }
         onProgress(1)
-        const files = candidates.filter((file) => !isNamed(file, unnamed, cacheDir))
-        return { kind, files, bytes: files.reduce((sum, file) => sum + file.size, 0) }
+        const unreferenced = candidates.filter((file) => !isNamed(file, noText, cacheDir))
+        return {
+          kind,
+          files: unreferenced.filter((file) => !isNamed(file, unnamed, cacheDir)),
+          historyNamed: unreferenced.filter((file) => isNamed(file, unnamed, cacheDir)),
+        }
       }) as UnusedFiles
     } catch (error) {
       console.error(`Failed to look for unreferenced ${kind}:`, error)
@@ -223,28 +283,32 @@ export default sbp('sbp/selectors/register', {
     }
   },
 
-  // Deletes what a scan found (`dez.controller/unusedFiles/find`), and
-  // tells what it did. Only a file of the kind of the scan goes
-  // (`deleteCleanupFile`), so a cleanup of the files never deletes an app.
-  // The user answered a prompt since the scan, and a reply can write text
-  // or start work in that time, so the texts in memory, the held cache
-  // entries, and the ids of the conversations are read again: a file or an
-  // app that one of them names or holds now stays. A file that cannot be
-  // deleted is logged and counted, and the other files still go. A missing
-  // file counts as deleted. The editor learns of each deleted app
-  // (`dez.editor/appDeleted`): a card of the app that it shows tells that
-  // the app is gone.
-  async 'dez.controller/unusedFiles/delete' (unused: UnusedFiles): Promise<UnusedFilesDeleted> {
+  // Deletes what the user chose of a scan (`dez.controller/unusedFiles/
+  // find`): with `countHistory`, only what no text names, else also what
+  // only a compaction history names (`cleanupChoice`); and tells what it
+  // did. Only a file of the kind of the scan goes (`deleteCleanupFile`), so
+  // a cleanup of the files never deletes an app. The user answered a
+  // prompt since the scan, and a reply can write text or start work in
+  // that time, so the texts in memory, the held cache entries, and the ids
+  // of the conversations are read again: a file or an app that one of them
+  // names or holds now stays. As for the conversation files, the histories
+  // are not read again. A file that cannot be deleted is logged and
+  // counted, and the other files still go. A missing file counts as
+  // deleted. The editor learns of each deleted app (`dez.editor/
+  // appDeleted`): a card of the app that it shows tells that the app is
+  // gone.
+  async 'dez.controller/unusedFiles/delete' (unused: UnusedFiles, countHistory: boolean): Promise<UnusedFilesDeleted> {
     try {
       return await sbp('okTurtles.eventQueue/queueEvent', QUEUE, async (): Promise<UnusedFilesDeleted> => {
         const appDir = await sbp('dez.native/getAppDir') as string
         const cacheDir = await sbp('dez.native/getAppDir', 'cache') as string
-        const unnamed = unnamedFiles(unused.files, cacheDir)
+        const { files } = cleanupChoice(unused, countHistory)
+        const unnamed = unnamedFiles(files, cacheDir)
         for (const text of textsInMemory()) removeNamed(unnamed, text)
         const held = heldCachePaths()
-        const conversations = unused.files.some((file) => cleanupWorkFolderId(file) !== null) ? await heldConversationIds() : new Set<string>()
+        const conversations = files.some((file) => cleanupWorkFolderId(file) !== null) ? await heldConversationIds() : new Set<string>()
         const result: UnusedFilesDeleted = { deleted: 0, bytes: 0, inUse: 0, failed: 0 }
-        for (const file of unused.files) {
+        for (const file of files) {
           const workOf = cleanupWorkFolderId(file)
           if (isNamed(file, unnamed, cacheDir) || (file.root === 'cache' && isHeldCacheEntry(file.path, held)) || (workOf !== null && conversations.has(workOf))) {
             result.inUse++
