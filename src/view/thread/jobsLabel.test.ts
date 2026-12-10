@@ -44,7 +44,7 @@ describe('a row of the jobs popup', () => {
     expect(jobRowTexts(job({}), 9000, NAMES)).toMatchObject({ state: 'running', time: null })
   })
 
-  it('names the model of the job, and no provider id that it does not know', () => {
+  it('names the model of the job, by its ids when it does not know the provider, and no model for a job with none', () => {
     expect(jobRowTexts(job({ tool: 'model_invoke', model: { providerId: 'venice', modelId: 'flux-2-pro' } }), 0, NAMES).model)
       .toStrictEqual({ name: 'FLUX.2 Pro', tooltip: 'flux-2-pro (FLUX.2 Pro)\nVenice\nvenice/flux-2-pro' })
     expect(jobRowTexts(job({ model: { providerId: 'gone', modelId: 'm-1' } }), 0, NAMES).model)

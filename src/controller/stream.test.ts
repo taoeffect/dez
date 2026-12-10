@@ -1979,7 +1979,10 @@ describe('dez.stream/start media round', () => {
     const tabId = activeTab().id
     generateMedia = async (input) => {
       mediaInputs.push(input)
-      await sbp('dez.controller/submitTab', tabId)
+      // Only the first call submits: with a broken lock, the submit starts a
+      // second media reply, which calls this stub again, and the test would
+      // hang in place of a fail.
+      if (mediaInputs.length === 1) await sbp('dez.controller/submitTab', tabId)
       return { media: [png], clips: [] }
     }
 
@@ -4118,17 +4121,21 @@ describe('dez.stream/start jobs', () => {
       },
     ])
 
+    const openJobs = () => sbp('dez.model/openJobs/get', activeTab().conversationId) as ConversationJobs | null
+
     const stream = startStream({ sendTools: true })
     await settled()
     // The call waits for the job.
     expect(requests).toHaveLength(2)
     const id = jobId('c1')
+    expect(openJobs()?.jobs?.map((job) => job.id)).toStrictEqual([id])
     expect(sbp('dez.stream/cancelJobs', activeTab().id, 'all')).toStrictEqual([id])
+    // At once: the end of the reply would clear the record anyway.
+    expect(openJobs()).toBeNull()
     await stream
 
     expect(jobs[0].signal.aborted).toBe(true)
     expect(callResult('c2')).toBe(jobsWaitText([], 0, 0, [id]))
-    expect(sbp('dez.model/openJobs/get', activeTab().conversationId)).toBeNull()
     expect(toasts).toStrictEqual([])
   })
 

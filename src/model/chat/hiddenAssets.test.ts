@@ -340,7 +340,7 @@ describe('findJobResults', () => {
     expect(statuses([['agent', `${block}\n${dogFirst}\n\n${later}`]])).toStrictEqual([[['finished', 'failed'], [], []]])
   })
 
-  it('gives a block the results of its own section first, then those of a later reply, in start order', () => {
+  it('gives a job of a block the result of its own section over that of a later reply, in start order', () => {
     const block = evalBlock([bridgedInvoke('j-aaaa'), bridgedInvoke('j-bbbb', 2)])
     const dogFirst = wait(jobsWaitText([dog], 1), 'call_w1')
     const later = wait(jobsWaitText([{ ...dog, status: 'finished' }, cat], 0), 'call_w2')

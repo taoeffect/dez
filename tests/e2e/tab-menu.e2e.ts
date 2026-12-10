@@ -58,15 +58,25 @@ describe('tab menu', () => {
     }, data.id, data.title)
   }
 
-  // A context click on the tab `index` (from 1), as an event of the page.
-  // Not `pointerRightClickAt`: WebKitWebDriver sends its release as one of
-  // the left button (its doc comment), and that click switches to the tab.
+  // A right click on the tab `index` (from 1), as the events of the page
+  // that WebKitGTK gives for one: the press, the context menu, and the
+  // release, each of the right button. A real right click fires no `click`,
+  // so the check that no tab switches covers each handler of the tab that a
+  // right click reaches. Not `pointerRightClickAt`: WebKitWebDriver sends
+  // its release as one of the left button (its doc comment), and that
+  // click switches to the tab.
   async function contextClickTab (index: number): Promise<void> {
     await browser.execute((nth: number) => {
       const tab = document.querySelector(`.tab-strip > .tab:nth-child(${nth})`)
       if (!tab) throw new Error(`contextClickTab: no tab ${nth}`)
       const box = tab.getBoundingClientRect()
-      tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }))
+      const at = { bubbles: true, cancelable: true, button: 2, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
+      const pointer = { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+      tab.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 2 }))
+      tab.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 2 }))
+      tab.dispatchEvent(new MouseEvent('contextmenu', { ...at, buttons: 2 }))
+      tab.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }))
+      tab.dispatchEvent(new MouseEvent('mouseup', { ...at, buttons: 0 }))
     }, index)
   }
 

@@ -116,6 +116,9 @@ describe('open jobs', () => {
   afterEach(async (ctx) => {
     await screenshotOnFailure(browser, ctx)
     await setup.mock.dropOpenReplies(browser)
+    // A failed test can leave long jobs, which would run on into the next
+    // tests.
+    await sbpCall(browser, 'dez.stream/cancelJobs', await activeTabId(browser), 'all')
   })
 
   afterAll(async () => {
