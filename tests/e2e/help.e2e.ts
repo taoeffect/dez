@@ -8,12 +8,12 @@ import bundledPrograms from '../../src-tauri/binaries/manifest.json'
 import bundledFonts from '../../src-tauri/fonts/manifest.json'
 import { libraries as shippedLibraries } from '../../src-tauri/libs/manifest.json'
 import { startApp, type RunningApp } from './harness/app'
-import { clearOpenedUrls, consoleErrors, movePointer, openedUrls, pointerClick, pointerClickAt, pointerDrag, resetConsoleErrors, screenshotOnFailure, stopOpenUrl, waitFor, waitForValue, type Point } from './harness/dom'
+import { clearOpenedUrls, consoleErrors, openedUrls, pointerClick, pointerClickAt, pointerDrag, resetConsoleErrors, screenshotOnFailure, stopOpenUrl, waitFor, waitForValue } from './harness/dom'
 import { seedAppState } from './harness/fixtures'
 import { FIND_FIELD, findDropdownOpen, openFindWithQuery } from './harness/find'
 import { menuRecord, recordAssetMenus, resetMenuRecord } from './harness/menus'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { focusEditor, focusedArea, sbpCall } from './harness/thread'
+import { assetPartPoint, focusEditor, focusedArea, sbpCall, showAssetToolbar } from './harness/thread'
 import { zoomFocus, zoomPhase } from './harness/zoom'
 
 // The Help panel: the `?` button at the right end of the bottom bar and
@@ -132,30 +132,14 @@ describe('Help panel', () => {
     }, file)
   }
 
-  // The center of the part `part` of the card of the shipped font `file`,
-  // which `shippedCard` drew.
-  async function shippedCardPart (file: string, part: string): Promise<Point> {
-    return browser.execute((wanted: string, wantedPart: string) => {
-      const entry = Array.from(document.querySelectorAll('.shipped-fonts .dez-help-font'))
-        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
-      const box = entry?.querySelector(wantedPart)?.getBoundingClientRect()
-      if (!box) throw new Error(`shippedCardPart: no ${wantedPart} in the card of ${wanted}`)
-      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
-    }, file, part)
-  }
-
-  // Opens the zoom of the shipped font `file` with the magnifier of its
-  // card, which `shippedCard` drew, and waits until the zoom shows it. The
-  // magnifier shows only while the pointer is on the card.
-  async function zoomShippedFont (file: string): Promise<void> {
-    await movePointer(browser, await shippedCardPart(file, '.dez-font__sample'))
-    await waitForValue(browser, 'the toolbar of the card', () => browser.execute((wanted: string) => {
-      const toolbar = Array.from(document.querySelectorAll('.shipped-fonts .dez-help-font'))
-        .find((candidate) => candidate.querySelector('.dez-help-font__details')?.textContent?.startsWith(`${wanted} · `))
-        ?.querySelector('.dez-image__actions')
-      return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
-    }, file), true)
-    await pointerClickAt(browser, await shippedCardPart(file, '.dez-image__zoom'))
+  // Opens the zoom of the first shipped font of the manifest with the
+  // magnifier of its card, the first card of the Fonts page, and waits
+  // until the zoom shows it. CM always draws that card: the selection of
+  // the view is on its line. The magnifier shows only while the pointer is
+  // on the card.
+  async function zoomFirstShippedFont (): Promise<void> {
+    await showAssetToolbar(browser, '.dez-font', 0, '.dez-font__sample', '.shipped-fonts')
+    await pointerClickAt(browser, await assetPartPoint(browser, '.dez-font', 0, '.dez-image__zoom', '.shipped-fonts'))
     await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
   }
 
@@ -420,7 +404,7 @@ describe('Help panel', () => {
     // The zoom covers the Help panel, and Escape closes it before the panel.
     const [file, { family }] = Object.entries(bundledFonts.fonts)[0]
     expect(await shippedCard(file)).not.toBeNull()
-    await zoomShippedFont(file)
+    await zoomFirstShippedFont()
     expect(await browser.execute(() => {
       const layer = document.querySelector('.dez-image-zoom')
       return {
@@ -446,7 +430,7 @@ describe('Help panel', () => {
     await pointerClick(browser, NAV.Fonts)
     const [file] = Object.keys(bundledFonts.fonts)
     await waitForValue(browser, `the card of ${file}`, async () => (await shippedCard(file))?.state ?? null, 'ready')
-    await zoomShippedFont(file)
+    await zoomFirstShippedFont()
     expect(await findDropdownOpen(browser)).toBe(true)
 
     await browser.keys([Key.Escape])

@@ -14,7 +14,7 @@ import { menuRecord, recordAssetMenus, resetMenuRecord } from './harness/menus'
 import { startMockProviderApp, takeRequest, type MockProviderApp } from './harness/mockProviderApp'
 import { mockChatPath, mockModelKey, openAiToolCall, requestMessages, sendChatReply, sendToolCalls, toolResult, type MockProvider } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeConversationId, assetPartPoint, closeToasts, editorCaret, editorDoc, endedReply, focusEditor, newTab, openSeededConversation, openToasts, pickModel, scrollEditorToEnd, setCaret, submit } from './harness/thread'
+import { activeConversationId, assetPartPoint, closeToasts, editorCaret, editorDoc, endedReply, focusEditor, hideAssetToolbars, newTab, openSeededConversation, openToasts, pickModel, scrollEditorToEnd, setCaret, showAssetToolbar, submit } from './harness/thread'
 import { zoomFocus, zoomPhase } from './harness/zoom'
 
 // The fonts of a conversation, driven through the real app, with real
@@ -104,16 +104,6 @@ describe('fonts', () => {
     return { file: storedFontPath(home, `${name}.ttf`), tag }
   }
 
-  // Moves the pointer onto the sample of the font card at `index` (doc
-  // order), and waits until its toolbar shows.
-  async function showToolbar (index = 0): Promise<void> {
-    await movePointer(browser, await assetPartPoint(browser, '.dez-font', index, '.dez-font__sample'))
-    await waitForValue(browser, `the toolbar of font ${index}`, () => browser.execute((at: number) => {
-      const toolbar = document.querySelectorAll('.cm-content .dez-font')[at]?.querySelector('.dez-image__actions')
-      return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
-    }, index), true)
-  }
-
   beforeAll(async () => {
     setup = await startMockProviderApp(PROVIDER)
     browser = setup.browser
@@ -187,7 +177,7 @@ describe('fonts', () => {
 
   it('shows the specimen of a font in the zoom over the conversation view from the magnifier of its card, and gives the keyboard back on Escape', async () => {
     await openFont('fonts-zoom')
-    await showToolbar()
+    await showAssetToolbar(browser, '.dez-font', 0, '.dez-font__sample')
     await pointerClickAt(browser, await assetPartPoint(browser, '.dez-font', 0, '.dez-image__zoom'))
     await waitForValue(browser, 'the zoom of the font', () => zoomPhase(browser), 'open')
 
@@ -220,7 +210,7 @@ describe('fonts', () => {
     const preview = fontPreviewPath(home, 'fonts-trash.ttf')
     await waitForValue(browser, 'the kept preview', async () => fs.existsSync(preview), true)
 
-    await showToolbar()
+    await showAssetToolbar(browser, '.dez-font', 0, '.dez-font__sample')
     await pointerClickAt(browser, await assetPartPoint(browser, '.dez-font', 0, '.dez-image__trash'))
     await waitForValue(browser, 'prompt', () => promptMessage(browser), 'Are you sure you want to delete this font?')
     await pointerClick(browser, '.confirm-btn--confirm')
@@ -301,10 +291,7 @@ describe('fonts', () => {
   it('asks for the asset menu of a font on a context click on its card, with Export of its file', async () => {
     const { file } = await openFont('fonts-menu')
     // The click comes from off the card, once no toolbar shows.
-    await movePointer(browser, await elementCenter(browser, 'header.tab-bar'))
-    await waitForValue(browser, 'shown toolbars', () => browser.execute(() => Array.from(
-      document.querySelectorAll('.cm-content .dez-image__overlay'),
-    ).filter((overlay) => getComputedStyle(overlay).visibility !== 'hidden').length), 0)
+    await hideAssetToolbars(browser)
 
     await pointerRightClickAt(browser, await assetPartPoint(browser, '.dez-font', 0, '.dez-font__sample'))
     await waitForValue(browser, 'the menu of the font', () => menuRecord(browser), {

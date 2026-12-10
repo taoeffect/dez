@@ -3,12 +3,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Key } from 'webdriverio'
 import { ZOOM_MARGIN_PX } from '../../src/view/editor/imageZoom'
 import { startApp, type RunningApp } from './harness/app'
-import { closeSettings, consoleErrors, elementCenter, isOnTop, movePointer, pointerClick, pointerClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, withSmallerWindow } from './harness/dom'
+import { closeSettings, consoleErrors, elementCenter, isOnTop, pointerClick, pointerClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, withSmallerWindow } from './harness/dom'
 import { FIND_FIELD, findDropdownOpen } from './harness/find'
 import { appFilePath, seedAppState, writeTestFile } from './harness/fixtures'
 import { colorDistance, screenPixels, shownImages, solidPng, type Rgb } from './harness/images'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { activeTabId, assetPartPoint, editorCaret, editorScrollTop, focusEditor, newTab, openPicker, openSeededConversation, sbpCall, setCaret } from './harness/thread'
+import { activeTabId, assetPartPoint, editorCaret, editorScrollTop, focusEditor, newTab, openPicker, openSeededConversation, sbpCall, setCaret, showAssetToolbar } from './harness/thread'
 import { zoomFocus, zoomPhase } from './harness/zoom'
 
 // The image zoom, driven through the real app: the magnifier of an image's
@@ -138,11 +138,7 @@ describe('image zoom', () => {
   // the editor's scroll position just before that click: the steps before
   // it scroll the image and the magnifier into the view.
   async function openZoom (index = 0): Promise<number> {
-    await movePointer(browser, await assetPartPoint(browser, '.dez-image', index, '.dez-image__img'))
-    await waitForValue(browser, `the toolbar of image ${index}`, () => browser.execute((at: number) => {
-      const toolbar = document.querySelectorAll('.cm-content .dez-image')[at]?.querySelector('.dez-image__actions')
-      return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
-    }, index), true)
+    await showAssetToolbar(browser, '.dez-image', index, '.dez-image__img')
     const magnifier = await assetPartPoint(browser, '.dez-image', index, '.dez-image__zoom')
     const scrollTop = await editorScrollTop(browser)
     await pointerClickAt(browser, magnifier)

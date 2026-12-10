@@ -2,14 +2,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { startApp, type RunningApp } from './harness/app'
-import { consoleErrors, elementCenter, movePointer, pointerRightClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
+import { consoleErrors, pointerRightClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
 import { linkedDropDir } from './harness/drops'
 import { appFilePath, mediaTempDir, seedAppState, writeTestFile } from './harness/fixtures'
 import { shownImages, solidPng } from './harness/images'
 import { NOT_A_CLIP, WEBM_VIDEO, clipTag, problemCards, shownPlayers, silentWav, startClipServer, type ClipServer } from './harness/media'
 import { menuRecord, recordAssetMenus, resetMenuRecord, type AssetMenu } from './harness/menus'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { assetPartPoint, editorDoc, editorSelection, focusEditor, focusedArea, openSeededConversation, setCaret } from './harness/thread'
+import { assetPartPoint, editorDoc, editorSelection, focusEditor, focusedArea, hideAssetToolbars, openSeededConversation, setCaret } from './harness/thread'
 import { intermediateInvokeBlock, pressToolChip } from './harness/toolChips'
 
 // The asset menu, driven through the real app: a right-click on an image
@@ -73,10 +73,7 @@ describe('asset menu', () => {
   async function expectMenus (asset: string, part: (index: number) => string, menus: AssetMenu[], before: EditorState, corner = false): Promise<void> {
     for (const [index, menu] of menus.entries()) {
       await resetMenuRecord(browser)
-      await movePointer(browser, await elementCenter(browser, 'header.tab-bar'))
-      await waitForValue(browser, 'shown image toolbars', () => browser.execute(() => Array.from(
-        document.querySelectorAll('.cm-content .dez-image__overlay'),
-      ).filter((pill) => getComputedStyle(pill).visibility !== 'hidden').length), 0)
+      await hideAssetToolbars(browser)
       const center = await assetPartPoint(browser, asset, index, part(index))
       const point = corner ? await browser.execute((wantedAsset: string, at: number, wantedPart: string) => {
         const box = document.querySelectorAll(`.cm-content ${wantedAsset}`)[at]?.querySelector(wantedPart)?.getBoundingClientRect()

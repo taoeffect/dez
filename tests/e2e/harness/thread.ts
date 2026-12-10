@@ -5,7 +5,7 @@ import { Key } from 'webdriverio'
 import type { TabCostNumbers } from '../../../src/model/chat/conversationCost'
 import type { ModelRef } from '../../../src/model/chat/types'
 import type { ToastVariant } from '../../../src/view/toast/selectors'
-import { click, typeKeys, waitFor, waitForValue, type Point } from './dom'
+import { click, elementCenter, movePointer, typeKeys, waitFor, waitForValue, type Point } from './dom'
 import { conversationFilePath, makeConversation, seedConversation } from './fixtures'
 import type { E2EBrowser } from './session'
 
@@ -552,22 +552,49 @@ export async function docPosPoint (browser: E2EBrowser, pos: number, side: -1 | 
 
 /** Scrolls the element `part` of the asset `asset` (such as `.dez-image`
  *  or `.media-player`) at `index` (doc order) of the active editor into
- *  view, and gives its center. The center is read two frames after the
- *  scroll: CodeMirror then draws the lines that came into view and
- *  measures them, and that can move the element. */
-export async function assetPartPoint (browser: E2EBrowser, asset: string, index: number, part: string): Promise<Point> {
-  await browser.execute((wantedAsset: string, at: number, wantedPart: string) => {
-    const element = document.querySelectorAll(`.cm-content ${wantedAsset}`)[at]?.querySelector(wantedPart)
-    if (!element) throw new Error(`assetPartPoint: no ${wantedPart} in ${wantedAsset} ${at}`)
+ *  view, and gives its center. The assets are those in `root`: the content
+ *  of the active editor by default, or, for one, the Fonts page of Help
+ *  (`.shipped-fonts`). The center is read two frames after the scroll:
+ *  CodeMirror then draws the lines that came into view and measures them,
+ *  and that can move the element. */
+export async function assetPartPoint (browser: E2EBrowser, asset: string, index: number, part: string, root = '.cm-content'): Promise<Point> {
+  const assets = `${root} ${asset}`
+  await browser.execute((wantedAssets: string, at: number, wantedPart: string) => {
+    const element = document.querySelectorAll(wantedAssets)[at]?.querySelector(wantedPart)
+    if (!element) throw new Error(`assetPartPoint: no ${wantedPart} in ${wantedAssets} ${at}`)
     element.scrollIntoView({ block: 'center' })
-  }, asset, index, part)
-  return browser.execute((wantedAsset: string, at: number, wantedPart: string) => new Promise<Point>((resolve, reject) => {
+  }, assets, index, part)
+  return browser.execute((wantedAssets: string, at: number, wantedPart: string) => new Promise<Point>((resolve, reject) => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const box = document.querySelectorAll(`.cm-content ${wantedAsset}`)[at]?.querySelector(wantedPart)?.getBoundingClientRect()
-      if (!box) reject(new Error(`assetPartPoint: ${wantedPart} in ${wantedAsset} ${at} went away`))
+      const box = document.querySelectorAll(wantedAssets)[at]?.querySelector(wantedPart)?.getBoundingClientRect()
+      if (!box) reject(new Error(`assetPartPoint: ${wantedPart} in ${wantedAssets} ${at} went away`))
       else resolve({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 })
     }))
-  }), asset, index, part)
+  }), assets, index, part)
+}
+
+/** Moves the pointer onto the element `part` of the image or the font card
+ *  `asset` (`.dez-image` or `.dez-font`) at `index` in `root`, as
+ *  `assetPartPoint` finds it, and waits until its toolbar shows: its
+ *  actions are fully opaque and in place (`.dez-image__overlay` in
+ *  dezTheme). */
+export async function showAssetToolbar (browser: E2EBrowser, asset: string, index: number, part: string, root = '.cm-content'): Promise<void> {
+  const assets = `${root} ${asset}`
+  await movePointer(browser, await assetPartPoint(browser, asset, index, part, root))
+  await waitForValue(browser, `the toolbar of ${assets} ${index}`, () => browser.execute((wantedAssets: string, at: number) => {
+    const toolbar = document.querySelectorAll(wantedAssets)[at]?.querySelector('.dez-image__actions')
+    return toolbar != null && getComputedStyle(toolbar).opacity === '1' && getComputedStyle(toolbar).transform === 'none'
+  }, assets, index), true)
+}
+
+/** Moves the pointer off the assets, onto the tab bar, and waits until no
+ *  toolbar of an image or a font card of the editor shows: a toolbar takes
+ *  clicks for a moment after the pointer leaves its asset. */
+export async function hideAssetToolbars (browser: E2EBrowser): Promise<void> {
+  await movePointer(browser, await elementCenter(browser, 'header.tab-bar'))
+  await waitForValue(browser, 'shown toolbars', () => browser.execute(() => Array.from(
+    document.querySelectorAll('.cm-content .dez-image__overlay'),
+  ).filter((overlay) => getComputedStyle(overlay).visibility !== 'hidden').length), 0)
 }
 
 /** The model label of each image and player of the active editor that has
