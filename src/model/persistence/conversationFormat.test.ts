@@ -192,6 +192,45 @@ world
     expect(textContent(reparsed.sections[0].nodes[0])).toBe('\nHi there! today?\n')
   })
 
+  it('keeps a prompt pill on the line of the text before it', () => {
+    const prompt: ContentNodeData = { kind: 'prompt', id: 'p1', promptId: null, name: 'p', body: 'body', expanded: false }
+    const data: ConversationData = {
+      id: 'conversation',
+      title: 'Chat',
+      sections: [
+        section('user', [textNode('Translate '), prompt, textNode(' now.')]),
+        section('agent', [textNode('a\n\n'), prompt, textNode('b')]),
+      ],
+      activeModel: null,
+      created_at: 1000,
+    }
+
+    const file = serializeConversation(data)
+    const parsed = parseConversation('conversation', file)
+
+    expect(file).toContain('Translate \n<dez:prompt name="p" inline="yes">\nbody\n</dez:prompt>\n now.\n')
+    expect(file).toContain('a\n\n<dez:prompt name="p">\n')
+    expect(parsed.sections.map((s) => s.nodes.map((node) => (node.kind === 'text' ? node.text : node.name)))).toStrictEqual([
+      ['Translate ', 'p', ' now.'],
+      ['a\n\n', 'p', 'b'],
+    ])
+    expect(serializeConversation(parsed)).toBe(file)
+  })
+
+  it('keeps the line break before a prompt tag with no inline mark', () => {
+    const content = '<!-- title: t | model:  | created: 1 -->\n\n<dez:pill type="user"/>\nhello\n<dez:prompt name="p">\nbody\n</dez:prompt>\n'
+
+    expect(textContent(parseConversation('c', content).sections[0].nodes[0])).toBe('hello\n')
+  })
+
+  it('reads a marked prompt tag with no closing line as text, with the break before it', () => {
+    const content = '<!-- title: t | model:  | created: 1 -->\n\n<dez:pill type="user"/>\nhello\n<dez:prompt name="p" inline="yes">\nbody\n'
+
+    expect(parseConversation('c', content).sections).toStrictEqual([
+      section('user', [textNode('hello\n<dez:prompt name="p" inline="yes">\nbody')]),
+    ])
+  })
+
   it('takes the characters that break the prompt name rule out of a prompt name', () => {
     const content = '<!-- title: t | model:  | created: 1 -->\n\n<dez:pill type="user"/>\n<dez:prompt name="re view\uE001\u001E!">\nbody\n</dez:prompt>\n'
 
@@ -258,7 +297,7 @@ world
       '<dez:pill type="user"/>',
       'abcd',
       'e',
-      '<dez:prompt name="prompt">',
+      '<dez:prompt name="prompt" inline="yes">',
       'abcd',
       'e',
       '</dez:prompt>',

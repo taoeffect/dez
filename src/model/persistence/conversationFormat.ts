@@ -1,3 +1,4 @@
+import { markerAttributes } from '../../utils/markerAttribute'
 import { compactionsField, type Compactions } from '../chat/compaction'
 import { compactionTextForPeople } from '../chat/compactionNotes'
 import { stripLiveSentinels } from '../chat/content'
@@ -66,6 +67,11 @@ import type { ContentNodeData, ConversationData, SectionData } from './types'
 //   The prompt name is written as is, without escapeMarkerAttribute: a name
 //   keeps the prompt name rule (promptNames.ts), and the reader takes out the
 //   characters of a name that breaks it.
+// - A prompt tag has a line of its own. When the text before the pill does
+//   not end with a line break, the writer adds one and marks the tag
+//   `inline="yes"`, and the reader takes that break out again. A tag with
+//   no mark, as in the files of an older Dez, keeps the text before it as
+//   it is; an older Dez ignores the mark.
 // - The prompt `expanded` UI state is not saved: loaded prompts are collapsed.
 // - Agent text can hold `<dez:tool …>` blocks (toolBlocks.ts). They are
 //   section text here: their bodies are escaped, so no body line starts a
@@ -94,17 +100,22 @@ export function serializeConversation(data: ConversationData): string {
   for (const section of data.sections) {
     output += '\n'
     output += `${pillMarkerText(section)}\n`
+    // Whether the writer added the line break after the last text, so that
+    // a prompt tag after it starts its own line.
+    let addedBreak = false
     for (const node of section.nodes) {
       if (node.kind === 'text') {
         const text = stripLiveSentinels(node.text)
         output += text
-        if (!text.endsWith('\n')) output += '\n'
+        addedBreak = !text.endsWith('\n')
+        if (addedBreak) output += '\n'
       } else {
-        output += `<dez:prompt name="${node.name}">\n`
+        output += `<dez:prompt name="${node.name}"${addedBreak ? ' inline="yes"' : ''}>\n`
         const body = escapePromptBody(stripLiveSentinels(node.body))
         output += body
         if (!body.endsWith('\n')) output += '\n'
         output += '</dez:prompt>\n'
+        addedBreak = false
       }
     }
   }
@@ -270,14 +281,19 @@ function parseHeader(line: string): ConversationHeader {
   }
 }
 
-function parsePromptOpen(trimmed: string): string | null {
+// The name and the `inline` mark of an opening prompt tag line; null when
+// the line is no opening tag. The name ends at the next `"` (a name keeps
+// the prompt name rule, so it holds none), and the mark is read from the
+// attributes after it. A new attribute must go after `name`, and its name
+// must not end in `name`: the name is found with `indexOf`.
+function parsePromptOpen(trimmed: string): { name: string; inline: boolean } | null {
   if (!trimmed.startsWith('<dez:prompt') || trimmed.endsWith('/>')) return null
   const start = trimmed.indexOf('name="')
   if (start < 0) return null
   const rest = trimmed.slice(start + 6)
   const end = rest.indexOf('"')
   if (end < 0) return null
-  return rest.slice(0, end)
+  return { name: rest.slice(0, end), inline: markerAttributes(rest.slice(end + 1)).get('inline') === 'yes' }
 }
 
 function flushText(nodes: ContentNodeData[], text: string, stripTrailingNewline: boolean): string {
@@ -363,7 +379,11 @@ export function parseConversation(id: string, content: string): ConversationData
   let currentNodes: ContentNodeData[] = []
   let textBuffer = ''
   let inPrompt = false
+  // The opening tag line of the prompt being read, its name, and its
+  // `inline` mark.
+  let promptOpenLine = ''
   let currentPromptName = ''
+  let promptInline = false
   let promptBody = ''
   // The marker of the container being read, and its body lines so far.
   let openContainer: PillMarker | null = null
@@ -387,6 +407,10 @@ export function parseConversation(id: string, content: string): ConversationData
 
     if (inPrompt) {
       if (trimmed === '</dez:prompt>') {
+        // The text before the pill waits for this line, so that an opening
+        // tag with no closing line stays one text with it (below). The break
+        // before a marked tag is the writer's, not text.
+        textBuffer = flushText(currentNodes, promptInline ? textBuffer.replace(/\n$/, '') : textBuffer, false)
         currentNodes.push({
           kind: 'prompt',
           id: promptId(),
@@ -395,7 +419,9 @@ export function parseConversation(id: string, content: string): ConversationData
           body: unescapePromptBody(promptBody.replace(/\n+$/, '')),
           expanded: false,
         })
+        promptOpenLine = ''
         currentPromptName = ''
+        promptInline = false
         promptBody = ''
         inPrompt = false
       } else {
@@ -416,11 +442,12 @@ export function parseConversation(id: string, content: string): ConversationData
       continue
     }
 
-    const promptName = parsePromptOpen(trimmed)
-    if (promptName !== null) {
-      textBuffer = flushText(currentNodes, textBuffer, false)
+    const promptOpen = parsePromptOpen(trimmed)
+    if (promptOpen !== null) {
       if (!currentRole) currentRole = 'user'
-      currentPromptName = promptName
+      promptOpenLine = line
+      currentPromptName = promptOpen.name
+      promptInline = promptOpen.inline
       inPrompt = true
       continue
     }
@@ -430,8 +457,9 @@ export function parseConversation(id: string, content: string): ConversationData
     textBuffer += '\n'
   }
 
+  // An opening tag with no closing line is text, as the file holds it.
   if (inPrompt) {
-    textBuffer += `<dez:prompt name="${currentPromptName}">\n`
+    textBuffer += `${promptOpenLine}\n`
     textBuffer += promptBody
   }
 
