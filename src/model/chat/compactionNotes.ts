@@ -2,7 +2,7 @@ import { countOf } from '../../utils/countText'
 import { usdText } from '../providers/modelPrices'
 import { APP_KINDS, APP_NAME_SOURCE, UNKNOWN_APP_KIND, type ListedAppKind } from '../tools/appManifest'
 import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
-import { ASSET_KIND_NAMES, jobResultLegend, jobResultState, type JobInfo, type JobResultState, type JobStatus } from '../tools/jobs'
+import { ASSET_KIND_NAME_SOURCE, ASSET_KIND_NAMES, assetKindWithArticle, jobResultLegend, jobResultState, type JobInfo, type JobResultState, type JobStatus } from '../tools/jobs'
 import type { AssetKind } from './assetMentions'
 import { labelAppTags } from './appTags'
 import { openFenceCloser } from './codeRanges'
@@ -243,7 +243,7 @@ const BY_REPLY = 'this reply'
 
 // The texts of a kind of asset that every asset has, by its name
 // (`ASSET_KIND_NAMES`): "Each asset is an image."
-const ASSET_KIND_TEXTS = Object.fromEntries(Object.values(ASSET_KIND_NAMES).map((name) => [name, `Each asset is ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}.`]))
+const ASSET_KIND_TEXTS = Object.fromEntries(Object.entries(ASSET_KIND_NAMES).map(([kind, name]) => [name, `Each asset is ${assetKindWithArticle(kind as AssetKind)}.`]))
 
 const ASSETS_TABLE: NotesTable = {
   noun: { one: 'Asset', many: 'Assets' },
@@ -251,7 +251,7 @@ const ASSETS_TABLE: NotesTable = {
   rowGap: '\n\n',
   columns: [
     { name: '@id', pattern: `@${IMAGE_ID_SOURCE}` },
-    { name: 'kind', pattern: Object.values(ASSET_KIND_NAMES).join('|'), shared: textsStatement(ASSET_KIND_TEXTS), groups: true },
+    { name: 'kind', pattern: ASSET_KIND_NAME_SOURCE, shared: textsStatement(ASSET_KIND_TEXTS), groups: true },
     { name: 'facts', pattern: '.*', shared: templateStatement('The facts of each asset: ', '.') },
     // The kind statement comes first: an origin is never "an image".
     { name: 'who made it', pattern: '.*', shared: templateStatement('Each asset is ', '.') },

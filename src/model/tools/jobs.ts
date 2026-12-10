@@ -268,13 +268,25 @@ export type JobAssetKind = 'image' | 'audio' | 'video'
 /** The name of each kind of asset in a text for a model. */
 export const ASSET_NAMES: Readonly<Record<JobAssetKind, string>> = { image: 'image', audio: 'audio clip', video: 'video clip' }
 
-/** The names of `ASSET_NAMES` as one regex alternation, with no group:
- *  the readers of the texts that name a kind of asset use it. */
-export const ASSET_NAME_SOURCE = Object.values(ASSET_NAMES).join('|')
+// The names of `ASSET_NAMES` as one regex alternation, with no group, for
+// the readers of the job texts that name a kind of asset.
+const ASSET_NAME_SOURCE = Object.values(ASSET_NAMES).join('|')
 
 /** The name of each kind of asset of a conversation in a text for a
  *  model: the names of `ASSET_NAMES`, and the font, which no job makes. */
 export const ASSET_KIND_NAMES: Readonly<Record<AssetKind, string>> = { ...ASSET_NAMES, font: 'font' }
+
+/** The names of `ASSET_KIND_NAMES` as one regex alternation, with no
+ *  group: the readers of the texts that name a kind of asset of a
+ *  conversation use it. */
+export const ASSET_KIND_NAME_SOURCE = Object.values(ASSET_KIND_NAMES).join('|')
+
+/** The name of the asset kind `kind` with its article, as in "an image"
+ *  and "a font". */
+export function assetKindWithArticle(kind: AssetKind): string {
+  const name = ASSET_KIND_NAMES[kind]
+  return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`
+}
 
 /** The start of the sentence with which a tool result names an image or a
  *  clip that its call made and that Dez put into the reply, as in "Made

@@ -18,7 +18,7 @@ import { INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobT
 import { withoutLocalPaths } from './localPaths'
 import { FIND_MODELS, namedModelTarget, parameterValuesArgument } from './modelArguments'
 import { MODEL_INFO_SIZE_CAP } from './modelInfo'
-import { assetText, unknownInputsProblem, type InputWording } from './toolInputs'
+import { assetText, idsListText, unknownInputsProblem, type InputWording } from './toolInputs'
 import { ToolError, type ToolArguments, type ToolDefinition } from './types'
 
 // The `model_invoke` tool: a model sends one request to a model that the
@@ -192,8 +192,7 @@ const PROMPT_INPUTS: InputWording = { argument: '`prompt`', notDone: 'Dez sent n
 // The error text of a call whose prompt names the fonts `ids` of its
 // conversation: no model takes a font file, so Dez sends none.
 function fontsInPromptText(ids: readonly string[]): string {
-  const fonts = ids.map((id) => `@${id}`).join(', ')
-  return `\`prompt\` names ${ids.length === 1 ? 'the font' : 'the fonts'} ${fonts}, and no model takes a font file. ${PROMPT_INPUTS.notDone} `
+  return `\`prompt\` names ${ids.length === 1 ? 'the font' : 'the fonts'} ${idsListText(ids)}, and no model takes a font file. ${PROMPT_INPUTS.notDone} `
     + 'To tell the model of a font, write its name without the @ (asset_info gives the name, the family, and the style). '
     + 'To show the model its letters, draw a text in it into an image with js_eval (give the font id in `inputs`), and name that image with its @id.'
 }

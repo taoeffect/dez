@@ -15,6 +15,11 @@ export function assetText({ id, kind }: { id: string, kind: AssetKind }): string
   return `the ${ASSET_KIND_NAMES[kind]} @${id}`
 }
 
+/** The ids `ids` as a text writes them: "@a, @b, and @c". */
+export function idsListText(ids: readonly string[]): string {
+  return new Intl.ListFormat('en', { type: 'conjunction' }).format(ids.map((id) => `@${id}`))
+}
+
 /** The words of the tool whose argument names its inputs with `@id`. */
 export interface InputWording {
   /** The argument, as the text names it: `` `prompt` ``. */

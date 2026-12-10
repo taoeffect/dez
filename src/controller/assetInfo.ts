@@ -184,7 +184,7 @@ async function clipCheckLines(input: ClipInput, probed: ProbedClip, checks: read
  *  conversation. A stop of `signal` stops a run of ffprobe or ffmpeg and
  *  rejects with the stop. */
 export async function assetInfoResult(args: ToolArguments, sections: readonly Section[], signal: AbortSignal): Promise<string> {
-  const ids = assetIdsArgument(args, { max: MAX_ASSET_INFO_IDS, notDone: ASSET_INFO_WORDING.notDone, fonts: true })
+  const ids = assetIdsArgument(args, { max: MAX_ASSET_INFO_IDS, notDone: ASSET_INFO_WORDING.notDone, fonts: ASSET_INFO_WORDING.fonts })
   const checks = assetInfoChecks(args)
   const assets = conversationAssets(sections)
   const named = ids.flatMap((id) => assets.found.get(id) ?? [])

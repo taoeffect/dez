@@ -30,7 +30,7 @@ import { SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE } from './appTemp
 import { assetIdWords } from './arguments'
 import { FRAMES_FOLDER_ENDING, isFramesFolderName, sequenceText, type FrameSequence } from './frameSequences'
 import { callDecode, DECODED_TOO_LARGE_TEXT, decodedInputFacts, decodeFailedText, type DecodedClip, type InputDecode } from './inputDecode'
-import { ASSET_KIND_NAMES, ASSET_NAMES, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind } from './jobs'
+import { ASSET_NAMES, assetKindWithArticle, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind } from './jobs'
 import { codeTimedOutText, cutCallsParagraphs, endedOutcome, errorAdvice, failedOutcome, jsEvalCall, namesDenoFlag, openJobLines, returnedOutcome, runResultText, skiaCanvasRefused, textForModel, type JsEvalCall, type JsEvalEndLine, type RunClock, type RunOutcome, type RunSubject } from './jsEval'
 import { clipInput, tellUserConsole, type ClipInput, type KeptFile, type ProgramEnd } from './programRuns'
 import { assetText, unknownAssetsText, type InputWording } from './toolInputs'
@@ -369,8 +369,7 @@ export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: 
     for (const input of knownInputs(ids, assets, { argument: `\`${parameter}\``, notDone })) {
       const { id } = input
       if (input.kind === 'image' || input.kind === 'font' || !kinds.includes(input.kind)) {
-        const name = ASSET_KIND_NAMES[input.kind]
-        throw new ToolError(`@${id} is ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}, and \`${parameter}\` of ${call} takes only ${what.many}. ${form} ${notDone}`)
+        throw new ToolError(`@${id} is ${assetKindWithArticle(input.kind)}, and \`${parameter}\` of ${call} takes only ${what.many}. ${form} ${notDone}`)
       }
       const other = parameterOf.get(id)
       if (other !== undefined) throw new ToolError(`\`${other}\` and \`${parameter}\` name the same clip @${id}. Give each one a different clip. ${notDone}`)

@@ -10,7 +10,7 @@ import type { CallPictureBudget, PictureBudget } from '../streams/pictureBudget'
 import { assetIdsArgument, unknownValuesText } from './arguments'
 import { shortNumber } from './assetFacts'
 import { frameCompareArgs, frameTimeText, SCENE_CUT_FILTER } from './clipAnalysis'
-import { clipReadAdviceText, type InputWording } from './toolInputs'
+import { clipReadAdviceText, idsListText, type InputWording } from './toolInputs'
 import { ToolError, type ToolArguments, type ToolDefinition } from './types'
 import { FFMPEG_FIXED_ARGS } from './videoTool'
 
@@ -228,8 +228,7 @@ export const ASSET_VIEW_WORDING: InputWording = { argument: '`assets`', notDone:
  *  `ids` of the conversation: Dez makes no picture of a font, and a model
  *  that wants to see one draws a text in it. */
 export function fontNotViewedText(ids: readonly string[]): string {
-  const fonts = ids.map((id) => `@${id}`).join(', ')
-  return `\`assets\` names ${ids.length === 1 ? 'the font' : 'the fonts'} ${fonts}, and asset_view shows only images and clips. ${NOT_DONE} `
+  return `\`assets\` names ${ids.length === 1 ? 'the font' : 'the fonts'} ${idsListText(ids)}, and asset_view shows only images and clips. ${NOT_DONE} `
     + 'For the name, the family, the style, and the number of glyphs of a font, call asset_info. '
     + 'To see its letters, draw a text in it into an image with js_eval (give the font id in `inputs`; the help of js_eval tells how a canvas uses it), then view that image.'
 }
@@ -764,11 +763,6 @@ const SMALLER_VIEW_ADVICE: Readonly<Record<AssetViewItem['kind'], string>> = {
 export function pictureCostNote(kind: AssetViewItem['kind'], cost: PictureBudget, left: PictureBudget): string {
   return `No picture: it costs ${tokensAndBytesText(cost)}, and only ${budgetLeftText(left)} are left of the picture budget.`
     + `${SMALLER_VIEW_ADVICE[kind]} ${BUDGET_ADVICE}`
-}
-
-/** The ids `ids` as a text writes them: "@a, @b, and @c". */
-export function idsListText(ids: readonly string[]): string {
-  return new Intl.ListFormat('en', { type: 'conjunction' }).format(ids.map((id) => `@${id}`))
 }
 
 /** The note of the grid of `ids`, whose picture costs `cost`, more than the
