@@ -1388,6 +1388,24 @@ describe('TabJobs', () => {
         expect(changes.at(-1)).toStrictEqual([[], 0])
       })
 
+      it('keeps the batch when a job times out while a job of its code runs', async () => {
+        const read = heldWork()
+        const { id: readId } = jobs.start('model_invoke', read.work, LONG)
+        const run = heldWork()
+        jobs.start('apps', run.work, { timeoutMs: 1000 })
+        run.jobs().start('model_invoke', heldWork().work, LONG)
+        read.finish()
+        await settled()
+        await jobs.wait(running(), { ids: [readId] })
+        expect(changes.at(-1)).toStrictEqual([[2, 3], 1])
+
+        // The time limit stops the job of the code: the job that timed out
+        // is open with its result there, so the batch goes on.
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(changes.at(-1)).toStrictEqual([[2], 1])
+        expect(changes.some(([open]) => open.length === 0)).toBe(false)
+      })
+
       it('goes on with the done count of a restore', async () => {
         const held = heldWork()
         jobs.restore([

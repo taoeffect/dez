@@ -463,11 +463,12 @@ export class TabJobs implements ToolJobs {
    *  records (`StoredJob`) at each change of them: the caller stores them,
    *  so that the next start of Dez finds them (`restore`). `doneJobs`: the
    *  done jobs of the batch (`batch`) that the records leave out, as a
-   *  reader took their results; the records of the ended jobs are the
-   *  other done jobs. `wroteAssets`: the change leaves out a job whose
-   *  assets a wait put into the reply just now (`inReply`), and the
-   *  conversation file holds them only after its next save, so the stored
-   *  record keeps the job until then. */
+   *  reader took their results, or as a wait put their assets into the
+   *  reply (`inReply`); the records of the ended jobs are the other done
+   *  jobs. `wroteAssets`: the change leaves out a job whose assets a wait
+   *  put into the reply just now (`inReply`), and the conversation file
+   *  holds them only after its next save, so the stored record keeps the
+   *  job until then. */
   constructor(
     private readonly onCost: (usd: number | null) => void = () => {},
     private readonly onChange: (jobs: StoredJob[], doneJobs: number, wroteAssets: boolean) => void = () => {},
@@ -858,13 +859,16 @@ export class TabJobs implements ToolJobs {
     job.endedAt = Date.now()
     clearTimeout(job.timer)
     job.queued = false
+    // Before the stops of its inner jobs: each stop tells the open jobs
+    // (`changed`), and a job that timed out is open with its result, so the
+    // batch of the jobs tag must not end there.
+    if (hasJobResult(status) && isNumbered(job)) this.unread.push(job)
     if (status === 'timed out' || !hasJobResult(status)) {
       job.abort.abort()
       for (const inner of this.jobs.values()) {
         if (inner.scope === job.id && inner.status === 'running') this.end(inner, 'stopped')
       }
     }
-    if (hasJobResult(status) && isNumbered(job)) this.unread.push(job)
     if (job.cost !== undefined) this.onCost(job.cost)
     if (isNumbered(job)) this.changed()
     for (const wake of [...this.waits]) wake()
