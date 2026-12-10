@@ -163,7 +163,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `controller/window.ts`, `windowFit.ts`: restore and save the window size and position.
 - `view/app/AppLayout.vue`: layout and bottom bar (`ModelSelector.vue`, `view/thread/UsageLabel.vue`, `view/thread/JobsButton.vue`, `view/thread/SubmitButton.vue`, `view/thread/IncognitoButton.vue`, the Help button).
 - `view/thread/UsageLabel.vue`, `tokenLabel.ts`, `costLabel.ts`, `moneyLimitLabel.ts`: the token count, the cost, and the money limit (with its popup) of the active tab's conversation.
-- `view/thread/JobsButton.vue`, `jobsLabel.ts`: the jobs tag of the bottom bar, shown while the active tab has open jobs, and its popup (the list, cancel one, Cancel All).
+- `view/thread/JobsButton.vue`, `jobsLabel.ts`: the jobs tag of the bottom bar, shown while the active tab has open jobs (a progress wheel, and the done and running jobs of the batch), and its popup (the list, cancel one, Cancel All).
 - `view/composables/useActiveContextSize.ts`: the one view read of the context size; never read it in a `computed`.
 - `view/model-selector/`: `ModelPicker.vue` (a virtual list), `ModelOutputFilter.vue`, `ProviderSettingsPopup.vue` (toggles and "Model Parameters" of the active model), `pickerResize.ts` and `PickerHandles.vue` (the resize of the picker and of the settings panel of the bottom bar).
 - `view/history/HistoryPanel.vue`: saved conversations.

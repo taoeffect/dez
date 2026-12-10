@@ -14,13 +14,27 @@ function job(fields: Partial<StoredJob>): StoredJob {
 }
 
 describe('the jobs tag', () => {
-  it('counts the jobs, and tells which run and which wait for a reply', () => {
-    const running = job({ startedAt: 0 })
-    const ended = job({ startedAt: 0, endedAt: 5000, status: 'finished' })
-    expect(jobsTagTexts([running])).toMatchObject({ text: '1 job', running: true })
-    expect(jobsTagTexts([running])).toHaveProperty('tooltip', expect.stringMatching(/^Open jobs of this tab: 1 running\.\n/))
-    expect(jobsTagTexts([running, ended, ended])).toHaveProperty('tooltip', expect.stringMatching(/: 1 running, 2 waiting for a reply\./))
-    expect(jobsTagTexts([ended, ended])).toMatchObject({ text: '2 jobs', running: false })
+  const running = job({ startedAt: 0 })
+  const ended = job({ startedAt: 0, endedAt: 5000, status: 'finished' })
+
+  it('tells only the running jobs before any is done, with an empty wheel', () => {
+    const tag = jobsTagTexts([running, running], 0)
+    expect(tag).toMatchObject({ text: '2 running', running: true, doneFraction: 0 })
+    expect(tag.tooltip).toBe('0 of 2 jobs done.\nOpen jobs of this tab: 2 running.\nClick to see them, or to cancel them.')
+  })
+
+  // A job whose result waits for a reply is done, and so is a job whose
+  // result a reply took (`doneJobs`).
+  it('counts the ended open jobs and the done jobs that left the list as done', () => {
+    const tag = jobsTagTexts([running, ended], 2)
+    expect(tag).toMatchObject({ text: '3 done · 1 running', running: true, doneFraction: 0.75 })
+    expect(tag.tooltip).toMatch(/^3 of 4 jobs done\.\nOpen jobs of this tab: 1 running, 1 waiting for a reply\.\n/)
+  })
+
+  it('fills the wheel, with no hole, when no job runs', () => {
+    expect(jobsTagTexts([ended, ended], 0)).toMatchObject({ text: '2 done', running: false, doneFraction: 1 })
+    expect(jobsTagTexts([ended], 4).tooltip).toMatch(/^5 of 5 jobs done\.\nOpen jobs of this tab: 1 waiting for a reply\.\n/)
+    expect(jobsTagTexts([running], 0).tooltip).toMatch(/^0 of 1 job done\./)
   })
 })
 

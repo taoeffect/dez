@@ -5,9 +5,17 @@ import { useTabPopup } from '../composables/useTabPopup'
 import { useModelState } from '../modelState'
 import { CANCEL_ALL_JOBS_QUESTION, jobRowTexts, jobsTagTexts } from './jobsLabel'
 
-const { activeTabId, activeTabOpenJobs, modelDisplayNames } = useModelState()
+const { activeTabId, activeTabJobs, modelDisplayNames } = useModelState()
 
-const tag = computed(() => jobsTagTexts(activeTabOpenJobs.value))
+const openJobs = computed(() => activeTabJobs.value.jobs)
+const tag = computed(() => jobsTagTexts(openJobs.value, activeTabJobs.value.doneJobs))
+
+// The ring of the progress wheel, in the 10 × 10 box of its SVG: with its
+// stroke of 2.5, it fills the box, and its hole is 5 wide. The arc is one
+// dash of the ring's stroke, as long as the done part of the ring.
+const WHEEL_RADIUS = 3.75
+const WHEEL_LENGTH = 2 * Math.PI * WHEEL_RADIUS
+const arcDash = computed(() => `${tag.value.doneFraction * WHEEL_LENGTH} ${WHEEL_LENGTH}`)
 
 // The popup of the jobs. It cancels the jobs of the tab that was active
 // when it opened (`popupTabId`, null while it is closed), and closes when
@@ -21,7 +29,7 @@ const popupTabId = ref<string | null>(null)
 const now = ref(0)
 let ticker: ReturnType<typeof setInterval> | undefined
 
-const rows = computed(() => activeTabOpenJobs.value.map((job) => jobRowTexts(job, now.value, modelDisplayNames.value)))
+const rows = computed(() => openJobs.value.map((job) => jobRowTexts(job, now.value, modelDisplayNames.value)))
 
 function openPopup(): void {
   popupTabId.value = activeTabId.value
@@ -56,7 +64,7 @@ async function cancelAll(): Promise<void> {
 
 useTabPopup({ area: areaEl, tabId: popupTabId, close: closePopup })
 
-watch(() => activeTabOpenJobs.value.length === 0, (none) => {
+watch(() => openJobs.value.length === 0, (none) => {
   if (none && popupTabId.value) closePopup()
 })
 
@@ -66,20 +74,28 @@ onUnmounted(() => clearInterval(ticker))
 <template>
   <!-- Only while the active tab has open jobs. The popup is next to the tag,
        out of any box that cuts its content. -->
-  <div v-if="activeTabOpenJobs.length > 0" ref="areaEl" class="jobs-area">
+  <div v-if="openJobs.length > 0" ref="areaEl" class="jobs-area">
     <!-- `mousedown.prevent` (here and on each button of the popup) keeps the
          focus and the caret where they are. -->
     <button
       type="button"
       class="jobs-tag"
-      :class="{ 'jobs-tag--running': tag.running }"
       :title="tag.tooltip"
       aria-haspopup="dialog"
       :aria-expanded="popupTabId !== null"
       @mousedown.prevent
       @click="togglePopup"
     >
-      <span class="jobs-tag__dot" aria-hidden="true" />
+      <!-- The progress wheel. The done jobs fill it clockwise from 12
+           o'clock: a ring with a hole while a job runs, a disc when none
+           runs. -->
+      <svg class="jobs-tag__wheel" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+        <template v-if="tag.running">
+          <circle class="jobs-tag__track" cx="5" cy="5" :r="WHEEL_RADIUS" />
+          <circle class="jobs-tag__arc" cx="5" cy="5" :r="WHEEL_RADIUS" transform="rotate(-90 5 5)" :style="{ strokeDasharray: arcDash }" />
+        </template>
+        <circle v-else class="jobs-tag__disc" cx="5" cy="5" r="5" />
+      </svg>
       <span>{{ tag.text }}</span>
     </button>
     <div v-if="popupTabId" class="jobs-popup" role="dialog" aria-label="Open jobs">
@@ -138,7 +154,7 @@ onUnmounted(() => clearInterval(ticker))
 }
 
 /* A rounded tag, with the border and the font of Submit (SubmitButton.vue)
-   next to it. The dot has the accent color while a job runs. */
+   next to it. */
 .jobs-tag {
   display: inline-flex;
   align-items: center;
@@ -165,15 +181,28 @@ onUnmounted(() => clearInterval(ticker))
   border-color: var(--color-muted);
 }
 
-.jobs-tag__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-muted);
+.jobs-tag__wheel {
+  flex-shrink: 0;
 }
 
-.jobs-tag--running .jobs-tag__dot {
-  background: var(--color-accent);
+/* The track is a faint accent color, so the wheel shows with no job done. */
+.jobs-tag__track,
+.jobs-tag__arc {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.jobs-tag__track {
+  stroke: color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.jobs-tag__arc {
+  stroke: var(--color-accent);
+  transition: stroke-dasharray 0.3s;
+}
+
+.jobs-tag__disc {
+  fill: var(--color-accent);
 }
 
 /* Over the right end of the bar, with the look of the money limit popup

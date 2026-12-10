@@ -8,7 +8,7 @@ import { filesIn, workDir } from './harness/fixtures'
 import { startedJob, waitCall } from './harness/jobs'
 import { evalCall, expectReplyEnd } from './harness/jsEval'
 import { startMockProviderApp, takeRequest, type MockProviderApp } from './harness/mockProviderApp'
-import { mockChatPath, sendToolCalls, type HeldRequest, type MockProvider } from './harness/mockServer'
+import { mockChatPath, openAiToolCall, sendToolCalls, type HeldRequest, type MockProvider } from './harness/mockServer'
 import { processExists, runningProgram } from './harness/processes'
 import type { E2EBrowser } from './harness/session'
 import { activeTabId, editorDoc, endedReply, focusedArea, focusEditor, newTab, sbpCall, setCaret, submit } from './harness/thread'
@@ -21,9 +21,10 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 //
 // - A Stop of the reply hands its jobs on to the next reply of the tab.
 //   While the active tab has open jobs, the jobs tag of the bottom bar
-//   shows how many, and its popup lists them, each with a cancel. One
-//   cancel asks nothing; Cancel All asks first. A panel over the popup gets
-//   Escape first.
+//   shows how many jobs of the batch are done and how many run, with a
+//   wheel that fills as they end, and its popup lists the open ones, each
+//   with a cancel. One cancel asks nothing; Cancel All asks first. A panel
+//   over the popup gets Escape first.
 // - An edit of the user that takes out the start of an open job (the block
 //   of its call) asks whether to cancel the job, with the focus on Keep:
 //   the next key of a user who still types keeps the job. A job that the
@@ -66,6 +67,19 @@ describe('open jobs', () => {
 
   // The text of the jobs tag; null while it does not show.
   const tagText = (): Promise<string | null> => browser.execute(() => document.querySelector('.jobs-tag')?.textContent?.trim() ?? null)
+
+  // The progress wheel of the jobs tag: whether it is a ring with a hole
+  // (a job runs), and its filled part, to two decimals; null while the tag
+  // does not show. The dash of the arc comes from its style: the value
+  // that its transition goes to.
+  const tagWheel = (): Promise<{ hole: boolean, filled: number } | null> => browser.execute(() => {
+    const wheel = document.querySelector('.jobs-tag__wheel')
+    if (!wheel) return null
+    const arc = wheel.querySelector<SVGCircleElement>('.jobs-tag__arc')
+    if (!arc) return { hole: false, filled: wheel.querySelector('.jobs-tag__disc') ? 1 : 0 }
+    const [dash, length] = arc.style.strokeDasharray.split(/[\s,]+/).map((value) => parseFloat(value))
+    return { hole: true, filled: Math.round(dash / length * 100) / 100 }
+  })
 
   // The rows of the jobs popup, in order; null while it is closed.
   const jobRows = (): Promise<JobRow[] | null> => browser.execute(() => {
@@ -131,7 +145,9 @@ describe('open jobs', () => {
       { id: 'call_done', code: DONE_CODE },
       { id: 'call_fail', code: FAIL_CODE },
     ])
-    await waitForValue(browser, 'the jobs tag', tagText, '3 jobs')
+    // Two of the three jobs end soon after the start: they are done.
+    await waitForValue(browser, 'the jobs tag once two jobs ended', tagText, '2 done · 1 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.67 })
     await pointerClick(browser, '.jobs-tag')
     const row = (at: number, code: string, state: string, status: string): JobRow => ({ id: jobIds[at], state, title: `Job ${at + 1}`, tool: 'js_eval', label: jobCallLabel(code), status })
     const longRow = row(0, LONG_CODE, 'running', 'Running')
@@ -146,7 +162,9 @@ describe('open jobs', () => {
 
     await pointerClick(browser, `.jobs-popup__job[data-job-id="${jobIds[1]}"] .jobs-popup__cancel`)
     await waitForValue(browser, 'the rows after one cancel', jobRows, [longRow, failedRow])
-    expect(await tagText()).toBe('2 jobs')
+    // The cancelled job leaves the batch: it is not done.
+    expect(await tagText()).toBe('1 done · 1 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.5 })
     expect(await promptMessage(browser)).toBeNull()
 
     // Settings, History, and Help, which a key opens over the popup, take
@@ -194,7 +212,7 @@ describe('open jobs', () => {
       { id: 'call_a', code: LONG_CODE, more: LONG_LIMIT },
       { id: 'call_b', code: LONG_CODE, more: LONG_LIMIT },
     ])
-    await waitForValue(browser, 'the jobs tag', tagText, '2 jobs')
+    await waitForValue(browser, 'the jobs tag', tagText, '2 running')
     const startOf = (callId: string, doc: string): number => doc.indexOf(`<dez:tool id="${callId}"`)
 
     // The edit takes out the lines of the first block.
@@ -208,7 +226,7 @@ describe('open jobs', () => {
     await waitForValue(browser, 'the focus on Keep Job', () => browser.execute(() => document.activeElement?.textContent?.trim() ?? null), first.cancelLabel)
     await typeKeys(browser, ' ')
     await waitForValue(browser, 'no question after Keep Job', () => promptMessage(browser), null)
-    expect(await tagText()).toBe('2 jobs')
+    expect(await tagText()).toBe('2 running')
 
     await sbpCall(browser, 'dez.editor/runKeyBinding', 'undo', 'undo')
     await waitForValue(browser, 'the block after undo', async () => startOf('call_a', await editorDoc(browser)) >= 0, true)
@@ -225,7 +243,7 @@ describe('open jobs', () => {
     const second = goneJobsQuestion([{ number: 2, tool: 'js_eval' }])
     await waitForValue(browser, 'the question of job 2', () => promptMessage(browser), second.message)
     await pointerClick(browser, '.confirm-btn--confirm')
-    await waitForValue(browser, 'the jobs tag after Cancel Job', tagText, '1 job')
+    await waitForValue(browser, 'the jobs tag after Cancel Job', tagText, '1 running')
     await waitForValue(browser, 'run folders after Cancel Job', async () => (await filesIn(workRoot)).length, 1)
 
     // An edit that takes out no start asks nothing.
@@ -238,6 +256,33 @@ describe('open jobs', () => {
     await sbpCall(browser, 'dez.stream/cancelJobs', tabId, 'all')
     await waitForValue(browser, 'the jobs tag at the end', tagText, null)
     await waitForValue(browser, 'run folders at the end', () => filesIn(workRoot), [])
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('fills the wheel of the jobs tag as the jobs of the batch end, and keeps the done count when a reply gets a result', async () => {
+    await submit(browser, 'Run two.')
+    const first = await chatRequest()
+    sendToolCalls(first.reply, [evalCall('call_done', DONE_CODE), evalCall('call_fail', FAIL_CODE)])
+    const second = await chatRequest()
+    const doneJob = startedJob(second, 'call_done')
+    // With no job that runs, the wheel is a full disc.
+    await waitForValue(browser, 'the jobs tag once both jobs ended', tagText, '2 done')
+    expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
+
+    // A wait for one job gets its result: the job leaves the open jobs, but
+    // not the done count.
+    await pointerClick(browser, '.jobs-tag')
+    sendToolCalls(second.reply, [openAiToolCall('call_wait', 'jobs_wait', { jobs: doneJob })])
+    const third = await chatRequest()
+    await waitForValue(browser, 'the open job after the wait', async () => (await jobRows())?.map(({ title }) => title) ?? null, ['Job 2'])
+    expect(await tagText()).toBe('2 done')
+    expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
+
+    // The last result empties the list, and the tag goes.
+    sendToolCalls(third.reply, [waitCall('call_wait_rest')])
+    const fourth = await chatRequest()
+    await waitForValue(browser, 'the jobs tag after the last wait', tagText, null)
+    await expectReplyEnd(setup, CALLER, fourth)
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 

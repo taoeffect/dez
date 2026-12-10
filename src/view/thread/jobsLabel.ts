@@ -5,27 +5,39 @@ import { countOf } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
 
-/** The texts of the jobs tag of the bottom bar (`JobsButton.vue`): `1 job`
- *  or `3 jobs`, its tooltip, and whether a job runs (the look of its dot). */
+/** The texts of the jobs tag of the bottom bar (`JobsButton.vue`), and the
+ *  numbers of its progress wheel. */
 export interface JobsTagTexts {
+  /** `3 running`, `2 done · 3 running`, or `5 done`. */
   text: string
   tooltip: string
+  /** A job runs: the wheel is a ring, with a hole in its center. */
   running: boolean
+  /** The filled part of the wheel, from 0 to 1: the done jobs, of the done
+   *  and the running ones. */
+  doneFraction: number
 }
 
-/** The jobs tag of a tab with the open jobs `jobs` (at least one). A job
- *  with no `endedAt` runs; any other one ended, and its result waits for a
- *  reply of the tab. */
-export function jobsTagTexts(jobs: readonly StoredJob[]): JobsTagTexts {
+/** The jobs tag of a tab with the open jobs `jobs` (at least one), and
+ *  `doneJobs` done jobs of its batch that left them
+ *  (`ConversationJobs.doneJobs`). A job with no `endedAt` runs; any other
+ *  one ended, and its result waits for a reply of the tab, so it is done
+ *  too. */
+export function jobsTagTexts(jobs: readonly StoredJob[], doneJobs: number): JobsTagTexts {
   const running = jobs.filter((job) => job.endedAt === undefined).length
+  const waiting = jobs.length - running
+  const done = doneJobs + waiting
+  const total = done + running
+  const counts = [done > 0 && `${done} done`, running > 0 && `${running} running`].filter(Boolean)
   const parts = [
     running > 0 && `${running} running`,
-    running < jobs.length && `${jobs.length - running} waiting for a reply`,
+    waiting > 0 && `${waiting} waiting for a reply`,
   ].filter(Boolean)
   return {
-    text: countOf(jobs.length, 'job'),
-    tooltip: `Open jobs of this tab: ${parts.join(', ')}.\nClick to see them, or to cancel them.`,
+    text: counts.join(' · '),
+    tooltip: `${done} of ${countOf(total, 'job')} done.\nOpen jobs of this tab: ${parts.join(', ')}.\nClick to see them, or to cancel them.`,
     running: running > 0,
+    doneFraction: done / total,
   }
 }
 
