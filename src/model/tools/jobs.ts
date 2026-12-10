@@ -459,7 +459,7 @@ function wordList(words: readonly string[]): string {
  *      Made the image @c.
  *      </job>
  *      <job id="j-ab12" number="1" tool="video" status="finished" duration="3 minutes" earlier-reply="yes" call="Cut the intro">
- *      Made the clip @d.
+ *      Made the video clip @d.
  *      </job>
  *
  *  `results` is empty when no job runs and no result waits

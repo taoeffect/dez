@@ -1015,13 +1015,13 @@ describe('dez.model/tabs/compact', () => {
   // The compaction takes the place of the sections up to the reply only.
   it('keeps the sections of the tab after the reply as they are at the swap', () => {
     const tab = conversation()
-    const typed = section('u3', 'user', 'Typed while the request ran')
-    sbp('dez.model/tabs/replaceSections', tab.id, [...tabNow(tab.id).sections, typed])
+    const after = section('u3', 'user', 'After the reply')
+    sbp('dez.model/tabs/replaceSections', tab.id, [...tabNow(tab.id).sections, after])
 
     // The result holds that section as it was at the start of the request.
     expect(compact(tab.id, [...compacted(), section('u3', 'user', '')], 1000)).toBe(true)
 
-    expect(tabNow(tab.id).sections).toStrictEqual([...compacted(), typed])
+    expect(tabNow(tab.id).sections).toStrictEqual([...compacted(), after])
   })
 
   // The notes hold each prompt pill of the first message as its body, with

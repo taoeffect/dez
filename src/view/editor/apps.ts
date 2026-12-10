@@ -386,9 +386,9 @@ export function showAppDeleted(view: EditorView | null, name: string): void {
  *  the user. While a reply runs (`replyLocked`), before or after the
  *  prompt, nothing is deleted, and a toast tells the user; before the
  *  prompt, its title follows what the card shows (`knownAppFacts`). A
- *  failed delete (the controller has shown a toast) keeps the
- *  tag. If the tag goes while the folder is being deleted, its text stays,
- *  and its card tells that the app is gone. */
+ *  failed delete (the controller has shown a toast) keeps the tag. If the
+ *  tag goes while the folder is being deleted, its text stays, and its
+ *  card tells that the app is gone. */
 export async function deleteApp(view: EditorView, from: number): Promise<void> {
   const tag = renderedApps(view.state).find((app) => app.from === from)
   if (!tag) return

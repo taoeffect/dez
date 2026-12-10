@@ -1259,7 +1259,7 @@ describe('dez.stream/start tool loop', () => {
     })
   })
 
-  it('ends the reply as a stop when the user deletes the running blocks', async () => {
+  it('ends the reply as a stop when its running blocks are gone', async () => {
     providerInfos = async () => {
       runs++
       sbp('dez.model/tabs/replaceSections', activeTab().id, [
@@ -1285,10 +1285,10 @@ describe('dez.stream/start tool loop', () => {
     expect(alerts).toStrictEqual([])
   })
 
-  // The blocks of a round get a new text when each call ends: a user change
-  // of the group between two calls ends the round, as a delete during a
-  // call does.
-  it('runs no later call of the round when the user deletes the blocks after a call ended', async () => {
+  // The blocks of a round get a new text when each call ends: a change of
+  // the group between two calls ends the round, as a change during a call
+  // does.
+  it('runs no later call of the round when the blocks are gone after a call ended', async () => {
     providerInfos = async () => {
       runs++
       if (runs === 2) {
@@ -2013,7 +2013,7 @@ describe('dez.stream/start media round', () => {
 
   it.each([
     ['the user stops the reply', () => sbp('dez.stream/stop', activeTab().id)],
-    ['the user merges the section into the one before', () => sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))],
+    ['the section is gone', () => sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))],
   ])('deletes the saved images when %s during the save', async (_case, during) => {
     saveImage = async (_mediaType, options) => {
       saves.push(options)
@@ -2484,13 +2484,13 @@ describe('dez.stream/start media round', () => {
     })
   })
 
-  // A clip can take minutes, and a tag counts only as a whole line.
-  it.each(['My note', 'My note\n', 'My note\n\n'])('puts the tag in a paragraph of its own after %j, which the user typed during the request', async (typed) => {
+  // A tag counts only as a whole line.
+  it.each(['My note', 'My note\n', 'My note\n\n'])('puts the tag in a paragraph of its own after the text %j of the section', async (text) => {
     useRequest('tts')
     generateMedia = async () => {
       const tab = activeTab()
       sbp('dez.model/tabs/replaceSections', tab.id, tab.sections.map((section, index) =>
-        index === tab.sections.length - 1 ? { ...section, content: [{ kind: 'text', text: typed }] } : section))
+        index === tab.sections.length - 1 ? { ...section, content: [{ kind: 'text', text }] } : section))
       return { media: [], clips: [speech] }
     }
 
@@ -2501,7 +2501,7 @@ describe('dez.stream/start media round', () => {
 
   it.each([
     ['the user stops the request', () => sbp('dez.stream/stop', activeTab().id)],
-    ['the user merges the section into the one before', () => sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))],
+    ['the section is gone', () => sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))],
   ])('deletes the temp copy of a clip that gets no tag, and no other file, when %s', async (_case, during) => {
     useRequest('video')
     generateMedia = async () => {
@@ -2780,7 +2780,7 @@ describe('dez.stream/start images of a chat reply', () => {
 
   it.each([
     ['the user stops the reply', () => sbp('dez.stream/stop', activeTab().id)],
-    ['the user merges the section into the one before', () => sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))],
+    ['the section is gone', () => sbp('dez.model/tabs/replaceSections', activeTab().id, activeTab().sections.slice(0, -1))],
   ])('deletes the saved image and writes no reference when %s during the save', async (_case, during) => {
     saveImage = async () => {
       await during()
@@ -3244,7 +3244,7 @@ describe('dez.stream/start pictures that a tool shows', () => {
   // Each call writes its final block, with its copies, when it ends. A
   // later failed write of the group, or a stop, leaves that block in the
   // text, so its copies stay.
-  describe('when the user deletes the running block of the second call while it saves its copy', () => {
+  describe('when the running block of the second call is gone while it saves its copy', () => {
     const deleteRunningBlock = (id: string) => {
       const [user, agent] = activeTab().sections
       const text = sectionVisibleText(agent)
@@ -3749,9 +3749,9 @@ describe('dez.stream/start jobs', () => {
     expect(toasts).toStrictEqual([])
   })
 
-  // The user merges the reply's section into the one before while the
-  // model waits, then stops the reply: the section took no asset, so the
-  // file stays for the next reply (`JobAssetWriter`).
+  // The reply's section is gone while the model waits, then a stop ends the
+  // reply: the section took no asset, so the file stays for the next reply
+  // (`JobAssetWriter`).
   it('keeps the asset of a job that ends while the reply\'s section is gone, and the next reply writes it after a stop', async () => {
     replyRounds([
       async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1'), invokeCall('c2', FILMER)] }),
@@ -4019,7 +4019,7 @@ describe('dez.stream/start jobs', () => {
 
   // With no calls to send back, the reply cannot go on, so it ends as a stop
   // does. The jobs that it carried from a stopped reply go on too.
-  it('hands the jobs of a reply on to the next reply when the user deletes its running blocks', async () => {
+  it('hands the jobs of a reply on to the next reply when its running blocks are gone', async () => {
     replyRounds([
       ...stoppedRounds(invokeCall('c1')),
       async (input) => ({ requestId: input.requestId as string, toolCalls: [{ ...geminiCall, id: 'c3' }] }),

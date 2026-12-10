@@ -8,9 +8,12 @@ import type { ConversationJobs, StoredJob } from '../model/persistence/types'
 import '../model/state/index'
 import { startSaveErrorToasts, stopSaveErrorToasts } from './tabs'
 
-// The work folder of a conversation goes with the conversation, in both
-// delete paths of a conversation. The rules of the tabs themselves have
-// their own tests (model/state/index.test.ts).
+// The tab workflows of controller/tabs.ts: the delete of a conversation
+// (from History, and Delete… of the tab menu) and the close of an empty
+// tab, each with the work folder of the conversation; Reveal in File
+// Manager of the tab menu; Close Tab (a panel first, and the save before
+// the close); and the error toasts of the conversation saves. The rules of
+// the tabs themselves have their own tests (model/state/index.test.ts).
 
 // What the stubs saw, in order: the stop of the reply of a tab (and of its
 // jobs), the write and the delete of a conversation file, the delete of a

@@ -300,9 +300,9 @@ export interface CompactionAssetsInput {
   fileInputs: ReadonlySet<string>
   /** The ids of the agent sections of the replies that took the jobs of
    *  the reply that runs (`TabJobs.replySections`, controller/jobs.ts):
-   *  the replies that the user cut before it (a stop, a delete of their
-   *  running blocks), and the reply that runs. Their work counts as the
-   *  work of the reply that runs. */
+   *  the replies that were cut before it (a stop, a new reply in their
+   *  place), and the reply that runs. Their work counts as the work of
+   *  the reply that runs. */
   replySections: readonly string[]
 }
 

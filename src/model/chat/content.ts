@@ -136,10 +136,10 @@ export function appendStreamingText(section: Section, token: string): void {
 
 /** Replace the last copy of `tail` in a section's text nodes with `text`,
  *  mutating in place for Vue reactivity. The stream controller replaces the
- *  tool blocks of a round that it appended (`dez.stream/start`). The user
- *  can type in a streaming section, also after those blocks, so the copy is
- *  the section's end only most of the time. Returns false when no text node
- *  holds `tail` (the user deleted it). */
+ *  tool blocks of a round that it appended (`dez.stream/start`). Dez can
+ *  write after those blocks while their calls run (a tool's image or clip
+ *  goes at the section end), so the copy is the section's end only most of
+ *  the time. Returns false when no text node holds `tail`. */
 export function replaceStreamingTail(section: Section, tail: string, text: string): boolean {
   for (let index = section.content.length - 1; index >= 0; index--) {
     const node = section.content[index]

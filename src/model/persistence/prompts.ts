@@ -30,10 +30,11 @@ export function parsePromptsJson(content: string): PromptData[] {
 }
 
 // A hand-edited file, or one of an older Dez, can hold a name that breaks
-// the prompt name rule (promptNames.ts): it loses its bad characters. A name
-// that is then empty, or that another prompt has, gets a number, so that each
-// prompt has a name that the prompt manager would take (one, and unique). A
-// name that keeps the rule never changes.
+// the prompt name rule (promptNames.ts): it loses its bad characters. A
+// cleaned name that is then empty, or that another prompt has, gets a
+// number. A name that keeps the rule never changes, also when another
+// prompt has the same name: the prompt manager refuses that name at the
+// next save of either prompt.
 function withRuleNames(prompts: PromptData[]): PromptData[] {
   const taken = new Set(prompts.map((prompt) => prompt.name).filter(isPromptName))
   return prompts.map((prompt) => {

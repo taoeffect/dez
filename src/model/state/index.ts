@@ -978,7 +978,7 @@ export default sbp('sbp/selectors/register', {
   // counted no request yet.
   //
   // False, with no change, for a missing tab, and for a tab that no longer
-  // holds the reply's section (the user merged it into the one before).
+  // holds the reply's section.
   'dez.model/tabs/compact' (tabId: string, { sections, replySectionId, tokens, model }: { sections: readonly Section[], replySectionId: string, tokens: number, model: ModelRef }): boolean {
     const tab = useTabStore().tabs.find((candidate) => candidate.id === tabId)
     const isReply = (section: Section) => section.id === replySectionId

@@ -240,9 +240,8 @@ describe('TabJobs', () => {
       expect([cut.written, next.written]).toStrictEqual([[firstId], [secondId]])
     })
 
-    // The reply's section is gone while the model waits (the user merged it
-    // into the one before), and a stop then cuts the wait: the next reply
-    // must still get the assets.
+    // The reply's section is gone while the model waits, and a stop then
+    // cuts the wait: the next reply must still get the assets.
     it('keeps no record of a job whose assets the writer did not take (null), so a later wait writes them', async () => {
       const first = heldWork()
       const second = heldWork()

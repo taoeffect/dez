@@ -491,8 +491,8 @@ async function saveClip(view: EditorView, root: HTMLElement, place: AssetPlace, 
  *  When the tag is gone after the prompt (see `followClip`), no file is
  *  deleted, and a toast tells the user. While a reply runs
  *  (`replyLocked`), before or after the prompt, nothing is deleted, and a
- *  toast tells the user. A failed delete (the controller has
- *  shown a toast) keeps the tag. */
+ *  toast tells the user. A failed delete (the controller has shown a
+ *  toast) keeps the tag. */
 export async function deleteSavedClip(view: EditorView, root: HTMLElement, place: AssetPlace, clip: MediaTagData): Promise<void> {
   const { src } = clip
   if (src === null || busyClips.has(src)) return

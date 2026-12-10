@@ -248,10 +248,10 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   providerJob?: StoredProviderJob
   // What a wait of the model put into the reply of its assets
   // (`EndedJob.written`); null until a writer took them. A text names these
-  // files, so no discard of an unread result deletes them (`stopAll`). A
-  // job with an asset in the reply (`inReply`) is no open job for the user:
-  // it leaves the record (`changed`), and no cancel of the user takes its
-  // result (`discard`), which the wait gives at its end.
+  // files, so no discard of an unread result deletes them (`stopAll`,
+  // `discard`). A job with an asset in the reply (`inReply`) is no open job
+  // for the user: it leaves the record (`changed`), and no cancel of the
+  // user takes its result (`discard`), which the wait gives at its end.
   written: WrittenJobAsset[] | null
   // The agent section of the reply that held the jobs at the start of the
   // job (`take`); for a job of the code of a script run, that of its run,
@@ -521,10 +521,9 @@ export class TabJobs implements ToolJobs {
   }
 
   /** The ids of the agent sections of the replies that took these jobs:
-   *  the replies that the user cut (a stop, a delete of their running
-   *  blocks), and the reply that holds them now. A
-   *  compaction counts their work as the work of the reply that runs
-   *  (`CompactionInput.replySections`). */
+   *  the replies that were cut (a stop, a new reply in their place), and
+   *  the reply that holds them now. A compaction counts their work as the
+   *  work of the reply that runs (`CompactionInput.replySections`). */
   get replySections(): readonly string[] {
     return this.sections
   }

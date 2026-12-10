@@ -187,11 +187,11 @@ interface ReplyRuntime {
   afterAsset: boolean
   // The jobs of the tab (jobs.ts) that a chat reply took at its start
   // (`takeJobs`): the jobs that its tools start, and the jobs of the
-  // replies before it that the user cut. They outlive their tool round. A
-  // cut (a stop, a new reply in its place, a delete of the running blocks)
-  // hands them on (`handOverJobs`), and the end of a reply that ended on
-  // its own ends them (`stopAll`). Null for a media reply: it runs no tool,
-  // so it leaves the jobs with the tab.
+  // replies before it that were cut. They outlive their tool round. A cut
+  // (a stop, a new reply in its place) hands them on (`handOverJobs`), and
+  // the end of a reply that ended on its own ends them (`stopAll`). Null
+  // for a media reply: it runs no tool, so it leaves the jobs with the
+  // tab.
   jobs: TakenJobs | null
   // How many bytes a request sends for each image of the messages before
   // the reply, by path: the bytes that they take of the picture budget
@@ -775,9 +775,9 @@ async function writeReplyImage(tabId: string, reply: ReplyRuntime, image: Genera
     return
   }
 
-  // While the file was saved, the reply could end, or the user could merge
-  // its section into the one before. A file that no reference names is
-  // deleted; images/delete logs and shows its own failures.
+  // While the file was saved, the reply could end. A file that no
+  // reference names is deleted; images/delete logs and shows its own
+  // failures.
   const current = replyIsCurrent(tabId, reply)
   // Text that the escaper holds is answer text from before the image. The
   // reference itself is not model text, so it gets no escape.
@@ -1645,8 +1645,7 @@ export default sbp('sbp/selectors/register', {
       if (reply.mediaJobId !== null) clearMediaReply(args.conversationId, reply.mediaJobId)
       // A reply that ended on its own ends its jobs: nothing could take
       // their results. A reply that was cut (a stop, a new reply in its
-      // place, a delete of its running blocks) handed them on (its lease
-      // aborted).
+      // place) handed them on (its lease aborted).
       if (reply.jobs && !reply.jobs.lease.aborted) reply.jobs.tabJobs.stopAll()
       if (repliesByTab.get(args.tabId) === reply) repliesByTab.delete(args.tabId)
     }

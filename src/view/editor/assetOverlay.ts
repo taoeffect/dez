@@ -262,13 +262,12 @@ export interface AssetTrash<T extends DocRange> {
  *  (`followShownRange`). When the asset is gone after the prompt, no file
  *  is deleted, and a toast tells the user. While a reply runs
  *  (`replyLocked`), before or after the prompt, nothing is deleted, and a
- *  toast tells the user. A failed file delete keeps the
- *  text. If the text goes while its file is being deleted, the text stays,
- *  and its asset shows that its file is not found. The removal is not in
- *  the undo history: the file is gone, so an undo could only bring back
- *  an asset with no file. The prompt of a linked file says that the file
- *  stays, and the removal of its text is a normal edit that an undo takes
- *  back. */
+ *  toast tells the user. A failed file delete keeps the text. If the text
+ *  goes while its file is being deleted, the text stays, and its asset
+ *  shows that its file is not found. The removal is not in the undo
+ *  history: the file is gone, so an undo could only bring back an asset
+ *  with no file. The prompt of a linked file says that the file stays, and
+ *  the removal of its text is a normal edit that an undo takes back. */
 export async function trashAsset<T extends DocRange>(view: EditorView, asset: T, trash: AssetTrash<T>): Promise<void> {
   const { kind, deleteFile } = trash
   const linked = deleteFile === null
