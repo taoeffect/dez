@@ -460,24 +460,23 @@ function receiveToken(tabId: string, sectionId: string, token: string): void {
 // line takes the place of the line breaks that the text starts with, and a
 // text of only line breaks is dropped, so a reply never ends with an empty
 // paragraph. A clip's tag needs it: a tag counts only as a whole line
-// (mediaTags.ts). True when it wrote text.
-function writeModelText(tabId: string, reply: ReplyRuntime, text: string): boolean {
+// (mediaTags.ts).
+function writeModelText(tabId: string, reply: ReplyRuntime, text: string): void {
   let written = text
   if (reply.afterAsset) {
     const rest = text.replace(/^\n+/, '')
     written = rest === '' ? '' : `\n\n${rest}`
   }
-  if (written === '' || !streamWritesSection(tabId, reply.sectionId)) return false
+  if (written === '' || !streamWritesSection(tabId, reply.sectionId)) return
   reply.afterAsset = false
   receiveToken(tabId, reply.sectionId, written)
-  return true
 }
 
 // Writes the answer text that the reply's escaper still holds back. Call it
 // at a round end and before the reply ends, while the stream session still
-// writes the section. True when it wrote text.
-function flushModelText(tabId: string, reply: ReplyRuntime): boolean {
-  return writeModelText(tabId, reply, reply.escaper.flush())
+// writes the section.
+function flushModelText(tabId: string, reply: ReplyRuntime): void {
+  writeModelText(tabId, reply, reply.escaper.flush())
 }
 
 // `change` updates the thinking of the streaming section in the store; the
