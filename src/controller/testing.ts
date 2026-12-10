@@ -6,6 +6,7 @@ import { appManifestText, type AppKind } from '../model/tools/appManifest'
 import type { JsEvalLine } from '../model/tools/jsEval'
 import { CONVERSATION_ID, protocolLine } from '../model/tools/testing'
 import { ToolError, type ToolRunResult } from '../model/tools/types'
+import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
 import type { NativeDownloadRule, NativeHttpDownload, NativeHttpRequest } from '../utils/protocol/nativeHttp'
 import { TabJobs, type JobOutcome, type JobReport, type JobWork, type MadeAsset, type ToolJobs } from './jobs'
 import type { AppFileEntry, AppFileRef, BundledToolEnd, BundledToolOutput, BundledToolRun, FileTree } from './nativeTypes'
@@ -29,6 +30,9 @@ import type { ToolRunCall, ToolRunContext } from './tools'
 export const APP_DIR = '/home/u/.config/dez'
 export const CACHE_DIR = '/home/u/.cache/dez'
 export const RESOURCE_DIR = '/usr/lib/Dez'
+/** `dez.fonts` of a script run: each font that Dez ships, with only the
+ *  fields that the tool texts tell of it, and the path of its file. */
+export const RUN_FONTS = SHIPPED_FONTS.map(({ file, family, weight, display, scripts }) => ({ file, family, weight, ...(display && { display }), scripts, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${file}` }))
 /** The end of a program run with no error. */
 export const ENDED: BundledToolEnd = { kind: 'exited', code: 0 }
 /** The answer of a download that wrote its file. */

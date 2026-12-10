@@ -17,7 +17,6 @@ import {
 } from '../model/tools/jsEval'
 import { programNotConfinedText } from '../model/tools/programRuns'
 import { CONVERSATION, CONVERSATION_ID, FILM, PNG_BYTES, protocolLine, RED } from '../model/tools/testing'
-import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
 import { TabJobs } from './jobs'
 import { runJsEval } from './jsEval'
 import type { BundledToolEnd } from './nativeTypes'
@@ -39,6 +38,7 @@ import {
   RESOURCE_DIR,
   returns,
   running,
+  RUN_FONTS,
   STOP,
   stubToolRuns,
   TOOL_DONE,
@@ -166,7 +166,7 @@ describe('runJsEval', () => {
       ],
       outputFolder: `${CACHE_DIR}/${folder}/output`,
       workFolder: `${APP_DIR}/${CONVERSATION_WORK_FOLDER}`,
-      fonts: SHIPPED_FONTS.map((font) => ({ ...font, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${font.file}` })),
+      fonts: RUN_FONTS,
     })
     // The input of the program takes the answers of the tool calls, and
     // the code can always load skia-canvas.

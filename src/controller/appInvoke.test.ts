@@ -20,7 +20,7 @@ import { aliasOf, appsArgs, CONVERSATION, CONVERSATION_ID, FILM, FOCO, FONT_CONV
 import { unreadableFontText } from '../model/tools/toolInputs'
 import type { ToolRunResult } from '../model/tools/types'
 import { FFPROBE_TIMEOUT_MS } from '../model/tools/videoTool'
-import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
+import { FONT_FOLDER } from '../model/tools/videoFonts'
 import { checkedAppRun, runAliasCall, runAppFrameJob, runScriptJob } from './appInvoke'
 import { TabJobs, type MadeAsset } from './jobs'
 import type { BundledToolEnd } from './nativeTypes'
@@ -46,6 +46,7 @@ import {
   resetNative,
   returns,
   running,
+  RUN_FONTS,
   STOP,
   writes,
 } from './testing'
@@ -353,7 +354,7 @@ describe('runScriptJob', () => {
       outputFolder: `${CACHE_DIR}/${folder}/output`,
       appFolder: `${APP_DIR}/apps/notes`,
       workFolder: `${APP_DIR}/${CONVERSATION_WORK_FOLDER}`,
-      fonts: SHIPPED_FONTS.map((font) => ({ ...font, path: `${RESOURCE_DIR}/${FONT_FOLDER}/${font.file}` })),
+      fonts: RUN_FONTS,
     })
     expect(native.runs).toHaveLength(1)
     const { run } = native.runs[0]

@@ -4,6 +4,7 @@ import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemir
 import { fontExport } from '../../model/chat/assetExport'
 import { fontPreviewSvg, type FontPreview, type FontPreviewPart, type FontPreviewResult, type FontPreviewSource } from '../../model/chat/fontPreviews'
 import { findFontTags, fontExtension, type FontTag, type FontTagData, type FontType, type StoredFontFacts } from '../../model/chat/fontTags'
+import type { ShippedFont } from '../../model/tools/videoFonts'
 import { assetFactsText } from '../assetFacts'
 import { assetIcon } from '../assetIcons'
 import { FONT_CARD_HEIGHT_PX, FONT_CARD_PADDING_PX, editorSizePx } from '../thread/cmEditor'
@@ -343,14 +344,7 @@ export function createFontCard(view: EditorView, { id, type, src, name }: FontTa
 
 /** A font that Dez ships, as its card shows it: an entry of
  *  `src-tauri/fonts/manifest.json`. */
-export interface ShippedFontCardData {
-  /** The file name, the key of the manifest. */
-  file: string
-  family: string
-  style: string
-  /** The size of the file in bytes. */
-  size: number
-}
+type ShippedFontCardData = Pick<ShippedFont, 'file' | 'family' | 'style' | 'size'>
 
 /** The name of a font that Dez ships on its card: the family, then the
  *  style when it is not "Regular". A light or a black face has a family of

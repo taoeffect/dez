@@ -2,10 +2,10 @@ import { EditorState, Prec, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, tooltips } from '@codemirror/view'
 import { EDITOR_FONT_SIZE_DEFAULT, EDITOR_FONT_SIZE_PROPERTY } from '../../model/editorFontSize'
 import { assetOverlay, type OverlayAssetKey } from '../editor/assetOverlay'
-import { createShippedFontCard, shippedFontName, type ShippedFontCardData } from '../editor/fonts'
+import { createShippedFontCard, shippedFontName } from '../editor/fonts'
 import { zoomFollow } from '../editor/imageZoom'
 import { dezTheme, FONT_CARD_HEIGHT_PX, FONT_CARD_PADDING_PX } from '../thread/cmEditor'
-import { fonts as shippedFontManifest } from '../../../src-tauri/fonts/manifest.json'
+import { SHIPPED_FONTS, type ShippedFont } from '../../model/tools/videoFonts'
 
 // The cards of the fonts that Dez ships, on the Fonts page of Help: the
 // font card of a conversation (`createShippedFontCard`, fonts.ts), with a
@@ -17,14 +17,6 @@ import { fonts as shippedFontManifest } from '../../../src-tauri/fonts/manifest.
 // small read-only view: its doc has one line for each font (the file name),
 // and a widget shows the card in place of each line. The view is not its
 // own scroller: it is as tall as its cards, and the page scrolls it.
-
-/** A font that Dez ships, with the text of its caption. */
-interface ShippedFont extends ShippedFontCardData {
-  /** The scripts of the font, from the manifest. */
-  scripts: string
-}
-
-const SHIPPED_FONTS: readonly ShippedFont[] = Object.entries(shippedFontManifest).map(([file, { family, style, size, scripts }]) => ({ file, family, style, size, scripts }))
 
 /** The caption under a card: the name line, the line of the file name and
  *  the scripts, and the room around it, in px (`helpTheme`). */

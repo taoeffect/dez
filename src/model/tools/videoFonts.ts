@@ -31,8 +31,13 @@ export interface ShippedFont {
   file: string
   /** Its family (name ID 1), which a subtitle style names. */
   family: string
+  /** Its style (name ID 2), as "Bold": the Help card names a font by its
+   *  family and its style. */
+  style: string
   /** Its CSS weight: `usWeightClass` of its OS/2 table. */
   weight: number
+  /** The size of its file, in bytes. */
+  size: number
   /** Set for a poster font (Anton, Bebas Neue, Montserrat ExtraBold,
    *  Montserrat Black), which no fallback list of text holds: a text draws
    *  with it only when it names it first. */
@@ -46,7 +51,9 @@ export const SHIPPED_FONTS: readonly ShippedFont[] = Object.entries(fontsManifes
   .map(([file, font]) => ({
     file,
     family: font.family,
+    style: font.style,
     weight: font.weight,
+    size: font.size,
     ...('display' in font && font.display && { display: true as const }),
     scripts: font.scripts,
   }))
