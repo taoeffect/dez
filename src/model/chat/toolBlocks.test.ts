@@ -399,6 +399,16 @@ describe('ModelTextEscaper', () => {
     expect(findFontTags(answer, 'agent')).toHaveLength(2)
     expect(findFontTags(escapeAll(Array.from(answer)), 'agent')).toStrictEqual([])
   })
+
+  // A sentinel would read as a section break or a prompt pill when the
+  // doc is built. One that hides a tag must not keep it from the escape.
+  it('takes every sentinel of the editor out of the answer before the escape', () => {
+    const answer = 'One\u001ETwo <\u{E002}dez:tool id="a"> \u{E000}pill-id\u{E001}body a\u{E003}b'
+
+    expect(escapeAll([answer])).toBe('OneTwo <\\dez:tool id="a"> body a\nb')
+    // A pill header split over tokens keeps its id, as plain text.
+    expect(escapeAll(Array.from(answer))).toBe('OneTwo <\\dez:tool id="a"> pill-idbody a\nb')
+  })
 })
 
 describe('agentTextForRequest', () => {

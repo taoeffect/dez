@@ -373,13 +373,19 @@ function couldGrowIntoTag(text: string): boolean {
 /** Escapes a model's answer text as it streams in. A tag can be split across
  *  tokens, so the escaper holds back a text end that can still grow into a
  *  tag until a later token or `flush` decides. The joined output of every
- *  `push` and the last `flush` is the escaped text of the joined tokens. */
+ *  `push` and the last `flush` is the escaped text of the joined tokens,
+ *  with no sentinel of the editor. */
 export class ModelTextEscaper {
   private held = ''
 
   /** The escaped text that can be shown now. */
   push(token: string): string {
-    const text = this.held + token
+    // A sentinel of the editor (`SENTINEL_CHAR`) in the store would read as
+    // a section break or a prompt pill when the doc is built, so it never
+    // gets there. Each sentinel is one UTF-16 unit, so the strip of each
+    // token takes out all of them; only the id text of a pill header that
+    // a model splits over two tokens stays, as plain text.
+    const text = this.held + stripLiveSentinels(token)
     // A run holds no `<` after its first char, so only a run that starts at
     // the last `<` can reach the text end.
     const last = text.lastIndexOf('<')

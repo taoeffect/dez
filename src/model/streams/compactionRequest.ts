@@ -1,6 +1,6 @@
 import { sectionTextParts } from '../chat/compaction'
 import { conversationCostText, notesCellText, type NotesApp } from '../chat/compactionNotes'
-import { sectionIsEmpty } from '../chat/content'
+import { sectionIsEmpty, stripLiveSentinels } from '../chat/content'
 import type { ConversationCost } from '../chat/conversationCost'
 import { IMAGE_ID_SOURCE } from '../chat/images'
 import { withoutStoredFilePaths } from '../chat/storedFilePaths'
@@ -314,7 +314,9 @@ function withoutFence(text: string): string {
  *  - An asset line counts only under the assets heading. A line of other
  *    text right after an asset line goes on with the sentence of that
  *    line, up to the next blank line.
- *  - A line can end with CRLF. */
+ *  - A line can end with CRLF.
+ *  - The answer holds no sentinel of the editor (`stripLiveSentinels`): its
+ *    parts go into the notes, which the store and the doc hold. */
 export function readCompactionAnswer(text: string): CompactionAnswer {
   const requirements: string[] = []
   const messages = new Map<number, AnswerMessage>()
@@ -322,7 +324,7 @@ export function readCompactionAnswer(text: string): CompactionAnswer {
   let part: AnswerPart = 'requirements'
   // The asset whose sentence the next line can go on with.
   let open: AnswerAsset | null = null
-  for (const line of withoutFence(text.replace(/\r\n?/g, '\n')).split('\n')) {
+  for (const line of withoutFence(stripLiveSentinels(text).replace(/\r\n?/g, '\n')).split('\n')) {
     const heading = headingPart(line)
     if (heading !== null) {
       part = heading

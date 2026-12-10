@@ -326,6 +326,14 @@ describe('readCompactionAnswer', () => {
     expect(readCompactionAnswer('Only notes.\nMore notes.')).toStrictEqual({ requirements: 'Only notes.\nMore notes.', messages: [], assets: [] })
   })
 
+  // The parts go into the notes, which the doc holds: a sentinel there
+  // would read as a section break or a prompt pill.
+  it('takes the sentinels of the editor out of the answer', () => {
+    const text = '## Requirements and decisions\nRed\u001E only.\u{E003}Long tail.\n## Assets\n@a: keep - The \u{E000}id\u{E001}cat\u{E002}.'
+
+    expect(readCompactionAnswer(text)).toStrictEqual({ requirements: 'Red only.\nLong tail.', messages: [], assets: [asset('a', 'keep', 'The cat.')] })
+  })
+
   it('goes on with the part of a heading that comes a second time', () => {
     const text = '## Requirements and decisions\nOne.\n## Assets\n@a: keep\n## Middle messages\nm1: keep\n## Requirements and decisions\nTwo.\n## Assets\n@b: drop\n## Middle messages\nm2: drop'
 
