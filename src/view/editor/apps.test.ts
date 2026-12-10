@@ -7,6 +7,7 @@ import { appTagText } from '../../model/chat/appTags'
 import { compactionBlockText } from '../../model/chat/compaction'
 import type { Role } from '../../model/chat/types'
 import type { AppCardFacts } from '../../model/tools/appShow'
+import { readAppFacts } from '../apps/appFacts'
 import { PILL_OPEN, sectionsField, setSectionThinkingEffect } from '../thread/cmEditor'
 import { editsAgentText } from './agentTextEdits'
 import { appRuns, carriedAppRuns, changesReachAppRuns, deleteApp, markdownApps, renderedApps, runAppEffect, showAppDeleted, stopAppEffect, type CarriedAppRun } from './apps'
@@ -305,7 +306,7 @@ describe('deleteApp (the trash of an app)', () => {
     return undone.doc.toString().slice(undone.doc.toString().indexOf('before'))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     facts = { notes: READY, timer: READY }
     answer = () => true
     deleteFolder = async () => {}
@@ -314,6 +315,9 @@ describe('deleteApp (the trash of an app)', () => {
     toastTitles = []
     vi.stubGlobal('document', { fullscreenElement: null })
     open()
+    // The facts that the cards show: a drawn card reads them (`drawCard`),
+    // and the cache of `appFacts.ts` outlives a test.
+    await Promise.all(Object.keys(facts).map(readAppFacts))
   })
 
   afterEach(() => {
@@ -411,6 +415,29 @@ describe('deleteApp (the trash of an app)', () => {
     expect(confirmMessages).toHaveLength(1)
     expect(deletedApps).toStrictEqual([])
     expect(toastTitles).toStrictEqual(['App not deleted', 'App not deleted'])
+    expect(sectionText()).toBe(before)
+  })
+
+  it('tells in the lock toast that the card of an app that is gone stays, before and after the prompt', async () => {
+    delete facts.timer
+    // The card tells that the app is gone (`drawCard`).
+    await readAppFacts('timer')
+    state = state.update({ effects: StateEffect.appendConfig.of(replyLock(false)) }).state
+    const before = sectionText()
+    setReplyLock(view, true)
+
+    await trash(1)
+    expect(confirmMessages).toStrictEqual([])
+
+    setReplyLock(view, false)
+    answer = () => {
+      setReplyLock(view, true)
+      return true
+    }
+    await trash(1)
+
+    expect(confirmMessages).toHaveLength(1)
+    expect(toastTitles).toStrictEqual(['Card not removed', 'Card not removed'])
     expect(sectionText()).toBe(before)
   })
 })
