@@ -12,7 +12,7 @@ import { findMediaTags } from '../model/chat/mediaTags'
 import { moneyProblem } from '../model/chat/moneyLimit'
 import { HIDDEN_IMAGE_PATH, hiddenImage, notesData } from '../model/chat/testing'
 import { agentTextForRequest, findToolBlocks } from '../model/chat/toolBlocks'
-import type { ConversationData, ConversationJobs, StoredJob } from '../model/persistence/types'
+import type { AppStatePayload, ConversationData, ConversationJobs, StoredJob } from '../model/persistence/types'
 import { missingImageProblem, TooManyImagesError, type InputImageRules } from '../model/providers/clipImages'
 import { missingClipProblem, type ClipAttachment, type InputClipRules } from '../model/providers/clipInputs'
 import type { ClipTextRules } from '../model/providers/clipText'
@@ -60,6 +60,9 @@ let editorTokens: string[] = []
 // Each tail replace that the editor got.
 let editorReplaces: { tail: string, text: string }[] = []
 let savedConversations: ConversationData[] = []
+// The open jobs of each app state that the stub save got, with the count of
+// the conversation saves before it.
+let appStateSaves: Array<{ openJobs: AppStatePayload['openJobs'], conversationSaves: number }> = []
 let toasts: Array<{ area: string, data: ToastData }> = []
 // The toast groups that were closed.
 let closedToasts: { area: string, group: string }[] = []
@@ -159,7 +162,11 @@ sbp('sbp/selectors/register', {
     if (!saved) throw new Error(`No file for ${id}`)
     return structuredClone(saved)
   },
-  async 'dez.persistence/saveAppState' (): Promise<void> {},
+  async 'dez.persistence/saveAppState' (state: AppStatePayload): Promise<void> {
+    // A JSON copy: the payload holds store proxies, which structuredClone
+    // refuses.
+    appStateSaves.push({ openJobs: JSON.parse(JSON.stringify(state.openJobs ?? {})) as AppStatePayload['openJobs'], conversationSaves: savedConversations.length })
+  },
   async 'dez.persistence/deleteConversation' (): Promise<void> {},
   'dez.ui/toast' (area: string, data: ToastData): void {
     toasts.push({ area, data })
@@ -274,6 +281,7 @@ beforeEach(() => {
   editorTokens = []
   editorReplaces = []
   savedConversations = []
+  appStateSaves = []
   toasts = []
   closedToasts = []
   alerts = []
@@ -3612,9 +3620,9 @@ describe('dez.stream/start jobs', () => {
     // The model ended its reply, and the job still runs.
     expect(requests).toHaveLength(2)
     expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(true)
-    // Only the save after the round that started the job: the reply did
-    // not end.
-    expect(savedConversations).toHaveLength(1)
+    // The save of the file with the call before the record of the job, and
+    // the save after the round that started the job: the reply did not end.
+    expect(savedConversations).toHaveLength(2)
     jobs[0].end({ media: [], clips: [run] })
     await stream
 
@@ -3909,9 +3917,9 @@ describe('dez.stream/start jobs', () => {
     expect(jobs[0].signal.aborted).toBe(false)
     expect(sbp('dez.model/streams/isStreaming', activeTab().id)).toBe(false)
     expect(sectionVisibleText(agentSection('a1'))).toBe(`${invokeBlock('c1')}I started it.`)
-    // The save after the round that started the job, and the save of the
-    // stop.
-    expect(savedConversations).toHaveLength(2)
+    // The save of the file with the call before the record of the job, the
+    // save after the round that started the job, and the save of the stop.
+    expect(savedConversations).toHaveLength(3)
     expect(toasts).toStrictEqual([])
     expect(alerts).toStrictEqual([])
 
@@ -4179,6 +4187,28 @@ describe('dez.stream/start jobs', () => {
         }
         return heldRequest(input)
       }
+    })
+
+    // The next start must find the call of each job of the record in the
+    // conversation file.
+    it('saves the conversation with the call of a new job before the app state holds the record of the job', async () => {
+      replyRounds([
+        async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1', FILMER)] }),
+        async (input) => {
+          await input.onToken('It runs.')
+          return { requestId: input.requestId as string }
+        },
+      ])
+
+      const stream = startStream({ sendTools: true })
+      await settled()
+
+      const recorded = appStateSaves.find(({ openJobs }) => openJobs?.[activeTab().conversationId] !== undefined)
+      expect(recorded).toBeDefined()
+      const nodes = savedConversations.slice(0, recorded?.conversationSaves).at(-1)?.sections[1].nodes ?? []
+      expect(findToolBlocks(nodes.map((node) => node.kind === 'text' ? node.text : '').join('')).map(({ id }) => id)).toStrictEqual(['c1'])
+      jobs[0].end({ media: [], clips: [run], cost: 0.5 })
+      await stream
     })
 
     it('keeps each open job in the record of the conversation, with the job of the provider, saves the tab after the round that started it, and deletes the record when the model took the result', async () => {

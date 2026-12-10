@@ -226,7 +226,8 @@ const heldJobsByTab = new Map<string, TabJobs>()
 // New jobs of the tab `tabId`. Each change of their open jobs goes into the
 // record of the conversation of the tab (`dez.model/openJobs/set`), so
 // that the next start of Dez finds them (`dez.stream/restoreJobs`); a tab
-// keeps its conversation id.
+// keeps its conversation id. The record of a new job waits for a save of
+// the file, which holds the running block of the call that started it.
 function newTabJobs(tabId: string): TabJobs {
   const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
   return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs) => {
@@ -693,11 +694,13 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
       void discardShownPictures(result.pictures ?? [])
       return null
     }
-    // A job that the call started is in the record of the open jobs at
-    // once (`newTabJobs`). The conversation file must hold the block of
-    // the call too before a quit, and a tab in the background saves only
-    // at the end of its reply. A later `jobs_wait` call of the round can
-    // run long, so the save does not wait for the round to end.
+    // The record of a job that the call started waited for a save of the
+    // file with the running block of the call (`dez.model/openJobs/set`).
+    // This save writes its final block, with the id of the job: a quit
+    // before it leaves the call interrupted, and the job with no start in
+    // the text. A tab in the background saves only at the end of its
+    // reply, and a later `jobs_wait` call of the round can run long, so
+    // the save does not wait for the round to end.
     if (jobs.allJobs().length > jobsBefore) sbp('dez.model/tabs/save', tabId).catch(() => {})
   }
 
@@ -1340,17 +1343,16 @@ function mediaRoundRequest(args: StreamStartArgs, reply: ReplyRuntime, kind: Med
 // Puts the provider's job of a media reply into the record of its
 // conversation (`StoredMediaReply`), so that a later start of Dez asks the
 // provider for it again (`resumeMediaReply`). Section ids are not saved, so
-// the record names the reply's section by its index, and the tab saves at
-// once: a tab in the background saves only at the end of its reply, and
-// the conversation file must hold that section. The end of the reply
-// deletes the record (`clearMediaReply`).
+// the record names the reply's section by its index: the record waits for a
+// save of the conversation file, which holds that section
+// (`dez.model/openJobs/set`). The end of the reply deletes the record
+// (`clearMediaReply`).
 function recordMediaReply(args: StreamStartArgs, reply: ReplyRuntime, providerJob: StoredProviderJob): void {
   const sections = (sbp('dez.model/tab', args.tabId) as Tab | null)?.sections ?? []
   const sectionIndex = sections.findIndex((section) => section.id === reply.sectionId)
   if (sectionIndex < 0) return
   reply.mediaJobId = providerJob.jobId
   sbp('dez.model/openJobs/set', args.conversationId, { mediaReply: { sectionIndex, model: args.model, providerJob } })
-  sbp('dez.model/tabs/save', args.tabId).catch(() => {})
 }
 
 // Deletes the record of the media reply of the conversation, if it is

@@ -528,6 +528,74 @@ function queueConversationFileTask<T>(conversationId: string, task: () => Promis
   return sbp('okTurtles.eventQueue/queueEvent', `dez.model/conversationFile/${conversationId}`, task) as Promise<T>
 }
 
+// Writes the file of the conversation of the tab `tabId` with its text of
+// now: the task of a save in the file queue of the conversation. Never
+// rejects; gives false only when the write failed. Each try that had a
+// text emits `CONVERSATION_SAVE_EVENT`.
+async function writeConversationFile(tabId: string): Promise<boolean> {
+  const data = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
+  if (!data) return true
+  try {
+    await sbp('dez.persistence/saveConversation', data)
+  } catch (error) {
+    console.error('Failed to save conversation', error)
+    sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, error)
+    return false
+  }
+  sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, null)
+  return true
+}
+
+// A change of the record of the open jobs of a conversation
+// (`dez.model/openJobs/set`).
+interface OpenJobsChange {
+  jobs?: StoredJob[]
+  mediaReply?: StoredMediaReply | null
+}
+
+// Whether `change` gives the record `current` a job that it did not have: a
+// job of a tool, or the provider's job of a media reply.
+function addsJob(current: ConversationJobs | undefined, change: OpenJobsChange): boolean {
+  const known = new Set(current?.jobs?.map((job) => job.id))
+  return change.jobs?.some((job) => !known.has(job.id)) === true
+    || (!!change.mediaReply && change.mediaReply.providerJob.jobId !== current?.mediaReply?.providerJob.jobId)
+}
+
+// The record that app_state.json keeps for a conversation while saves of its
+// file wait (`holdJobRecordUntilSaved`), by conversation id; no `record`:
+// no record.
+const heldJobRecords = new Map<string, { record: ConversationJobs | undefined, saves: number }>()
+
+// app_state.json keeps `record`, the record of the conversation before a new
+// job, until the conversation file holds what started the job: a save of
+// the tab `tabId` in the file queue, which writes the text of its turn. So
+// a quit never leaves a record whose job the next start shows with no call.
+// Then, also when the save failed (a quit would lose the job), the app
+// state saves the record of now. Each new job before that adds a save, and
+// the hold lasts until the last one ends.
+function holdJobRecordUntilSaved(conversationId: string, tabId: string, record: ConversationJobs | undefined): void {
+  const hold = heldJobRecords.get(conversationId) ?? { record, saves: 0 }
+  hold.saves++
+  heldJobRecords.set(conversationId, hold)
+  void queueConversationFileTask(conversationId, () => writeConversationFile(tabId)).then(() => {
+    if (--hold.saves > 0) return
+    heldJobRecords.delete(conversationId)
+    void sbp('dez.model/appState/save')
+  })
+}
+
+// The records of the open jobs that app_state.json gets: the one that a hold
+// keeps for its conversation (`holdJobRecordUntilSaved`), else the record
+// of now.
+function openJobsOnDisk(openJobs: ReadonlyMap<string, ConversationJobs>): Record<string, ConversationJobs> {
+  const records = new Map(openJobs)
+  for (const [conversationId, { record }] of heldJobRecords) {
+    if (record) records.set(conversationId, record)
+    else records.delete(conversationId)
+  }
+  return Object.fromEntries(records)
+}
+
 export function appendTokenToTabSection(tabId: string, sectionId: string, token: string): boolean {
   const section = findTabSection(tabId, sectionId)?.section
   if (!section) return false
@@ -1045,23 +1113,10 @@ export default sbp('sbp/selectors/register', {
   // writes the newest text, and a save after a delete finds no tab and
   // writes nothing. Never rejects: most callers do not await it. Gives
   // false only when the write failed (`dez.controller/closeTab` asks then).
-  // Each try that had a text emits `CONVERSATION_SAVE_EVENT`.
   async 'dez.model/tabs/save' (tabId: string): Promise<boolean> {
     const conversationId = useTabStore().tabs.find((candidate) => candidate.id === tabId)?.conversationId
     if (conversationId === undefined) return true
-    return await queueConversationFileTask(conversationId, async () => {
-      const data = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
-      if (!data) return true
-      try {
-        await sbp('dez.persistence/saveConversation', data)
-      } catch (error) {
-        console.error('Failed to save conversation', error)
-        sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, error)
-        return false
-      }
-      sbp('okTurtles.events/emit', CONVERSATION_SAVE_EVENT, data.id, data.title, null)
-      return true
-    })
+    return await queueConversationFileTask(conversationId, () => writeConversationFile(tabId))
   },
 
   // An open tab is the newest copy of its conversation, and two tabs with one
@@ -1172,7 +1227,7 @@ export default sbp('sbp/selectors/register', {
         // Not in the watch list of startPersistence (only a hand edit sets
         // it), but written back, or the first save would drop it.
         incognitoOption: settings.incognitoOption,
-        openJobs: Object.fromEntries(tabStore.openJobs),
+        openJobs: openJobsOnDisk(tabStore.openJobs),
         // Only the place of the active tab: the next start shows no other.
         viewPlace: tabStore.viewPlace?.conversationId === tabStore.activeTab.conversationId ? tabStore.viewPlace : undefined,
       })
@@ -1258,9 +1313,13 @@ export default sbp('sbp/selectors/register', {
   // `change` has); an empty list or null deletes the part, and a
   // conversation with no part left has no record. The app state saves at
   // once, as no code runs at a quit, but only when the record changed: a
-  // job that reports its state often changes no record.
-  'dez.model/openJobs/set' (conversationId: string, change: { jobs?: StoredJob[]; mediaReply?: StoredMediaReply | null }): void {
-    const openJobs = useTabStore().openJobs
+  // job that reports its state often changes no record. A record with a new
+  // job reaches the app state only after the conversation file holds what
+  // started it, the call of a tool or the section of a media reply
+  // (`holdJobRecordUntilSaved`); the record in memory changes at once.
+  'dez.model/openJobs/set' (conversationId: string, change: OpenJobsChange): void {
+    const tabStore = useTabStore()
+    const openJobs = tabStore.openJobs
     const current = openJobs.get(conversationId)
     const next: ConversationJobs = { ...current }
     if (change.jobs?.length === 0) delete next.jobs
@@ -1271,7 +1330,9 @@ export default sbp('sbp/selectors/register', {
     if (json === JSON.stringify(current ?? {})) return
     if (next.jobs || next.mediaReply) openJobs.set(conversationId, JSON.parse(json) as ConversationJobs)
     else openJobs.delete(conversationId)
-    void sbp('dez.model/appState/save')
+    const tab = addsJob(current, change) ? tabStore.tabs.find((candidate) => candidate.conversationId === conversationId) : undefined
+    if (tab) holdJobRecordUntilSaved(conversationId, tab.id, current)
+    else void sbp('dez.model/appState/save')
   },
 
   // The place of the view of the conversation `conversationId`

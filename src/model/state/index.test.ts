@@ -650,6 +650,45 @@ describe('the open jobs of a conversation', () => {
     expect(get('c')).toStrictEqual({ jobs: [job] })
   })
 
+  // A quit must never leave a record whose job the next start finds with no
+  // call in the conversation file.
+  it('keeps the record out of the app state from a new job until the saves of the conversation file that each new job queued end', async () => {
+    const tab = tabWithText('started')
+    const onDisk = () => savedAppStates.at(-1)?.openJobs?.[tab.conversationId]
+    const other: StoredJob = { ...job, id: 'j-efgh', number: 2 }
+    const firstSave = holdDisk()
+    set(tab.conversationId, { jobs: [job] })
+    // A change of a job that the record holds saves at once, but not the
+    // job that the file may not hold yet.
+    set(tab.conversationId, { jobs: [{ ...job, endedAt: 5, status: 'finished' }] })
+    set(tab.conversationId, { jobs: [job, other] })
+    const secondSave = holdDisk()
+    expect(get(tab.conversationId)).toStrictEqual({ jobs: [job, other] })
+    expect(savedAppStates).not.toHaveLength(0)
+    expect(onDisk()).toBeUndefined()
+
+    firstSave()
+    await vi.waitFor(() => expect(diskWrites).toEqual(['save started']))
+    set('c', { jobs: [job] })
+    expect(onDisk()).toBeUndefined()
+
+    secondSave()
+    await vi.waitFor(() => expect(onDisk()).toStrictEqual({ jobs: [job, other] }))
+    expect(diskWrites).toEqual(['save started', 'save started'])
+  })
+
+  it('keeps a new media reply out of the app state until a save of the conversation file ends', async () => {
+    const tab = tabWithText('reply')
+    const save = holdDisk()
+    set(tab.conversationId, { mediaReply })
+    await sbp('dez.model/appState/save')
+    expect(savedAppStates.at(-1)?.openJobs).toStrictEqual({})
+
+    save()
+    await vi.waitFor(() => expect(savedAppStates.at(-1)?.openJobs).toStrictEqual({ [tab.conversationId]: { mediaReply } }))
+    expect(diskWrites).toEqual(['save reply'])
+  })
+
   it('keeps through a restart only the records of the conversations of the tabs', async () => {
     const tab = tabWithText('typed')
     set(tab.conversationId, { jobs: [job] })
