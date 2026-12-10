@@ -20,7 +20,8 @@ export type HistoryPath = Pick<AppsPath, 'file' | 'virtual'>
  *
  *  A failure fails no compaction: it is logged, the files that were saved
  *  are deleted, and it gives no path, so that the notes name no file. A
- *  conversation with no work folder gets no history. */
+ *  conversation whose id names no work folder (`conversationWorkFolder`)
+ *  gets no history; a missing folder is made. */
 export async function saveCompactionHistory(conversationId: string, sections: readonly Section[]): Promise<HistoryPath[]> {
   const work = conversationWorkFolder(conversationId)
   if (work === null) return []

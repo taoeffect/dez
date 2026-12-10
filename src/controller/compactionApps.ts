@@ -50,9 +50,9 @@ async function listedApp(name: string, app: AppsPath): Promise<ListedApp | 'miss
 // The work folder of the conversation `conversationId`, with its listing,
 // as a folder for `mentionFiles` (`workMentionFolder`: with no compaction
 // history); null for a conversation with no folder, or a folder that Dez
-// could not read. A run or a compaction history makes the folder
-// (controller/programRuns.ts, compactionHistory.ts): a conversation with
-// neither has none.
+// could not read. A conversation has a folder only after something wrote
+// there (for example a run, a data file, the `apps` tool, or a compaction
+// history).
 async function readWorkFolder(conversationId: string): Promise<MentionFolder | null> {
   const file = conversationWorkFolder(conversationId)
   if (file === null) return null
