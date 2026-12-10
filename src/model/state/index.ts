@@ -1067,23 +1067,19 @@ export default sbp('sbp/selectors/register', {
     return cloneTab(tab) as Tab
   },
 
-  // Deletes the file of the conversation `id`, and closes its tabs. Gives
-  // false, and changes no tab, when the file could not go.
-  async 'dez.model/tabs/deleteConversation' (id: string): Promise<boolean> {
+  // Deletes the file of the conversation `id`, and closes its tabs. When
+  // the file could not go, it rejects (`dez.persistence/deleteConversation`
+  // logs the error) and changes no tab.
+  async 'dez.model/tabs/deleteConversation' (id: string): Promise<void> {
     const tabStore = useTabStore()
-    try {
-      await sbp('dez.persistence/deleteConversation', id)
-    } catch (error) {
-      console.error('Failed to delete conversation', error)
-      return false
-    }
+    await sbp('dez.persistence/deleteConversation', id)
     forgetClosedConversation(id)
 
     const matchingTabs = tabStore.tabs.filter((tab) => tab.conversationId === id)
     for (const tab of matchingTabs) tabStore.replyEnds.delete(tab.id)
     if (!matchingTabs.length) {
       await sbp('dez.model/appState/save')
-      return true
+      return
     }
 
     if (matchingTabs.length === tabStore.tabs.length) {
@@ -1093,14 +1089,13 @@ export default sbp('sbp/selectors/register', {
       tabStore.tabs = [replacement]
       tabStore.activeTabId = replacement.id
       await sbp('dez.model/appState/save')
-      return true
+      return
     }
 
     const deletedActive = matchingTabs.some((tab) => tab.id === tabStore.activeTabId)
     tabStore.tabs = tabStore.tabs.filter((tab) => tab.conversationId !== id)
     if (deletedActive) tabStore.activeTabId = tabStore.tabs[0].id
     await sbp('dez.model/appState/save')
-    return true
   },
 
   async 'dez.model/appState/save' (): Promise<void> {

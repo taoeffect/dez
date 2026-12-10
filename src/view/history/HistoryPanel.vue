@@ -142,9 +142,12 @@ function cancelDelete() {
   pendingDeleteId.value = null
 }
 
+// A delete that failed keeps the row: the conversation is still there, and
+// the controller's toast tells why.
 async function confirmDelete(id: string) {
-  await sbp('dez.controller/deleteConversation', id)
+  const deleted = await sbp('dez.controller/deleteConversation', id) as boolean
   pendingDeleteId.value = null
+  if (!deleted) return
   conversations.value = conversations.value.filter((conversation) => conversation.id !== id)
   totalCount.value = Math.max(0, totalCount.value - 1)
 }

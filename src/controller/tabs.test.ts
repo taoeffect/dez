@@ -15,6 +15,7 @@ import './tabs'
 // of a conversation file, and the delete of a folder.
 let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
+let toasts: { area: string, title?: string, message: string, variant?: string, duration?: number }[] = []
 let consoleError: MockInstance<typeof console.error>
 
 sbp('sbp/selectors/register', {
@@ -28,6 +29,9 @@ sbp('sbp/selectors/register', {
   },
   async 'dez.native/deleteAppFile' (path: string, root: string, { folder }: { folder: boolean }): Promise<void> {
     events.push(`${folder ? 'folder' : 'file'} ${root}:${path}`)
+  },
+  'dez.ui/toast' (area: string, toast: { title?: string, message: string, variant?: string, duration?: number }): void {
+    toasts.push({ area, ...toast })
   },
 })
 
@@ -45,6 +49,7 @@ function newTab(text = ''): Tab {
 beforeEach(() => {
   setActivePinia(createPinia())
   events = []
+  toasts = []
   deleteConversation = async () => {}
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -58,22 +63,30 @@ describe('dez.controller/deleteConversation', () => {
     const first = activeTab()
     const tab = newTab('Some notes.')
 
-    await sbp('dez.controller/deleteConversation', tab.conversationId)
+    expect(await sbp('dez.controller/deleteConversation', tab.conversationId)).toBe(true)
 
     expect(events).toStrictEqual([`file ${tab.conversationId}`, `stop ${tab.id}`, `folder app:work/${tab.conversationId}`])
     expect(activeTab().id).toBe(first.id)
   })
 
-  it('keeps the tabs and the work folder when the file could not go', async () => {
+  it('keeps the tabs and the work folder, and shows a sticky error toast, when the file could not go', async () => {
     const tab = newTab('Some notes.')
+    const error = new Error('Delete error: Permission denied (os error 13)')
     deleteConversation = async () => {
-      throw new Error('Permission denied')
+      throw error
     }
 
-    await sbp('dez.controller/deleteConversation', tab.conversationId)
+    expect(await sbp('dez.controller/deleteConversation', tab.conversationId)).toBe(false)
 
     expect(events).toStrictEqual([])
     expect(activeTab().id).toBe(tab.id)
+    expect(consoleError).toHaveBeenCalledWith('Failed to delete the conversation:', error)
+    expect(toasts).toStrictEqual([{
+      area: 'app-global',
+      title: 'Could not delete the conversation',
+      message: 'The system did not let Dez delete the file of the conversation, so the conversation is still there. The details tell why (for example, Dez has no permission to change the folder of the conversations). Fix that, and try again.\n\nDetails: Delete error: Permission denied (os error 13)',
+      variant: 'error',
+    }])
   })
 
   it('deletes no folder for an id that can name none', async () => {

@@ -86,15 +86,28 @@ export default sbp('sbp/selectors/register', {
   // stopped reply could otherwise write the file again while the delete
   // runs, and a stop of a tab that is gone saves nothing. The work folder
   // goes after the stop, so that no late write of a job makes it again. A
-  // delete that failed keeps the tabs, their jobs, and the work folder.
-  async 'dez.controller/deleteConversation' (id: string): Promise<void> {
+  // delete that failed keeps the tabs, their jobs, and the work folder, and
+  // shows a sticky error toast. Gives whether the conversation is gone, so
+  // that History keeps the row of a conversation that is still there.
+  async 'dez.controller/deleteConversation' (id: string): Promise<boolean> {
     const tabIds = (sbp('dez.model/tabs/list') as Tab[]).filter((tab) => tab.conversationId === id).map((tab) => tab.id)
-    if (!await sbp('dez.model/tabs/deleteConversation', id)) return
+    try {
+      await sbp('dez.model/tabs/deleteConversation', id)
+    } catch (error) {
+      console.error('Failed to delete the conversation:', error)
+      sbp('dez.ui/toast', 'app-global', {
+        title: 'Could not delete the conversation',
+        message: errorText('The system did not let Dez delete the file of the conversation, so the conversation is still there. The details tell why (for example, Dez has no permission to change the folder of the conversations). Fix that, and try again.', rawErrorText(error)),
+        variant: 'error',
+      })
+      return false
+    }
     for (const tabId of tabIds) {
       if (!sbp('dez.model/tab', tabId)) await sbp('dez.stream/stop', tabId, { endJobs: true })
     }
     sbp('dez.model/openJobs/set', id, { jobs: [], mediaReply: null })
     await deleteWorkFolder(id)
+    return true
   },
 
   // Saves the conversation to a Markdown file that the user picks in the
