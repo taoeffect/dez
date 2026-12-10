@@ -6,6 +6,7 @@ import { useModelState } from "../modelState";
 import ThreadEditor from "../thread/ThreadEditor.vue";
 import SettingsView from "../settings/SettingsView.vue";
 import ModelSelector from "../model-selector/ModelSelector.vue";
+import JobsButton from "../thread/JobsButton.vue";
 import SubmitButton from "../thread/SubmitButton.vue";
 import IncognitoButton from "../thread/IncognitoButton.vue";
 import UsageLabel from "../thread/UsageLabel.vue";
@@ -76,6 +77,7 @@ onUnmounted(() => {
       <ModelSelector />
       <UsageLabel />
       <div class="bottom-bar-end">
+        <JobsButton />
         <SubmitButton />
         <IncognitoButton v-if="settings.incognitoOption" />
         <!-- `mousedown.prevent` keeps the focus and the caret where they are. -->
@@ -166,8 +168,9 @@ onUnmounted(() => {
 }
 
 /* Three columns: the model picker, the usage label (`UsageLabel.vue`: the
-   token count, the cost, and the money limit), and Submit with the
-   incognito mask and Help.
+   token count, the cost, and the money limit), and the jobs tag
+   (`JobsButton.vue`, only while the tab has open jobs), Submit, the
+   incognito mask, and Help.
    The two side columns share the free space, so the label stays in the
    middle of the bar, also when Submit turns into the narrower Stop. A side
    column is never narrower than its content, so a long model name does not
@@ -187,8 +190,8 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-/* Submit, the incognito mask, and Help at the right end of the bar, in the
-   last column whatever the middle column holds. */
+/* The jobs tag, Submit, the incognito mask, and Help at the right end of
+   the bar, in the last column whatever the middle column holds. */
 .bottom-bar-end {
   grid-column: 3;
   justify-self: end;
