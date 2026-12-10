@@ -8,7 +8,9 @@ import { ROUND_STROKE, svgIcon, type IconShapes } from './editor/svgIcon'
 // kind has one symbol in the whole editor. The shapes fill a 16 by 16 view
 // box and carry their own stroke, so that each place draws them the same.
 
-const LINE = { ...ROUND_STROKE, 'stroke-width': '1.3' }
+/** The stroke of the asset symbols, which the symbols that go next to them
+ *  share (earlierReplyLabel.ts). */
+export const LINE = { ...ROUND_STROKE, 'stroke-width': '1.3' }
 
 export const ASSET_ICON_SHAPES: Readonly<Record<AssetKind, IconShapes>> = {
   // A picture frame with a sun and hills, so that the id badge reads as the

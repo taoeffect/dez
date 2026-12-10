@@ -1,5 +1,6 @@
 import type { MediaTagKind } from '../model/chat/mediaTags'
-import { ROUND_STROKE, svgIcon, type IconShapes } from './editor/svgIcon'
+import { LINE } from './assetIcons'
+import { svgIcon, type IconShapes } from './editor/svgIcon'
 
 // The label of an image or a clip that a job of an earlier reply made (a
 // reply that the user cut, or a reply of an earlier start of Dez), in the
@@ -24,9 +25,9 @@ export function earlierReplyTexts(jobId: string, kind: 'image' | MediaTagKind): 
 /** The symbol of the label: a clock with an arrow back, in the 16 by 16
  *  view box and the line of the asset symbols (assetIcons.ts). */
 export const EARLIER_REPLY_ICON_SHAPES: IconShapes = [
-  ['path', { d: 'M2 8a6 6 0 1 0 6-6 6.5 6.5 0 0 0-4.5 1.8L2 5.3', ...ROUND_STROKE, 'stroke-width': '1.3' }],
-  ['path', { d: 'M2 2v3.3h3.3', ...ROUND_STROKE, 'stroke-width': '1.3' }],
-  ['path', { d: 'M8 4.7V8l2.7 1.3', ...ROUND_STROKE, 'stroke-width': '1.3' }],
+  ['path', { d: 'M2 8a6 6 0 1 0 6-6 6.5 6.5 0 0 0-4.5 1.8L2 5.3', ...LINE }],
+  ['path', { d: 'M2 2v3.3h3.3', ...LINE }],
+  ['path', { d: 'M8 4.7V8l2.7 1.3', ...LINE }],
 ]
 
 /** The symbol of the label, as an inline SVG element. */

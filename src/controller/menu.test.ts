@@ -3,7 +3,7 @@ import '@sbp/okturtles.eventqueue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MenuItemOptions, PredefinedMenuItemOptions } from '@tauri-apps/api/menu'
 import type { AssetExport } from '../model/chat/assetExport'
-import type { ConversationData } from '../model/persistence/types'
+import type { ConversationInfo } from '../model/state'
 // Side-effect import: registers the selectors under test.
 import './menu'
 
@@ -48,8 +48,8 @@ vi.mock('@tauri-apps/api/menu', () => {
 const revealed: string[] = []
 const exported: AssetExport[] = []
 const tabCalls: string[] = []
-// The conversation of each tab with text (`dez.model/tabs/conversationData`).
-const conversations = new Map<string, ConversationData>()
+// The conversation of each tab with text (`dez.model/tabs/conversationInfo`).
+const conversations = new Map<string, ConversationInfo>()
 sbp('sbp/selectors/register', {
   'dez.controller/revealInFileManager' (path: string): void {
     revealed.push(path)
@@ -57,7 +57,7 @@ sbp('sbp/selectors/register', {
   'dez.controller/exportAsset' (asset: AssetExport): void {
     exported.push(asset)
   },
-  'dez.model/tabs/conversationData' (tabId: string): ConversationData | null {
+  'dez.model/tabs/conversationInfo' (tabId: string): ConversationInfo | null {
     return conversations.get(tabId) ?? null
   },
   'dez.controller/revealConversation' (tabId: string): void {
@@ -158,7 +158,7 @@ describe('dez.controller/menu/popupTab', () => {
   }
 
   it('reveals the file of the tab and deletes its conversation after a question', async () => {
-    conversations.set('tab-2', { id: 'c-2', title: 'Trip notes', sections: [], activeModel: null, created_at: 1 })
+    conversations.set('tab-2', { id: 'c-2', title: 'Trip notes' })
 
     await sbp('dez.controller/menu/popupTab', 'tab-2')
 

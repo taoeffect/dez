@@ -120,10 +120,6 @@ function formatDate(ms: number): string {
   }).format(new Date(ms))
 }
 
-function messageLabel(count: number): string {
-  return count === 1 ? '1 message' : `${count} messages`
-}
-
 // The tooltip of the mark of a compacted conversation. A compaction can
 // leave a long conversation with one message, so the row must tell where
 // the rest went.
@@ -236,7 +232,7 @@ function onOverlayClick(e: MouseEvent) {
                   <span v-if="model.providerName" class="history-row-model-provider">{{ model.providerName }}</span>
                 </span>
                 <span v-else>No model</span>
-                <span class="history-row-count">{{ messageLabel(conversation.messageCount) }}</span>
+                <span class="history-row-count">{{ countOf(conversation.messageCount, 'message') }}</span>
                 <span v-if="conversation.compactions > 0" class="history-row-compacted" :title="compactedTitle(conversation.compactions)">compacted ×{{ conversation.compactions }}</span>
               </div>
               <!-- Snippet segments render on a single line: a newline between

@@ -342,7 +342,7 @@ describe('compactionAssets', () => {
   // A compaction in the reply moved the text of its assets into the notes,
   // and the reply goes on after the block of its own section.
   it('counts an asset of the notes as made by the reply when its line tells it and that reply still runs', () => {
-    const compaction = (byReply: boolean) => compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, compactionNotesText({
+    const compaction = (byReply: boolean) => compactionBlock(compactionNotesText({
       ...NOTES_DATA,
       assets: NOTES_DATA.assets.map((asset) => ({ ...asset, byReply: byReply && asset.id === 'b' })),
     }))
@@ -363,7 +363,7 @@ describe('compactionAssets', () => {
   })
 
   it('counts an asset of the notes as made by the reply when a cut reply that handed its jobs on ran at their compaction', () => {
-    const block = compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, compactionNotesText({
+    const block = compactionBlock(compactionNotesText({
       ...NOTES_DATA,
       assets: NOTES_DATA.assets.map((asset) => ({ ...asset, byReply: asset.id === 'b' })),
     }))

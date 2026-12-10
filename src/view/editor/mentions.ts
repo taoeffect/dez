@@ -49,7 +49,12 @@ interface MentionDecorations {
   decorations: DecorationSet
 }
 
-const chip = Decoration.mark({ class: 'dez-mention' })
+/** The class of a mention chip: a mark on the text of a mention, and an
+ *  `@id` of a Job result part while it names an asset that the editor
+ *  draws (`markPanelMentions`, toolCalls.ts). */
+export const MENTION_CLASS = 'dez-mention'
+
+const chip = Decoration.mark({ class: MENTION_CLASS })
 
 /** A section as the mention rules read it, with the way back to its live
  *  text. */
@@ -135,7 +140,7 @@ export function mentionAt(state: EditorState, pos: number, side: -1 | 1): ShownM
  *  (`mentionTarget`) goes to CodeMirror. A link can be inside a chip: a
  *  press on the link is the link's. */
 const mentionClicks = pressClicks(
-  '.dez-mention',
+  `.${MENTION_CLASS}`,
   mentionAt,
   (pressed, released) => released.from === pressed.from && released.id === pressed.id,
   (view, released) => {

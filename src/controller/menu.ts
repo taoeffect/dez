@@ -5,13 +5,15 @@ import { Image } from '@tauri-apps/api/image'
 import { Menu, MenuItem, Submenu, type MenuItemOptions, type PredefinedMenuItemOptions } from '@tauri-apps/api/menu'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { AssetExport } from '../model/chat/assetExport'
-import type { ConversationData } from '../model/persistence/types'
+import type { ConversationInfo } from '../model/state'
 import { currentShortcutPlatform, findShortcut, shortcutAccelerator, type Shortcut, type ShortcutId } from '../model/shortcuts'
 import { isMacPlatform } from '../utils/platform'
 import { DEZ_REPO_URL } from '../utils/dezLinks'
 import dezIconUrl from '../../src-tauri/icons/128x128.png'
 
 const SEPARATOR: PredefinedMenuItemOptions = { item: 'Separator' }
+// The item of the asset menu and of the tab menu that shows a file.
+const REVEAL_ITEM = 'Reveal in File Manager'
 
 // The GTK About dialog (muda) shows a "missing image" icon unless the About
 // metadata has an icon. Tauri decodes PNG bytes only with its `image-png`
@@ -357,10 +359,9 @@ export default sbp('sbp/selectors/register', {
   // menu does not show either (the widgets cancel the event).
   'dez.controller/menu/popupAsset' ({ file, export: asset }: { file: string | null, export?: AssetExport | null }): Promise<void> {
     if (!isTauri()) return Promise.resolve()
-    const reveal = 'Reveal in File Manager'
     const items: MenuItemOptions[] = [file === null
-      ? { text: reveal, enabled: false }
-      : { text: reveal, action: () => void sbp('dez.controller/revealInFileManager', file) }]
+      ? { text: REVEAL_ITEM, enabled: false }
+      : { text: REVEAL_ITEM, action: () => void sbp('dez.controller/revealInFileManager', file) }]
     if (asset !== undefined) {
       items.push(asset === null
         ? { text: 'Export…', enabled: false }
@@ -379,13 +380,12 @@ export default sbp('sbp/selectors/register', {
   // `popupAsset`.
   'dez.controller/menu/popupTab' (tabId: string): Promise<void> {
     if (!isTauri()) return Promise.resolve()
-    const conversation = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
-    const reveal = 'Reveal in File Manager'
+    const conversation = sbp('dez.model/tabs/conversationInfo', tabId) as ConversationInfo | null
     const remove = 'Delete…'
     return popupContextMenu('tab', conversation === null
-      ? [{ text: reveal, enabled: false }, SEPARATOR, { text: remove, enabled: false }]
+      ? [{ text: REVEAL_ITEM, enabled: false }, SEPARATOR, { text: remove, enabled: false }]
       : [
-          { text: reveal, action: () => void sbp('dez.controller/revealConversation', tabId) },
+          { text: REVEAL_ITEM, action: () => void sbp('dez.controller/revealConversation', tabId) },
           SEPARATOR,
           { text: remove, action: () => void sbp('dez.controller/deleteConversation', conversation.id, { confirmTitle: conversation.title }) },
         ])

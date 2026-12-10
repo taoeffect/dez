@@ -36,6 +36,7 @@ import { createImage, createShownPicture, updateImageModel, type PictureChip } f
 import { assetModelsChanged, lineBlocks, sectionRolesChanged } from './lineBlocks'
 import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, updatePlayer } from './media'
+import { MENTION_CLASS } from './mentions'
 import type { DocRange } from './pendingRanges'
 import { sectionSpansField } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
@@ -562,9 +563,6 @@ export const HEADING_CLASS = 'dez-tool-call__heading'
 const RESULT_CLASS = 'dez-tool-call__result'
 const JOB_RESULTS_CLASS = 'dez-tool-call__job-results'
 const JOB_ASSET_CLASS = 'dez-tool-call__job-asset'
-// The class of a mention chip (mentions.ts). An `@id` of a Job result part
-// has it while it names an asset that the editor draws.
-const MENTION_CLASS = 'dez-mention'
 const RESULT_TEXT_CLASS = 'dez-tool-call__result-text'
 const INTERMEDIATE_CLASS = 'dez-tool-call__intermediate'
 const HIDDEN_PART_CLASS = 'dez-tool-call__hidden'
@@ -944,14 +942,11 @@ function ownedBy(asset: HiddenAsset, chip: AssetsChip): boolean {
 }
 
 /** One asset of a panel, as a row that a panel draws (`renderAssets`,
- *  `AssetList.vue`). */
-export interface PanelAssetRow {
-  /** `drawnAssetKey`, with a count before it. Unique among the rows of a
-   *  panel. A drawn row whose key stays keeps its element. */
-  key: string
+ *  `AssetList.vue`). Its key is `drawnAssetKey`, with a count before it,
+ *  unique among the rows of a panel; `create` makes the element of the
+ *  asset (`createPanelAssetElement`). */
+export interface PanelAssetRow extends DrawnRow {
   asset: PanelAsset
-  /** Makes the element of the asset (`createPanelAssetElement`). */
-  create: () => HTMLElement
   /** Gives the drawn element of the row, which `create` made for a row of
    *  the same key, the asset of this row: a clip's new tag
    *  (`updatePlayer`), and the new model label (`updateImageModel`). A font

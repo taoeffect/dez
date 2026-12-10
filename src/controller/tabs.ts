@@ -1,6 +1,7 @@
 import sbp from '@sbp/sbp'
 import type { Tab } from '../model/chat/types'
 import type { ConversationData } from '../model/persistence/types'
+import type { ConversationInfo } from '../model/state'
 import { CONVERSATION_SAVE_EVENT } from '../model/state/events'
 import { conversationWorkFolder } from '../model/tools/conversationWork'
 import { ExplainedError, REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
@@ -237,7 +238,7 @@ export default sbp('sbp/selectors/register', {
   // read the path shows its own toast; a failed reveal shows the toast of
   // `revealInFileManager`.
   async 'dez.controller/revealConversation' (tabId: string): Promise<void> {
-    const conversation = sbp('dez.model/tabs/conversationData', tabId) as ConversationData | null
+    const conversation = sbp('dez.model/tabs/conversationInfo', tabId) as ConversationInfo | null
     if (!conversation) return
     await sbp('dez.model/tabs/save', tabId)
     let path: string

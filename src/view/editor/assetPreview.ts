@@ -13,7 +13,7 @@ import { isImageZoomOpen } from './imageZoom'
 import { shownImageAt, updateImageModel } from './images'
 import { shownFontAt } from './fonts'
 import { destroyPlayer, isInSelectableTooltip, samePlayerFacts, shownClipAt, updatePlayer } from './media'
-import { mentionAt, type ShownMention } from './mentions'
+import { MENTION_CLASS, mentionAt, type ShownMention } from './mentions'
 import { createPanelAssetElement, drawnAssetKey, panelMentionAt, renderedToolCalls, type PanelAsset, type PanelMention } from './toolCalls'
 
 // When the pointer rests on a mention chip (mentions.ts), or on the chip of
@@ -360,7 +360,7 @@ class AssetPreview implements PluginValue {
   private chipAt(target: EventTarget | null): { chip: PreviewChip, element: Element } | null {
     const panel = panelMentionAt(this.view, target)
     if (panel) return { chip: { place: 'panel', ...panel }, element: panel.element }
-    const element = target instanceof Element && this.view.contentDOM.contains(target) ? target.closest('.dez-mention') : null
+    const element = target instanceof Element && this.view.contentDOM.contains(target) ? target.closest(`.${MENTION_CLASS}`) : null
     const mention = element && mentionAt(this.view.state, this.view.posAtDOM(element), 1)
     return element && mention ? { chip: { place: 'text', mention }, element } : null
   }

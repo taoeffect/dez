@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { Tab } from '../model/chat/types'
 import type { ConversationJobs, StoredJob } from '../model/persistence/types'
+import type { ToastData } from '../view/toast/selectors'
 // Side-effect imports: register the dez.model/* selectors and the selectors
 // under test.
 import '../model/state/index'
@@ -22,7 +23,7 @@ let events: string[] = []
 let deleteConversation: (id: string) => Promise<void>
 let saveConversation: () => Promise<void>
 let conversationFilePath: (id: string) => Promise<string>
-let toasts: { area: string, title?: string, message: string, variant?: string, duration?: number, group?: string }[] = []
+let toasts: Array<ToastData & { area: string }> = []
 // The shows and the closes of the toasts that have a group, in order.
 let toastGroups: string[] = []
 // Whether a panel of Dez (or the image zoom) is open over the tab.
@@ -48,7 +49,7 @@ sbp('sbp/selectors/register', {
   async 'dez.native/deleteAppFile' (path: string, root: string, { folder }: { folder: boolean }): Promise<void> {
     events.push(`${folder ? 'folder' : 'file'} ${root}:${path}`)
   },
-  'dez.ui/toast' (area: string, toast: { title?: string, message: string, variant?: string, duration?: number, group?: string }): void {
+  'dez.ui/toast' (area: string, toast: ToastData): void {
     toasts.push({ area, ...toast })
     if (toast.group) toastGroups.push(`show ${area} ${toast.group}`)
   },

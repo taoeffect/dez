@@ -105,6 +105,13 @@ export interface TabSummary {
   title: string
 }
 
+// The id and the title of the conversation of a tab
+// (`dez.model/tabs/conversationInfo`).
+export interface ConversationInfo {
+  id: string
+  title: string
+}
+
 interface TabData {
   id: string
   title: string
@@ -512,6 +519,12 @@ function findTabSection(tabId: string, sectionId: string): { tab: Tab; section: 
   return tab && section ? { tab, section } : null
 }
 
+// Whether a section of the tab is not empty (`sectionIsEmpty`). Only such
+// a tab is saved: an empty tab has no conversation file.
+function hasText(tab: Tab): boolean {
+  return tab.sections.some((section) => !sectionIsEmpty(section))
+}
+
 // Drops every closed-tab entry of a conversation, so that an old copy never
 // comes back over newer edits or over a deleted conversation file.
 function forgetClosedConversation(conversationId: string): void {
@@ -832,7 +845,7 @@ export default sbp('sbp/selectors/register', {
     }
     // At most one entry per conversation, the newest copy.
     forgetClosedConversation(tab.conversationId)
-    if (tab.sections.some((section) => !sectionIsEmpty(section))) {
+    if (hasText(tab)) {
       tabStore.closedTabs.push({ tab: cloneTab(tab) as Tab, index })
       if (tabStore.closedTabs.length > MAX_CLOSED_TABS) tabStore.closedTabs.shift()
       return null
@@ -1092,7 +1105,7 @@ export default sbp('sbp/selectors/register', {
   // section is empty: an empty conversation is neither saved nor exported.
   'dez.model/tabs/conversationData' (tabId: string): ConversationData | null {
     const tab = useTabStore().tabs.find((candidate) => candidate.id === tabId)
-    if (!tab || !tab.sections.some((section) => !sectionIsEmpty(section))) return null
+    if (!tab || !hasText(tab)) return null
     return {
       id: tab.conversationId,
       title: tab.title,
@@ -1113,6 +1126,14 @@ export default sbp('sbp/selectors/register', {
       ...requestSentField(tab.requestSent),
       ...moneyLimitField(tab.moneyLimit),
     }
+  },
+
+  // The id and the title of the conversation of a tab, for the tab menu and
+  // Reveal in File Manager. Null for the same tabs as `conversationData`
+  // (a tab with no text has no file), but it copies no section.
+  'dez.model/tabs/conversationInfo' (tabId: string): ConversationInfo | null {
+    const tab = useTabStore().tabs.find((candidate) => candidate.id === tabId)
+    return tab && hasText(tab) ? { id: tab.conversationId, title: tab.title } : null
   },
 
   // Saves the file of the conversation of the tab. The text is read when

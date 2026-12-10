@@ -438,9 +438,8 @@ function kindsText(files: readonly AddedFile[]): string {
 }
 
 /** The title of a toast about added files that a paste or a drop did not
- *  insert, worded for the kinds of the files. */
-function notInsertedTitle(stored: readonly AddedFile[]): string {
-  const what = kindsText(stored)
+ *  insert, from the kinds of the files (`kindsText`). */
+function notInsertedTitle(what: string): string {
   return `${what[0].toUpperCase()}${what.slice(1)} not inserted`
 }
 
@@ -450,7 +449,7 @@ function showNotInsertedToast(stored: readonly AddedFile[], userEvent: 'input.pa
   const what = kindsText(stored)
   const one = stored.length === 1
   sbp('dez.ui/toast', 'app-global', {
-    title: notInsertedTitle(stored),
+    title: notInsertedTitle(what),
     message: `The conversation changed while the ${what} ${one ? 'was' : 'were'} being added, so Dez did not insert ${one ? 'it' : 'them'}. `
       + `${userEvent === 'input.paste' ? 'Paste' : 'Drop'} ${one ? 'it' : 'them'} again.`,
     variant: 'warning',
@@ -483,7 +482,7 @@ async function insertFiles(view: EditorView, stores: ReadonlyArray<Promise<Added
   }
   if (stored.length === 0 || replyLocked(view.state)) {
     view.dispatch({ effects: removePendingRange(id) })
-    if (stored.length > 0) showReplyLockToast(view.dom, notInsertedTitle(stored))
+    if (stored.length > 0) showReplyLockToast(view.dom, notInsertedTitle(kindsText(stored)))
     return
   }
   // An edit during the save that replaced the selection (typing, a text
