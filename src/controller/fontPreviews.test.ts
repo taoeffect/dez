@@ -200,7 +200,9 @@ describe('dez.controller/fonts/preview', () => {
 
   it.each<[string, StubProgram, RegExp]>([
     ['a run whose code threw', writes('stdout', protocolLine({ type: 'error', text: 'RangeError: dez-font-preview needs one or more fonts' })), /^The program that draws the previews of fonts failed\.[^]*\n\nDetails: RangeError: dez-font-preview needs one or more fonts$/],
-    ['a run that crashed', writes('stderr', 'error: Uncaught Error: boom', { kind: 'exited', code: 1 }), /^The program that draws the previews of fonts failed\.[^]*\n\nDetails: The program ended with the code 1\.\nerror: Uncaught Error: boom$/],
+    ['a run that crashed', writes('stderr', 'error: Uncaught Error: boom', { kind: 'exited', code: 1 }), /^The program that draws the previews of fonts failed\.[^]*\n\nDetails: error: Uncaught Error: boom\nThe program ended with the code 1\.$/],
+    ['a run whose code wrote a long log, then threw', writes('stdout', `${'log line\n'.repeat(100)}${protocolLine({ type: 'error', text: 'Error: boom' })}`), /^The program that draws the previews of fonts failed\.[^]*\n\nDetails: [^]*\nlog line\nError: boom$/],
+    ['a run whose code threw an error with a long stack', writes('stdout', `log line\n${protocolLine({ type: 'error', text: `Error: boom${'\n    at deep (file:///app/main.ts:1:1)'.repeat(40)}` })}`), /^The program that draws the previews of fonts failed\.[^]*\n\nDetails: Error: boom\n    at deep /],
     ['a run that wrote too much', async () => ({ kind: 'outputTooLarge' }) as BundledToolEnd, /^The program that draws the previews of fonts failed\.[^]*\n\nDetails: The program wrote too much output\.$/],
     ['a run over its time limit', async () => ({ kind: 'timedOut' }) as BundledToolEnd, /^The program that draws the previews of fonts ran longer than 1 minute, so Dez stopped it\. Restart Dez to try again\.$/],
     ['a run that the system cannot confine', async () => {

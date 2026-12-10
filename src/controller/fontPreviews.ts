@@ -17,7 +17,7 @@ import { ToolError } from '../model/tools/types'
 import { FONT_FOLDER, SHIPPED_FONTS } from '../model/tools/videoFonts'
 import { longDuration } from '../utils/durationText'
 import { REPORT_ADVICE, errorText, rawErrorText } from '../utils/errorText'
-import { endOf } from '../utils/textCut'
+import { endOf, startOf } from '../utils/textCut'
 import { moduleRun, writeRunFiles } from './appInvoke'
 import type { BundledToolInput, FileTree } from './nativeTypes'
 import { folderPathForms, fontInputFile, inWorkFolder, isNotConfined, runProgram, shippedFontSource } from './programRuns'
@@ -176,8 +176,10 @@ async function outputPreview(path: string): Promise<FontPreviewResult> {
 
 // The result of every font of a run that ended with `end` and wrote
 // `output`; null for a run whose app ended with its result, whose output
-// files tell the result of each font. The details are the error of the
-// app, or how the program ended, then the console output.
+// files tell the result of each font. The details are the console output,
+// then the error of the app (its start, which holds its message) or how
+// the program ended: `failed` keeps the end of the details, so the error
+// goes last.
 function runEndFailure(end: ProgramEnd, output: JsEvalOutput): FontPreviewResult | null {
   if (end.kind === 'timedOut') {
     console.error(`The run of the previews of fonts ran longer than ${FONT_PREVIEW_TIMEOUT_MS} ms.`)
@@ -187,7 +189,8 @@ function runEndFailure(end: ProgramEnd, output: JsEvalOutput): FontPreviewResult
   if (line?.type === 'result') return null
   const what = line?.text ?? (end.kind === 'outputTooLarge' ? 'The program wrote too much output.' : `The program ended with the code ${end.code ?? 'none'}.`)
   console.error('The run of the previews of fonts failed:', what, log)
-  return failed(RUN_FAILED, log.trim() === '' ? what : `${what}\n${log}`)
+  const error = startOf(what, DETAILS_LENGTH).trim()
+  return failed(RUN_FAILED, log.trim() === '' ? error : `${log.trim()}\n${error}`)
 }
 
 // The type of a font file by its extension (`fontExtension`); null for
