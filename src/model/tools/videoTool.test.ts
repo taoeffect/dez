@@ -3,7 +3,7 @@ import { MAX_SAVED_CLIP_BYTES } from '../chat/mediaFiles'
 import { mediaTagText } from '../chat/mediaTags'
 import type { Section } from '../chat/types'
 import { reply, user } from '../streams/testing'
-import { CONVERSATION, CONVERSATION_ID, FILM, OPUS, PLAN, probeOutput, RED, refusal, SKY, SONG, videoContext, VP9, WEBM } from './testing'
+import { CONVERSATION, CONVERSATION_ID, FILM, FOCO, FONT_CONVERSATION, OPUS, PLAN, probeOutput, RED, refusal, SKY, SONG, videoContext, VP9, WEBM } from './testing'
 import type { ToolArguments } from './types'
 import { SHIPPED_FONTS } from './videoFonts'
 import {
@@ -99,30 +99,33 @@ describe('the video tool', () => {
         }
       })
 
-    expect(examples).toHaveLength(22)
+    // The fonts example names the font @g of the conversation.
+    const context = videoContext(FONT_CONVERSATION)
+    expect(examples).toHaveLength(23)
     expect(ffmpegWords(String(examples[0].arguments))).toStrictEqual(['-i', 'c.webm', '-i', 'b.wav', '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', 'out.mp4'])
     // The filter graph of the mix is one word, without its quotes.
     expect(ffmpegWords(String(examples[7].arguments))).toContain('[1:a]volume=0.25[music];[0:a][music]amix=inputs=2:duration=first:normalize=0[a]')
-    expect(ffmpegCall(examples[9], videoContext(CONVERSATION)).fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }])
-    expect(ffmpegCall(examples[10], videoContext(CONVERSATION))).toMatchObject({
+    expect(ffmpegCall(examples[9], context).fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }])
+    expect(ffmpegCall(examples[10], context).fonts).toStrictEqual([{ kind: 'asset', id: 'g', file: 'g.ttf', path: FOCO.src }])
+    expect(ffmpegCall(examples[11], context)).toMatchObject({
       fonts: [{ kind: 'shipped', file: 'NotoSans-Regular.ttf' }],
       textFiles: [{ name: 'words.srt', text: '1\n00:00:00,000 --> 00:00:02,500\nNight: Drive\n' }],
     })
-    expect(ffmpegCall(examples[11], videoContext(CONVERSATION)).saveTo?.virtual).toBe('/work/frames')
-    expect(ffmpegCall(examples[12], videoContext(CONVERSATION)).workInputs.map(({ name }) => name)).toStrictEqual(['work/parts/scene.mp4', 'work/parts/voice.wav'])
-    expect(ffmpegCall(examples[13], videoContext(CONVERSATION)).saveTo?.virtual).toBe('/work/seg')
-    expect(ffmpegCall(examples[14], videoContext(CONVERSATION)).workInputs.map(({ name }) => name)).toStrictEqual(['work/seg/s1.mov', 'work/seg/s2.mov'])
-    expect(ffmpegCall(examples[15], videoContext(CONVERSATION)).fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }])
-    expect(ffmpegCall(examples[17], videoContext(CONVERSATION)).nullOutput).toBe(true)
-    expect(ffmpegWords(String(examples[19].arguments))).toStrictEqual(['-i', 'b.wav', '-af', 'rubberband=tempo=0.8:pitch=1.189:formant=preserved:pitchq=quality', 'voice.wav'])
-    expect(ffmpegCall(examples[20], videoContext(CONVERSATION))).toMatchObject({ nullOutput: true, saveTo: { virtual: '/work/stab' } })
+    expect(ffmpegCall(examples[12], context).saveTo?.virtual).toBe('/work/frames')
+    expect(ffmpegCall(examples[13], context).workInputs.map(({ name }) => name)).toStrictEqual(['work/parts/scene.mp4', 'work/parts/voice.wav'])
+    expect(ffmpegCall(examples[14], context).saveTo?.virtual).toBe('/work/seg')
+    expect(ffmpegCall(examples[15], context).workInputs.map(({ name }) => name)).toStrictEqual(['work/seg/s1.mov', 'work/seg/s2.mov'])
+    expect(ffmpegCall(examples[16], context).fonts).toStrictEqual([{ kind: 'shipped', file: 'NotoSans-Bold.ttf' }])
+    expect(ffmpegCall(examples[18], context).nullOutput).toBe(true)
+    expect(ffmpegWords(String(examples[20].arguments))).toStrictEqual(['-i', 'b.wav', '-af', 'rubberband=tempo=0.8:pitch=1.189:formant=preserved:pitchq=quality', 'voice.wav'])
+    expect(ffmpegCall(examples[21], context)).toMatchObject({ nullOutput: true, saveTo: { virtual: '/work/stab' } })
     // Pass 2 reads the file of pass 1 from a copy at the path of the filter.
-    const stable = ffmpegCall(examples[21], videoContext(CONVERSATION))
+    const stable = ffmpegCall(examples[22], context)
     expect(stable.workInputs.map(({ name }) => name)).toStrictEqual(['work/stab/transforms.trf'])
     expect(stable.args).toContain('vidstabtransform=input=work/stab/transforms.trf,unsharp=5:5:0.8:3:3:0.4')
-    for (const example of examples) expect(() => ffmpegCall(example, videoContext(CONVERSATION)), String(example.arguments)).not.toThrow()
-    expect(() => ffmpegCall(subcommand('ffmpeg').example as ToolArguments, videoContext(CONVERSATION))).not.toThrow()
-    expect(() => ffprobeCall(subcommand('ffprobe').example as ToolArguments, videoContext(CONVERSATION))).not.toThrow()
+    for (const example of examples) expect(() => ffmpegCall(example, context), String(example.arguments)).not.toThrow()
+    expect(() => ffmpegCall(subcommand('ffmpeg').example as ToolArguments, context)).not.toThrow()
+    expect(() => ffprobeCall(subcommand('ffprobe').example as ToolArguments, context)).not.toThrow()
     expect(() => joinClipsCall(subcommand('join_clips').example as ToolArguments, CONVERSATION)).not.toThrow()
   })
 })
@@ -244,6 +247,25 @@ describe('ffmpegCall', () => {
     expect(videoInputsText(call)).toContain('The fonts of the run, in its fonts folder: /work/data-2.otf as data-2.otf, NotoSans-Bold.ttf.')
     expect(refusal(() => ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=fonts/data-3.otf:text=Hi out.mp4', fonts: '/work/data-2.otf' }, videoContext(CONVERSATION))))
       .toContain('it names "data-3.otf" in the fonts folder, and no font of `fonts` has that name')
+  })
+
+  // The copy of a font of the conversation has the name <id>.<ext>.
+  it('gives a font of the conversation to the run by its id, which a filter names by its copy', () => {
+    const call = ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=fonts/g.ttf:text=Hi out.mp4', fonts: '@g' }, videoContext(FONT_CONVERSATION))
+
+    expect(call.fonts).toStrictEqual([{ kind: 'asset', id: 'g', file: 'g.ttf', path: FOCO.src }])
+    expect(call.inputs.map(({ id }) => id)).toStrictEqual(['c'])
+    expect(videoInputsText(call)).toContain('The fonts of the run, in its fonts folder: the font @g as g.ttf.')
+    expect(videoInputsText(call)).not.toContain('/home')
+  })
+
+  it('refuses a font id in `arguments`, and tells to name it in `fonts`', () => {
+    const message = refusal(() => ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=@g:text=Hi out.mp4' }, videoContext(FONT_CONVERSATION)))
+
+    expect(message).toContain('`arguments` names the font @g of this conversation, but a font is no input')
+    expect(message).toContain('Name it in `fonts`, as "@g"')
+    expect(message).toContain('drawtext=fontfile=fonts/g.ttf')
+    expect(message).toContain('Dez started no job.')
   })
 
   it('gives the text files of the call to the run, and names them after the inputs and the fonts', () => {
@@ -508,8 +530,9 @@ describe('ffprobeCall', () => {
     ['-f hls @c', 'the hls format or an .m3u8 or .m3u file'],
     ['-f:v hls @c', 'the hls format or an .m3u8 or .m3u file'],
     ['-show_format @z', '@z names no image and no clip'],
+    ['-show_format @g', '`arguments` names the font @g of this conversation, and ffprobe reads no font. asset_info gives the facts of a font'],
   ])('tells that ffprobe did not run for %j', (text, cause) => {
-    const message = refusal(() => ffprobeCall({ arguments: text }, videoContext(CONVERSATION)))
+    const message = refusal(() => ffprobeCall({ arguments: text }, videoContext(FONT_CONVERSATION)))
 
     expect(message).toContain(cause)
     expect(message).toContain('Dez did not run ffprobe.')

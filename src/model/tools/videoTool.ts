@@ -3,7 +3,7 @@ import { byteSizeText } from '../../utils/byteSize'
 import { countOf, countText } from '../../utils/countText'
 import { startOf } from '../../utils/textCut'
 import { sectionPlainText } from '../chat/content'
-import { FONT_FILE_ENDINGS_TEXT } from '../chat/fontTags'
+import { FONT_FILE_ENDINGS_TEXT, fontExtension, type FontTag } from '../chat/fontTags'
 import { findAssetMentions } from '../chat/imageMentions'
 import { imageExtension, imageMediaType } from '../chat/images'
 import { CLIP_FILE_EXTENSIONS, MAX_SAVED_CLIP_BYTES, storableClip } from '../chat/mediaFiles'
@@ -19,7 +19,7 @@ import { clipInput, tellUserConsole, workPath, type ClipInput, type KeptFile, ty
 import { subcommandToolDefinition, type SubcommandTool } from './subcommands'
 import { assetText, unknownInputsProblem } from './toolInputs'
 import { ToolError, type ToolArguments, type ToolParameter } from './types'
-import { fontProblem, fontsArgument, SHIPPED_FAMILIES_TEXT, SHIPPED_FONTS_TEXT, type RunFont } from './videoFonts'
+import { FONT_FOLDER, fontProblem, fontsArgument, SHIPPED_FAMILIES_TEXT, SHIPPED_FONTS_TEXT, type RunFont } from './videoFonts'
 import { MAX_TEXT_FILES, MAX_TEXT_FILES_BYTES, TEXT_FILE_NAME_TEXT, textFilesArgument, type TextFile } from './videoTextFiles'
 
 // The `video` tool: ffmpeg and ffprobe, the programs that Dez ships
@@ -133,8 +133,9 @@ const FONTS_PARAMETER: ToolParameter = {
   name: 'fonts',
   type: 'string',
   description: 'The fonts that the text of the run needs: the file names of fonts that Dez ships, as in "NotoSans-Bold.ttf NotoSansArabic-Regular.ttf", '
-    + `or the paths of font files of ${WORK_VIRTUAL_ROOT}, as in "${WORK_VIRTUAL_ROOT}/data-1.ttf". `
-    + 'Dez puts a copy of each one into the folder fonts of the run folder, with the name of its file. The help of the subcommand lists the fonts and tells how to use them.',
+    + `the ids of the fonts that the user added to this conversation, as in "@g", or the paths of font files of ${WORK_VIRTUAL_ROOT}, as in "${WORK_VIRTUAL_ROOT}/data-1.ttf". `
+    + 'Dez puts a copy of each one into the folder fonts of the run folder: the copy of a font id has the name of the id and the extension of its type (as g.ttf), and any other copy has the name of its file. '
+    + 'The help of the subcommand lists the fonts and tells how to use them.',
   required: false,
 }
 
@@ -199,9 +200,11 @@ const FFMPEG_HELP = [
     + 'The ffprobe subcommand gives the full lists with no job (-encoders, -filters, -h filter=scale).',
   'Text (drawtext, subtitles, ass): this ffmpeg has no font of the system. It reads a font only from the folder fonts of the run folder, which holds a copy of each font that the `fonts` parameter names. '
     + `The fonts that Dez ships: ${SHIPPED_FONTS_TEXT}. `
-    + `A font of the user is a font file of ${WORK_VIRTUAL_ROOT} (a ${FONT_FILE_ENDINGS_TEXT} file that the user added, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): give its path in \`fonts\`, `
+    + 'A font that the user added to this conversation is an asset with an id, as an image is: give its id in `fonts`, as "@g". '
+    + 'Its copy has the name of the id and the extension of its type, as fontfile=fonts/g.ttf (or fonts/g.otf for an OpenType font; the result of the call names each copy). '
+    + `A font file of ${WORK_VIRTUAL_ROOT} (a ${FONT_FILE_ENDINGS_TEXT} file that a script wrote, or that an older conversation has, as ${WORK_VIRTUAL_ROOT}/data-1.ttf): give its path in \`fonts\`, `
     + 'and its copy keeps the name of its file, as fontfile=fonts/data-1.ttf. '
-    + 'A style names the family of a font, which is in its file: js_eval gives it with '
+    + 'A style names the family of a font, which is in its file: asset_info gives it for a font id, and js_eval gives it for a file of the work folder with '
     + '`const { parse } = await import("opentype.js"); return parse(await Deno.readFile(dez.workFolder + "/data-1.ttf")).getEnglishName("fontFamily")`. '
     + 'drawtext needs the font as fontfile=fonts/<file>, as in the example; with no fontfile, it fails. '
     + 'A text= value cannot hold ":" (ffmpeg needs a backslash escape for it, which Dez refuses): put such a text into a file of `text_files`, and give it to drawtext as textfile=<name>. '
@@ -224,6 +227,8 @@ const FFMPEG_HELP = [
   '- Put the music @b under the sound (the dialog) of the video clip @c, at a quarter of its level: -i @c -i @b -filter_complex "[1:a]volume=0.25[music];[0:a][music]amix=inputs=2:duration=first:normalize=0[a]" -map 0:v -map "[a]" -c:v copy -c:a aac mixed.mp4',
   '- Measure the loudness of @b, with no new file: -v info -i @b -af volumedetect -f null -',
   '- Write a title on the frame at second 1 of @c, as a PNG image, with "NotoSans-Bold.ttf" in `fonts`: -ss 1 -i @c -frames:v 1 -vf "drawtext=fontfile=fonts/NotoSans-Bold.ttf:text=\'Night Drive\':fontsize=64:fontcolor=white:borderw=4:x=(w-text_w)/2:y=h-text_h-40" -update 1 title.png',
+  '- Write the same title in the TrueType font @g that the user added to this conversation, on the whole clip @c, with "@g" in `fonts`: '
+    + '-i @c -vf "drawtext=fontfile=fonts/g.ttf:text=\'Night Drive\':fontsize=64:fontcolor=white:x=(w-text_w)/2:y=h-text_h-40" -c:v libx264 -c:a copy titled.mp4',
   '- Write the subtitles of an SRT file on @c, with "NotoSans-Regular.ttf" in `fonts` and {"words.srt":"1\\n00:00:00,000 --> 00:00:02,500\\nNight: Drive\\n"} in `text_files`: '
     + '-i @c -vf "subtitles=words.srt:fontsdir=fonts:force_style=\'FontName=Noto Sans\'" -c:v libx264 -c:a aac subtitled.mp4',
   `- Write one frame of each second of @c as a PNG image into the folder ${WORK_VIRTUAL_ROOT}/frames, with "${WORK_VIRTUAL_ROOT}/frames" in \`save_to\`: -i @c -vf fps=1 f%04d.png`,
@@ -263,7 +268,7 @@ const FFMPEG_HELP = [
 export const VIDEO_TOOL: SubcommandTool = {
   name: 'video',
   summary: 'Join, cut, mix, and convert the video clips, the audio clips, and the images of this conversation with ffmpeg, and read their facts with ffprobe. '
-    + `ffmpeg can also write text on them, but only with the fonts that Dez ships and the font files of ${WORK_VIRTUAL_ROOT} that the user added, never a font of the computer. `
+    + `ffmpeg can also write text on them, but only with the fonts that Dez ships, the fonts that the user added to this conversation (by their ids), and the font files of ${WORK_VIRTUAL_ROOT}, never a font of the computer. `
     + `The fonts that Dez ships: ${SHIPPED_FAMILIES_TEXT}. `
     + 'The help of the ffmpeg subcommand gives their files and tells how to use them. '
     + 'Find the exact cuts of a video clip with the cuts subcommand, and check whether the cuts of an edit are on the beats of its song with the sync subcommand. '
@@ -749,33 +754,52 @@ export interface ProgramCall {
   workInputs: WorkInput[]
 }
 
+// The error text of a call whose `arguments` name the fonts `fonts` of its
+// conversation by their ids. A font is no input of a command line: ffmpeg
+// reads one only from the fonts folder of its run, and ffprobe reads none.
+function fontIdsInArgumentsText(fonts: readonly FontTag[], program: VideoProgram): string {
+  const one = fonts.length === 1
+  const ids = fonts.map(({ id }) => `@${id}`)
+  const lead = `\`arguments\` names ${one ? 'the font' : 'the fonts'} ${ids.join(', ')} of this conversation`
+  if (program === 'ffprobe') {
+    return `${lead}, and ffprobe reads no font. asset_info gives the facts of a font (its name, family, style, and number of glyphs). ${NOT_DONE.ffprobe}`
+  }
+  const copies = fonts.map(({ id, type }) => `${FONT_FOLDER}/${id}.${fontExtension(type)}`)
+  return `${lead}, but a font is no input: ffmpeg reads a font only from the fonts folder of the run. `
+    + `Name ${one ? 'it' : 'them'} in \`fonts\`, as "${ids.join(' ')}", and in a filter name ${one ? 'its copy' : 'their copies'} ${copies.join(', ')}, as in drawtext=fontfile=${copies[0]}. ${NOT_DONE.ffmpeg}`
+}
+
 // The run that the `arguments` of a call of the conversation
-// `conversationId` ask for, with the fonts `fonts` in its fonts folder
-// (videoFonts.ts). An `@id` mention (imageMentions.ts) in a word is an
-// input, and so is a path of `/work` (`WORK_PATH`); any other `@` word is
-// plain text, as in a prompt. Throws a `ToolError` for a text that is no
-// command line (`commandLineWords`), a word that the argument rule or the
-// font checks refuse, a path of `/work` that Dez does not copy
-// (`workInputOf`), and an `@id` that names nothing (`unknownInputsProblem`).
+// `conversationId`, whose assets are `assets`, ask for, with the fonts
+// `fonts` in its fonts folder (videoFonts.ts). An `@id` mention
+// (imageMentions.ts) in a word is an input, and so is a path of `/work`
+// (`WORK_PATH`); any other `@` word is plain text, as in a prompt. Throws a
+// `ToolError` for a text that is no command line (`commandLineWords`), an
+// `@id` of a font, a word that the argument rule or the font checks
+// refuse, a path of `/work` that Dez does not copy (`workInputOf`), and an
+// `@id` that names nothing (`unknownInputsProblem`).
 function programCall(
   program: VideoProgram,
   fixedArgs: readonly string[],
   args: ToolArguments,
   { sections, conversationId }: CallContext,
+  assets: ConversationAssets,
   fonts: readonly string[],
 ): ProgramCall {
   const words = commandLineWords(typeof args.arguments === 'string' ? args.arguments : '', program)
-  const assets = conversationAssets(sections)
   const inputs = new Map<string, VideoInput>()
   const workInputs = new Map<string, WorkInput>()
   const unknownIds = new Set<string>()
+  const fontIds = new Map<string, FontTag>()
   const named: string[] = []
   const masked: string[] = []
   for (const word of words) {
     const mentions = findAssetMentions(word)
     for (const { id } of mentions) {
       const input = inputs.get(id) ?? inputOf(id, assets)
+      const font = assets.fonts.get(id)
       if (input) inputs.set(id, input)
+      else if (font) fontIds.set(id, font)
       else unknownIds.add(id)
     }
     // A path holds no `@`, so it never overlaps a mention.
@@ -806,6 +830,7 @@ function programCall(
     masked.push(mask)
   }
 
+  if (fontIds.size > 0) throw new ToolError(fontIdsInArgumentsText([...fontIds.values()], program))
   const problemAt = (index: number) => argumentProblem(masked, index) ?? fontProblem(wordForms(masked[index]), fonts)
   const refused = masked.findIndex((_, index) => problemAt(index) !== null)
   if (refused >= 0) {
@@ -872,17 +897,25 @@ export interface FfmpegCall extends ProgramCall {
  *  arguments that Dez does not run (`programCall`). */
 export function ffmpegCall(args: ToolArguments, context: CallContext): FfmpegCall {
   const timeoutMs = jobTimeoutMs(args, DEFAULT_VIDEO_TIMEOUT_SECONDS)
-  const fonts = fontsArgument(args, context.conversationId, NOT_DONE.ffmpeg)
+  const assets = conversationAssets(context.sections)
+  const fonts = fontsArgument(args, context.conversationId, assets, NOT_DONE.ffmpeg)
   const textFiles = textFilesArgument(args, NOT_DONE.ffmpeg)
   const saveTo = saveToArgument(args, context.conversationId)
-  const call = programCall('ffmpeg', FFMPEG_FIXED_ARGS, args, context, fonts.map(({ file }) => file))
+  const call = programCall('ffmpeg', FFMPEG_FIXED_ARGS, args, context, assets, fonts.map(({ file }) => file))
   return { ...call, fonts, textFiles, timeoutMs, nullOutput: call.args.some((word, index) => word === 'null' && FORMAT_OPTION.test(call.args[index - 1] ?? '')), saveTo }
 }
 
 /** The run that a `video ffprobe` call asks for, as `ffmpegCall`. ffprobe
  *  gets no font. */
 export function ffprobeCall(args: ToolArguments, context: CallContext): ProgramCall {
-  return programCall('ffprobe', FFPROBE_FIXED_ARGS, args, context, [])
+  return programCall('ffprobe', FFPROBE_FIXED_ARGS, args, context, conversationAssets(context.sections), [])
+}
+
+// The name of the font `font` in the result of a call, with the name of
+// its copy when the call named it by its path or its id.
+function runFontCopyText(font: RunFont): string {
+  if (font.kind === 'work') return `${font.path.virtual} as ${font.file}`
+  return font.kind === 'asset' ? `${assetText({ id: font.id, kind: 'font' })} as ${font.file}` : font.file
 }
 
 // What the result of a call tells of an image that goes as a JPEG copy.
@@ -906,7 +939,7 @@ export function videoInputsText({ inputs, workInputs = [], fonts = [], textFiles
   ]
   return [
     parts.length === 0 ? 'The run has no input image and no input clip.' : `The inputs of the run: ${parts.join(', ')}.`,
-    ...(fonts.length === 0 ? [] : [`The fonts of the run, in its fonts folder: ${fonts.map((font) => (font.kind === 'work' ? `${font.path.virtual} as ${font.file}` : font.file)).join(', ')}.`]),
+    ...(fonts.length === 0 ? [] : [`The fonts of the run, in its fonts folder: ${fonts.map(runFontCopyText).join(', ')}.`]),
     ...(textFiles.length === 0 ? [] : [`The text files of the run, in its run folder: ${textFiles.map(({ name }) => name).join(', ')}.`]),
     ...(saveTo === null ? [] : [`Dez moves the new files of the run into ${saveTo.virtual}.`]),
   ].join(' ')

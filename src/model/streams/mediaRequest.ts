@@ -137,9 +137,12 @@ export interface PromptRequestSource extends MediaRequestSource {
   /** The images and the clips that the prompt names, in text order and
    *  each one once. */
   inputs: PromptInput[]
-  /** The ids of the `@id` words of the prompt that name no image and no
-   *  clip, in text order and each one once. */
+  /** The ids of the `@id` words of the prompt that name no image, no
+   *  clip, and no font, in text order and each one once. */
   unknownIds: string[]
+  /** The ids of the fonts that the prompt names, in text order and each
+   *  one once: no request takes a font. */
+  fontIds: string[]
 }
 
 /** The source of a media request that a tool sends for a model: `prompt`
@@ -160,6 +163,7 @@ export function promptRequestSource(prompt: string, assets: ConversationAssets):
   const sentImages = new Set<string>()
   const inputs: PromptInput[] = []
   const unknownIds = new Set<string>()
+  const fontIds = new Set<string>()
   // The end of the text that `parts` holds, and the end of the text that
   // `promptParts` holds.
   let start = 0
@@ -179,7 +183,8 @@ export function promptRequestSource(prompt: string, assets: ConversationAssets):
       start = mention.to
       promptAttachment(mention.to, { type: 'image', path })
     } else if (clip === undefined) {
-      unknownIds.add(mention.id)
+      if (assets.fonts.has(mention.id)) fontIds.add(mention.id)
+      else unknownIds.add(mention.id)
     } else if (!clips.has(clip.id)) {
       clips.set(clip.id, clip)
       inputs.push({ id: clip.id, kind: clip.kind })
@@ -188,7 +193,7 @@ export function promptRequestSource(prompt: string, assets: ConversationAssets):
   }
   if (start < text.length) parts.push({ type: 'text', text: text.slice(start) })
   if (promptStart < text.length) promptParts.push({ type: 'text', text: text.slice(promptStart) })
-  return { parts, promptParts, clips: [...clips.values()], pathsById: assets.images, rule: 'user', inputs, unknownIds: [...unknownIds] }
+  return { parts, promptParts, clips: [...clips.values()], pathsById: assets.images, rule: 'user', inputs, unknownIds: [...unknownIds], fontIds: [...fontIds] }
 }
 
 /** The input rules of a media request to `model` (the `rules` of

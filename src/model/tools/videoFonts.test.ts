@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { conversationAssets } from '../streams/mediaRequest'
 import { appsPath } from './appsTool'
-import { CONVERSATION_ID, refusal } from './testing'
+import { CONVERSATION, CONVERSATION_ID, FOCO, FONT_CONVERSATION, refusal } from './testing'
 import { fontProblem, fontsArgument, SHIPPED_FONTS, SHIPPED_FONTS_TEXT, type RunFont } from './videoFonts'
 
 const FONTS = ['NotoSans-Bold.ttf', 'NotoSansArabic-Regular.ttf']
@@ -13,7 +14,9 @@ function workFont(name: string): RunFont {
   return { kind: 'work', file: name, path: appsPath(`/work/${name}`, 'fonts', CONVERSATION_ID) }
 }
 
-const fonts = (text: string) => fontsArgument({ fonts: text }, CONVERSATION_ID, 'Dez started no job.')
+const fonts = (text: string, sections = FONT_CONVERSATION) => fontsArgument({ fonts: text }, CONVERSATION_ID, conversationAssets(sections), 'Dez started no job.')
+
+const FOCO_FONT: RunFont = { kind: 'asset', id: 'g', file: 'g.ttf', path: FOCO.src }
 
 describe('the shipped fonts', () => {
   it('tell the help each file with its family, which a subtitle style names', () => {
@@ -27,7 +30,7 @@ describe('the shipped fonts', () => {
 describe('fontsArgument', () => {
   it('gives each named font once, in the order of the call', () => {
     expect(fonts(' NotoSans-Bold.ttf,NotoSansArabic-Regular.ttf  NotoSans-Bold.ttf\n')).toStrictEqual(FONTS.map(shipped))
-    expect(fontsArgument({}, CONVERSATION_ID, '')).toStrictEqual([])
+    expect(fontsArgument({}, CONVERSATION_ID, conversationAssets(CONVERSATION), '')).toStrictEqual([])
   })
 
   it('refuses a name of no shipped font, a name with a folder, and a name in another case, and lists the shipped names', () => {
@@ -76,6 +79,41 @@ describe('fontsArgument', () => {
 
     expect(message).toContain('`fonts` names /work/a/Title.ttf and /work/b/title.ttf')
     expect(message).toContain('apps mv')
+  })
+
+  it('takes a font of the conversation by its id, each once, as the copy <id>.<ext>', () => {
+    expect(fonts('@g NotoSans-Bold.ttf @g /work/data-1.ttf')).toStrictEqual([FOCO_FONT, shipped('NotoSans-Bold.ttf'), workFont('data-1.ttf')])
+  })
+
+  it('refuses the id of an image or a clip, which is no font', () => {
+    const message = refusal(() => fonts('@a'))
+
+    expect(message).toContain('`fonts` names @a, which is the image @a, not a font.')
+    expect(message).toContain('Dez started no job.')
+  })
+
+  it('refuses an id that names nothing, and lists the fonts of the conversation', () => {
+    const message = refusal(() => fonts('@x'))
+
+    expect(message).toContain('`fonts` names @x, which is no font of this conversation.')
+    expect(message).toContain('Its fonts are @g')
+    expect(message).toContain('Dez started no job.')
+  })
+
+  it('tells that a conversation with no font has none', () => {
+    const message = refusal(() => fonts('@g', CONVERSATION))
+
+    expect(message).toContain('`fonts` names @g, but this conversation has no font.')
+    expect(message).toContain('Dez started no job.')
+  })
+
+  it('refuses a font file of /work with the copy name of a font id, in either order', () => {
+    for (const text of ['/work/G.ttf @g', '@g /work/G.ttf']) {
+      const message = refusal(() => fonts(text))
+
+      expect(message).toContain('the fonts folder of the run cannot hold two files with the one name')
+      expect(message).toContain('Give /work/G.ttf another name with `apps mv`')
+    }
   })
 })
 

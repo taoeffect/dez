@@ -189,6 +189,15 @@ function invokedKind(model: ModelInfo): MediaKind | 'chat' {
 // model would pay for a result without it (`unknownInputsProblem`).
 const PROMPT_INPUTS: InputWording = { argument: '`prompt`', notDone: 'Dez sent no request.' }
 
+// The error text of a call whose prompt names the fonts `ids` of its
+// conversation: no model takes a font file, so Dez sends none.
+function fontsInPromptText(ids: readonly string[]): string {
+  const fonts = ids.map((id) => `@${id}`).join(', ')
+  return `\`prompt\` names ${ids.length === 1 ? 'the font' : 'the fonts'} ${fonts}, and no model takes a font file. ${PROMPT_INPUTS.notDone} `
+    + 'To tell the model of a font, write its name without the @ (asset_info gives the name, the family, and the style). '
+    + 'To show the model its letters, draw a text in it into an image with js_eval (give the font id in `inputs`), and name that image with its @id.'
+}
+
 // The content of the one user message that a call sends to the text model
 // `model` of `provider` (`ChatInvocation.content`), from the source of its
 // prompt.
@@ -226,7 +235,8 @@ function chatContent(provider: ProviderInfo, model: ModelInfo, source: PromptReq
  *    sends no request;
  *  - a bad `timeout_seconds` or `parameters` (`parameterValuesArgument`; a
  *    text model has no parameters, so it takes none);
- *  - an `@id` that names nothing (`unknownInputsProblem`);
+ *  - an `@id` of a font (no model takes a font file), and an `@id` that
+ *    names nothing (`unknownInputsProblem`);
  *  - for a media model: an input that the model does not take, more
  *    inputs than it takes, or a text that it does not take
  *    (`promptRequestProblem`); a required parameter with no value
@@ -244,6 +254,7 @@ export function modelInvocation(args: ToolArguments, { cache, providers, modelPa
   const assets = conversationAssets(sections)
   const source = promptRequestSource(typeof args.prompt === 'string' ? args.prompt : '', assets)
   const [nextId] = newMediaIds(sections.map(sectionPlainText), 1)
+  if (source.fontIds.length > 0) throw new ToolError(fontsInPromptText(source.fontIds))
   const unknown = unknownInputsProblem(source.unknownIds, assets, nextId, PROMPT_INPUTS)
   if (unknown !== null) throw new ToolError(unknown)
   const target = { provider, model, timeoutMs }

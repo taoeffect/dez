@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipFactsText, clipProbeFacts, fontFactsText, imageFactsText, type ClipProbeFacts } from './assetFacts'
+import { clipFactsText, clipProbeFacts, fontFactsText, fontInfoFactsText, imageFactsText, type ClipProbeFacts } from './assetFacts'
 
 // Outputs of the ffprobe that Dez ships, with the arguments of
 // `assetProbeArgs`, for clips that its ffmpeg made.
@@ -101,5 +101,22 @@ describe('fontFactsText', () => {
 
   it('leaves out a name that the font does not tell, and tells that its file is gone', () => {
     expect(fontFactsText('font/otf', null, null)).toBe('OTF | gone: Dez does not have its file')
+  })
+})
+
+describe('fontInfoFactsText', () => {
+  const NO_FACTS = { name: null, family: null, style: null, glyphCount: null }
+
+  it('tells the names and the glyph count of the file, with the family and the style in quotes', () => {
+    expect(fontInfoFactsText('font/ttf', { name: 'Foco Bold', family: 'Foco', style: 'Bold', glyphCount: 254 }, 'Foco', 105_000))
+      .toBe('TTF | Foco Bold | family "Foco" | style "Bold" | 254 glyphs | 103 KB')
+  })
+
+  it('gives the name of the tag when the file tells no full name, and leaves out the facts that it does not tell', () => {
+    expect(fontInfoFactsText('font/otf', { ...NO_FACTS, glyphCount: 1 }, 'Mark', 2048)).toBe('OTF | Mark | 1 glyph | 2 KB')
+  })
+
+  it('tells that Dez could not read the names of a file that tells nothing', () => {
+    expect(fontInfoFactsText('font/ttf', NO_FACTS, null, 2048)).toBe('TTF | Dez could not read the names of its file | 2 KB')
   })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { fontTagText } from '../chat/fontTags'
 import { mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import type { Section } from '../chat/types'
 import type { ModelCache } from '../persistence/types'
@@ -196,6 +197,20 @@ describe('modelInvocation', () => {
     expect(text).toContain('@z names no image and no clip')
     expect(text).toContain('the image @b, the image @d, the image @a, the audio clip @c')
     expect(text).not.toContain('/home')
+  })
+
+  it('refuses a font that the prompt names, as no model takes a font file, and tells what to do', () => {
+    const font = fontTagText({ id: 'g', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] })
+    const sections = [...CONVERSATION, user('u2', font)]
+
+    for (const model of ['venice/painter', 'venice/chatter']) {
+      const text = refusal(() => anyInvocation({ model, prompt: 'A sign of @a in the font @g, not @z.' }, { sections }))
+
+      expect(text).toContain('`prompt` names the font @g, and no model takes a font file. Dez sent no request.')
+      expect(text).toContain('asset_info')
+      expect(text).toContain('js_eval')
+      expect(text).not.toContain('/home')
+    }
   })
 
   it('tells a prompt with an @id that the conversation has no image and no clip', () => {

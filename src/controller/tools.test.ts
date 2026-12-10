@@ -2,12 +2,13 @@ import sbp from '@sbp/sbp'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { ContextSize } from '../model/chat/contextSize'
+import { fontTagText } from '../model/chat/fontTags'
 import { UnwritableImageTypeError, type ComposedImage, type DrawnImage, type DrawnMediaType, type ImageComposition, type ImageDrawing, type ImageSize } from '../model/chat/imageDrawing'
 import { imageMediaType } from '../model/chat/images'
 import { jpegSize } from '../model/chat/jpegSize'
 import { mediaTagText, type MediaTagData } from '../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER, shownPictureSize, type ShownPicture } from '../model/chat/shownPictures'
-import { jpegHeader } from '../model/chat/testing'
+import { fontFile, jpegHeader } from '../model/chat/testing'
 import { toolBlockText } from '../model/chat/toolBlocks'
 import type { RequestPrice } from '../model/chat/moneyLimit'
 import type { ModelRef, Tab } from '../model/chat/types'
@@ -61,19 +62,21 @@ import { modelCost, modelInfoText, type ModelInfoFacts } from '../model/tools/mo
 import { IMAGE_NOT_SAVED_TEXT, INVOCATION_TEXT_CAP, invocationAnswerStateText, invocationAnswerText, modelInvocation } from '../model/tools/modelInvoke'
 import { modelListArguments, modelListText } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unexpectedToolErrorText, unknownToolText } from '../model/tools/registry'
-import { CONVERSATION_ID, jobInfo, PNG_BYTES, probeOutput, withoutJobDurations } from '../model/tools/testing'
+import { CONVERSATION_ID, FOCO, jobInfo, PNG_BYTES, probeOutput, withoutJobDurations } from '../model/tools/testing'
 import type { ToolArguments, ToolRunResult } from '../model/tools/types'
 import { FFPROBE_TIMEOUT_MS } from '../model/tools/videoTool'
+import { byteSizeText } from '../utils/byteSize'
 import { ExplainedError } from '../utils/errorText'
 import type { RequestLogRow } from './diagnostics/requestLog'
 import { TabJobs, type JobOutcome, type JobReport } from './jobs'
 import { invokeModel, resumeModelInvocation } from './modelInvoke'
 import type { BundledToolEnd } from './nativeTypes'
-import { APP_DIR, audioProgress, callContext, callingProgram, CLIP_FORMAT, CONVERSATION_WORK_FOLDER, deletedWorkFolder, ENDED, FILE_ID, H264_STREAM, heldWork, LONG, native, outputFolderHolds, resetNative, returns, running, settled, showinfoLog, writes } from './testing'
+import { APP_DIR, audioProgress, callContext, callingProgram, CLIP_FORMAT, CONVERSATION_WORK_FOLDER, deletedWorkFolder, ENDED, fakeAppFiles, FILE_ID, H264_STREAM, heldWork, LONG, native, outputFolderHolds, resetNative, returns, running, settled, showinfoLog, writes } from './testing'
 import type { ToolRunCall } from './tools'
-// Side-effect imports: register the dez.model/* selectors and the selector
-// under test.
+// Side-effect imports: register the dez.model/* selectors, the selector
+// under test, and `dez.controller/fonts/facts`, which asset_info reads.
 import '../model/state/index'
+import './fonts'
 import './tools'
 
 const providers = [providerInfo('venice', 'Venice'), providerInfo('closed', 'Closed', false)]
@@ -2074,7 +2077,7 @@ describe('dez.controller/tools/run', () => {
 
     it('refuses an id that names no asset, with the ids that the call can name, and reads nothing', async () => {
       expect(await assetInfo('@a @z')).toStrictEqual({
-        content: '@z names no image and no clip of this conversation. Dez read no facts. '
+        content: '@z names no image, no clip, and no font of this conversation. Dez read no facts. '
           + 'The conversation has the image @a, the video clip @b, the audio clip @c, the audio clip @d: call again with these ids.',
         isError: true,
       })
@@ -2103,6 +2106,59 @@ describe('dez.controller/tools/run', () => {
       readImage = async () => new Blob([new Uint8Array(2048)], { type: 'image/jpeg' })
 
       expect((await assetInfo('a')).content).toBe(`${ASSET_INFO_COLUMNS}\n@a | image | JPEG | 1000x500 | 2 KB | shown | from the user`)
+    })
+
+    describe('of a font', () => {
+      const STORED_FOCO = 'assets/fonts/k3x9.ttf'
+      const FOCO_BYTES = fontFile([{ nameId: 1, text: 'Foco' }, { nameId: 2, text: 'Bold' }, { nameId: 4, text: 'Foco Bold' }], 254)
+      const line = (facts: string) => `${ASSET_INFO_COLUMNS}\n@g | font | ${facts} | shown | from the user`
+
+      beforeEach(() => {
+        sbp('dez.model/tabs/replaceSections', tabId, [
+          { id: 'u1', role: 'user', content: [{ kind: 'text', text: fontTagText(FOCO) }] },
+          { id: 'a1', role: 'agent', content: [{ kind: 'text', text: '' }] },
+        ])
+      })
+
+      it('gives the names and the glyph count that its stored file tells, with no program run and no check', async () => {
+        fakeAppFiles().set(STORED_FOCO, FOCO_BYTES)
+
+        expect(await assetInfo('@g', 'silence')).toStrictEqual({
+          content: `${ASSET_INFO_COLUMNS} Under the line of a clip: a line for each check, with times in seconds of the clip.`
+            + `\n@g | font | TTF | Foco Bold | family "Foco" | style "Bold" | 254 glyphs | ${byteSizeText(FOCO_BYTES.length)} | shown | from the user`,
+          isError: false,
+        })
+        expect(native.runs).toStrictEqual([])
+      })
+
+      it('gives the name of its tag for a file whose names Dez cannot read', async () => {
+        fakeAppFiles({ [STORED_FOCO]: 'FONT' })
+
+        expect((await assetInfo('g')).content).toBe(line(`TTF | Foco Bold | Dez could not read the names of its file | ${byteSizeText(4)}`))
+      })
+
+      // Dez reads no file through a font tag but a stored font of this Dez
+      // folder (`storedFontFile`).
+      it.each([
+        ['whose stored file is gone', FOCO],
+        ['whose tag names a file of the computer', { ...FOCO, src: '/home/u/Fonts/k3x9.ttf' }],
+      ])('tells a font %s as gone', async (_, tag) => {
+        fakeAppFiles({ 'assets/fonts/other.ttf': 'FONT', 'Fonts/k3x9.ttf': 'FONT' })
+        sbp('dez.model/tabs/replaceSections', tabId, [{ id: 'u1', role: 'user', content: [{ kind: 'text', text: fontTagText(tag) }] }])
+
+        expect((await assetInfo('g')).content).toBe(line('TTF | Foco Bold | gone: Dez does not have its file'))
+        expect(consoleError).not.toHaveBeenCalled()
+      })
+
+      it('tells in its line that Dez could not read its file, and logs the cause', async () => {
+        fakeAppFiles({ [STORED_FOCO]: 'FONT' })
+        native.fileBytes = () => {
+          throw new Error('Permission denied')
+        }
+
+        expect((await assetInfo('g')).content).toBe(line('Dez could not read its file'))
+        expect(consoleError).toHaveBeenCalledWith('Failed to read the font @g:', expect.any(Error))
+      })
     })
 
     describe('with checks', () => {
@@ -2808,6 +2864,17 @@ describe('dez.controller/tools/run', () => {
       expect(result.content).toMatch(/`start` \(6 s\) is not before the end of the clip \(5\.04 s\)/)
       expect(ffmpegRuns()).toStrictEqual([])
       expect(shown).toStrictEqual([])
+    })
+
+    it('refuses a font, and tells of asset_info and js_eval', async () => {
+      sbp('dez.model/tabs/replaceSections', tabId, [{ id: 'u1', role: 'user', content: [{ kind: 'text', text: fontTagText(FOCO) }] }])
+
+      const result = await assetView({ assets: '@g' })
+
+      expect(result).toStrictEqual({ content: expect.stringContaining('`assets` names the font @g, and asset_view shows only images and clips. Dez showed nothing.'), isError: true })
+      expect(result.content).toContain('asset_info')
+      expect(result.content).toContain('js_eval')
+      expect(native.runs).toStrictEqual([])
     })
 
     describe('with `sound_picture`', () => {

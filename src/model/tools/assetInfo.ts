@@ -1,4 +1,5 @@
 import type { AssetOrigin, AssetPlace } from '../chat/assetOrigins'
+import type { AssetKind } from '../chat/assetMentions'
 import type { MediaTagKind } from '../chat/mediaTags'
 import { modelRefKey } from '../chat/modelRef'
 import { argumentWords, unknownValuesText } from './arguments'
@@ -25,8 +26,8 @@ import type { ProgramEnd } from './programRuns'
 import type { InputWording } from './toolInputs'
 import { ToolError, type ToolArguments, type ToolDefinition } from './types'
 
-// The `asset_info` tool: one line of facts for each image and clip that a
-// call names, with who made it (assetOrigins.ts) and whether the editor
+// The `asset_info` tool: one line of facts for each image, clip, and font
+// that a call names, with who made it (assetOrigins.ts) and whether the editor
 // hides it. The jobs of a reply end in any order, and the ids of their
 // assets follow that order, so a model needs these lines to put the clips
 // of its calls in their order (the scenes of a video) before a join. With
@@ -46,15 +47,16 @@ export const MAX_ASSET_INFO_IDS = 20
 // is in the provider's prompt cache.
 export const ASSET_INFO_TOOL: ToolDefinition = {
   name: 'asset_info',
-  description: 'Give the facts of images and clips of this conversation, one line for each, in the order of the ids: '
-    + 'its id; its kind (image, video, or audio); its format and facts (the size of an image in pixels; the length of a clip in seconds; '
+  description: 'Give the facts of images, clips, and fonts of this conversation, one line for each, in the order of the ids: '
+    + 'its id; its kind (image, video, audio, or font); its format and facts (the size of an image in pixels; the length of a clip in seconds; '
     + 'the picture size, the frames per second, the codec, and the sound of a video clip; the codec, the sample rate, and the channels of an audio clip; '
+    + 'the full name, the family, the style, and the number of glyphs of a font; '
     + 'and the file size); whether the conversation shows it at its place (shown), or only a panel does (hidden): '
     + 'the panel of the chip of the call that made it, or the panel of the assets chip of the compaction for one that a compaction kept; '
     + 'and who made it: the user, a model, a call of a Dez tool, or a job of a Dez tool, with the number of the job in its reply and how its call begins. '
     + 'The jobs of a reply end in any order, and the ids of what they make follow that order: '
     + 'before you use clips in an order (the scenes of a video), read which call made each one. '
-    + 'For an image or a clip that Dez cannot read (its file is gone, or it expired), the line says so in place of its facts. '
+    + 'For an asset that Dez cannot read (its file is gone, or it expired), the line says so in place of its facts. '
     + 'With `checks`, Dez also reads each whole clip with ffmpeg, and a line for each check follows the line of the clip: '
     + 'the parts that are black, frozen, or silent, or the loudness over time, with their times, '
     + 'which you can then view with asset_view (`times`, or `start` and `end`). For the cuts of a video clip, call video cuts.',
@@ -62,7 +64,7 @@ export const ASSET_INFO_TOOL: ToolDefinition = {
     {
       name: 'assets',
       type: 'string',
-      description: `The ids of the images and the clips, as in "@a @c", at most ${MAX_ASSET_INFO_IDS}.`,
+      description: `The ids of the images, the clips, and the fonts, as in "@a @c", at most ${MAX_ASSET_INFO_IDS}.`,
       required: true,
     },
     {
@@ -74,7 +76,7 @@ export const ASSET_INFO_TOOL: ToolDefinition = {
         + `"silence", the parts of ${SILENCE_MIN_SECONDS} s or more where the sound stays under ${SILENCE_DBFS} dBFS; `
         + `"loudness_curve", the loudness of each second in LUFS, at most ${MAX_CURVE_VALUES} values (a longer clip gets a longer step). `
         + `ffmpeg has ${ASSET_VIEW_TIMEOUT_MS / 1000} s for the checks of one clip; a check of the picture reads every frame, so it takes longer than a check of the sound. `
-        + 'Default: no check. An image gets none.',
+        + 'Default: no check. An image and a font get none.',
       required: false,
     },
   ],
@@ -82,9 +84,9 @@ export const ASSET_INFO_TOOL: ToolDefinition = {
 
 const NOT_DONE = 'Dez read no facts.'
 
-/** The words of `asset_info` in the text of an id that names no image and
- *  no clip (`unknownAssetsText`). */
-export const ASSET_INFO_WORDING: InputWording = { argument: '`assets`', notDone: NOT_DONE }
+/** The words of `asset_info` in the text of an id that names no image, no
+ *  clip, and no font (`unknownAssetsText`). */
+export const ASSET_INFO_WORDING: InputWording = { argument: '`assets`', notDone: NOT_DONE, fonts: true }
 
 // A label as the end of an origin text, as in `: "scene 3 …"`. A label
 // has no `"` (`jobCallLabel`).
@@ -112,9 +114,9 @@ export function assetOriginText(origin: AssetOrigin): string {
 }
 
 /** One line of an `asset_info` result: the asset `id` of the kind `kind`,
- *  its facts text (`imageFactsText`, `clipFactsText`, or the text of a
- *  problem), and its place. */
-export function assetInfoLine(id: string, kind: 'image' | MediaTagKind, facts: string, place: AssetPlace): string {
+ *  its facts text (`imageFactsText`, `clipFactsText`, `fontInfoFactsText`,
+ *  or the text of a problem), and its place. */
+export function assetInfoLine(id: string, kind: AssetKind, facts: string, place: AssetPlace): string {
   return `@${id} | ${kind} | ${facts} | ${place.hidden ? 'hidden' : 'shown'} | ${assetOriginText(place.origin)}`
 }
 

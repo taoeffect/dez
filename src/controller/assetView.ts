@@ -25,6 +25,7 @@ import {
   cropRegion,
   cropTexts,
   cropUnderPixelText,
+  fontNotViewedText,
   FRAME_BOXES,
   frameSheetArgs,
   frameSheetTexts,
@@ -519,11 +520,11 @@ export async function viewClip(clip: ClipAttachment, call: AssetViewCall, choice
  *  message of the model takes. With `layout` "grid", the images and video
  *  clips go into one grid picture, after the pictures of the other
  *  assets, when at least 2 of them give a part of it; else each one gets
- *  its own picture. Throws a `ToolError` for bad arguments, for an id
- *  that names no image and no clip of the conversation, and for a crop of
- *  a clip or of less than one pixel. A model that reads no images
- *  (`imageInput` false) gets the facts and the loudness only. A stop of
- *  `signal` stops a run of a program and rejects with the stop. */
+ *  its own picture. Throws a `ToolError` for bad arguments, for an id of a
+ *  font, for an id that names no image and no clip of the conversation,
+ *  and for a crop of a clip or of less than one pixel. A model that reads
+ *  no images (`imageInput` false) gets the facts and the loudness only. A
+ *  stop of `signal` stops a run of a program and rejects with the stop. */
 export async function assetViewResult(
   args: ToolArguments,
   sections: readonly Section[],
@@ -532,6 +533,8 @@ export async function assetViewResult(
 ): Promise<Omit<ToolRunResult, 'isError'>> {
   const call = assetViewCall(args)
   const assets = conversationAssets(sections)
+  const fonts = call.ids.filter((id) => assets.fonts.has(id))
+  if (fonts.length > 0) throw new ToolError(fontNotViewedText(fonts))
   const unknown = call.ids.filter((id) => !assets.images.has(id) && !assets.clips.has(id))
   if (unknown.length > 0) throw new ToolError(unknownAssetsText(unknown, assets, ASSET_VIEW_WORDING))
   // A call with a crop names one asset.

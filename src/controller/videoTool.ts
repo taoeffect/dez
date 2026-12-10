@@ -47,7 +47,7 @@ import {
 } from '../model/tools/videoTool'
 import type { JobOutcome } from './jobs'
 import type { AppFileEntry, BundledToolInput, BundledToolOutput, BundledToolRun, FileTree } from './nativeTypes'
-import { clipInputFile, imageInputAsIs, inWorkFolder, readableFileSize, runProgram, storeOutputs } from './programRuns'
+import { clipInputFile, fontInputFile, imageInputAsIs, inWorkFolder, readableFileSize, runProgram, storeOutputs } from './programRuns'
 
 // The work of the `video` tool (model/tools/videoTool.ts): the runs of
 // ffmpeg and ffprobe, the programs that Dez ships. This module registers
@@ -169,8 +169,9 @@ async function workInputCopies(inputs: readonly Pick<WorkInput, 'name' | 'file'>
 // The copies of the fonts that Dez ships of a call (videoFonts.ts), from
 // the fonts folder of its resource folder into the folder of the same name
 // in the run folder. `runFfmpegJob` copies the fonts of `/work` with the
-// other files of `/work`. Throws a `ToolError` for a font that Dez cannot
-// find (an install that lacks it), and the stop of `signal`.
+// other files of `/work`, and the fonts of the conversation with
+// `assetFontInputs`. Throws a `ToolError` for a font that Dez cannot find
+// (an install that lacks it), and the stop of `signal`.
 async function shippedFontInputs(fonts: readonly RunFont[], signal: AbortSignal): Promise<BundledToolInput[]> {
   const copies: BundledToolInput[] = []
   for (const { file } of fonts.filter((font) => font.kind === 'shipped')) {
@@ -188,6 +189,21 @@ async function shippedFontInputs(fonts: readonly RunFont[], signal: AbortSignal)
       throw new ToolError(fontNotFoundText(file, VIDEO_TOOL.name))
     }
     copies.push({ name, source })
+  }
+  signal.throwIfAborted()
+  return copies
+}
+
+// The copies of the fonts of the conversation that a call names by their
+// ids (videoFonts.ts): the stored file of each one goes into the fonts
+// folder of the run as `<id>.<ext>`. Throws a `ToolError` for a font whose
+// file is gone (`fontInputFile`), and the stop of `signal`.
+async function assetFontInputs(fonts: readonly RunFont[], signal: AbortSignal): Promise<BundledToolInput[]> {
+  const copies: BundledToolInput[] = []
+  for (const font of fonts) {
+    if (font.kind !== 'asset') continue
+    signal.throwIfAborted()
+    copies.push(await fontInputFile({ id: font.id, name: `${FONT_FOLDER}/${font.file}`, path: font.path }))
   }
   signal.throwIfAborted()
   return copies
@@ -306,6 +322,7 @@ export function runFfmpegJob(call: FfmpegCall, signal: AbortSignal, report: (sta
       ...await prepareInputs(call.inputs, folder, signal),
       ...await workInputCopies([...call.workInputs, ...workFonts], 'ffmpeg'),
       ...await shippedFontInputs(call.fonts, signal),
+      ...await assetFontInputs(call.fonts, signal),
     ]
     await writeTextFiles(call.textFiles, folder, signal)
     const log = new ProgramLog()

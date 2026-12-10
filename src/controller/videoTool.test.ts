@@ -8,8 +8,8 @@ import { reply, user } from '../model/streams/testing'
 import { unreadableImageText } from '../model/tools/imageTool'
 import { jobTimedOutText } from '../model/tools/jobs'
 import { INPUT_CLIP_TOO_LARGE, outputNotStoredText, PROGRAM_READS_INPUTS, programNotStartedText } from '../model/tools/programRuns'
-import { CONVERSATION, FILM, LOOP, OPUS, PLAN, probeOutput, SKY, SONG, videoContext, VP9 } from '../model/tools/testing'
-import { clipReadProblemText } from '../model/tools/toolInputs'
+import { CONVERSATION, FILM, FOCO, FONT_CONVERSATION, LOOP, OPUS, PLAN, probeOutput, SKY, SONG, videoContext, VP9 } from '../model/tools/testing'
+import { clipReadProblemText, unreadableFontText } from '../model/tools/toolInputs'
 import { ToolError } from '../model/tools/types'
 import { fontNotFoundText } from '../model/tools/videoFonts'
 import {
@@ -46,6 +46,7 @@ import {
   deletedWorkFolder,
   ENDED,
   failureOf,
+  fakeAppFiles,
   FILE_ID,
   native,
   refusalOf,
@@ -58,6 +59,9 @@ import {
   type StubProgram,
 } from './testing'
 import { checkWorkPaths, runFfmpegJob, runFfprobe, runJoinJob } from './videoTool'
+// Registers `dez.controller/fonts/facts`, which tells whether a font of the
+// conversation has its stored file.
+import './fonts'
 
 // A conversation whose only asset is the video clip `a`, in a user section.
 function withClip(clip: Partial<MediaTagData>): Section[] {
@@ -256,6 +260,28 @@ describe('runFfmpegJob', () => {
       { name: 'fonts/NotoSansCJKjp-Regular.otf', source: `${RESOURCE_DIR}/fonts/NotoSansCJKjp-Regular.otf` },
     ])
     expect(native.runs[0].run.args).toContain('drawtext=fontfile=fonts/NotoSans-Bold.ttf:text=Hi')
+  })
+
+  it('copies a font of the conversation, named by its id, into the fonts folder as <id>.<ext>', async () => {
+    fakeAppFiles({ 'assets/fonts/k3x9.ttf': 'FONT' })
+    const call = ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=fonts/g.ttf:text=Hi out.mp4', fonts: 'NotoSans-Bold.ttf @g' }, videoContext(FONT_CONVERSATION))
+
+    await runFfmpegJob(call, running(), report)
+
+    expect(native.runs[0].run.inputs).toStrictEqual([
+      { name: 'c.webm', source: FILM.src },
+      { name: 'fonts/NotoSans-Bold.ttf', source: `${RESOURCE_DIR}/fonts/NotoSans-Bold.ttf` },
+      { name: 'fonts/g.ttf', source: FOCO.src },
+    ])
+  })
+
+  it('runs no program for a font of the conversation whose stored file is gone', async () => {
+    fakeAppFiles()
+    const call = ffmpegCall({ arguments: '-i @c -vf drawtext=fontfile=fonts/g.ttf:text=Hi out.mp4', fonts: '@g' }, videoContext(FONT_CONVERSATION))
+
+    expect(await refusalOf(runFfmpegJob(call, running(), report))).toBe(unreadableFontText('g'))
+    expect(native.runs).toStrictEqual([])
+    deletedWorkFolder()
   })
 
   it.each([

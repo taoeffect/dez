@@ -122,7 +122,18 @@ describe('promptRequestSource', () => {
       rule: 'user',
       inputs: [{ id: 'a', kind: 'image' }, { id: 'd', kind: 'video' }, { id: 'c', kind: 'audio' }],
       unknownIds: ['everyone', 'z'],
+      fontIds: [],
     })
+  })
+
+  // No request takes a font: model_invoke refuses it with its own text.
+  it('tells the fonts that the prompt names apart from the ids that name nothing, and sends neither', () => {
+    const font = fontTagText({ id: 'f', type: 'font/ttf', src: '/home/u/.config/dez/assets/fonts/k3x9.ttf', name: 'Foco Bold', other: [] })
+    const source = promptRequestSource('A sign of @a in @f, as @f and @z.', conversationAssets([...CONVERSATION, user('u2', font)]))
+
+    expect(source.fontIds).toStrictEqual(['f'])
+    expect(source.unknownIds).toStrictEqual(['z'])
+    expect(source.inputs).toStrictEqual([{ id: 'a', kind: 'image' }])
   })
 
   // A model could write the path of any file into a reference or a tag.

@@ -1,5 +1,7 @@
 import { byteSizeText } from '../../utils/byteSize'
+import { countOf } from '../../utils/countText'
 import { formatName } from '../../utils/formatName'
+import type { FontNameFacts } from '../chat/fontNames'
 import { fontExtension, type FontType } from '../chat/fontTags'
 import { mediaFileExtension, type ClipReadProblem } from '../chat/mediaFiles'
 import type { MediaTagKind } from '../chat/mediaTags'
@@ -13,8 +15,9 @@ import { FFPROBE_FIXED_ARGS, parseProbeOutput, probeDuration, probeText, shownVi
 // An image's facts come from the webview (`dez.controller/images/redraw`
 // decodes it), a clip's from one ffprobe run on a copy of its file
 // (`assetProbeArgs`, `clipProbeFacts`), and a font's from its tag and the
-// size of its stored file (`dez.controller/fonts/facts`). Every fact that
-// Dez does not know is left out.
+// size of its stored file (`dez.controller/fonts/facts`), and for
+// `asset_info` from the names of its file (chat/fontNames.ts). Every fact
+// that Dez does not know is left out.
 
 // What ffprobe tells of each stream and of the file. ffprobe writes the
 // side data of a stream (its rotation) only when an entry asks for it.
@@ -130,6 +133,30 @@ export function clipFactsText(kind: MediaTagKind, extension: string | null, fact
 export function fontFactsText(type: FontType, name: string | null, bytes: number | null): string {
   return factsText([formatName(fontExtension(type)), name, bytes === null ? FONT_GONE_FACTS : byteSizeText(bytes)])
 }
+
+/** The facts of a font for `asset_info`, as in
+ *  `TTF | Foco Bold | family "Foco" | style "Bold" | 254 glyphs | 105 KB`:
+ *  the format of the type `type` of its file, what the bytes of its file
+ *  tell (`facts`, of `fontNameFacts`), and the size of its file. A file
+ *  that tells no full name gives the name of its tag, `tagName`. The family
+ *  and the style are in quotes, as a style of a subtitle names them. */
+export function fontInfoFactsText(type: FontType, facts: FontNameFacts, tagName: string | null, bytes: number): string {
+  const { name, family, style, glyphCount } = facts
+  const noFacts = name === null && family === null && style === null && glyphCount === null
+  return factsText([
+    formatName(fontExtension(type)),
+    name ?? tagName,
+    family !== null && `family ${JSON.stringify(family)}`,
+    style !== null && `style ${JSON.stringify(style)}`,
+    glyphCount !== null && countOf(glyphCount, 'glyph'),
+    noFacts && FONT_NOT_PARSED_FACTS,
+    byteSizeText(bytes),
+  ])
+}
+
+// The facts text of a font whose file Dez can read, but whose bytes are no
+// font file that it knows (`fontNameFacts` finds no fact).
+const FONT_NOT_PARSED_FACTS = 'Dez could not read the names of its file'
 
 // The facts text of a font whose file is not in the font folder of Dez.
 const FONT_GONE_FACTS = 'gone: Dez does not have its file'

@@ -1,5 +1,7 @@
 import sbp from '@sbp/sbp'
 import { assetPlaces } from '../model/chat/assetOrigins'
+import { fontNameFacts } from '../model/chat/fontNames'
+import { storedFontFile, type FontTagData, type StoredFontFacts } from '../model/chat/fontTags'
 import type { DrawnImage, ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
 import { imageExtension, imageMediaType, isImageMediaType, type ImageMediaType } from '../model/chat/images'
 import { ClipReadError } from '../model/chat/mediaFiles'
@@ -11,6 +13,8 @@ import {
   assetProbeArgs,
   clipProbeFacts,
   FILE_NOT_READ_FACTS,
+  fontFactsText,
+  fontInfoFactsText,
   IMAGE_NOT_DECODED_FACTS,
   imageFactsText,
   probedClipFacts,
@@ -38,9 +42,9 @@ import { FFPROBE_OUTPUT_BYTES, FFPROBE_TIMEOUT_MS } from '../model/tools/videoTo
 import { copyInputClip, inWorkFolder, runFfmpegLog, runProgram } from './programRuns'
 
 // The work of the `asset_info` tool (model/tools/assetInfo.ts): it reads
-// the facts of each image and clip that a call names, and with `checks`,
-// runs ffmpeg over each clip. This module registers no selector: the
-// `asset_info` runner (tools.ts) calls it.
+// the facts of each image, clip, and font that a call names, and with
+// `checks`, runs ffmpeg over each clip. This module registers no selector:
+// the `asset_info` runner (tools.ts) calls it.
 //
 // A file that Dez cannot read, or a run of the checks that fails, fails
 // only its own lines, so that the model gets the facts of the others. The
@@ -104,6 +108,25 @@ export async function readImageFacts(id: string, path: string, plan: PicturePlan
   return { kind: 'read', facts: imageFactsText(extension, size, file.size), file, mediaType, size: size as ImageSize, drawn }
 }
 
+// The facts of the font `tag` for `asset_info` (`fontInfoFactsText`):
+// what the bytes of its stored file tell, read here, with no program run.
+// Dez reads only a stored font of this Dez folder, as for a run
+// (`fontInputFile`, programRuns.ts): a tag whose `src` names no stored font,
+// or whose file is gone, gets the facts of a font that is gone.
+async function readFontFacts(tag: FontTagData): Promise<string> {
+  if (tag.src === null) return fontFactsText(tag.type, tag.name, null)
+  try {
+    const file = storedFontFile(tag.src, await sbp('dez.native/getAppDir') as string)
+    const stored = await sbp('dez.controller/fonts/facts', tag.src) as StoredFontFacts | null
+    if (file === null || stored === null) return fontFactsText(tag.type, tag.name, null)
+    const bytes = await sbp('dez.native/loadAppFileBytes', file) as Uint8Array
+    return fontInfoFactsText(tag.type, fontNameFacts(bytes), tag.name, bytes.length)
+  } catch (error) {
+    console.error(`Failed to read the font @${tag.id}:`, error)
+    return FILE_NOT_READ_FACTS
+  }
+}
+
 /** The probe of the clip of `input` for a call of the tool `toolName`: one
  *  ffprobe run on its copy in the work folder `folder`, under the name
  *  `input.name` (`clipInput`). The copy stays in the folder for later runs,
@@ -154,28 +177,24 @@ async function clipCheckLines(input: ClipInput, probed: ProbedClip, checks: read
 }
 
 /** The result text of an `asset_info` call with the arguments `args`, for
- *  the conversation `sections`: one line for each image and clip that it
- *  names, and under the line of each clip, the lines of its checks.
- *  Throws a `ToolError` for a bad `assets` or `checks` argument, and for
- *  an id that names no image and no clip of the conversation. A stop of
- *  `signal` stops a run of ffprobe or ffmpeg and rejects with the stop. */
+ *  the conversation `sections`: one line for each image, clip, and font
+ *  that it names, and under the line of each clip, the lines of its
+ *  checks. Throws a `ToolError` for a bad `assets` or `checks` argument,
+ *  and for an id that names no image, no clip, and no font of the
+ *  conversation. A stop of `signal` stops a run of ffprobe or ffmpeg and
+ *  rejects with the stop. */
 export async function assetInfoResult(args: ToolArguments, sections: readonly Section[], signal: AbortSignal): Promise<string> {
-  const ids = assetIdsArgument(args, { max: MAX_ASSET_INFO_IDS, notDone: ASSET_INFO_WORDING.notDone })
+  const ids = assetIdsArgument(args, { max: MAX_ASSET_INFO_IDS, notDone: ASSET_INFO_WORDING.notDone, fonts: true })
   const checks = assetInfoChecks(args)
   const assets = conversationAssets(sections)
-  // A font is no input of `asset_info`: its id names no image and no clip.
-  const known = (id: string) => {
-    const asset = assets.found.get(id)
-    return asset?.kind === 'font' ? undefined : asset
-  }
-  const named = ids.flatMap((id) => known(id) ?? [])
+  const named = ids.flatMap((id) => assets.found.get(id) ?? [])
   if (named.length < ids.length) {
-    throw new ToolError(unknownAssetsText(ids.filter((id) => known(id) === undefined), assets, ASSET_INFO_WORDING))
+    throw new ToolError(unknownAssetsText(ids.filter((id) => !assets.found.has(id)), assets, ASSET_INFO_WORDING))
   }
 
   // The facts of each asset of `named`, and the check lines of each clip,
   // at its index. The clips share one work folder for their runs, after
-  // the images.
+  // the images and the fonts.
   const facts: string[] = []
   const checked: string[][] = []
   const clips: { index: number, clip: ClipAttachment }[] = []
@@ -185,7 +204,7 @@ export async function assetInfoResult(args: ToolArguments, sections: readonly Se
       continue
     }
     signal.throwIfAborted()
-    facts[index] = (await readImageFacts(asset.id, asset.reference.path)).facts
+    facts[index] = asset.kind === 'font' ? await readFontFacts(asset.tag) : (await readImageFacts(asset.id, asset.reference.path)).facts
   }
   if (clips.length > 0) {
     await inWorkFolder(async (folder) => {
@@ -200,7 +219,7 @@ export async function assetInfoResult(args: ToolArguments, sections: readonly Se
 
   const places = assetPlaces(sections, named)
   return assetInfoText(named.flatMap((asset, index) => [
-    assetInfoLine(asset.id, asset.kind === 'clip' ? asset.clip.kind : 'image', facts[index], places[index]),
+    assetInfoLine(asset.id, asset.kind === 'clip' ? asset.clip.kind : asset.kind, facts[index], places[index]),
     ...(checked[index] ?? []),
   ]), checks)
 }

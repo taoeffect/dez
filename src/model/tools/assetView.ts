@@ -224,6 +224,16 @@ const NOT_DONE = 'Dez showed nothing.'
  *  no clip (`unknownAssetsText`). */
 export const ASSET_VIEW_WORDING: InputWording = { argument: '`assets`', notDone: NOT_DONE }
 
+/** The error text of an `asset_view` call whose `assets` name the fonts
+ *  `ids` of the conversation: Dez makes no picture of a font, and a model
+ *  that wants to see one draws a text in it. */
+export function fontNotViewedText(ids: readonly string[]): string {
+  const fonts = ids.map((id) => `@${id}`).join(', ')
+  return `\`assets\` names ${ids.length === 1 ? 'the font' : 'the fonts'} ${fonts}, and asset_view shows only images and clips. ${NOT_DONE} `
+    + 'For the name, the family, the style, and the number of glyphs of a font, call asset_info. '
+    + 'To see its letters, draw a text in it into an image with js_eval (give the font id in `inputs`; the help of js_eval tells how a canvas uses it), then view that image.'
+}
+
 /** A part of an image, in fractions of its width (`left`, `width`) and of
  *  its height (`top`, `height`), from its top left corner. */
 export interface ViewCrop {

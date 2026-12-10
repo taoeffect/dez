@@ -245,13 +245,14 @@ export function assetIdWords(args: SubcommandArguments, parameter: string, asset
 /** The ids that the `assets` argument of a call names (`assetIdWords`),
  *  each one once, in the order of the call. Throws a `ToolError` that ends
  *  with `notDone` for a word that is no id, for no id, and for more than
- *  `max` ids. */
-export function assetIdsArgument(args: ToolArguments, { max, notDone }: { max: number, notDone: string }): string[] {
-  const form = 'Give the ids of the images and the clips, as in "@a @c".'
-  const ids = new Set(assetIdWords(args, 'assets', 'an image or a clip', `${form} ${notDone}`))
-  if (ids.size === 0) throw new ToolError(`\`assets\` names no image and no clip. ${form} ${notDone}`)
+ *  `max` ids. With `fonts`, the texts name fonts with the images and the
+ *  clips, as the call takes them too. */
+export function assetIdsArgument(args: ToolArguments, { max, notDone, fonts = false }: { max: number, notDone: string, fonts?: boolean }): string[] {
+  const form = `Give the ids of ${fonts ? 'the images, the clips, and the fonts' : 'the images and the clips'}, as in "@a @c".`
+  const ids = new Set(assetIdWords(args, 'assets', fonts ? 'an image, a clip, or a font' : 'an image or a clip', `${form} ${notDone}`))
+  if (ids.size === 0) throw new ToolError(`\`assets\` names ${fonts ? 'no image, no clip, and no font' : 'no image and no clip'}. ${form} ${notDone}`)
   if (ids.size > max) {
-    throw new ToolError(`\`assets\` names ${ids.size} images and clips, and one call takes at most ${max}. `
+    throw new ToolError(`\`assets\` names ${ids.size} ${fonts ? 'assets' : 'images and clips'}, and one call takes at most ${max}. `
       + `Call again with the first ${max}, then again with the rest. ${notDone}`)
   }
   return [...ids]

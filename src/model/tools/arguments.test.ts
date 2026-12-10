@@ -112,4 +112,9 @@ describe('assetIdsArgument', () => {
     expect(assetIdsArgument({ assets: '@a @b @c @a' }, RULE)).toHaveLength(3)
     expect(refusal(() => assetIdsArgument({ assets: '@a @b @c @d' }, RULE))).toMatch(/at most 3\b.*Dez did nothing\.$/)
   })
+
+  it('names fonts with the images and the clips for a call that takes them', () => {
+    expect(refusal(() => assetIdsArgument({ assets: ' , ' }, RULE))).toContain('`assets` names no image and no clip. Give the ids of the images and the clips')
+    expect(refusal(() => assetIdsArgument({ assets: ' , ' }, { ...RULE, fonts: true }))).toContain('`assets` names no image, no clip, and no font. Give the ids of the images, the clips, and the fonts')
+  })
 })
