@@ -158,7 +158,7 @@ const BUILT_IN_APPS = [
   { name: 'dez-title', does: 'an animated title, as a clip with a transparent background.' },
   { name: 'dez-chart', does: 'a chart (line, bar, scatter, pie, doughnut, or radar) of a data table of the work folder, as a PNG image.' },
   { name: 'dez-captions', does: 'the animated word captions of a short vertical video, as on a phone screen: a few words at a time in large capitals, the spoken word in another color, burned into a copy of the video. It does not make subtitles. It sends the sound of the video, in short parts, to a speech-to-text model of a provider that you set up, and that provider charges you for each part. With auto_keywords, it also sends the words of the speech to a text model of the same provider, which charges you for that request too. A new run on the words file of an earlier run sends no sound and no words, and costs nothing.' },
-  { name: 'dez-font-preview', does: 'the pictures of the font cards: the sample line and the whole font of the zoom. Dez runs it for each font card, so that only this confined run reads the font file. A model can run it too, but has no use for it.' },
+  { name: 'dez-font-preview', does: 'the pictures of the font cards: the sample line of the card and the specimen of its zoom. Dez runs it for each font card, so that only this confined run reads the font file. A model can run it too, but has no use for it.' },
 ].map((app) => ({ ...app, call: ALIAS_CALLS.get(app.name) ?? 'apps invoke' }))
 
 const { shortcuts } = useModelState()
@@ -763,11 +763,11 @@ function onOverlayClick(event: MouseEvent) {
             <p>
               The font gets an id, as an image does, and the name that the font itself tells, not
               the name of its file. Its card shows a line of the font; point at the card to see its
-              id and its facts. The magnifier of the card shows the whole font, and the trash
-              deletes the font and its file.
+              id and its facts. The magnifier of the card shows a specimen of the font: a few lines
+              of its letters, digits, and signs. The trash deletes the font and its file.
             </p>
             <p>
-              Dez draws the line of the card and the whole font of the magnifier one time, and
+              Dez draws the line of the card and the specimen of the magnifier one time, and
               keeps these pictures in
               <code v-if="fontPreviewsDir">{{ fontPreviewsDir }}</code><template v-else>the cache folder of the system</template>,
               so that it does not draw them again at its next start. The trash of the font deletes
@@ -788,8 +788,8 @@ function onOverlayClick(event: MouseEvent) {
             <h3>The fonts that come with Dez</h3>
             <p>
               Under each card: the name of the font, its file name (the name that a model gives to
-              use it), and its scripts. Point at a card to see its facts; the magnifier shows the
-              whole font.
+              use it), and its scripts. Point at a card to see its facts; the magnifier shows a
+              specimen of the font.
             </p>
             <ShippedFonts v-if="modal" :cover="modal" />
           </section>
