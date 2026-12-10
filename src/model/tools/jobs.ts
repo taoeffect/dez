@@ -457,10 +457,11 @@ function wordList(words: readonly string[]): string {
  *
  *  `results` is empty when no job runs and no result waits
  *  (`NO_OPEN_JOBS_TEXT`), when a call names jobs (`jobs`) whose results
- *  an earlier call gave, or when each job that the call waited for was
- *  cancelled. `cancelled` are the ids of the jobs that the call waited for
- *  and that a `job_cancel` call or the user cancelled: the first line tells
- *  that they give no result. */
+ *  an earlier call gave, or when each job that the call tells of was
+ *  cancelled. `cancelled` are the ids of the cancelled jobs that the call
+ *  names, and of the jobs that the user cancelled and that no earlier call
+ *  told (with no `jobs`, also one that the user cancelled before the
+ *  call): the first line tells that they give no result. */
 export function jobsWaitText(results: readonly JobResult[], running: number, ready = 0, cancelled: readonly string[] = []): string {
   if (results.length === 0 && running === 0 && ready === 0 && cancelled.length === 0) return NO_OPEN_JOBS_TEXT
   let rest = 'No job still runs.'

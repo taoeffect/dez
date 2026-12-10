@@ -912,6 +912,30 @@ describe('TabJobs', () => {
       expect(run.jobs().list().map((job) => job.status)).toStrictEqual(['cancelled'])
     })
 
+    // The jobs that a wait of each view tells as cancelled by the user
+    // (`takeUserCancels`): a job of the code of a run that goes on only to
+    // that code. A cancel of the model is no cancel of the user.
+    it('leaves each job that it ended to the next take of its view that names it or names none, one time', async () => {
+      const ended = heldWork()
+      const runningId = jobs.start('model_invoke', heldWork().work, LONG).id
+      const endedId = jobs.start('model_invoke', ended.work, LONG).id
+      const modelCancelledId = jobs.start('model_invoke', heldWork().work, LONG).id
+      const run = heldWork()
+      jobs.start('apps', run.work, LONG)
+      const innerId = run.jobs().start('model_invoke', heldWork().work, LONG).id
+      ended.finish({ text: 'Done.' })
+      await settled()
+      expect(jobs.cancel([modelCancelledId])).toStrictEqual([modelCancelledId])
+
+      expect(jobs.cancelOpen([runningId, endedId, innerId])).toStrictEqual([runningId, endedId, innerId])
+
+      expect(jobs.takeUserCancels([endedId, modelCancelledId])).toStrictEqual([endedId])
+      expect(jobs.takeUserCancels()).toStrictEqual([runningId])
+      expect(jobs.takeUserCancels()).toStrictEqual([])
+      expect(run.jobs().takeUserCancels()).toStrictEqual([innerId])
+      expect(run.jobs().takeUserCancels()).toStrictEqual([])
+    })
+
     it('ends every open job with `all`, but not a job whose result a reader took, nor one whose call waits for it', async () => {
       const taken = heldWork()
       const takenId = jobs.start('video', taken.work, LONG).id

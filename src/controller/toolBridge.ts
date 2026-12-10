@@ -176,6 +176,7 @@ export class ScriptRunBridge {
       wait: (signal, options) => jobs.wait(signal, options),
       list: () => jobs.list(),
       cancel: (ids) => jobs.cancel(ids),
+      takeUserCancels: (ids) => jobs.takeUserCancels(ids),
     }
   }
 

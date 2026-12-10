@@ -29,7 +29,7 @@ import { STOPPED_TOOL_RESULT, stoppedToolResult } from '../model/streams/toolRou
 import { showResultText } from '../model/tools/appShow'
 import { systemPromptErrorText } from '../model/systemPrompt'
 import { PICTURE_ROUND_FULL_NOTE, pictureBudgetLeftText } from '../model/tools/assetView'
-import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, NO_OPEN_JOBS_TEXT, startedJobId } from '../model/tools/jobs'
+import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, startedJobId } from '../model/tools/jobs'
 import { INVOCATION_READS_INPUTS, invocationFailedText } from '../model/tools/modelInvoke'
 import { NO_MODELS_TEXT } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unknownToolText } from '../model/tools/registry'
@@ -4132,7 +4132,10 @@ describe('dez.stream/start jobs', () => {
     expect(toasts).toStrictEqual([])
   })
 
-  it('takes the result of a job that a stopped reply left when the user cancels it, with its file, and the next reply gets no result of it', async () => {
+  // The job is no longer open when the next reply starts, so its jobs_wait
+  // call waits for no job, but it must not tell that the model has the
+  // result of every job.
+  it('takes the result of a job that a stopped reply left when the user cancels it, with its file, and the jobs_wait call of the next reply tells the cancel', async () => {
     replyRounds([
       ...stoppedRounds(invokeCall('c1')),
       async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c3', name: 'jobs_wait', argumentsText: '{}' }] }),
@@ -4150,7 +4153,7 @@ describe('dez.stream/start jobs', () => {
     expect(sbp('dez.stream/unnamedMadeFiles')).toStrictEqual([])
     expect(sbp('dez.model/openJobs/get', activeTab().conversationId)).toBeNull()
     await nextReply('a2')
-    expect(callResult('c3', 'a2')).toBe(NO_OPEN_JOBS_TEXT)
+    expect(callResult('c3', 'a2')).toBe(jobsWaitText([], 0, 0, [jobId('c1')]))
   })
 
   // The image of the first job is in the reply while the wait still waits

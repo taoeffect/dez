@@ -159,6 +159,7 @@ export interface ToolJobs {
   wait(signal: AbortSignal, options?: JobWaitOptions): Promise<EndedJob[]>
   list(): JobInfo[]
   cancel(ids: readonly string[]): string[]
+  takeUserCancels(ids?: readonly string[]): string[]
 }
 
 /** A job that ended with a result, as its reader gets it. */
@@ -211,6 +212,9 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   endedAt: number | null
   // A reader took the result.
   delivered: boolean
+  // A cancel of the user ended the job, or took its result (`cancelOpen`),
+  // and no `jobs_wait` call told it yet (`takeUserCancels`).
+  userCancelUntold: boolean
   // Its own controller, not the signal of the tool round that started the
   // job: the job outlives that round.
   abort: AbortController
@@ -696,6 +700,7 @@ export class TabJobs implements ToolJobs {
       startedAt: restored?.startedAt ?? Date.now(),
       endedAt: null,
       delivered: false,
+      userCancelUntold: false,
       abort: new AbortController(),
       timer: undefined,
       timeoutMs,
@@ -810,6 +815,7 @@ export class TabJobs implements ToolJobs {
       wait: (signal, options) => this.waitIn(view, scope, signal, options),
       list: () => this.listIn(view),
       cancel: (ids) => this.cancelIn(view, ids),
+      takeUserCancels: (ids) => this.takeUserCancelsIn(view, ids),
     }
   }
 
@@ -1038,7 +1044,9 @@ export class TabJobs implements ToolJobs {
    *  code of a run that goes on. A job that runs ends as `cancel` ends it.
    *  An ended job whose result no reader took loses that result
    *  (`discard`). So a model that waits for either job later gets the
-   *  result of a cancelled job. A job whose result a reader took, a job
+   *  result of a cancelled job: the next `jobs_wait` call that names the
+   *  job, or that names none, tells the cancel (`takeUserCancels`), also a
+   *  call that starts after it. A job whose result a reader took, a job
    *  with an asset in the reply (`inReply`), and a job with no number
    *  (`startWithWait`) stay as they are. The record changes once. Gives
    *  the ids of the jobs that it ended, in the order of the starts. */
@@ -1051,6 +1059,7 @@ export class TabJobs implements ToolJobs {
         if (!isNumbered(job) || (named && !named.has(job.id))) continue
         if (job.status === 'running') this.end(job, 'cancelled')
         else if (!this.discard(job)) continue
+        job.userCancelUntold = true
         ended.push(job.id)
       }
     } finally {
@@ -1077,6 +1086,28 @@ export class TabJobs implements ToolJobs {
     job.text = ''
     job.assets = []
     return true
+  }
+
+  /** For `jobs_wait`: the ids of the jobs that a cancel of the user ended,
+   *  or whose result it took (`cancelOpen`), and that no call told yet, in
+   *  the order of the starts: of `ids`, or of every job. They count as told
+   *  from now on. A call that names no job must take them all: it waits
+   *  only for the jobs that are open at its start, and a job that the user
+   *  cancelled before that is not open, so the call would tell nothing of
+   *  it. */
+  takeUserCancels(ids?: readonly string[]): string[] {
+    return this.takeUserCancelsIn(this.modelView, ids)
+  }
+
+  // `takeUserCancels` of the jobs of the view `view`.
+  private takeUserCancelsIn(view: JobView, ids?: readonly string[]): string[] {
+    const taken: string[] = []
+    for (const job of this.jobs.values()) {
+      if (!job.userCancelUntold || !view(job) || (ids && !ids.includes(job.id))) continue
+      job.userCancelUntold = false
+      taken.push(job.id)
+    }
+    return taken
   }
 
   /** Ends every job at once: at the end of a reply that ended on its own,

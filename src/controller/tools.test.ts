@@ -1283,6 +1283,28 @@ describe('dez.controller/tools/run', () => {
       expect((await next).content).toBe(jobsWaitText([], 0, 0, [alone]))
     })
 
+    // A job that the user cancelled before the call is not open at its
+    // start, so the call does not wait for it, but it tells the cancel, one
+    // time. The model's own cancel told it already (`job_cancel`).
+    it('jobs_wait with no `jobs` tells once that the user cancelled a job before the call, also a job that had ended', async () => {
+      const slow = heldWork()
+      const runningId = jobs.start('model_invoke', heldWork().work, LONG).id
+      const endedId = jobs.start('model_invoke', async () => ({ text: 'A dog.', isError: false, assets: [] }), LONG).id
+      const slowId = jobs.start('model_invoke', slow.work, LONG).id
+      await vi.waitFor(() => expect(jobs.ready).toBe(1))
+      expect(jobs.cancelOpen([runningId, endedId])).toStrictEqual([runningId, endedId])
+
+      const wait = jobTool('jobs_wait')
+      slow.finish({ text: 'Done.' })
+
+      expect(withoutJobDurations((await wait).content)).toBe(jobsWaitText([{ id: slowId, tool: 'model_invoke', status: 'finished', text: 'Done.', call: { number: 3, label: '' } }], 0, 0, [runningId, endedId]))
+      expect((await jobTool('jobs_wait')).content).toBe(NO_OPEN_JOBS_TEXT)
+
+      const cancelledId = jobs.start('model_invoke', heldWork().work, LONG).id
+      await jobTool('job_cancel', { jobs: cancelledId })
+      expect((await jobTool('jobs_wait')).content).toBe(NO_OPEN_JOBS_TEXT)
+    })
+
     describe('model_invoke', () => {
       const PAINTER: ModelInfo = { id: 'painter', name: 'Painter', provider: 'venice', outputs: ['image'], request: 'image', images: { maxImages: 2 } }
       const FILMER: ModelInfo = { id: 'filmer', name: 'Filmer', provider: 'venice', outputs: ['video'], request: 'video' }
