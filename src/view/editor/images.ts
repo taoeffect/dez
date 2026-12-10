@@ -1,10 +1,11 @@
 import sbp from '@sbp/sbp'
 import { StateField, type EditorState, type Extension, type Text } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
-import { imageExport } from '../../model/chat/assetExport'
+import { imageExport, shownPictureExport } from '../../model/chat/assetExport'
 import { assetModel } from '../../model/chat/assetModels'
 import { SENTINEL_CHAR, plainLiveText } from '../../model/chat/content'
 import { findImageReferences, imageExtension, imageMediaType, type ImageReference, type LinkedPathRule } from '../../model/chat/images'
+import { shownPictureSize, type ShownPicture } from '../../model/chat/shownPictures'
 import { fileNameOf } from '../../utils/fileName'
 import { assetFactsText } from '../assetFacts'
 import { assetModelLabel, assetModelTexts, modelIcon } from '../assetModelLabel'
@@ -12,12 +13,12 @@ import { sameModelFacts, type ModelFacts } from '../modelLabel'
 import { IMAGE_MAX_HEIGHT_PX, SECTION_SEP, editorSizePx, sectionsField, type SectionModel } from '../thread/cmEditor'
 import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
-import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, trashAsset, trashTooltip, zoomIcon, type OverlayAssetKey } from './assetOverlay'
+import { addAssetMenu, addTooltip, assetOverlay, idBadge, idTooltip, overlayButton, tooltipContent, trashAsset, trashTooltip, zoomIcon, type AssetMenu, type OverlayAssetKey } from './assetOverlay'
 import { selectedAssetLook } from './assetSelection'
 import { compactionBlockEnd } from './compactionBlock'
 import { drawnAssetAt, noteDrawnAsset, type AssetPlace } from './drawnAssets'
 import { HiddenAssetWidget, hiddenAssetOwnerKinds } from './hiddenAssets'
-import { hideIfZoomed, openImageZoom, zoomFollow } from './imageZoom'
+import { hideIfZoomed, openImageZoom, zoomFollow, type ZoomRequest } from './imageZoom'
 import { assetModelsChanged, sectionRolesChanged } from './lineBlocks'
 import { pendingRanges, type DocRange } from './pendingRanges'
 import { endsOnSeparatorLine, sectionMemo, sectionSpans, sectionSpansField, startsOnSeparatorLine } from './sectionSpans'
@@ -99,17 +100,20 @@ function drawnImageOf(view: EditorView, path: string, id: string | null): HTMLIm
   return root?.querySelector<HTMLImageElement>('img.dez-image__img') ?? null
 }
 
-/** The magnifier (`overlayButton`): shows the drawn image `img` as large as
- *  the conversation view (imageZoom.ts). The zoom gives the keyboard back
- *  to the editor on close. Its tooltip is `zoomTooltip`. */
-function zoomButton(view: EditorView, img: HTMLImageElement, path: string, id: string | null): HTMLButtonElement {
-  return overlayButton(view, 'dez-image__zoom', 'Zoom image', zoomIcon(), () => openImageZoom(view, {
+/** What the zoom of a drawn image shows besides the image itself
+ *  (`ZoomRequest`): the file at `path`, with the id `id` (null for none),
+ *  and its menu; and how the zoom finds the drawn image again. */
+type ImageZoom = Pick<ZoomRequest, 'menu' | 'shownIn' | 'findSource'> & { path: string, id: string | null }
+
+/** The magnifier (`overlayButton`) with the accessible name `label`: shows
+ *  the drawn image `img` as large as the conversation view (imageZoom.ts).
+ *  The zoom gives the keyboard back to the editor on close. Its tooltip is
+ *  `zoomTooltip`. */
+function zoomButton(view: EditorView, img: HTMLImageElement, label: string, { path, id, ...request }: ImageZoom): HTMLButtonElement {
+  return overlayButton(view, 'dez-image__zoom', label, zoomIcon(), () => openImageZoom(view, {
+    ...request,
     tabId: sbp('dez.model/tabs/activeId') as string,
     content: { kind: 'image', path, id, url: img.src, alt: img.alt },
-    menu: { file: path, export: imageExport(path, id) },
-    shownIn: (state) => renderedImages(state).some((image) => image.path === path && image.id === id),
-    // CodeMirror draws the image again after a rebuild of the tab.
-    findSource: () => img.isConnected ? img : drawnImageOf(view, path, id),
   }))
 }
 
@@ -138,9 +142,30 @@ function modelTooltip(label: ModelFacts): HTMLElement {
   }))
 }
 
-/** The magnifier's tooltip. */
-function zoomTooltip(): HTMLElement {
-  return tooltipContent('Zoom', 'Shows the image as large as the conversation view. Press Escape or click next to the image to close it.')
+/** The magnifier's tooltip, for the drawn image `noun`. */
+function zoomTooltip(noun: 'image' | 'picture'): HTMLElement {
+  return tooltipContent('Zoom', `Shows the ${noun} as large as the conversation view. Press Escape or click next to the ${noun} to close it.`)
+}
+
+/** One of the two pills of the toolbar of a drawn image
+ *  (`.dez-image__overlay` in `dezTheme`). */
+function overlayPill(part: 'info' | 'actions'): HTMLElement {
+  const pill = document.createElement('span')
+  pill.className = `dez-image__overlay dez-image__${part}`
+  return pill
+}
+
+/** The row along the top edge of a drawn image in which the pills sit, at
+ *  its right end (`.dez-image__overlay-row` in `dezTheme`). The info pill
+ *  is in a slot, which gets the room of the row that the actions leave. */
+function overlayRow(info: HTMLElement, actions: HTMLElement): HTMLElement {
+  const slot = document.createElement('span')
+  slot.className = 'dez-image__info-slot'
+  slot.appendChild(info)
+  const row = document.createElement('span')
+  row.className = 'dez-image__overlay-row'
+  row.append(slot, actions)
+  return row
 }
 
 /** The key of the image whose reference starts at `from` in `state`
@@ -157,6 +182,10 @@ const modelUpdaters = new WeakMap<HTMLElement, (label: ModelFacts | null) => voi
 /** What `createImage` draws: an image reference, with the label of the
  *  model that made it (null for none). */
 export type ImageToDraw = Pick<ImageReference, 'path' | 'id' | 'linked'> & { model: ModelFacts | null }
+
+/** The asset menu of a drawn image whose file is not there: both items
+ *  disabled. */
+const NO_ASSET_MENU: AssetMenu = { file: null, export: null }
 
 /** Draws an image, with an overlay that shows while the pointer is over
  *  the image: a small toolbar in its top-right corner with its id (null for
@@ -190,8 +219,7 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   // The toolbar is two pills (`.dez-image__overlay` in `dezTheme`): the
   // info (the id badge, the facts, the model label) and the actions (the
   // magnifier, the trash).
-  const info = document.createElement('span')
-  info.className = 'dez-image__overlay dez-image__info'
+  const info = overlayPill('info')
   if (id !== null) {
     const badge = idBadge('image', id)
     addTooltip(view, imageTooltipKey, placeNow, badge, () => idTooltip('image', id))
@@ -202,10 +230,16 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   facts.className = 'dez-image__facts'
   facts.textContent = imageFactsText(path)
   info.appendChild(facts)
-  const actions = document.createElement('span')
-  actions.className = 'dez-image__overlay dez-image__actions'
-  const zoom = zoomButton(view, img, path, id)
-  addTooltip(view, imageTooltipKey, placeNow, zoom, zoomTooltip)
+  const actions = overlayPill('actions')
+  const zoom = zoomButton(view, img, 'Zoom image', {
+    path,
+    id,
+    menu: { file: path, export: imageExport(path, id) },
+    shownIn: (state) => renderedImages(state).some((image) => image.path === path && image.id === id),
+    // CodeMirror draws the image again after a rebuild of the tab.
+    findSource: () => img.isConnected ? img : drawnImageOf(view, path, id),
+  })
+  addTooltip(view, imageTooltipKey, placeNow, zoom, () => zoomTooltip('image'))
   const trash = trashButton(view, placeNow, path, linked)
   addTooltip(view, imageTooltipKey, placeNow, trash, () => trashTooltip('image', trash.closest('.dez-image-missing') !== null, linked))
   actions.append(zoom, trash)
@@ -252,22 +286,104 @@ export function createImage(view: EditorView, { path, id, linked, model }: Image
   })
   img.src = sbp('dez.controller/images/displayUrl', path) as string
   hideIfZoomed(view, img, path, id)
-  // The row along the image's top edge in which the pills sit, at its right
-  // end (`.dez-image__overlay-row` in `dezTheme`). The info pill is in a
-  // slot, which gets the room of the row that the actions leave.
-  const slot = document.createElement('span')
-  slot.className = 'dez-image__info-slot'
-  slot.appendChild(info)
-  const row = document.createElement('span')
-  row.className = 'dez-image__overlay-row'
-  row.append(slot, actions)
-  wrapper.append(img, row)
+  wrapper.append(img, overlayRow(info, actions))
   // A context click on the image (or on its "Image not found" box) pops up
   // the asset menu. Its items are disabled while the box shows, as the
   // file is not there.
   addAssetMenu(view, wrapper, () => wrapper.querySelector('.dez-image-missing') !== null
-    ? { file: null, export: null }
+    ? NO_ASSET_MENU
     : { file: path, export: imageExport(path, id) })
+  return wrapper
+}
+
+/** The chip whose open panel shows the copies of the pictures that a tool
+ *  showed its model (`createShownPicture`). */
+export interface PictureChip {
+  /** Where the chip is in the doc now, for the tooltips. */
+  place: AssetPlace
+  /** The pictures that the chip shows in `state`. */
+  pictures: (state: EditorState) => readonly ShownPicture[]
+}
+
+/** Draws the copy of `picture`, a picture that a tool showed its model
+ *  (shownPictures.ts), in the open panel of `chip`, with the toolbar of an
+ *  image (`createImage`): the facts of the copy, and a magnifier that zooms
+ *  it; a context click pops up the asset menu. A picture is no asset: it
+ *  has no id and no model, and no trash, as each request must send the
+ *  same bytes for the round of its call. Its key for the tooltips is the
+ *  name of its copy, which is unique. A copy that does not load shows a
+ *  "Picture file not found" box, with no toolbar, and with the items of
+ *  its menu disabled, as for an image. */
+export function createShownPicture(view: EditorView, picture: ShownPicture, chip: PictureChip): HTMLElement {
+  const { file, label } = picture
+  // The wrapper stays the root when the picture becomes the box, as in
+  // `createImage`.
+  const wrapper = document.createElement('span')
+  wrapper.className = 'dez-image'
+  const img = document.createElement('img')
+  img.className = 'dez-image__img'
+  img.alt = label
+  img.draggable = false
+  const shownIn = (state: EditorState): boolean => chip.pictures(state).some((shown) => shown.file === file)
+  const keyAt: OverlayAssetKey = (state) => shownIn(state) ? file : null
+  const type = imageMediaType(file)
+  const facts = document.createElement('span')
+  facts.className = 'dez-image__facts'
+  // The block tells the size and the byte count of the copy, but a block
+  // of an older Dez does not: the size then comes after the load, and the
+  // byte count is left out.
+  const showFacts = (pixels: ImageSize | null): void => {
+    facts.textContent = assetFactsText({ pixels, extension: type && imageExtension(type), bytes: picture.bytes ?? null })
+  }
+  const size = shownPictureSize(picture)
+  if (size) setBoxSize(img, size)
+  showFacts(size)
+  const info = overlayPill('info')
+  info.appendChild(facts)
+  const actions = overlayPill('actions')
+  wrapper.append(img, overlayRow(info, actions))
+  // The path of the copy comes from the native side, after the draw. The
+  // magnifier and the menu work only once it is there.
+  let path: string | null = null
+  const showMissing = (): void => {
+    const box = document.createElement('span')
+    box.className = 'dez-image-missing'
+    box.textContent = 'Picture file not found'
+    wrapper.replaceChildren(box)
+    measureLineHeights(view)
+  }
+  // A load or an error changes the panel's height in place, which CM does
+  // not see (see `measureLineHeights`).
+  img.addEventListener('load', () => {
+    const natural = { width: img.naturalWidth, height: img.naturalHeight }
+    setBoxSize(img, natural)
+    showFacts(natural)
+    measureLineHeights(view)
+  })
+  img.addEventListener('error', showMissing)
+  addAssetMenu(view, wrapper, () => path === null || wrapper.querySelector('.dez-image-missing') !== null
+    ? NO_ASSET_MENU
+    : { file: path, export: shownPictureExport(path) })
+  void (sbp('dez.controller/images/shownPicturePath', file) as Promise<string>).then((found) => {
+    path = found
+    const zoom = zoomButton(view, img, 'Zoom picture', {
+      path: found,
+      id: null,
+      menu: { file: found, export: shownPictureExport(found) },
+      shownIn,
+      // CodeMirror draws the panel again when it draws its chip again.
+      findSource: () => img.isConnected
+        ? img
+        : Array.from(view.contentDOM.querySelectorAll<HTMLImageElement>('img.dez-image__img')).find((drawn) => drawn.src === img.src) ?? null,
+    })
+    addTooltip(view, keyAt, chip.place, zoom, () => zoomTooltip('picture'))
+    actions.appendChild(zoom)
+    img.src = sbp('dez.controller/images/displayUrl', found) as string
+    hideIfZoomed(view, img, found, null)
+  }, (error: unknown) => {
+    console.error(`Failed to find the copy ${file} of a picture that a tool showed:`, error)
+    showMissing()
+  })
   return wrapper
 }
 

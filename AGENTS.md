@@ -96,7 +96,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/mentionPaste.ts`, `model/chat/mentionPaste.ts`: a paste of `@id` mentions copied in another conversation brings along the assets that they name.
 - `view/editor/focus.ts`: focus the editor and keep its scroll and caret; use `focusKeepingScroll`, not `view.focus()`.
 - `view/editor/viewPlace.ts`: read and show the view place (scroll and caret) of the active tab, which the next start of Dez shows again.
-- `view/editor/images.ts`, `imageInsert.ts`, `pendingRanges.ts`: images shown in place of their references; the paste and the drop of images, clips, fonts, and data files.
+- `view/editor/images.ts`, `imageInsert.ts`, `pendingRanges.ts`: images shown in place of their references, and the pictures of `asset_view` in the panel of a chip, with the same toolbar; the paste and the drop of images, clips, fonts, and data files.
 - `view/editor/imageZoom.ts`, `coverBox.ts`: the image zoom (the magnifier of an image's or a font's toolbar shows the image, or the specimen of the font, over the conversation view, or over the Help panel for a shipped font), and the box that it and the expanded view of an app cover.
 - `view/editor/fonts.ts`, `assetOverlay.ts`: `<dez:font>` tags shown as font cards (one card builder for a stored and a shipped font); the toolbar, the tooltips, the trash, and the asset menu of a drawn image or font.
 - `model/chat/fontTags.ts`, `fontNames.ts`, `controller/fonts.ts`: the font tag, the name of a font from its own tables, and `dez.controller/fonts/*` (save, delete, and the facts of a stored font).

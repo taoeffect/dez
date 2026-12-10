@@ -33,6 +33,14 @@ export function fontExport(path: string, id: string): AssetExport {
   return { id, kind: 'font', source: { kind: 'file', path, linked: false } }
 }
 
+/** The Export of the copy at `path` of a picture that a tool showed its
+ *  model (shownPictures.ts). A picture has no id. Its copy is a file of
+ *  Dez with a random name, so the export gets the name of the
+ *  conversation, as a stored image does. */
+export function shownPictureExport(path: string): AssetExport {
+  return { id: null, kind: 'image', source: { kind: 'file', path, linked: false } }
+}
+
 /** The file name that the save dialog of an Export proposes. A linked file
  *  keeps its own name. Else the name is the title of the conversation
  *  (`title`; null for a tab with no title), or the kind of the asset, then

@@ -149,11 +149,12 @@ export default sbp('sbp/selectors/register', {
     return convertFileSrc(path)
   },
 
-  // The display URL of the copy `file` of a picture that a tool call showed
-  // its model (`ToolBlockData.pictures`), for the panel of the call's chip,
-  // which knows the name of the copy but not the app folder.
-  async 'dez.controller/images/shownPictureUrl' (file: string): Promise<string> {
-    return convertFileSrc(`${await sbp('dez.native/getAppDir') as string}/${SHOWN_PICTURE_FOLDER}/${file}`)
+  // The path of the copy `file` of a picture that a tool call showed its
+  // model (`ToolBlockData.pictures`), for the panels that show the copies
+  // (the chip of the call, the assets chip of a compaction), which know
+  // the name of the copy but not the app folder.
+  async 'dez.controller/images/shownPicturePath' (file: string): Promise<string> {
+    return `${await sbp('dez.native/getAppDir') as string}/${SHOWN_PICTURE_FOLDER}/${file}`
   },
 
   // The size in bytes of the file at the absolute path `path` (a file that

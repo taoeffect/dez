@@ -152,12 +152,13 @@ export interface ShownImage {
   height: number
 }
 
-/** The images that the active editor shows, in doc order. */
+/** The images that the active editor shows, in doc order. The pictures of
+ *  `asset_view` in a chip panel have the look of an image, but they are no
+ *  images of the conversation: `toolPanelPictures` reads them. */
 export async function shownImages (browser: E2EBrowser): Promise<ShownImage[]> {
-  return browser.execute(() => Array.from(
-    document.querySelectorAll<HTMLImageElement>('.cm-content .dez-image__img'),
-    (img) => ({ alt: img.alt, width: img.naturalWidth, height: img.naturalHeight }),
-  ))
+  return browser.execute(() => Array.from(document.querySelectorAll<HTMLImageElement>('.cm-content .dez-image__img'))
+    .filter((img) => !img.closest('.dez-tool-call__picture'))
+    .map((img) => ({ alt: img.alt, width: img.naturalWidth, height: img.naturalHeight })))
 }
 
 /** Pastes an image file with no text into the active editor, as an image

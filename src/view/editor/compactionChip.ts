@@ -11,6 +11,7 @@ import { measureLineHeights } from '../thread/editorMeasure'
 import { modelDisplayNames } from '../thread/modelChip'
 import { compactionBlockRange } from './compactionBlock'
 import { hiddenAssets, hiddenAssetsOfChips } from './hiddenAssets'
+import type { PictureChip } from './images'
 import { assetModelsChanged } from './lineBlocks'
 import { sectionSpans, type SectionSpan } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
@@ -197,10 +198,30 @@ function createPanel(view: EditorView, part: CompactionChipPart, data: Compactio
     renderNotesPart(panel, null, data.summary)
     return panel
   }
-  if (data.pictures.length > 0) panel.append(...createPictures(view, data.pictures, 'Pictures shown to the model'))
+  if (data.pictures.length > 0) panel.append(...createPictures(view, data.pictures, 'Pictures shown to the model', compactionPictureChip(view)))
   renderNotesPart(panel, NOTES_HEADING, data.assetsText)
   renderKeptPart(view, panel, data)
   return panel
+}
+
+/** The pictures that the assets chip shows in `state`
+ *  (`CompactionChipData.pictures`): those of the chip widget of the state,
+ *  so that no read of the block is needed. */
+function compactionPictures(state: EditorState): readonly ShownPicture[] {
+  for (const cursor = (state.field(compactionChipField, false) ?? Decoration.none).iter(); cursor.value; cursor.next()) {
+    const widget: unknown = cursor.value.spec.widget
+    if (widget instanceof CompactionChipsWidget) return widget.data.pictures
+  }
+  return []
+}
+
+/** The assets chip for its pictures (`PictureChip`): at the start of the
+ *  compaction block. */
+function compactionPictureChip(view: EditorView): PictureChip {
+  return {
+    place: () => compactionBlockRange(view.state.doc)[0]?.from ?? null,
+    pictures: compactionPictures,
+  }
 }
 
 /** Opens or closes the panel of one compaction chip. */

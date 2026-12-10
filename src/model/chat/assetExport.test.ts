@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportFileName, fontExport } from './assetExport'
+import { exportFileName, fontExport, shownPictureExport } from './assetExport'
 
 const STORED_IMAGE = '/home/ann/.config/dez/assets/images/0c4e7a51-9b2d-4f6a-8e13-5d7c9a2b4f60.png'
 
@@ -33,5 +33,11 @@ describe('exportFileName', () => {
   it('names a font after the conversation and the id, with the extension of its stored file', () => {
     expect(exportFileName(fontExport('/home/ann/.config/dez/assets/fonts/k3x9.otf', 'f'), 'Titles')).toBe('Titles f.otf')
     expect(exportFileName(fontExport('/home/ann/.config/dez/assets/fonts/k3x9.ttf', 'f'), null)).toBe('font f.ttf')
+  })
+
+  it('names a picture shown to a model after the conversation, not after its random file name', () => {
+    const picture = '/home/ann/.config/dez/assets/generated/views/7d2e4c1a-5b3f-4e8a-9c6d-1f0a2b3c4d5e.jpg'
+    expect(exportFileName(shownPictureExport(picture), 'Fox')).toBe('Fox.jpg')
+    expect(exportFileName(shownPictureExport(picture), null)).toBe('image.jpg')
   })
 })

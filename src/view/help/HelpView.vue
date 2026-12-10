@@ -449,6 +449,9 @@ function onOverlayClick(event: MouseEvent) {
               replies too, until Dez compacts the conversation. They share one picture budget with
               the images of your messages, so it sees a limited number of pictures; a compaction
               makes room for new ones. Click the chip of the tool call to see the pictures that the model saw. A
+              picture has the toolbar of an image, with no id and no trash: point at it to see its
+              size and format, click its magnifier to see it large, or context click it to reveal or
+              export its file. A
               model that reads no images gets only the facts of the asset (for example its size,
               length, and format), and the loudness of a clip with sound.
             </p>

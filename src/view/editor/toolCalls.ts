@@ -31,7 +31,7 @@ import { compactionBlockEnd } from './compactionBlock'
 import type { AssetPlace } from './drawnAssets'
 import { chipSections, eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineStarts, type HiddenDocAsset } from './hiddenAssets'
 import { createFontCard, fontTagData, sameFontFacts } from './fonts'
-import { createImage, updateImageModel } from './images'
+import { createImage, createShownPicture, updateImageModel, type PictureChip } from './images'
 import { assetModelsChanged, lineBlocks, sectionRolesChanged } from './lineBlocks'
 import { awaitedJobs, callPhase, callTime, drawTime, liveTimes, readLiveTimes, timeWords, type CallPhase, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, updatePlayer } from './media'
@@ -48,7 +48,8 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 // a tool that Dez does not have says so before the name, with no
 // short form (`UNRECOGNIZED_TOOL_TEXT`). A click on the chip, or Enter or
 // Space while it has the focus, opens a panel under it with the parameters,
-// the result, and the pictures that the call showed its model. The texts of
+// the result, and the pictures that the call showed its model, each with
+// the toolbar of an image (`createShownPicture`). The texts of
 // the panel (each parameter value, the result) are read-only fields: the
 // user can select and copy them, but not edit them. The block's text stays
 // in the doc as it is: the chip only hides it.
@@ -1066,31 +1067,25 @@ function renderIntermediatePart(view: EditorView, panel: HTMLElement, call: Rend
 
 /** The part of an open panel that shows the copies of the pictures that a
  *  model was shown (`ShownPicture`), so that the user sees what the model
- *  saw: `heading`, then each picture under the text that went before it
- *  in the requests. A copy that is gone shows a short text in its place. */
-export function createPictures(view: EditorView, pictures: readonly ShownPicture[], heading: string): HTMLElement[] {
-  const items = pictures.map(({ file, label }) => {
+ *  saw: `heading`, then each picture (`createShownPicture`) under the text
+ *  that went before it in the requests. `chip` is the chip of the panel. */
+export function createPictures(view: EditorView, pictures: readonly ShownPicture[], heading: string, chip: PictureChip): HTMLElement[] {
+  const items = pictures.map((picture) => {
     const item = span('dez-tool-call__picture')
-    const img = document.createElement('img')
-    img.className = 'dez-tool-call__picture-img'
-    img.alt = label
-    img.draggable = false
-    const showMissing = () => {
-      img.replaceWith(span('dez-image-missing', 'Picture file not found'))
-      measureLineHeights(view)
-    }
-    // A load or an error changes the panel's height in place, which CM
-    // does not see (see `measureLineHeights`).
-    img.addEventListener('load', () => measureLineHeights(view))
-    img.addEventListener('error', showMissing)
-    void (sbp('dez.controller/images/shownPictureUrl', file) as Promise<string>).then((url) => { img.src = url }, (error: unknown) => {
-      console.error(`Failed to find the copy ${file} of a picture that a tool showed:`, error)
-      showMissing()
-    })
-    item.append(span('dez-tool-call__picture-label', label), img)
+    item.append(span('dez-tool-call__picture-label', picture.label), createShownPicture(view, picture, chip))
     return item
   })
   return [span(HEADING_CLASS, heading), ...items]
+}
+
+/** The chip of `call` for its pictures (`PictureChip`), found by the id of
+ *  the call, as its place and its block can change while it shows. */
+function callPictureChip(view: EditorView, call: RenderedToolCall): PictureChip {
+  const callIn = (state: EditorState) => renderedToolCalls(state).find((rendered) => rendered.id === call.id)
+  return {
+    place: () => callIn(view.state)?.from ?? null,
+    pictures: (state) => callIn(state)?.pictures ?? [],
+  }
 }
 
 // The rows of the arguments `parameters` of a call: each name, then its
@@ -1156,7 +1151,7 @@ function createPanel(view: EditorView, call: RenderedToolCall): HTMLElement {
   const result = createField(call.state === 'interrupted' ? INTERRUPTED_TOOL_RESULT : call.result, 'Result', call.state === 'running' ? 'Running…' : EMPTY_TOOL_RESULT)
   if (call.state === 'error' || call.state === 'interrupted') result.setAttribute('data-error', '')
   panel.append(span(HEADING_CLASS, 'Result'), result)
-  if (call.pictures) panel.append(...createPictures(view, call.pictures, call.pictures.length > 1 ? 'Pictures' : 'Picture'))
+  if (call.pictures) panel.append(...createPictures(view, call.pictures, call.pictures.length > 1 ? 'Pictures' : 'Picture', callPictureChip(view, call)))
   if (call.bridged) panel.append(...createBridgedCalls(call.bridged))
   renderIntermediatePart(view, panel, call)
   return panel

@@ -179,7 +179,7 @@ export async function toolPanelPictures (browser: E2EBrowser, index: number): Pr
     const panel = document.querySelectorAll('.cm-content .dez-tool-call')[chipIndex]?.querySelector('.dez-tool-call__panel')
     if (!panel) return null
     return Array.from(panel.querySelectorAll('.dez-tool-call__picture'), (item) => {
-      const img = item.querySelector<HTMLImageElement>('img.dez-tool-call__picture-img')
+      const img = item.querySelector<HTMLImageElement>('img.dez-image__img')
       const loaded = img !== null && img.complete && img.naturalWidth > 0
       return {
         label: item.querySelector('.dez-tool-call__picture-label')?.textContent ?? '',
