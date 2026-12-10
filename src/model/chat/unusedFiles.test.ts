@@ -129,7 +129,7 @@ describe('cacheEntryKind', () => {
     [`media/${MP4}.4012.7.tmp`, 'download'],
     ['work/5f1c2a9e-0b7d-4c3e-9a51-2d8f6e4b7c10', 'work'],
     // The kept preview of a font, of this version and of an old one.
-    ['font-previews/k3x9-Q_1.ttf.v1.json', 'preview'],
+    [fontPreviewCachePath('k3x9-Q_1.ttf'), 'preview'],
     ['font-previews/k3x9.otf.v0.json', 'preview'],
     // The temp file of the write of a preview.
     ['font-previews/k3x9.ttf.v1.json.4012.7.tmp', 'download'],

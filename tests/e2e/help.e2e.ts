@@ -51,6 +51,12 @@ interface ShippedCard {
   zoom: boolean
 }
 
+/** The name of a shipped font on its card and in its zoom: the family,
+ *  then the style when it is not "Regular". */
+function shippedFontName ({ family, style }: { family: string, style: string }): string {
+  return style === 'Regular' ? family : `${family} ${style}`
+}
+
 describe('Help panel', () => {
   let app: RunningApp
   let browser: E2EBrowser
@@ -390,11 +396,11 @@ describe('Help panel', () => {
 
     // The card of each font of the manifest, with the sample that the real
     // dez-font-preview drew. A shipped font has no id and no trash.
-    for (const [file, { family, style, scripts }] of Object.entries(bundledFonts.fonts)) {
+    for (const [file, font] of Object.entries(bundledFonts.fonts)) {
       await waitForValue(browser, `the card of ${file}`, () => shippedCard(file), {
         state: 'ready',
-        name: style === 'Regular' ? family : `${family} ${style}`,
-        details: `${file} · ${scripts}`,
+        name: shippedFontName(font),
+        details: `${file} · ${font.scripts}`,
         id: false,
         trash: false,
         zoom: true,
@@ -402,7 +408,7 @@ describe('Help panel', () => {
     }
 
     // The zoom covers the Help panel, and Escape closes it before the panel.
-    const [file, { family }] = Object.entries(bundledFonts.fonts)[0]
+    const [file, font] = Object.entries(bundledFonts.fonts)[0]
     expect(await shippedCard(file)).not.toBeNull()
     await zoomFirstShippedFont()
     expect(await browser.execute(() => {
@@ -411,7 +417,7 @@ describe('Help panel', () => {
         overPanel: layer?.closest('.help-modal') != null,
         label: layer?.getAttribute('aria-label') ?? null,
       }
-    })).toStrictEqual({ overPanel: true, label: `Zoom of font ${family}` })
+    })).toStrictEqual({ overPanel: true, label: `Zoom of font ${shippedFontName(font)}` })
 
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'the zoom after Escape', () => zoomPhase(browser), 'none')
@@ -451,8 +457,10 @@ describe('Help panel', () => {
     await waitFor(browser, '.shipped-fonts .dez-font__card')
     await resetMenuRecord(browser)
     await browser.execute(() => {
-      document.querySelector('.shipped-fonts .dez-font__card')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+      const card = document.querySelector('.shipped-fonts .dez-font__card')
+      if (!card) throw new Error('no card of a shipped font')
+      card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
     })
-    expect((await menuRecord(browser)).menus).toEqual([])
+    expect(await menuRecord(browser)).toStrictEqual({ menus: [], canceled: [false] })
   })
 })

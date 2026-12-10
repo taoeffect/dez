@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { FONT_PREVIEW_CACHE_FOLDER, FONT_PREVIEW_VERSION } from '../../src/model/chat/fontPreviews'
+import { FONT_PREVIEW_CACHE_FOLDER, fontPreviewCachePath } from '../../src/model/chat/fontPreviews'
 import { startApp, type RunningApp } from './harness/app'
 import { ageApp, seedApp } from './harness/apps'
 import { consoleErrors, pointerClick, promptMessage, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
 import { appFilePath, conversationFilePath, makeConversation, mediaTempDir, seedAppState, seedConversation, workDir } from './harness/fixtures'
+import { fontTag, storedFontPath } from './harness/fonts'
 import { solidPng } from './harness/images'
 import { silentWav } from './harness/media'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
@@ -82,11 +83,14 @@ const KEPT_FILES = [
 const UNUSED_FILES = ['assets/fonts/font-unused.ttf', 'assets/generated/video/video-unused.webm', 'assets/images/image-unused.png']
 
 // The entries of the cache folder that this spec seeds, relative to it.
-const USED_PREVIEW = `${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v${FONT_PREVIEW_VERSION}.json`
+const USED_PREVIEW = fontPreviewCachePath('font-used.ttf')
+const UNUSED_PREVIEW = fontPreviewCachePath('font-unused.ttf')
+// A kept preview of an old version, of the font that a text names.
+const OLD_PREVIEW = `${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v1.json`
 const KEPT_CACHE_ENTRIES = [USED_PREVIEW, 'media/copy-used.webm', 'work/work-young/in.webm']
 const UNUSED_CACHE_ENTRIES = [
-  `${FONT_PREVIEW_CACHE_FOLDER}/font-unused.ttf.v${FONT_PREVIEW_VERSION}.json`,
-  `${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v1.json`,
+  UNUSED_PREVIEW,
+  OLD_PREVIEW,
   'media/copy-unused.webm',
   'media/download-left.part',
   'work/work-left/in.webm',
@@ -245,8 +249,8 @@ describe('Settings: delete unreferenced files and apps', () => {
       seedCacheFile('work/work-left/out.webm', Buffer.alloc(WORK_OUTPUT_BYTES), { old: true })
       seedCacheFile('work/work-young/in.webm', Buffer.alloc(10), { old: false })
       seedCacheFile(USED_PREVIEW, Buffer.alloc(100), { old: true })
-      seedCacheFile(`${FONT_PREVIEW_CACHE_FOLDER}/font-unused.ttf.v${FONT_PREVIEW_VERSION}.json`, Buffer.alloc(UNUSED_PREVIEW_BYTES), { old: true })
-      seedCacheFile(`${FONT_PREVIEW_CACHE_FOLDER}/font-used.ttf.v1.json`, Buffer.alloc(OLD_PREVIEW_BYTES), { old: true })
+      seedCacheFile(UNUSED_PREVIEW, Buffer.alloc(UNUSED_PREVIEW_BYTES), { old: true })
+      seedCacheFile(OLD_PREVIEW, Buffer.alloc(OLD_PREVIEW_BYTES), { old: true })
       await seedOldApp('shown-app', 'export default () => "shown"\n')
       await seedOldApp('left-app', `// ${'x'.repeat(LEFT_APP_BYTES - 4)}\n`)
       await seedOldApp('young-app', 'export default () => "young"\n')
@@ -258,7 +262,7 @@ describe('Settings: delete unreferenced files and apps', () => {
           nodes: [{
             kind: 'text',
             text: `Look at ![id=a](${appFilePath(app.home, 'assets/images/image-saved.png')})\n`
-              + `<dez:font id="b" type="font/ttf" src="${appFilePath(app.home, 'assets/fonts/font-used.ttf')}" name="Used"/>`,
+              + fontTag({ id: 'b', type: 'font/ttf', src: storedFontPath(app.home, 'font-used.ttf'), name: 'Used' }),
           }],
         }],
       }))

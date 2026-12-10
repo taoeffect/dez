@@ -97,12 +97,12 @@ describe('fonts', () => {
   // Opens the conversation `name` in a new tab: a message with the font
   // `HEBREW` as the stored font `<name>.ttf` with the id `a`, between two
   // lines of text. Waits until its card is drawn, and gives the path of the
-  // font file and the text of its tag.
-  async function openFont (name: string): Promise<{ file: string, tag: string }> {
+  // font file.
+  async function openFont (name: string): Promise<string> {
     const tag = await storedFontTag(home, 'a', HEBREW_FILE, `${name}.ttf`, HEBREW_NAME)
     await openSeededConversation(browser, home, name, [{ role: 'user', text: `My font:\n${tag}\nIt has Hebrew letters.` }])
     await waitForValue(browser, 'the card of the font', () => shownFontCards(browser), [readyCard('a', HEBREW_NAME, 'TTF', HEBREW)])
-    return { file: storedFontPath(home, `${name}.ttf`), tag }
+    return storedFontPath(home, `${name}.ttf`)
   }
 
   // Opens the zoom of the first font card from its magnifier.
@@ -236,7 +236,7 @@ describe('fonts', () => {
   })
 
   it('deletes the tag, the file, and the kept preview of a font from the trash of its card, after a prompt', async () => {
-    const { file } = await openFont('fonts-trash')
+    const file = await openFont('fonts-trash')
     const preview = fontPreviewPath(home, 'fonts-trash.ttf')
     await waitForValue(browser, 'the kept preview', async () => fs.existsSync(preview), true)
 
@@ -319,7 +319,7 @@ describe('fonts', () => {
 
   // The last test: see the header.
   it('asks for the asset menu of a font on a context click on its card, with Export of its file', async () => {
-    const { file } = await openFont('fonts-menu')
+    const file = await openFont('fonts-menu')
     // The click comes from off the card, once no toolbar shows.
     await hideAssetToolbars(browser)
 

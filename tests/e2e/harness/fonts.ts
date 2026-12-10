@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { FONT_PREVIEW_VERSION } from '../../../src/model/chat/fontPreviews'
+import { fontPreviewCachePath } from '../../../src/model/chat/fontPreviews'
 import { appFilePath, writeTestFile } from './fixtures'
 import type { E2EBrowser } from './session'
 
@@ -39,7 +39,7 @@ export async function storedFontTag (home: string, id: string, file: string, sto
 /** The kept preview of the stored font `storedName` in the test HOME
  *  `home`, of the current version of the previews. */
 export function fontPreviewPath (home: string, storedName: string): string {
-  return path.join(home, '.cache', 'dez', 'font-previews', `${storedName}.v${FONT_PREVIEW_VERSION}.json`)
+  return path.join(home, '.cache', 'dez', fontPreviewCachePath(storedName))
 }
 
 /** A font card as the page draws it. */

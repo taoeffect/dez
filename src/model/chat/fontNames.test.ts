@@ -106,7 +106,12 @@ describe('fontNameFacts', () => {
     expect([...emoji ?? '']).toHaveLength(MAX_FONT_NAME_LENGTH)
     expect(isCleanName(emoji)).toBe(true)
     // The family and the style, each cut, are cut again when joined.
-    expect([...nameOf([{ nameId: 1, text: 'F'.repeat(90) }, { nameId: 2, text: 'S'.repeat(90) }]) ?? '']).toHaveLength(MAX_FONT_NAME_LENGTH)
+    const cutFamily = `${'F'.repeat(MAX_FONT_NAME_LENGTH - 1)}…`
+    expect(fontNameFacts(fontFile([{ nameId: 1, text: 'F'.repeat(150) }, { nameId: 2, text: 'S'.repeat(150) }]))).toMatchObject({
+      name: cutFamily,
+      family: cutFamily,
+      style: `${'S'.repeat(MAX_FONT_NAME_LENGTH - 1)}…`,
+    })
   })
 
   it('takes the next name when the best one is blank', () => {

@@ -174,7 +174,7 @@ export interface FontNameRecord {
 }
 
 // The bytes of the text of a name record.
-function nameRecordBytes({ text, platform = 3 }: FontNameRecord): number[] {
+function nameRecordBytes({ text, platform }: Required<FontNameRecord>): number[] {
   if (typeof text !== 'string') return [...text]
   const units = Array.from({ length: text.length }, (_, index) => text.charCodeAt(index))
   return platform === 1 ? units.map((unit) => unit & 0xFF) : units.flatMap((unit) => [unit >> 8, unit & 0xFF])
@@ -184,17 +184,18 @@ function nameRecordBytes({ text, platform = 3 }: FontNameRecord): number[] {
  *  when null), then a `name` table of `names`: the tables that fontNames.ts
  *  reads, and no outlines. */
 export function fontFile(names: readonly FontNameRecord[], glyphCount: number | null = 10): Uint8Array {
-  const texts = names.map(nameRecordBytes)
+  const records = names.map((record) => ({ ...record, platform: record.platform ?? 3, encoding: record.encoding ?? 1, language: record.language ?? 0x409 }))
+  const texts = records.map(nameRecordBytes)
   const nameTable = new Uint8Array(6 + 12 * names.length + texts.reduce((sum, bytes) => sum + bytes.length, 0))
   const name = new DataView(nameTable.buffer)
   name.setUint16(2, names.length)
   name.setUint16(4, 6 + 12 * names.length)
   let textOffset = 0
-  names.forEach((record, index) => {
+  records.forEach((record, index) => {
     const at = 6 + 12 * index
-    name.setUint16(at, record.platform ?? 3)
-    name.setUint16(at + 2, record.encoding ?? 1)
-    name.setUint16(at + 4, record.language ?? 0x409)
+    name.setUint16(at, record.platform)
+    name.setUint16(at + 2, record.encoding)
+    name.setUint16(at + 4, record.language)
     name.setUint16(at + 6, record.nameId)
     name.setUint16(at + 8, texts[index].length)
     name.setUint16(at + 10, textOffset)
