@@ -19,9 +19,10 @@ import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefin
 // that the model reads (it is their one writer and recognizer), and the
 // definitions of the four job tools.
 //
-// Every text here is a tool result: it goes to the chat provider and stays
-// in the later requests as it is. So it holds no local path, and each one
-// tells the model its next act.
+// Every text here is a tool result, but the two cancel texts of the user
+// (`RUNNING_JOB_CANCEL_TEXT`, `ENDED_JOB_CANCEL_TEXT`): it goes to the chat
+// provider and stays in the later requests as it is. So it holds no local
+// path, and each one tells the model its next act.
 
 /** The state of a job. `finished`: its work gave a result. `failed`: its
  *  work gave an error. `timed out`: its work did not end within its time
@@ -46,6 +47,12 @@ export type JobResultStatus = typeof JOB_RESULT_STATUSES[number]
 export function hasJobResult(status: JobStatus): status is JobResultStatus {
   return (JOB_RESULT_STATUSES as readonly JobStatus[]).includes(status)
 }
+
+/** What a cancel of the user (`dez.stream/cancelJobs`) does to a job that
+ *  runs, and to an ended job whose result waits, one sentence each. The
+ *  questions and the tooltips of a cancel use them. */
+export const RUNNING_JOB_CANCEL_TEXT = 'A job that runs ends now and gives no result, but the price of a request that it sent still counts.'
+export const ENDED_JOB_CANCEL_TEXT = 'A job that ended loses its result, and the files that it made are deleted.'
 
 /** The most jobs of one reply that are open at one time: the jobs that
  *  run, and the ended jobs whose results no reader took yet. A job can

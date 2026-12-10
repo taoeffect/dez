@@ -35,7 +35,7 @@ describe('a row of the jobs popup', () => {
   it('shows how long an ended job ran, and that its result waits', () => {
     const row = jobRowTexts(job({ startedAt: 1000, endedAt: 43_000, status: 'timed out' }), 999_000, NAMES)
     expect(row).toMatchObject({ state: 'timed out', status: 'Timed out · waits for a reply', error: true, time: '42s', timeTooltip: 'Ran for 42 seconds' })
-    expect(row.cancelTooltip).toMatch(/its result and the files that it made go/)
+    expect(row.cancelTooltip).toMatch(/its result, and the files that it made are deleted/)
   })
 
   // A record of an older Dez has no start, and an ended job in it no status.

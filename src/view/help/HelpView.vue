@@ -306,7 +306,8 @@ function onOverlayClick(event: MouseEvent) {
               status, and its time. To end a job that you no longer need, click its
               X there, or click Cancel All, which asks first. You can also ask the model to cancel
               it. A cancelled job gives no result, but the price of a request that it sent still
-              counts. When the job had ended, its result and the images and clips that it made go.
+              counts. When the job had ended, its result is lost, and the images and clips that it
+              made are deleted.
               When your edit takes out the chip of the call that started an open job (or the notes
               of a compaction that name the job), Dez asks whether to cancel the job. When you keep
               it, an undo or a redo of that edit does not ask again. A close of the tab ends all its

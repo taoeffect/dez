@@ -2,6 +2,7 @@ import sbp from '@sbp/sbp'
 import { conversationJobStartIds } from '../model/chat/jobStarts'
 import type { Tab } from '../model/chat/types'
 import type { ConversationJobs, StoredJob } from '../model/persistence/types'
+import { ENDED_JOB_CANCEL_TEXT, RUNNING_JOB_CANCEL_TEXT } from '../model/tools/jobs'
 import { seriesText } from '../utils/seriesText'
 
 // An edit of the user can take out the start of an open job: the block of
@@ -30,8 +31,7 @@ export function goneJobsQuestion(jobs: readonly Pick<StoredJob, 'number' | 'tool
   const names = seriesText(jobs.map(({ number, tool }) => `job ${number} (${tool})`), 'and')
   return {
     message: `Your edit took out the start of ${names}, which ${one ? 'is' : 'are'} still open. Cancel ${one ? 'it' : 'them'}? `
-      + 'A job that runs ends now and gives no result, but the price of a request that it sent still counts. '
-      + 'A job that ended loses its result and the files that it made. '
+      + `${RUNNING_JOB_CANCEL_TEXT} ${ENDED_JOB_CANCEL_TEXT} `
       + 'A job that you keep gives its result to a reply of this tab.',
     confirmLabel: one ? 'Cancel Job' : 'Cancel Jobs',
     cancelLabel: one ? 'Keep Job' : 'Keep Jobs',

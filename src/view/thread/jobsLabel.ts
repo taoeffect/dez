@@ -1,5 +1,6 @@
 import type { StoredJob } from '../../model/persistence/types'
 import type { ModelDisplayNames } from '../../model/providers/types'
+import { ENDED_JOB_CANCEL_TEXT, RUNNING_JOB_CANCEL_TEXT } from '../../model/tools/jobs'
 import { countOf } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
@@ -95,14 +96,10 @@ export function jobRowTexts(job: StoredJob, nowMs: number, names: ModelDisplayNa
     time,
     timeTooltip,
     cancelLabel: `Cancel ${title.toLowerCase()}`,
-    cancelTooltip: running
-      ? `Cancel ${title.toLowerCase()}: it ends now and gives no result. The price of a request that it sent still counts.`
-      : `Cancel ${title.toLowerCase()}: its result and the files that it made go.`,
+    cancelTooltip: `Cancel ${title.toLowerCase()}. ${running ? RUNNING_JOB_CANCEL_TEXT : ENDED_JOB_CANCEL_TEXT}`,
   }
 }
 
 /** The question of Cancel All, one paragraph (the confirm prompt keeps no
  *  line break). */
-export const CANCEL_ALL_JOBS_QUESTION = 'Cancel all the open jobs of this tab? '
-  + 'A job that runs ends now and gives no result, but the price of a request that it sent still counts. '
-  + 'A job that ended loses its result and the files that it made.'
+export const CANCEL_ALL_JOBS_QUESTION = `Cancel all the open jobs of this tab? ${RUNNING_JOB_CANCEL_TEXT} ${ENDED_JOB_CANCEL_TEXT}`
