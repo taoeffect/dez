@@ -6,7 +6,7 @@ import { findAssetMentions } from '../chat/imageMentions'
 import type { Section } from '../chat/types'
 import { isBuiltInApp, UNKNOWN_APP_KIND } from '../tools/appManifest'
 import { APPS_ROOT, manifestColumns, pathIn, type AppsPath, type AppsTree, type ListedApp } from '../tools/appsTool'
-import { COMPACTION_HISTORY_FOLDER, WORK_VIRTUAL_ROOT } from '../tools/conversationWork'
+import { isInCompactionHistory, WORK_VIRTUAL_ROOT } from '../tools/conversationWork'
 
 // The apps of a conversation at a compaction (tools/appsTool.ts): the apps
 // that the text that the compaction replaces names (`namedApps`,
@@ -30,8 +30,9 @@ import { COMPACTION_HISTORY_FOLDER, WORK_VIRTUAL_ROOT } from '../tools/conversat
 //
 // The compaction history of the work folder (streams/compactionHistory.ts)
 // is the exception: it holds the old text of the conversation, so its ids
-// would keep every asset that the conversation ever had. Its files tell
-// the model that a name there keeps nothing (`workMentionFolder`).
+// would keep every asset that the conversation ever had. So the scan
+// leaves it out (`workMentionFolder`), and the header of each history file
+// tells the model that a name there keeps nothing.
 //
 // All pure; controller/compactionApps.ts reads the folders and the files.
 
@@ -102,10 +103,9 @@ export function appMentionFolder({ name, tree }: { name: string, tree: AppsTree 
 
 /** The work folder `file` of a conversation, with the listing `tree` of
  *  the folder, as a folder for `mentionFiles`: with no entry of its
- *  compaction history (see the top comment). */
+ *  compaction history (`isInCompactionHistory`; see the top comment). */
 export function workMentionFolder(file: string, tree: AppsTree): MentionFolder {
-  const history = `${COMPACTION_HISTORY_FOLDER}/`
-  const entries = tree.entries.filter(({ path }) => path !== COMPACTION_HISTORY_FOLDER && !path.startsWith(history))
+  const entries = tree.entries.filter(({ path }) => !isInCompactionHistory(path))
   return { folder: { root: 'app', file, virtual: WORK_VIRTUAL_ROOT }, tree: { ...tree, entries } }
 }
 

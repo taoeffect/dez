@@ -39,6 +39,20 @@ export const COMPACTION_HISTORY_FOLDER = 'compaction-history'
 /** What a model reads for the folder of the compaction history. */
 export const COMPACTION_HISTORY_VIRTUAL_FOLDER = `${WORK_VIRTUAL_ROOT}/${COMPACTION_HISTORY_FOLDER}`
 
+/** Whether `path`, from the work folder (`compaction-history/notes.md`), is
+ *  the folder of the compaction history or a path in it: the one rule of
+ *  the refusals of the Dez tools (`isCompactionHistoryPath`) and of the
+ *  mention scan of a compaction (`workMentionFolder` in
+ *  streams/compactionApps.ts). */
+export function isInCompactionHistory(path: string): boolean {
+  // The default macOS file system ignores case: Compaction-History is the
+  // same folder there. On Linux the rule also takes a folder whose name
+  // differs from the history only in case, so that it is the same rule on
+  // each system.
+  const lowerPath = path.toLowerCase()
+  return lowerPath === COMPACTION_HISTORY_FOLDER || lowerPath.startsWith(`${COMPACTION_HISTORY_FOLDER}/`)
+}
+
 /** Whether the path `virtual`, as a model writes it, is the folder of the
  *  compaction history or a path in it. The Dez tools that change files
  *  refuse such a path (`checkChangeable` in appsTool.ts, the `save_to` of
@@ -46,11 +60,7 @@ export const COMPACTION_HISTORY_VIRTUAL_FOLDER = `${WORK_VIRTUAL_ROOT}/${COMPACT
  *  `video ffmpeg` run that moves into `/work`): the history is the text of
  *  the conversation as it was. */
 export function isCompactionHistoryPath(virtual: string): boolean {
-  // The default macOS file system ignores case: /work/Compaction-History is
-  // the same folder there. On Linux this also refuses a folder whose name
-  // differs from the history only in case.
-  const path = virtual.toLowerCase()
-  return path === COMPACTION_HISTORY_VIRTUAL_FOLDER || path.startsWith(`${COMPACTION_HISTORY_VIRTUAL_FOLDER}/`)
+  return virtual.startsWith(`${WORK_VIRTUAL_ROOT}/`) && isInCompactionHistory(virtual.slice(WORK_VIRTUAL_ROOT.length + 1))
 }
 
 /** What the folder of the compaction history holds, for the texts that
