@@ -1,6 +1,6 @@
 import type { StoredJob } from '../../model/persistence/types'
 import type { ModelDisplayNames } from '../../model/providers/types'
-import { ENDED_JOB_CANCEL_TEXT, RUNNING_JOB_CANCEL_TEXT } from '../../model/tools/jobs'
+import { ENDED_JOB_CANCEL_TEXT, RUNNING_JOB_CANCEL_TEXT, type JobResultStatus } from '../../model/tools/jobs'
 import { countOf } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
@@ -29,6 +29,11 @@ export function jobsTagTexts(jobs: readonly StoredJob[]): JobsTagTexts {
   }
 }
 
+/** The state of a job row: `running`, an ended status (`finished`,
+ *  `failed`, `timed out`), or `ended` for a record of an older Dez, which
+ *  has no status. */
+type JobRowState = 'running' | JobResultStatus | 'ended'
+
 /** What a row of the jobs popup shows of one job. */
 export interface JobRowTexts {
   id: string
@@ -40,9 +45,7 @@ export interface JobRowTexts {
   model: { name: string, tooltip: string } | null
   /** How the call begins (`StoredJob.label`); blank for none. */
   label: string
-  /** `running`, an ended status (`finished`, `failed`, `timed out`), or
-   *  `ended` for a record of an older Dez, which has no status. */
-  state: string
+  state: JobRowState
   status: string
   statusTooltip: string
   /** Failed or timed out: the status has the error look. */
@@ -56,7 +59,7 @@ export interface JobRowTexts {
   cancelTooltip: string
 }
 
-const ENDED_STATUS_WORDS: Record<string, string> = {
+const ENDED_STATUS_WORDS: Readonly<Record<Exclude<JobRowState, 'running'>, string>> = {
   finished: 'Finished',
   failed: 'Failed',
   'timed out': 'Timed out',
@@ -68,8 +71,8 @@ const RUNNING_TOOLTIP = 'The job runs in the background. A reply of this tab get
 
 /** The row of `job` at the time `nowMs`, with the model names `names`. */
 export function jobRowTexts(job: StoredJob, nowMs: number, names: ModelDisplayNames): JobRowTexts {
-  const running = job.endedAt === undefined
-  const state = running ? 'running' : job.status ?? 'ended'
+  const state: JobRowState = job.endedAt === undefined ? 'running' : job.status ?? 'ended'
+  const running = state === 'running'
   const facts = job.model ? modelFacts(job.model, names) : null
   const title = `Job ${job.number}`
   let time: string | null = null
@@ -90,7 +93,7 @@ export function jobRowTexts(job: StoredJob, nowMs: number, names: ModelDisplayNa
     model: facts && { name: facts.name, tooltip: modelFactLines(facts).join('\n') },
     label: job.label,
     state,
-    status: running ? 'Running' : `${ENDED_STATUS_WORDS[state] ?? 'Ended'} · waits for a reply`,
+    status: running ? 'Running' : `${ENDED_STATUS_WORDS[state]} · waits for a reply`,
     statusTooltip: running ? RUNNING_TOOLTIP : WAITING_TOOLTIP,
     error: state === 'failed' || state === 'timed out',
     time,
