@@ -14,12 +14,13 @@
 // - size: the em size of the lines, in the units of the paths.
 // - sample: the line of the card.
 // - specimen: the lines of the zoom, 1 to 4, in their order.
-// A font that has each character of the Latin texts gets them: SAMPLE_TEXT,
-// and the two SPECIMEN_PANGRAMS, SPECIMEN_DIGITS, and the SPECIMEN_SIGNS
-// that it has. Another font (Hebrew, Arabic, symbols) gets its own
-// characters in their place (`ownCharacters`), and the digits when it has
-// all ten. So no line draws the .notdef box of a character that the font
-// lacks.
+// A font that has each character of the Latin texts, the space too, gets
+// them: SAMPLE_TEXT, and the two SPECIMEN_PANGRAMS, SPECIMEN_DIGITS, and
+// the SPECIMEN_SIGNS that it has. Another font (Hebrew, Arabic, symbols)
+// gets its own characters in their place (`ownCharacters`), and the digits
+// when it has all ten; a font with no space glyph gets a gap for each space
+// between its characters. So no line draws the .notdef box of a character
+// that the font lacks.
 // Each line is { d, x, y, width, height }: `d` is the SVG path data of its
 // glyphs, with the baseline at y 0, the line start at x 0, and y down. The
 // other fields are the box that holds the advance of the line and the line
@@ -137,9 +138,10 @@ function pathData(commands: readonly PathCommand[]): string {
   return d
 }
 
-// Whether the font has a glyph for each character of `text` but its spaces.
+// Whether the font has a glyph for each character of `text`, the spaces
+// too: a shaped line draws the .notdef glyph for a space that it lacks.
 function hasEach(font: Font, text: string): boolean {
-  for (const char of text) if (char !== ' ' && !font.hasChar(char)) return false
+  for (const char of text) if (!font.hasChar(char)) return false
   return true
 }
 
@@ -197,7 +199,8 @@ export function previewTexts(font: Font): { sample: LineText, specimen: LineText
 // The path of a line, and its advance, at the em size PREVIEW_SIZE. A shaped
 // line gets the layout features and the kerning of the font. A line that is
 // not shaped, or whose features opentype.js cannot apply (UNKNOWN_LOOKUP),
-// gets the glyph of each character after the advance of the one before.
+// gets the glyph of each character after the advance of the one before, and
+// a gap for a space that the font lacks.
 function linePath(font: Font, { text, shaped }: LineText): { path: LinePath, advance: number } {
   if (shaped) {
     try {
@@ -208,8 +211,14 @@ function linePath(font: Font, { text, shaped }: LineText): { path: LinePath, adv
   }
   const scale = PREVIEW_SIZE / font.unitsPerEm
   const path = new Path()
+  const hasSpace = font.hasChar(' ')
   let advance = 0
   for (const char of text) {
+    // A quarter of the em: about the space of a text font.
+    if (char === ' ' && !hasSpace) {
+      advance += PREVIEW_SIZE / 4
+      continue
+    }
     const glyph = font.charToGlyph(char)
     path.extend(glyph.getPath(advance, 0, PREVIEW_SIZE, GLYPH_OPTIONS, font))
     advance += (glyph.advanceWidth ?? 0) * scale

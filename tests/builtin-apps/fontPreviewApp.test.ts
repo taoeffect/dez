@@ -25,10 +25,12 @@ const parsedFont = async (path: string) => {
 // The characters of the code points `from` to `to`.
 const codePoints = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String.fromCodePoint(from + index))
 
-// A font of the ten digits and a space, which opentype.js writes: each digit
-// is a square, and with `color` also a color glyph, as layers (COLR, CPAL)
-// and as an SVG document (SVG ), each a shape other than the square.
-function digitsFont(color: boolean): Uint8Array {
+// A font that opentype.js writes, with a square glyph for each character of
+// `chars`, a box for its .notdef glyph, and an empty space glyph unless
+// `space` is false. With `color`, each square also has a color glyph, as
+// layers (COLR, CPAL) and as an SVG document (SVG ), each a shape other
+// than the square.
+function squaresFont(chars: string, { color = false, space = true } = {}): Uint8Array {
   const square = (x1: number, y1: number, x2: number, y2: number) => {
     const path = new Path()
     path.moveTo(x1, y1)
@@ -38,25 +40,25 @@ function digitsFont(color: boolean): Uint8Array {
     path.close()
     return path
   }
-  const digits = Array.from({ length: 10 }, (_, digit) => digit)
-  const FIRST_DIGIT_GLYPH = 2
-  const LAYER_GLYPH = FIRST_DIGIT_GLYPH + digits.length
+  const codes = [...chars].map((char) => char.codePointAt(0) ?? 0)
+  const firstSquareGlyph = space ? 2 : 1
+  const layerGlyph = firstSquareGlyph + codes.length
   const glyphs = [
-    new Glyph({ name: '.notdef', advanceWidth: 600, path: new Path() }),
-    new Glyph({ name: 'space', unicode: 0x20, advanceWidth: 300, path: new Path() }),
-    ...digits.map((digit) => new Glyph({ name: `digit${digit}`, unicode: 0x30 + digit, advanceWidth: 600, path: square(100, 0, 500, 700) })),
+    new Glyph({ name: '.notdef', advanceWidth: 600, path: square(50, 0, 550, 800) }),
+    ...(space ? [new Glyph({ name: 'space', unicode: 0x20, advanceWidth: 300, path: new Path() })] : []),
+    ...codes.map((code) => new Glyph({ name: `uni${code.toString(16).toUpperCase().padStart(4, '0')}`, unicode: code, advanceWidth: 600, path: square(100, 0, 500, 700) })),
     new Glyph({ name: 'layer', advanceWidth: 600, path: square(0, -200, 600, 900) }),
   ]
-  const glyphIds = digits.map((digit) => FIRST_DIGIT_GLYPH + digit)
+  const glyphIds = codes.map((_, index) => firstSquareGlyph + index)
   const svgDocument = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg">${glyphIds.map((id) => `<rect id="glyph${id}" y="-900" width="600" height="1100" fill="red"/>`).join('')}</svg>`)
   const tables = color
     ? {
         cpal: { version: 0, numPaletteEntries: 1, colorRecords: [0x0000ffff], colorRecordIndices: [0] },
-        colr: { version: 0, baseGlyphRecords: glyphIds.map((glyphID) => ({ glyphID, firstLayerIndex: 0, numLayers: 1 })), layerRecords: [{ glyphID: LAYER_GLYPH, paletteIndex: 0 }] },
+        colr: { version: 0, baseGlyphRecords: glyphIds.map((glyphID) => ({ glyphID, firstLayerIndex: 0, numLayers: 1 })), layerRecords: [{ glyphID: layerGlyph, paletteIndex: 0 }] },
         svg: new Map(glyphIds.map((id) => [id, svgDocument])),
       }
     : {}
-  const font = new Font({ familyName: 'Digits', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs, tables })
+  const font = new Font({ familyName: 'Squares', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs, tables })
   return new Uint8Array(font.toArrayBuffer())
 }
 
@@ -153,6 +155,26 @@ describe('dez-font-preview', () => {
     expect(symbols.specimen.at(-1)).toStrictEqual({ text: SPECIMEN_DIGITS, shaped: true })
   })
 
+  it('gives a font with no space glyph its own characters, and draws a gap, not the .notdef box, for each space', async () => {
+    // Each character of printable ASCII but the space: the Latin texts but
+    // their spaces.
+    const noSpace = join(run.folder, 'no-space.otf')
+    await writeFile(noSpace, squaresFont(codePoints(0x21, 0x7e).join(''), { space: false }))
+    const letters = codePoints(0x41, 0x50)
+    expect(previewTexts(await parsedFont(noSpace)).sample).toStrictEqual({ text: letters.join(' '), shaped: false })
+
+    const text = await preview({}, run.dez([font('f', noSpace, 'font/otf')]))
+    expect(text).toBe('@f: the sample and 3 specimen lines, in output/f.json.')
+    const file = await previewFile('f')
+    if ('error' in file) throw new Error(file.error)
+    // One square for each character, and no box for a space: the sample,
+    // the two lines of the letters, and the digits.
+    expect([file.sample, ...file.specimen].map(({ d }) => d.match(/M/g)?.length)).toStrictEqual([letters.length, 22, 22, 10])
+    // The advances of the 16 letters, 60 each, and a quarter of the em for
+    // each of the 15 spaces.
+    expect(file.sample).toMatchObject({ x: 0, width: 16 * 60 + 15 * 25 })
+  })
+
   it('draws a line glyph by glyph when opentype.js cannot apply the layout features of the font, and a line of the letters of a font', async () => {
     const text = await preview({}, run.dez([font('f', JETBRAINS_MONO), font('g', HEBREW), font('h', ARABIC)]))
     expect(text).toBe([
@@ -196,8 +218,8 @@ describe('dez-font-preview', () => {
     // fails this test run.
     const plainFont = join(run.folder, 'plain.otf')
     const colorFont = join(run.folder, 'color.otf')
-    await writeFile(plainFont, digitsFont(false))
-    await writeFile(colorFont, digitsFont(true))
+    await writeFile(plainFont, squaresFont(SPECIMEN_DIGITS))
+    await writeFile(colorFont, squaresFont(SPECIMEN_DIGITS, { color: true }))
     const text = await preview({}, run.dez([font('f', plainFont, 'font/otf'), font('g', colorFont, 'font/otf')]))
     expect(text).toBe('@f: the sample and 2 specimen lines, in output/f.json.\n@g: the sample and 2 specimen lines, in output/g.json.')
 

@@ -26,8 +26,9 @@ import { fileNameOf } from '../../utils/fileName'
  *  its texts (`SAMPLE_TEXT`, `SPECIMEN_PANGRAMS`, … of the app) raises it,
  *  so that each font gets a new preview. Version 2: a font that lacks the
  *  Latin texts shows its own characters. Version 3: a color font shows its
- *  plain outlines (version 2 kept a blank preview of a COLR font). */
-export const FONT_PREVIEW_VERSION = 3
+ *  plain outlines (version 2 kept a blank preview of a COLR font). Version
+ *  4: a font with no space glyph draws no .notdef box for its spaces. */
+export const FONT_PREVIEW_VERSION = 4
 
 /** The folder of the kept previews, in Dez's folder in the OS cache. */
 export const FONT_PREVIEW_CACHE_FOLDER = 'font-previews'
