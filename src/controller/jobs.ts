@@ -347,10 +347,10 @@ type JobView = (job: Job) => boolean
 // waits for it: it counts as open, but no list holds it (`Job.number`).
 const ALL_JOBS: JobView = () => true
 
-/** The jobs of a tab. A stop of the user or a new submit cuts the reply
- *  that runs, but not its jobs: the reply hands them on (`release`), and
- *  the next chat reply of the tab takes them (`take`), with their ids,
- *  their numbers, the results that wait, and the cost callback. So the
+/** The jobs of a tab. A stop of the user cuts the reply that runs, but
+ *  not its jobs: the reply hands them on (`release`), and the next chat
+ *  reply of the tab takes them (`take`), with their ids, their numbers,
+ *  the results that wait, and the cost callback. So the
  *  model of the next reply can wait for them, or cancel the ones that it
  *  no longer needs (`cancel`). A reply that ends on its own waits for its
  *  jobs, then ends them (`stopAll`); a close of the tab ends them too.
@@ -476,8 +476,8 @@ export class TabJobs implements ToolJobs {
   }
 
   /** The ids of the agent sections of the replies that took these jobs:
-   *  the replies that the user cut (a stop, a new submit, a delete of
-   *  their running blocks), and the reply that holds them now. A
+   *  the replies that the user cut (a stop, a delete of their running
+   *  blocks), and the reply that holds them now. A
    *  compaction counts their work as the work of the reply that runs
    *  (`CompactionInput.replySections`). */
   get replySections(): readonly string[] {
@@ -543,7 +543,7 @@ export class TabJobs implements ToolJobs {
    *  (`MAX_OPEN_JOBS`, of every job: the jobs that ended and whose results
    *  a reader took do not count, so a long reply can start any count of
    *  jobs), after `stopAll`, and when `signal` (the signal of the call)
-   *  aborted: a call that a stop or a new submit cut starts no job. */
+   *  aborted: a call that a stop cut starts no job. */
   start(tool: string, work: JobWork, options: JobOptions): { id: string, number: number } {
     return this.startIn(null, tool, work, options)
   }

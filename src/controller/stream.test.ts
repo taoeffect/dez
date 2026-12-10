@@ -1101,70 +1101,6 @@ describe('dez.stream/start tool loop', () => {
     expect(savedConversations.at(-1)?.sections[1].nodes).toStrictEqual(agentSection().content)
   })
 
-  it('sends and keeps the text that the escaper holds when a new submit in the tab ends the reply', async () => {
-    const tabId = activeTab().id
-    sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
-    replyRounds([
-      async (input) => {
-        await input.onToken('Is a <')
-        await sbp('dez.controller/submitTab', tabId)
-        throw new Error('cancelled')
-      },
-      async (input) => {
-        await input.onToken('Answer.')
-        return { requestId: input.requestId as string }
-      },
-    ])
-
-    await startStream()
-
-    expect(requests).toHaveLength(2)
-    expect(sent[1].at(-1)).toStrictEqual({ role: 'agent', content: 'Is a <' })
-    expect(sectionVisibleText(agentSection())).toBe('Is a <')
-    const stored = (sbp('dez.model/streamMessagesForTab', tabId, model) as RequestMessages).messages
-    expect(stored.slice(0, sent[1].length)).toStrictEqual(sent[1])
-  })
-
-  // `dez.http/cancelStream` closes the byte stream at once, and the parser
-  // then gives the text that it still held while the new start waits for
-  // the cancel. The new request already holds the old section, so that
-  // output must not reach it, and the flushed escaper must not let a split
-  // tag through.
-  it('drops the output of the old request that comes after a new submit in the tab ended the reply', async () => {
-    const tabId = activeTab().id
-    sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
-    replyRounds([
-      async (input) => {
-        await input.onThinking('Plan.')
-        await input.onToken('See <dez')
-        cancelStream = async () => {
-          await input.onToken(':tool id="x" name="y">')
-          await input.onThinking(' Late.')
-        }
-        await sbp('dez.controller/submitTab', tabId)
-        throw new Error('cancelled')
-      },
-      async (input) => {
-        await input.onToken('Answer.')
-        return { requestId: input.requestId as string }
-      },
-    ])
-
-    await startStream()
-
-    expect(requests).toHaveLength(2)
-    expect(sectionTexts()).toStrictEqual([
-      { role: 'user', text: 'Hi' },
-      { role: 'agent', text: 'See <dez' },
-      { role: 'agent', text: 'Answer.' },
-      { role: 'user', text: '' },
-    ])
-    expect(agentSection().thinking).toStrictEqual({ text: 'Plan.' })
-    expect(editorTokens.join('')).toBe('See <dezAnswer.')
-    const stored = (sbp('dez.model/streamMessagesForTab', tabId, model) as RequestMessages).messages
-    expect(stored.slice(0, sent[1].length)).toStrictEqual(sent[1])
-  })
-
   it('ignores tool calls when the request offered no tools', async () => {
     replyRounds([
       async (input) => {
@@ -1315,42 +1251,6 @@ describe('dez.stream/start tool loop', () => {
     })
   })
 
-  // The submit builds its messages while the running blocks are still in the
-  // section; `dez.stream/endOutput` then writes the final blocks. The request
-  // must send what the tab stores, or the next request changes earlier bytes.
-  it('sends the final blocks of a tool run that a new submit in the tab stopped', async () => {
-    const tabId = activeTab().id
-    sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
-    providerInfos = async () => {
-      runs++
-      if (runs === 2) await sbp('dez.controller/submitTab', tabId)
-      return []
-    }
-    replyRounds([
-      async (input) => {
-        await input.onToken('Checking.')
-        return { requestId: input.requestId as string, toolCalls: [geminiCall, { ...geminiCall, id: 'c2' }] }
-      },
-      async (input) => {
-        await input.onToken('Answer.')
-        return { requestId: input.requestId as string }
-      },
-    ])
-
-    await startStream({ sendTools: true })
-
-    expect(requests).toHaveLength(2)
-    expect(sent[1].at(-1)).toStrictEqual({
-      role: 'tool',
-      results: [
-        { callId: 'c1', content: NO_MODELS_TEXT, isError: false },
-        { callId: 'c2', content: 'Stopped.', isError: true },
-      ],
-    })
-    const stored = (sbp('dez.model/streamMessagesForTab', tabId, model) as RequestMessages).messages
-    expect(stored.slice(0, sent[1].length)).toStrictEqual(sent[1])
-  })
-
   it('ends the reply as a stop when the user deletes the running blocks', async () => {
     providerInfos = async () => {
       runs++
@@ -1461,6 +1361,73 @@ describe('dez.controller/submitTab without a model', () => {
 
     expect(sectionTexts()).toEqual([{ role: 'user', text: 'Hi' }])
     expect(toasts).toStrictEqual([{ area: 'app-global', data: { variant: 'error', title: 'Cannot send', message: 'No model is selected. Choose a model in the bottom bar, and send again.', tabId: activeTab().id } }])
+  })
+})
+
+// A submit does nothing while the reply of the tab runs: the conversation
+// is read-only then, and Stop ends a reply.
+describe('dez.controller/submitTab during a reply', () => {
+  let cancels = 0
+
+  beforeEach(() => {
+    cancels = 0
+    cancelStream = async () => { cancels++ }
+    sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
+  })
+
+  it('sends nothing, and the reply goes on', async () => {
+    replyRounds([
+      async (input) => {
+        await input.onToken('Partial')
+        await sbp('dez.controller/submitTab', activeTab().id)
+        await input.onToken(' more.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    await startStream()
+
+    expect([requests.length, cancels]).toStrictEqual([1, 0])
+    expect(sectionTexts()).toStrictEqual([
+      { role: 'user', text: 'Hi' },
+      { role: 'agent', text: 'Partial more.' },
+      { role: 'user', text: '' },
+    ])
+    expect(toasts).toStrictEqual([])
+  })
+
+  // A reply that Dez resumes at its start (`dez.stream/restoreJobs`) can
+  // begin while a submit waits for the price of its model.
+  it('sends nothing when a reply of the tab began while the submit waited for the price of its model', async () => {
+    let priceLoaded = () => {}
+    loadPrice = async () => await new Promise<void>((resolve) => { priceLoaded = resolve })
+    let requestStarted = () => {}
+    const started = new Promise<void>((resolve) => { requestStarted = resolve })
+    let answer = () => {}
+    replyRounds([
+      async (input) => {
+        const answered = new Promise<void>((resolve) => { answer = resolve })
+        requestStarted()
+        await answered
+        await input.onToken('Resumed.')
+        return { requestId: input.requestId as string }
+      },
+    ])
+
+    const submit = sbp('dez.controller/submitTab', activeTab().id) as Promise<void>
+    const reply = startStream()
+    await started
+    priceLoaded()
+    await submit
+    answer()
+    await reply
+
+    expect([requests.length, cancels]).toStrictEqual([1, 0])
+    expect(sectionTexts()).toStrictEqual([
+      { role: 'user', text: 'Hi' },
+      { role: 'agent', text: 'Resumed.' },
+      { role: 'user', text: '' },
+    ])
   })
 })
 
@@ -1999,20 +1966,20 @@ describe('dez.stream/start media round', () => {
     expect(activeTab().cost).toStrictEqual({ usd: 0.28, requests: 4, unpriced: 1 })
   })
 
-  it('drops the images of a request that a new submit in the tab ended', async () => {
+  // The reply lock covers a media reply too.
+  it('sends nothing for a submit while the media reply of the tab runs, and the reply goes on', async () => {
     const tabId = activeTab().id
     generateMedia = async (input) => {
       mediaInputs.push(input)
-      if (mediaInputs.length === 1) await sbp('dez.controller/submitTab', tabId)
+      await sbp('dez.controller/submitTab', tabId)
       return { media: [png], clips: [] }
     }
 
     await sbp('dez.controller/submitTab', tabId)
 
-    expect(mediaInputs).toHaveLength(2)
+    expect(mediaInputs).toHaveLength(1)
+    expect(mediaInputs[0].signal?.aborted).toBe(false)
     expect(saves).toHaveLength(1)
-    // The new submit told the first request to stop.
-    expect(mediaInputs.map((input) => input.signal?.aborted)).toStrictEqual([true, false])
     expect(sectionTexts()).toStrictEqual([
       ...conversation(),
       { role: 'agent', text: `![id=c|model=${MODEL_MARK}](${generated('g1.png')})` },
@@ -4162,39 +4129,6 @@ describe('dez.stream/start jobs', () => {
     expect(savedConversations.at(-1)?.cost).toStrictEqual(cost)
   })
 
-  it('hands the jobs of a reply that a new submit in the tab ends to the new reply', async () => {
-    const tabId = activeTab().id
-    sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
-    replyRounds([
-      async (input) => ({ requestId: input.requestId as string, toolCalls: [invokeCall('c1')] }),
-      async (input) => {
-        await input.onToken('I started it.')
-        await sbp('dez.controller/submitTab', tabId)
-        throw new Error('cancelled')
-      },
-      async (input) => ({ requestId: input.requestId as string, toolCalls: [{ id: 'c2', name: 'jobs_wait', argumentsText: '{}' }] }),
-      async (input) => {
-        await input.onToken('Here it is.')
-        return { requestId: input.requestId as string }
-      },
-    ])
-
-    const stream = startStream({ sendTools: true })
-    await settled()
-    // The new reply waits for the job of the reply that the submit ended.
-    expect(requests).toHaveLength(3)
-    expect(jobs).toHaveLength(1)
-    expect(jobs[0].signal.aborted).toBe(false)
-    jobs[0].end({ media: [png], clips: [] })
-    await stream
-
-    const newReply = activeTab().sections.filter((section) => section.role === 'agent').at(-1) as Section
-    expect(newReply.id).not.toBe('a1')
-    expect(callResult('c2', newReply.id)).toBe(jobsWaitText([{ id: jobId('c1'), tool: 'model_invoke', status: 'finished', text: 'Made the image @a.', call: { number: 1, label: PROMPT }, durationMs: 0 }], 0))
-    expect(sectionVisibleText(agentSection(newReply.id))).toContain(foxReference('c1'))
-    expect(toasts).toStrictEqual([])
-  })
-
   it('keeps the open jobs of a reply over a compaction, so a jobs_wait call after it gets their results', async () => {
     let startedId = ''
     replyRounds([
@@ -4873,27 +4807,18 @@ describe('dez.stream/start compaction', () => {
 })
 
 describe('dez.controller/submitTab with a model that Dez cannot use', () => {
-  it('shows an error toast that names its outputs, and leaves the running reply and the sections alone', async () => {
+  it('shows an error toast that names its outputs, and leaves the sections alone', async () => {
     const message = 'Dez cannot use M yet. It makes image and video output through an API that Dez does not support. Choose another model.'
     sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
-    streamChat = async (input) => {
-      await input.onToken('Before.')
-      sbp('dez.model/modelCache/applyProviderResult', model.providerId, {
-        ok: true,
-        models: [{ id: model.modelId, name: model.modelName, provider: model.providerId, outputs: ['video', 'image'], request: 'none' }],
-      })
-      await sbp('dez.controller/submitTab', activeTab().id)
-      await input.onToken(' After.')
-      return { requestId: input.requestId as string }
-    }
+    sbp('dez.model/modelCache/applyProviderResult', model.providerId, {
+      ok: true,
+      models: [{ id: model.modelId, name: model.modelName, provider: model.providerId, outputs: ['video', 'image'], request: 'none' }],
+    })
+    sbp('dez.model/tabs/replaceSections', activeTab().id, [{ id: 'u1', role: 'user', content: [{ kind: 'text', text: 'Make a film.' }] }])
 
-    await startStream()
+    await sbp('dez.controller/submitTab', activeTab().id)
 
-    expect(sectionTexts()).toStrictEqual([
-      { role: 'user', text: 'Hi' },
-      { role: 'agent', text: 'Before. After.' },
-      { role: 'user', text: '' },
-    ])
+    expect(sectionTexts()).toStrictEqual([{ role: 'user', text: 'Make a film.' }])
     expect(toasts).toStrictEqual([{ area: 'app-global', data: { variant: 'error', title: 'Cannot send', message, tabId: activeTab().id } }])
     expect(consoleError).toHaveBeenCalledWith(`Cannot send: ${message}`)
   })

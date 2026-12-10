@@ -201,9 +201,9 @@ function aliasRunners(aliases: readonly AppAlias[]): Record<string, ToolRunner> 
 // the result of the call: the id and the number of the job, then
 // `inputsText`, which tells the inputs that go. The job keeps the `@id`
 // mentions of `inputsText` as its inputs, which a compaction keeps while
-// the job is open (`openJobInputs`). A call that a stop or a new submit cut
-// (`callSignal`, the signal of the call) starts no job: the next reply
-// takes the jobs, and this call has no reader.
+// the job is open (`openJobInputs`). A call that a stop cut (`callSignal`,
+// the signal of the call) starts no job: the next reply takes the jobs, and
+// this call has no reader.
 function startJob(context: ToolRunContext, callSignal: AbortSignal, tool: string, work: JobWork, options: Omit<JobOptions, 'inputs' | 'signal'>, inputsText: string): string {
   const inputs = findAssetMentions(inputsText).map((mention) => mention.id)
   const job = context.jobs.start(tool, work, { ...options, inputs, signal: callSignal })

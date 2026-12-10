@@ -26,9 +26,8 @@ import { ToolError, type SubcommandArguments, type ToolArguments, type ToolDefin
  *  work gave an error. `timed out`: its work did not end within its time
  *  limit. `cancelled`: a `job_cancel` call of a model ended it first.
  *  `stopped`: Dez ended it first (its reply ended on its own, or its tab
- *  closed), so no model reads this one. A stop of the user or a new submit
- *  does not end a job: the next reply of the tab gets it (`TabJobs`,
- *  controller/jobs.ts). */
+ *  closed), so no model reads this one. A stop of the user does not end a
+ *  job: the next reply of the tab gets it (`TabJobs`, controller/jobs.ts). */
 export type JobStatus = 'running' | JobResultStatus | 'cancelled' | 'stopped'
 
 // The statuses of a job that ended with a result for `jobs_wait`. A job
@@ -685,7 +684,7 @@ export const JOBS_WAIT_TOOL: ToolDefinition = {
     + 'These ids follow the order of the results too: before you use them in an order (the scenes of a video), read from `number` which call made each one. '
     + 'The first line tells how many jobs still run: call `jobs_wait` again until none runs. Get the result of every job before you end your reply. '
     + 'A media request can wait for its turn at its provider, which takes only a few at one time: that wait does not count toward the time limit of its job. '
-    + 'A stop of the user or a new message does not end the jobs: they count as jobs of the next reply, which gets their results with `jobs_wait`, and their numbers count on. '
+    + 'A stop of the user does not end the jobs: they count as jobs of the next reply, which gets their results with `jobs_wait`, and their numbers count on. '
     + 'Dez ends them when the user closes the tab, and `job_cancel` ends the jobs that you name. '
     + 'When Dez quits, a `model_invoke` request that its provider runs as a job of its own goes on at the next start of Dez, and any other job ends as failed.',
   parameters: [

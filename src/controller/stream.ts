@@ -170,16 +170,12 @@ interface ReplyRuntime {
   sectionId: string
   // The request of the current round; a stop cancels it.
   requestId: string
-  // Aborts when a stop or a new submit cancels the reply. A clip request
-  // (`runMediaRound`) can be a job of many requests with waits between
-  // them, which a cancel of `requestId` alone does not end.
+  // Aborts when a stop cancels the reply, or a new reply of the tab takes
+  // its place (`dez.stream/start`). A clip request (`runMediaRound`) can be
+  // a job of many requests with waits between them, which a cancel of
+  // `requestId` alone does not end.
   abort: AbortController
   cancelling: boolean
-  // A submit ended the reply's output (`dez.stream/endOutput`): the later
-  // tokens and thinking of its request are dropped, as the new request
-  // already holds the section. A stop keeps them, so this is not
-  // `cancelling`.
-  outputEnded: boolean
   toolRun: ToolRun | null
   // Model text never forms a block (toolBlocks.ts). A tag can be split
   // across tokens, so the escaper holds such an end back until the next
@@ -192,10 +188,10 @@ interface ReplyRuntime {
   // The jobs of the tab (jobs.ts) that a chat reply took at its start
   // (`takeJobs`): the jobs that its tools start, and the jobs of the
   // replies before it that the user cut. They outlive their tool round. A
-  // cut (a stop, a new submit, a delete of the running blocks) hands them
-  // on (`handOverJobs`), and the end of a reply that ended on its own ends
-  // them (`stopAll`). Null for a media reply: it runs no tool, so it leaves
-  // the jobs with the tab.
+  // cut (a stop, a new reply in its place, a delete of the running blocks)
+  // hands them on (`handOverJobs`), and the end of a reply that ended on
+  // its own ends them (`stopAll`). Null for a media reply: it runs no tool,
+  // so it leaves the jobs with the tab.
   jobs: TakenJobs | null
   // How many bytes a request sends for each image of the messages before
   // the reply, by path: the bytes that they take of the picture budget
@@ -247,8 +243,8 @@ function takeJobs(tabId: string, reply: ReplyRuntime): TabJobs {
   return tabJobs
 }
 
-// A stop or a new submit cut `reply`, or its running tool blocks are gone
-// (it ends as a stop does): its jobs go on, and the tab holds them
+// A stop or a new reply of the tab cut `reply`, or its running tool blocks
+// are gone (it ends as a stop does): its jobs go on, and the tab holds them
 // for its next chat reply. Nothing for a reply that holds no jobs (a media
 // reply), or that handed them on before.
 function handOverJobs(tabId: string, reply: ReplyRuntime): void {
@@ -503,16 +499,14 @@ function replaceToolRun(tabId: string, sectionId: string, run: ToolRun, text: st
   return true
 }
 
-// Ends the tool run of a reply that the user stopped, or whose output a
-// submit ended (`dez.stream/endOutput`): aborts the running tool, and
-// writes the final block of each call that did not end at once, while the
-// stream session still writes the section. Calls that ended keep their
-// results; the others get their stopped result (`stoppedToolResult`). The
-// round loop finds the run gone and writes nothing more. True when it
-// wrote the blocks.
-function stopToolRun(tabId: string, reply: ReplyRuntime): boolean {
+// Ends the tool run of a reply that the user stopped: aborts the running
+// tool, and writes the final block of each call that did not end at once,
+// while the stream session still writes the section. Calls that ended keep
+// their results; the others get their stopped result (`stoppedToolResult`).
+// The round loop finds the run gone and writes nothing more.
+function stopToolRun(tabId: string, reply: ReplyRuntime): void {
   const run = reply.toolRun
-  if (!run) return false
+  if (!run) return
   reply.toolRun = null
   run.abort.abort()
   // The call that runs now ran until the stop.
@@ -522,7 +516,7 @@ function stopToolRun(tabId: string, reply: ReplyRuntime): boolean {
   // No copy goes when the write fails: each call that ended wrote its
   // final block, with its copies, and the round loop deletes the copies of
   // the call that ran at the stop.
-  return streamWritesSection(tabId, reply.sectionId) && replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))
+  if (streamWritesSection(tabId, reply.sectionId)) replaceToolRun(tabId, reply.sectionId, run, toolGroupText(blocks))
 }
 
 // The writers of a tool's image and clip into the reply
@@ -621,9 +615,9 @@ function replyPictureParts(base: readonly StreamMessage[], model: ModelRef): Req
 // (`toolAssetWriters`, `showApp`). `model` is the reply's model, for a
 // tool that reads it, and `messages` the request that gave the calls, for
 // the picture budget. Returns the reply after the round, or null when the
-// run did not end here: the user stopped the reply, or a submit ended its
-// output (stopToolRun wrote the blocks), or the section no longer holds
-// the group (no later call starts then).
+// run did not end here: the user stopped the reply (stopToolRun wrote the
+// blocks), or the section no longer holds the group (no later call starts
+// then).
 //
 // The reference of a tool's image or the tag of its clip goes after the
 // group, so it is the start of the text of the next round, and has the
@@ -711,9 +705,9 @@ async function runToolRound(tabId: string, conversationId: string, reply: ReplyR
   return streamingReply(tabId, reply.sectionId)
 }
 
-// The reply is still its tab's reply, and no stop or submit ended it. A
-// cancelled request can still give its response, so each write of a
-// reply's image or clip checks this first.
+// The reply is still its tab's reply, and no stop ended it. A cancelled
+// request can still give its response, so each write of a reply's image
+// or clip checks this first.
 function replyIsCurrent(tabId: string, reply: ReplyRuntime): boolean {
   return repliesByTab.get(tabId) === reply && !reply.cancelling
 }
@@ -811,10 +805,10 @@ async function writeReplyClip(tabId: string, reply: ReplyRuntime, clip: Generate
 // be a request that the user pays for, and puts the images and the clips
 // of each job at the section end when that job ends, under the names of
 // their tools, as `jobs_wait` does (`TabJobs.settle`). The reply stays busy
-// meanwhile. A stop or a new submit ends the wait, but not the jobs: the
-// reply hands them on, with their results, to the next reply
-// (`handOverJobs`). The result text of such a job has no reader: the text
-// of a job that finished is dropped, and `endReply` logs the others.
+// meanwhile. A stop ends the wait, but not the jobs: the reply hands them
+// on, with their results, to the next reply (`handOverJobs`). The result
+// text of such a job has no reader: the text of a job that finished is
+// dropped, and `endReply` logs the others.
 // Returns the jobs that failed or timed out, for the error toast
 // (`unreadJobsMessage`); null when the reply ended meanwhile.
 async function settleJobs(tabId: string, reply: ReplyRuntime, { tabJobs, lease }: TakenJobs): Promise<EndedJob[] | null> {
@@ -836,9 +830,9 @@ async function settleJobs(tabId: string, reply: ReplyRuntime, { tabJobs, lease }
 // Ends a reply that is still its tab's reply, as finished or as failed:
 // first its open jobs (`settleJobs`), then the stream session. With no
 // open job there is no wait, so the end is in the tick of the reply's
-// last write. True when it ended the reply; false when a stop or a new
-// submit ended it during the wait for the jobs. A caller shows its own
-// toast only after a true: a reply that the user cut has no error to show.
+// last write. True when it ended the reply; false when a stop ended it
+// during the wait for the jobs. A caller shows its own toast only after a
+// true: a reply that the user cut has no error to show.
 async function endReply(tabId: string, reply: ReplyRuntime, status: 'finished' | 'error'): Promise<boolean> {
   const jobs = reply.jobs
   const unread = jobs?.tabJobs.hasOpen ? await settleJobs(tabId, reply, jobs) : []
@@ -882,7 +876,7 @@ type CompactionStep =
   // (`RequestMessages.imagesOverLimit`), and `kept` is what their images
   // and pictures cost.
   | { kind: 'compacted', messages: StreamMessage[], imagesOverLimit: number, kept: PictureBudget }
-  // The reply ended in the check, or a stop or a submit ended it meanwhile.
+  // The reply ended in the check, or a stop ended it meanwhile.
   | { kind: 'ended' }
 
 const NO_COMPACTION: CompactionStep = { kind: 'none' }
@@ -957,9 +951,9 @@ function earlierReplyWriter(sections: Section[], replySectionId: string, replyMo
 // try after a failure. Each try is a request of the reply
 // (`reply.requestId`), so a stop cancels it, and the stream session tells
 // the bottom bar that the reply waits for a compaction. Null when a stop
-// or a new submit ended the reply meanwhile: that is no failure. Throws
-// the failure of the second try, and a refusal of the money limit of the
-// tab (`MoneyLimitError`), which Dez checks before each try.
+// ended the reply meanwhile: that is no failure. Throws the failure of the
+// second try, and a refusal of the money limit of the tab
+// (`MoneyLimitError`), which Dez checks before each try.
 async function requestCompaction(args: StreamStartArgs, reply: ReplyRuntime, jobs: TabJobs, sections: Section[], writer: NotesWriter): Promise<Compaction | null> {
   const { tabId } = args
   setStreamCompacting(tabId, true)
@@ -1089,9 +1083,8 @@ async function compactIfDue(args: StreamStartArgs, reply: ReplyRuntime, jobs: Ta
     return endUncompactedReply(tabId, reply, error, compactionFailedMessage(error, writer.model))
   }
   if (result === null) return REPLY_ENDED
-  // A submit can end the output of the reply with no stop of its request
-  // (`dez.stream/endOutput`), so the answer can still come whole. Its
-  // picture copies then have no text that names them.
+  // A stop can come after the whole answer: its picture copies then have
+  // no text that names them.
   if (!replyIsCurrent(tabId, reply)) {
     void discardShownPictures(result.pictures)
     return REPLY_ENDED
@@ -1200,7 +1193,7 @@ async function runChatRounds(args: StreamStartArgs, reply: ReplyRuntime): Promis
     }
     const requestId = crypto.randomUUID()
     reply.requestId = requestId
-    const roundIsCurrent = () => repliesByTab.get(args.tabId) === reply && reply.requestId === requestId && !reply.outputEnded
+    const roundIsCurrent = () => repliesByTab.get(args.tabId) === reply && reply.requestId === requestId
     const roundAfterToolCall = afterToolCall
     // The round's reply held an image, saved or not.
     let madeImage = false
@@ -1451,9 +1444,9 @@ async function runMediaRound(args: StreamStartArgs, reply: ReplyRuntime, kind: M
   }
   countRequestCost(args.tabId, result.cost ?? null)
   const { media, clips, text = '' } = result
-  // A stop or a new submit cancelled the request, which can end its body
-  // early: a cut image is never saved. A clip that still came is whole, but
-  // the reply takes no tag any more.
+  // A stop cancelled the request, which can end its body early: a cut image
+  // is never saved. A clip that still came is whole, but the reply takes no
+  // tag any more.
   if (!replyIsCurrent(args.tabId, reply)) {
     await discardMadeAssets(clips.map(generatedClipAsset))
     return
@@ -1588,9 +1581,12 @@ export default sbp('sbp/selectors/register', {
   async 'dez.stream/start' (args: StreamStartArgs): Promise<void> {
     const previousReply = repliesByTab.get(args.tabId)
     if (previousReply) {
-      // The submit ended its output (`dez.stream/endOutput`) before it built
-      // `args.messages`; the new reply ends its request. The jobs of that
-      // reply go on, and the new reply takes them, if it is a chat reply.
+      // A submit starts no reply while one runs (`dez.controller/submitTab`),
+      // but a reply that Dez resumes at its start (`resumeMediaReply`) can
+      // find the reply of a message that the user sent in the first moments
+      // after the start of Dez. The new reply ends its request. The jobs of
+      // that reply go on, and the new reply takes them, if it is a chat
+      // reply.
       previousReply.cancelling = true
       previousReply.abort.abort()
       handOverJobs(args.tabId, previousReply)
@@ -1605,7 +1601,6 @@ export default sbp('sbp/selectors/register', {
       requestId: '',
       abort: new AbortController(),
       cancelling: false,
-      outputEnded: false,
       toolRun: null,
       escaper: new ModelTextEscaper(),
       afterAsset: false,
@@ -1641,33 +1636,12 @@ export default sbp('sbp/selectors/register', {
       // find the record, or the paid result is lost.
       if (reply.mediaJobId !== null) clearMediaReply(args.conversationId, reply.mediaJobId)
       // A reply that ended on its own ends its jobs: nothing could take
-      // their results. A reply that the user cut (a stop, a new submit, a
-      // delete of its running blocks) handed them on (its lease aborted).
+      // their results. A reply that was cut (a stop, a new reply in its
+      // place, a delete of its running blocks) handed them on (its lease
+      // aborted).
       if (reply.jobs && !reply.jobs.lease.aborted) reply.jobs.tabJobs.stopAll()
       if (repliesByTab.get(args.tabId) === reply) repliesByTab.delete(args.tabId)
     }
-  },
-
-  // A submit during a reply in the tab calls this after it builds its
-  // request messages (so a submit with no messages leaves the reply alone)
-  // and before it adds the new agent section; the new start then cancels
-  // the reply's request. A running tool stops with its final blocks, the
-  // jobs of the reply go on for the new reply (`handOverJobs`), and the
-  // answer text that the escaper holds is written. These writes must come
-  // before the new section is in the store: the editor gets it only in
-  // Vue's next watcher flush, and a doc change before then writes the
-  // editor's sections back to the store, with no new section. Output of
-  // the request after this is dropped. True when it wrote text: the caller
-  // must then build its messages again.
-  'dez.stream/endOutput' (tabId: string): boolean {
-    const reply = repliesByTab.get(tabId)
-    if (!reply) return false
-    reply.cancelling = true
-    reply.outputEnded = true
-    const wroteBlocks = stopToolRun(tabId, reply)
-    handOverJobs(tabId, reply)
-    const wroteText = flushModelText(tabId, reply)
-    return wroteBlocks || wroteText
   },
 
   // Stops the reply of the tab, if one runs. Its jobs go on: the next chat

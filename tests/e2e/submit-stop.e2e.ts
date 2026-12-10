@@ -6,7 +6,7 @@ import { click, consoleErrors, openHistoryPanel, pointerClick, pointerDoubleClic
 import { startMockProviderApp } from './harness/mockProviderApp'
 import { replyText, sendChatReply, startEventStream, writeChatFrame, type HeldRequest, type HoldingChatMock, type MockProvider } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
-import { activeTabStreaming, editorCaret, editorDoc, focusEditor, focusedArea, openPicker, openToasts, sbpCall, submit, threadSections, waitForThread } from './harness/thread'
+import { activeTabId, activeTabStreaming, editorCaret, editorDoc, focusEditor, focusedArea, openPicker, openToasts, sbpCall, submit, threadSections, waitForThread } from './harness/thread'
 
 // Esc and the Submit/Stop button of the bottom bar stop the stream of the
 // active tab, through the real app against a mock server in this process.
@@ -15,8 +15,8 @@ import { activeTabStreaming, editorCaret, editorDoc, focusEditor, focusedArea, o
 // The prompt autocomplete never opens during a reply, as the conversation
 // is read-only then. A stop keeps the answer so far, adds the trailing user
 // section, and closes the request. A stop before any answer text (thinking
-// does not count) removes the agent section instead. A double-click on the
-// button acts once.
+// does not count) removes the agent section instead. A submit during a
+// reply sends nothing. A double-click on the button acts once.
 //
 // One app session serves the whole file; each test starts in a new tab.
 
@@ -364,29 +364,26 @@ describe('submit and stop a streaming reply', () => {
     ])
   })
 
-  // The app holds back an answer end that could still grow into a tool tag,
-  // such as a final `<`. A submit during the reply writes it into the
-  // reply's section before the new agent section exists, and sends it.
-  it('a submit during a reply keeps and sends its held-back end, and the new reply gets its own section', async () => {
-    await submit(browser, 'Submit again')
-    const first = await mock.waitForRequest(browser)
-    startEventStream(first.reply)
-    writeChatFrame(first.reply, { content: 'Is a <' })
-    await waitForValue(browser, 'answer so far', async () => (await threadSections(browser)).at(-1), { role: 'agent', text: 'Is a ' })
+  // The conversation is read-only while its reply runs, and Stop ends a
+  // reply: the submit key, the Send item of the Conversation menu, and a
+  // submit of the controller send nothing, and the reply goes on.
+  it('a submit during a reply does nothing, and the reply goes on', async () => {
+    const request = await startHeldReply('Submit again', 'Partial')
 
     await browser.keys([Key.Control, Key.Enter])
-    const second = await mock.waitForRequest(browser)
-    expect(JSON.parse(second.body).messages).toEqual([
-      openAiSystemMessage(PROVIDER),
-      { role: 'user', content: 'Submit again' },
-      { role: 'assistant', content: 'Is a <' },
-    ])
-    await waitForValue(browser, 'first request closed by the app', async () => first.closed, true)
-    await sendChatReply(second.reply, 'the second submit')
-    await waitForThread(browser, [
+    // The action of the Send item of the Conversation menu.
+    await sbpCall(browser, 'dez.editor/runKeyBinding', 'submit')
+    await sbpCall(browser, 'dez.controller/submitTab', await activeTabId(browser))
+
+    await expectStreamGoesOn(request, 'Partial')
+    expect(mock.hasWaitingRequest(), 'new chat request').toBe(false)
+    expect(request.closed, 'request closed').toBe(false)
+    expect(await submitButtonFace()).toEqual(STOP_FACE)
+
+    await browser.keys([Key.Escape])
+    await expectStopped(request, [
       { role: 'user', text: 'Submit again' },
-      { role: 'agent', text: 'Is a <' },
-      { role: 'agent', text: replyText('the second submit') },
+      { role: 'agent', text: 'Partial more' },
       { role: 'user', text: '' },
     ])
   })

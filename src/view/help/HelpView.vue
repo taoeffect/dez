@@ -278,9 +278,8 @@ function onOverlayClick(event: MouseEvent) {
               tool work, such as a request for an image, runs as a job. Dez sends one provider at
               most {{ DEFAULT_MEDIA_REQUESTS_AT_ONCE }} requests to its media models (images, clips,
               speech, transcriptions) at one time, from all tabs together, unless the settings of a
-              custom provider set another number: the others wait for their turn. A stop or a new
-              message does
-              not end the jobs of a reply: the next reply of the tab can wait for them and get their
+              custom provider set another number: the others wait for their turn. A stop does not
+              end the jobs of a reply: the next reply of the tab can wait for them and get their
               results. To end a job that you no longer need, ask the model to cancel it. A close of
               the tab ends all its jobs. When you quit Dez while jobs run, the next start picks them
               up: a job at a provider (an image or a clip that the provider makes over time) goes

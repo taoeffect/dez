@@ -52,6 +52,11 @@ export default sbp('sbp/selectors/register', {
   // Each toast of a send belongs to its tab (`ToastData.tabId`).
   async 'dez.controller/submitTab' (tabId: string): Promise<void> {
     if (!sbp('dez.model/tab', tabId)) return
+    // A submit does nothing while the reply of the tab runs: the
+    // conversation is read-only then (view/editor/replyLock.ts), and a
+    // request would send the cut reply last, which many models refuse. Stop
+    // ends a reply.
+    if (sbp('dez.model/streams/isStreaming', tabId)) return
 
     const model = sbp('dez.model/activeModelForTab', tabId)
     if (!model) {
@@ -80,15 +85,16 @@ export default sbp('sbp/selectors/register', {
       tabsLoadingModelFacts.delete(tabId)
     }
     const tab = sbp('dez.model/tab', tabId)
-    if (!tab) return
+    // A reply that Dez resumes at its start (`dez.stream/restoreJobs`) can
+    // begin during the wait.
+    if (!tab || sbp('dez.model/streams/isStreaming', tabId)) return
 
     // The messages, the stamp and the request use the same model read.
-    let request = sbp('dez.model/streamMessagesForTab', tabId, model) as RequestMessages
+    const request = sbp('dez.model/streamMessagesForTab', tabId, model) as RequestMessages
     if (request.messages.length === 0) return
 
     // A model that the cache does not have has no request kind, so it gets
-    // a chat request, as before models had one. A refusal changes nothing,
-    // so it comes before the end of a running reply's output.
+    // a chat request, as before models had one.
     const cachedModel: Pick<ModelInfo, 'outputs' | 'request' | 'text' | 'images' | 'clips' | 'parameters' | 'unstoredOutput' | 'learnedImageLimit' | 'price'> = sbp('dez.model/modelCache/model', model.providerId, model.modelId) ?? {}
     const kind = effectiveRequest(cachedModel)
     let message: string | null = null
@@ -112,9 +118,7 @@ export default sbp('sbp/selectors/register', {
       // parameter with no value, gets no request (`mediaRequestProblem`,
       // `missingValueProblem`, the checks that the `model_invoke` tool
       // shares): each check costs nothing, and it tells the user what to
-      // change. The end of a running reply's output changes no user
-      // message and adds no image or clip, so the input that this checks is
-      // the input of the request.
+      // change.
       const input = mediaRequestInput(kind, request.newestUserMessage, tab.sections, inputRules)
       message = mediaRequestProblem(model.modelName, kind, cachedModel, inputRules.images, input)
         ?? missingValueProblem(model.modelName, cachedModel.parameters ?? [], chosen, 'user')
@@ -142,13 +146,6 @@ export default sbp('sbp/selectors/register', {
       return
     }
 
-    // A reply that still streams in the tab ends its output here, before the
-    // new agent section exists (`dez.stream/endOutput`). The request must
-    // send what the tab then stores, else the next request changes these
-    // bytes (prompt cache, replay prefix hashes).
-    if (sbp('dez.stream/endOutput', tabId)) {
-      request = sbp('dez.model/streamMessagesForTab', tabId, model) as RequestMessages
-    }
     const { messages, newestUserMessage, imagesLeftOut, imagesOverLimit, sendTools } = request
 
     const agentSection = sbp('dez.model/tabs/startReply', tabId, model)
