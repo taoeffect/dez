@@ -89,7 +89,7 @@ type PreviewFont =
   | { kind: 'shipped', file: string }
 
 // One font that waits for its preview.
-interface Request {
+interface PreviewRequest {
   // The key of the font in `previews` and `waiting` (`fontKey`).
   key: string
   font: PreviewFont
@@ -104,7 +104,7 @@ interface Request {
 // it again at the next request.
 const previews = new Map<string, Promise<FontPreviewResult>>()
 // The fonts for the next run, in the order of their requests.
-const waiting = new Map<string, Request>()
+const waiting = new Map<string, PreviewRequest>()
 
 // The key of `font` in `previews` and `waiting`: the stored font file
 // (`assets/fonts/<name>`), or the file name of a shipped font after a
@@ -121,7 +121,7 @@ function failed(explanation: string, details: string): FontPreviewResult {
 // the session: a missing font goes out of it. A preview of a run of a
 // stored font goes into the cache folder, unless the trash of the font
 // came during the run.
-function settle(request: Request, result: FontPreviewResult, fromRun: boolean): void {
+function settle(request: PreviewRequest, result: FontPreviewResult, fromRun: boolean): void {
   const current = previews.get(request.key) === request.result
   if (result.kind === 'missing' && current) previews.delete(request.key)
   if (result.kind === 'ready' && fromRun && current && request.font.kind === 'stored') {
@@ -204,7 +204,7 @@ function fontFileType(file: string): FontType | null {
 // the result of a font that cannot go: `missing` for a stored font whose
 // file is gone, and `failed` for a shipped font that Dez cannot find (an
 // install that lacks it).
-async function runInputFile(request: Request, id: string, name: string): Promise<BundledToolInput | FontPreviewResult> {
+async function runInputFile(request: PreviewRequest, id: string, name: string): Promise<BundledToolInput | FontPreviewResult> {
   const { font } = request
   if (font.kind === 'stored') {
     try {
@@ -223,21 +223,21 @@ async function runInputFile(request: Request, id: string, name: string): Promise
 // The results of one run of dez-font-preview (`previewRun`).
 interface PreviewRun {
   // The result of each font of the batch.
-  results: Map<Request, FontPreviewResult>
+  results: Map<PreviewRequest, FontPreviewResult>
   // The fonts that the run took, when it failed as a whole
   // (`runEndFailure`): each has the failure of the run. Empty for a run
   // whose app ended with its result.
-  failedTogether: Request[]
+  failedTogether: PreviewRequest[]
 }
 
 // One run of dez-font-preview for the fonts of `batch`. A font that
 // cannot go gets its result (`runInputFile`), and the run goes without it.
 // Throws for a run that did not start: a native error, or the `ToolError`
 // of a run helper, whose `cause` is the native error.
-function previewRun(batch: readonly Request[]): Promise<PreviewRun> {
+function previewRun(batch: readonly PreviewRequest[]): Promise<PreviewRun> {
   return inWorkFolder(async (folder) => {
-    const results = new Map<Request, FontPreviewResult>()
-    const sent: { request: Request, id: string }[] = []
+    const results = new Map<PreviewRequest, FontPreviewResult>()
+    const sent: { request: PreviewRequest, id: string }[] = []
     const inputs: AppFontInput[] = []
     const files: BundledToolInput[] = []
     for (const request of batch) {
@@ -294,7 +294,7 @@ function startFailure(error: unknown): FontPreviewResult {
 // The result of each font of `batch`. A run that did not start fails
 // every font: no font causes that. A run of more than one font that failed
 // as a whole runs each of its fonts again alone.
-async function batchResults(batch: readonly Request[]): Promise<Map<Request, FontPreviewResult>> {
+async function batchResults(batch: readonly PreviewRequest[]): Promise<Map<PreviewRequest, FontPreviewResult>> {
   let run: PreviewRun
   try {
     run = await previewRun(batch)
@@ -338,7 +338,7 @@ function newRequest(font: PreviewFont, type: FontType): Promise<FontPreviewResul
     resolve = settled
   })
   const key = fontKey(font)
-  const request: Request = { key, font, type, result, resolve }
+  const request: PreviewRequest = { key, font, type, result, resolve }
   previews.set(key, result)
   const waitForRun = () => {
     waiting.set(key, request)

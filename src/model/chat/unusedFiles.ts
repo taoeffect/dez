@@ -340,9 +340,12 @@ export function unnamedFiles(files: readonly FileRef[], cacheDir: string): Unnam
   const unnamed: UnnamedFiles = { fileNames: new Set(), apps: new Set() }
   for (const file of files) {
     const app = cleanupAppName(file)
-    const name = app === null ? keepingName(file, cacheDir) : null
-    if (app !== null) unnamed.apps.add(app)
-    else if (name !== null) unnamed.fileNames.add(name)
+    if (app !== null) {
+      unnamed.apps.add(app)
+      continue
+    }
+    const name = keepingName(file, cacheDir)
+    if (name !== null) unnamed.fileNames.add(name)
   }
   return unnamed
 }

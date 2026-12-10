@@ -165,7 +165,7 @@ const assetTooltipHover = ViewPlugin.fromClass(AssetTooltipHover)
 
 /** Hides the overlay item tooltip of `view`, and the one that waits for its
  *  hover time: a prompt, the zoom, or a menu shows over it. */
-export function hideAssetTooltip(view: EditorView): void {
+function hideAssetTooltip(view: EditorView): void {
   view.plugin(assetTooltipHover)?.hide()
 }
 
