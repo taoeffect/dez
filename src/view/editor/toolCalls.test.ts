@@ -6,7 +6,7 @@ import { bridgedInvoke, evalBlock, HIDDEN_CLIP_PATH, HIDDEN_IMAGE_PATH, hiddenCl
 import type { Role } from '../../model/chat/types'
 import { toolBlockText, type ToolBlockData, type ToolBlockStatus } from '../../model/chat/toolBlocks'
 import { displayNames } from '../../model/providers/testing'
-import { jobStartedText, jobsWaitText, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
+import { jobStartedText, jobsWaitResults, jobsWaitText, type JobResult, type JobResultStatus } from '../../model/tools/jobs'
 import { STOPPED_TOOL_RESULT } from '../../model/streams/toolRound'
 import type { ToolArguments } from '../../model/tools/types'
 import { PILL_OPEN, SECTION_SEP, sectionsField, setSectionsEffect, setSectionThinkingEffect } from '../thread/cmEditor'
@@ -558,6 +558,18 @@ describe('what the chip of a call shows of its job (chipJob)', () => {
 
   it('shows no time for a job that ran less than a second', () => {
     expect(chipJob({ ...OWN, status: 'finished', durationMs: 400 }, new Map(), T)).toStrictEqual({ status: 'finished', time: null })
+  })
+
+  // The part of a result tells the time in words, which round it: 950 ms
+  // is "1.0 seconds" there.
+  it('shows the same time of an ended job before and after its result comes into the doc', () => {
+    for (const ms of [949, 950, 999, 1000, 4213, 59_960, 3_599_999]) {
+      const ended = runs({ endedAt: T + ms, status: 'finished' })
+      const [result] = jobsWaitResults(jobsWaitText([{ id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'ok', call: { number: 1, label: '' }, durationMs: ms }], 0))
+      const inDoc: OwnJob = { ...OWN, status: 'finished', durationMs: result.durationMs ?? null }
+
+      expect(chipJob(OWN, ended, T + ms).time, `${ms} ms`).toStrictEqual(chipJob(inDoc, ended, T + ms).time)
+    }
   })
 
   // A cancelled job has no row, and nor has a job of an earlier start of

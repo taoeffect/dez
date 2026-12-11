@@ -3,7 +3,7 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { TIMED_CALL_MIN_MS } from '../../model/chat/duration'
 import type { CallTime, LiveTimes } from '../../model/streams/types'
 import type { AwaitedJob, JobTimes } from '../../model/tools/jobs'
-import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
+import { liveDuration, longDuration, longDurationMs, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { streamingSectionField } from '../thread/modelChip'
 
 // The live parts of a reply that runs: the reply time on its agent pill
@@ -52,14 +52,11 @@ export function readLiveTimes(state: EditorState): LiveTimes | null {
   return state.facet(liveTimesSource)()
 }
 
-function liveAfterMinimum(ms: number): ShownTime | null {
-  return ms >= TIMED_CALL_MIN_MS ? { ms, live: true } : null
-}
-
-/** The final time `ms`, which a chip shows only from one second on, as a
- *  block keeps the time of a call (`duration-ms`). */
-export function finalTime(ms: number): ShownTime | null {
-  return ms >= TIMED_CALL_MIN_MS ? { ms, live: false } : null
+// The time `ms` that a pill or a chip shows, or null under a second
+// (`TIMED_CALL_MIN_MS`), as a block keeps the time of a call (`duration-ms`)
+// only from one second on. `live`: the time still counts.
+export function shownTime(ms: number, live: boolean): ShownTime | null {
+  return ms >= TIMED_CALL_MIN_MS ? { ms, live } : null
 }
 
 /** The times of the jobs of a conversation, by job id
@@ -99,22 +96,32 @@ export function readJobRuns(state: EditorState): JobRuns {
   return state.field(jobRunsField, false) ?? NO_JOB_RUNS
 }
 
+/** The time from `startedAt` to `endedAt` of an ended job, as the words of
+ *  the part of its result round it (`jobPart` writes `longDuration`, and
+ *  `jobsWaitResults` reads the words back). So a chip shows the same time
+ *  before and after the result comes into the doc. */
+export function endedJobMs(startedAt: number, endedAt: number): number {
+  const ms = endedAt - startedAt
+  return longDurationMs(longDuration(ms)) ?? ms
+}
+
 /** The time of the job `run` at `now`: it counts while the job runs, and
- *  is the time that it ran after. Null under a second, as for a call. */
+ *  is the time that it ran after (`endedJobMs`). Null under a second, as
+ *  for a call. */
 export function jobRunTime(run: JobTimes, now: number): ShownTime | null {
-  return run.endedAt === null ? liveAfterMinimum(now - run.startedAt) : finalTime(run.endedAt - run.startedAt)
+  return run.endedAt === null ? shownTime(now - run.startedAt, true) : shownTime(endedJobMs(run.startedAt, run.endedAt), false)
 }
 
 // The starts of the jobs of `runs` that run.
 function runningJobStarts(runs: JobRuns): number[] {
-  return Array.from(runs.values(), (run) => (run.endedAt === null ? run.startedAt : null)).filter((start) => start !== null)
+  return [...runs.values()].flatMap((run) => (run.endedAt === null ? [run.startedAt] : []))
 }
 
 /** The live time of the reply that streams into section `sectionId`, at
  *  `now`; null for a section that no reply streams into, and before the
  *  reply ran a second. */
 export function replyTime(times: LiveTimes | null, sectionId: string, now: number): ShownTime | null {
-  return times?.sectionId === sectionId ? liveAfterMinimum(now - times.startedAt) : null
+  return times?.sectionId === sectionId ? shownTime(now - times.startedAt, true) : null
 }
 
 // The times of the call `callId` of the reply that streams into section
@@ -133,7 +140,7 @@ function runningCall(times: LiveTimes | null, sectionId: string | null, callId: 
  *  only in one section. */
 export function callTime(times: LiveTimes | null, sectionId: string | null, callId: string, now: number): ShownTime | null {
   const call = runningCall(times, sectionId, callId)
-  return call ? liveAfterMinimum(now - call.startedAt) : null
+  return call ? shownTime(now - call.startedAt, true) : null
 }
 
 const NO_JOBS: readonly AwaitedJob[] = []

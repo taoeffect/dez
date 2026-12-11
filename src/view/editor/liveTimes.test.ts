@@ -142,9 +142,15 @@ describe('the time of a job (jobRunTime)', () => {
     expect(jobRunTime({ startedAt: START, endedAt: null, status: 'running' }, START + 2500)).toStrictEqual({ ms: 2500, live: true })
   })
 
-  it('keeps the time that an ended job ran, from one second on', () => {
-    expect(jobRunTime({ startedAt: START, endedAt: START + 4213, status: 'failed' }, START + 60_000)).toStrictEqual({ ms: 4213, live: false })
-    expect(jobRunTime({ startedAt: START, endedAt: START + 400, status: 'finished' }, START + 60_000)).toBeNull()
+  it('keeps the time that an ended job ran, as the words of its result round it, from one second on', () => {
+    const ended = (ms: number) => jobRunTime({ startedAt: START, endedAt: START + ms, status: 'finished' }, START + 60_000)
+
+    expect(jobRunTime({ startedAt: START, endedAt: START + 4213, status: 'failed' }, START + 60_000)).toStrictEqual({ ms: 4200, live: false })
+    expect(ended(400)).toBeNull()
+    expect(ended(949)).toBeNull()
+    expect(ended(950)).toStrictEqual({ ms: 1000, live: false })
+    expect(ended(999)).toStrictEqual({ ms: 1000, live: false })
+    expect(ended(1000)).toStrictEqual({ ms: 1000, live: false })
   })
 })
 

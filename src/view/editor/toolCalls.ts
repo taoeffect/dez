@@ -34,7 +34,7 @@ import { chipSections, eyeIcon, hiddenAssets, hiddenAssetsOfChips, hiddenLineSta
 import { createFontCard, fontTagData, sameFontFacts } from './fonts'
 import { createImage, createShownPicture, updateImageModel, type PictureChip } from './images'
 import { assetModelsChanged, lineBlocks, sectionRolesChanged } from './lineBlocks'
-import { awaitedJobs, callPhase, callTime, drawTime, finalTime, jobRunTime, liveTimes, readJobRuns, readLiveTimes, timeWords, type CallPhase, type JobRuns, type ShownTime } from './liveTimes'
+import { awaitedJobs, callPhase, callTime, drawTime, endedJobMs, jobRunTime, liveTimes, readJobRuns, readLiveTimes, shownTime, timeWords, type CallPhase, type JobRuns, type ShownTime } from './liveTimes'
 import { createPlayer, destroyPlayer, isInSelectableTooltip, samePlayerFacts, updatePlayer } from './media'
 import { MENTION_CLASS } from './mentions'
 import type { DocRange } from './pendingRanges'
@@ -754,13 +754,14 @@ function renderRunningCallNow(view: EditorView, chip: HTMLElement, call: Rendere
 
 /** What the chip of a call shows of its own job `own` at `now`
  *  (`ChipJob`): the result that the doc holds, else the times of the job
- *  in `runs`. The two times round the same (`shortDuration`), so the chip
- *  does not change when the result comes into the doc. */
+ *  in `runs`. The time of the row rounds as the words of the result do
+ *  (`endedJobMs`), so the chip does not change when the result comes into
+ *  the doc. */
 export function chipJob(own: OwnJob, runs: JobRuns, now: number): ChipJob {
   const run = runs.get(own.id)
   if (own.status !== null) {
-    const ms = own.durationMs ?? (run && run.endedAt !== null ? run.endedAt - run.startedAt : null)
-    return { status: own.status, time: ms === null ? null : finalTime(ms) }
+    const ms = own.durationMs ?? (run && run.endedAt !== null ? endedJobMs(run.startedAt, run.endedAt) : null)
+    return { status: own.status, time: ms === null ? null : shownTime(ms, false) }
   }
   return run ? { status: run.status, time: jobRunTime(run, now) } : { status: null, time: null }
 }
