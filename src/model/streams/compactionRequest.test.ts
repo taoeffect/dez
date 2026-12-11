@@ -245,19 +245,28 @@ describe('readCompactionAnswer', () => {
 
   // The answer starts in the assets part, which loses a line that is no
   // heading and no asset line.
-  it.each(['**Summary**', 'Summary:', '### 1. Summary', '## Notes', '**Requirements & decisions:**', 'Decisions:', '## NEXT STEPS', '## Next step'])(
-    'reads %s as a heading of the summary',
-    (heading) => {
-      expect(readCompactionAnswer(`## Assets\n${heading}\nThe text.`).summary).toBe('The text.')
+  it.each(['**Summary**', 'Summary:', '### 1. Summary', '## Notes'])('leaves out the summary heading %s', (heading) => {
+    expect(readCompactionAnswer(`## Assets\n${heading}\nThe text.`).summary).toBe('The text.')
+  })
+
+  // The label of an item of the summary is text of the summary: without
+  // it, the text after it would read as a part of the item before.
+  it.each(['**Next steps:**', '### Next steps', 'Next steps:', '5. Next steps:', '## NEXT STEP', '**Requirements & decisions:**', 'Decisions:'])(
+    'keeps the item label %s, and reads the text after it as summary',
+    (label) => {
+      expect(readCompactionAnswer(`## Assets\n@a: keep\n${label}\nThe text.`).summary).toBe(`${label}\nThe text.`)
     },
   )
 
   // A model can copy the headings of older notes, which had Requirements
   // and decisions and Next steps.
-  it('reads the text under Summary, Requirements and decisions, and Next steps headings as summary', () => {
+  it('keeps the Requirements and decisions and Next steps headings of older notes as lines of the summary', () => {
     const text = '## Summary\nA cat was drawn.\n## Requirements and decisions\nRed only.\n## Next steps\nDraw the tail.'
 
-    expect(readCompactionAnswer(text)).toStrictEqual({ summary: 'A cat was drawn.\nRed only.\nDraw the tail.', assets: [] })
+    expect(readCompactionAnswer(text)).toStrictEqual({
+      summary: 'A cat was drawn.\n## Requirements and decisions\nRed only.\n## Next steps\nDraw the tail.',
+      assets: [],
+    })
   })
 
   // `## Assets of the conversation` is the heading of the earlier notes,

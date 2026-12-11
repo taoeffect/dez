@@ -221,19 +221,28 @@ ${conversationCostText(cost, 'so far')}`
 
 type AnswerPart = 'summary' | 'assets'
 
-// The names that a model gives the two headings, in lower case. Earlier
-// heading names (`requirements and decisions`, `next steps`, `notes`) map
-// to `summary`, so a model that copies headings from older notes loses no
-// text.
-const HEADING_PARTS: ReadonlyMap<string, AnswerPart> = new Map([
+// What a heading line of an answer is: the heading of one of its two
+// parts, or the label of an item of the summary.
+type AnswerHeading = AnswerPart | 'summaryItem'
+
+// The names of the heading lines of an answer, in lower case.
+// - `summary`, `assets`: a name that a model gives one of the two headings.
+//   The line starts its part, and is no text of the answer.
+// - `summaryItem`: the label of an item of the summary (`Next steps` of the
+//   instruction), or a heading of older notes that a model copies
+//   (`Requirements and decisions`). The line starts the summary part, so a
+//   model that writes it after the asset lines loses no text. It also stays
+//   as text of the summary: without its label, the text after it would read
+//   as a part of the item before it.
+const HEADINGS: ReadonlyMap<string, AnswerHeading> = new Map([
   ['summary', 'summary'],
   ['notes', 'summary'],
-  ['requirements and decisions', 'summary'],
-  ['requirements & decisions', 'summary'],
-  ['requirements', 'summary'],
-  ['decisions', 'summary'],
-  ['next steps', 'summary'],
-  ['next step', 'summary'],
+  ['requirements and decisions', 'summaryItem'],
+  ['requirements & decisions', 'summaryItem'],
+  ['requirements', 'summaryItem'],
+  ['decisions', 'summaryItem'],
+  ['next steps', 'summaryItem'],
+  ['next step', 'summaryItem'],
   ['assets', 'assets'],
   ['asset', 'assets'],
   ['asset decisions', 'assets'],
@@ -245,12 +254,11 @@ const HEADING_PARTS: ReadonlyMap<string, AnswerPart> = new Map([
 // A whole line in bold, with a number before it or a colon after it.
 const BOLD_LINE = /^(?:\d+[.)]\s*)?(\*\*|__).+\1:?$/
 
-// The part that the heading on `line` starts; null for a line that is no
-// heading of the two. A heading has one of the forms that models write:
-// `## Name`, `**Name**`, `Name:`, with a number before the name or a colon
-// after it. A line that is only a name is no heading: it can be a line of
-// the notes.
-function headingPart(line: string): AnswerPart | null {
+// What the heading on `line` is; null for a line that is no heading of
+// `HEADINGS`. A heading has one of the forms that models write: `## Name`,
+// `**Name**`, `Name:`, with a number before the name or a colon after it.
+// A line that is only a name is no heading: it can be a line of the notes.
+function answerHeading(line: string): AnswerHeading | null {
   const text = line.trim()
   if (!text.startsWith('#') && !text.endsWith(':') && !BOLD_LINE.test(text)) return null
   const name = text
@@ -261,7 +269,7 @@ function headingPart(line: string): AnswerPart | null {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
-  return HEADING_PARTS.get(name) ?? null
+  return HEADINGS.get(name) ?? null
 }
 
 // An asset line in the forms that models write: a list mark or a table bar
@@ -284,10 +292,13 @@ function withoutFence(text: string): string {
 /** The answer of a model to a compaction request, read with the small
  *  faults that models make.
  *
- *  - A heading counts in each form of `headingPart`, in any letter case.
+ *  - A heading counts in each form of `answerHeading`, in any letter case.
  *    The text before the first heading, and the text of an answer with no
  *    heading, is a part of the summary. A heading that comes two times
  *    goes on with its part.
+ *  - The label of an item of the summary on a line of its own
+ *    (`**Next steps:**`) starts the summary part as a heading does, and
+ *    stays as a line of the summary.
  *  - An asset line counts only under the assets heading. A line of other
  *    text right after an asset line goes on with the sentence of that
  *    line, up to the next blank line.
@@ -301,10 +312,15 @@ export function readCompactionAnswer(text: string): CompactionAnswer {
   // The asset whose sentence the next line can go on with.
   let open: AnswerAsset | null = null
   for (const line of withoutFence(stripLiveSentinels(text).replace(/\r\n?/g, '\n')).split('\n')) {
-    const heading = headingPart(line)
+    const heading = answerHeading(line)
     if (heading !== null) {
-      part = heading
       open = null
+      if (heading === 'summaryItem') {
+        part = 'summary'
+        summary.push(line)
+      } else {
+        part = heading
+      }
       continue
     }
     if (part === 'summary') {
