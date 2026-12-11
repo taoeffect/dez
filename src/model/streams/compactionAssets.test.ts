@@ -23,7 +23,7 @@ import {
   type KeptMessage,
 } from './compactionAssets'
 import { MAX_ASSET_SENTENCE_LENGTH, type AnswerAsset, type AnswerBlock, type AnswerMessage, type AssetDecision, type CompactionAnswer } from './compactionRequest'
-import { assetsOf, reply, user } from './testing'
+import { assetsOf, message, replacePart, reply, user } from './testing'
 
 // The notes of a compaction of an older Dez, with no message part, that
 // kept the image `a` of the user and the image `b` that a job of an
@@ -548,16 +548,14 @@ describe('keptTexts', () => {
 
   it('gives the earlier messages that the answer keeps, in order, and not the ones that it drops, then the reply right before the final message', () => {
     expect(keptTexts(SECTIONS, SCOPE, answerWith())).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
-    expect(keptTexts(SECTIONS, SCOPE, answerWith([{ number: 3, decision: 'drop' }]))).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Now make it run.', 'Done with @c.'])
-    expect(keptTexts(SECTIONS, SCOPE, answerWith([{ number: 1, decision: 'drop' }]))).toStrictEqual(['Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
+    expect(keptTexts(SECTIONS, SCOPE, answerWith([message(3, 'drop')]))).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Now make it run.', 'Done with @c.'])
+    expect(keptTexts(SECTIONS, SCOPE, answerWith([message(1, 'drop')]))).toStrictEqual(['Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
   })
 
   // A mention in the words that a block cuts keeps its asset at this
   // compaction; the next one reads the cut text.
   it('gives the whole text of a message whose words a block cuts', () => {
-    const block: AnswerBlock = { kind: 'replace', source: 4, target: 2, part: true, from: 'the fur of @b', to: null }
-
-    expect(keptTexts(SECTIONS, SCOPE, answerWith([], [block]))).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
+    expect(keptTexts(SECTIONS, SCOPE, answerWith([], [replacePart(4, 2, 'the fur of @b')]))).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
   })
 
   it('gives only the one message of a conversation in which the user wrote one', () => {

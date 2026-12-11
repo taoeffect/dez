@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { startApp, type RunningApp } from './harness/app'
-import { click, consoleErrors, historySearchHasFocus, resetConsoleErrors, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
+import { click, consoleErrors, exists, historySearchHasFocus, resetConsoleErrors, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { CASE_TOGGLE, FIND_FIELD, findDropdownOpen, findStatus, openFindWithQuery, REGEX_TOGGLE, setToggle } from './harness/find'
 import { makeConversation, seedAppState, seedConversation } from './harness/fixtures'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
@@ -98,8 +98,7 @@ describe('find and replace', () => {
   }
 
   async function setReplaceOpen (open: boolean): Promise<void> {
-    const isOpen = (): Promise<boolean> =>
-      browser.execute((sel: string) => document.querySelector(sel) !== null, REPLACE_FIELD)
+    const isOpen = (): Promise<boolean> => exists(browser, REPLACE_FIELD)
     if ((await isOpen()) !== open) await click(browser, 'button[title="Toggle replace"]')
     await waitForValue(browser, 'replace row open', isOpen, open)
   }

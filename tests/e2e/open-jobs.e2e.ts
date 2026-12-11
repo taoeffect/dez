@@ -6,7 +6,7 @@ import { jobCallLabel, jobCancelText, type JobInfo } from '../../src/model/tools
 import { jobInfo } from '../../src/model/tools/testing'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
 import { boxRect, dragHandle, elementAtIs } from './harness/boxResize'
-import { consoleErrors, elementCenter, movePointer, pointerClick, pointerClickAt, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
+import { consoleErrors, elementCenter, exists, movePointer, pointerClick, pointerClickAt, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { appFilePath, filesIn, readAppState, readModelCache, workDir, writeTestFile } from './harness/fixtures'
 import { solidPng } from './harness/images'
 import { startedJob, waitCall } from './harness/jobs'
@@ -174,8 +174,6 @@ describe('open jobs', () => {
     }
   })
 
-  const shows = (selector: string): Promise<boolean> => browser.execute((sel: string) => document.querySelector(sel) !== null, selector)
-
   // The pointer comes onto the chip `chip` (a selector) from out of the
   // popup, as a pointer that the user moves there.
   async function pointAt (chip: string): Promise<void> {
@@ -287,7 +285,7 @@ describe('open jobs', () => {
       await sbpCall(browser, open)
       await waitFor(browser, overlay)
       await browser.keys([Key.Escape])
-      await waitForValue(browser, `${overlay} after Escape`, () => browser.execute((selector) => document.querySelector(selector) !== null, overlay), false)
+      await waitForValue(browser, `${overlay} after Escape`, () => exists(browser, overlay), false)
       expect(await jobRows()).toStrictEqual([longRow, failedRow])
     }
     await browser.execute(() => document.querySelector<HTMLElement>('.jobs-popup__cancel-all')?.focus())
@@ -450,7 +448,7 @@ describe('open jobs', () => {
     const fourth = await chatRequest()
     await waitForValue(browser, 'the rows after the last wait', jobRows, [readRow, row(jobIds, 1, FAIL_CODE, 'failed', `Failed · ${READ_STATUS}`)])
     expect((await rowMarks())?.map(({ cancel }) => cancel)).toStrictEqual([false, false])
-    expect(await shows('.jobs-popup__cancel-all')).toBe(false)
+    expect(await exists(browser, '.jobs-popup__cancel-all')).toBe(false)
     expect(await tagText()).toBe('2 done')
     expect(await tagTooltip()).toBe('2 of 2 jobs done.\nNo job is open: a reply got each result.\nClick to see the jobs.')
     await expectReplyEnd(setup, CALLER, fourth)
@@ -513,20 +511,20 @@ describe('open jobs', () => {
     const box = await boxRect(browser, '.dez-asset-preview')
     await pointerClickAt(browser, { x: box.left + 3, y: box.top + box.height / 2 })
     expect(await previewBox()).toMatchObject({ shown: true })
-    expect(await shows('.jobs-popup')).toBe(true)
+    expect(await exists(browser, '.jobs-popup')).toBe(true)
     // A press outside closes both.
     const scroller = await boxRect(browser, '.cm-scroller')
     const outside = { x: scroller.left + 20, y: scroller.top + 40 }
     expect(await elementAtIs(browser, outside, '.dez-asset-preview, .jobs-popup')).toBe(false)
     await pointerClickAt(browser, outside)
-    await waitForValue(browser, 'the box and the popup after a press outside', async () => ({ box: await previewBox(), popup: await shows('.jobs-popup') }), { box: null, popup: false })
+    await waitForValue(browser, 'the box and the popup after a press outside', async () => ({ box: await previewBox(), popup: await exists(browser, '.jobs-popup') }), { box: null, popup: false })
 
     // One Escape closes both, and does not stop the reply.
     await pointerClick(browser, '.jobs-tag')
     await pointAt(chip)
     await waitForValue(browser, 'the box again', async () => (await previewBox())?.shown ?? false, true)
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'the box and the popup after Escape', async () => ({ box: await previewBox(), popup: await shows('.jobs-popup') }), { box: null, popup: false })
+    await waitForValue(browser, 'the box and the popup after Escape', async () => ({ box: await previewBox(), popup: await exists(browser, '.jobs-popup') }), { box: null, popup: false })
 
     // The result of the run goes into the reply: both chips get the id of
     // the image, whose box shows the asset of the reply.
@@ -582,7 +580,7 @@ describe('open jobs', () => {
     })
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'the dialog after Escape', dialog, null)
-    expect(await shows('.jobs-popup')).toBe(true)
+    expect(await exists(browser, '.jobs-popup')).toBe(true)
 
     // The job ends, and a wait puts its image into the reply: the row keeps
     // its details button, and gets the chip of the image.
@@ -590,7 +588,7 @@ describe('open jobs', () => {
     sendToolCalls(second.reply, [waitCall('call_wait')])
     const third = await takeRequestTo(setup, CHAT_PATH)
     await waitForValue(browser, 'the row after the wait', rowMarks, [{ read: true, cancel: false, chips: [{ id: 'a', text: '@a' }] }])
-    expect(await shows(`.jobs-popup__job[data-job-id="${jobId}"] .jobs-popup__details`)).toBe(true)
+    expect(await exists(browser, `.jobs-popup__job[data-job-id="${jobId}"] .jobs-popup__details`)).toBe(true)
 
     await sendChatReply(third.reply, CALLER.modelName)
     await endedReply(browser)

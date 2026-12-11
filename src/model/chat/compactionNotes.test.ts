@@ -757,9 +757,9 @@ describe('the marks of Dez', () => {
   })
 
   // The intro of the user messages part of notes whose first message is
-  // `first`, with a final message 2, and a saved text when `saved`.
-  function intro(first: string, saved = true): string {
-    const text = compactionNotesText(notesData({ ...userMessagesData([first, 'New lyrics: …']), history: saved ? SAVED : [] }))
+  // `first`, with a final message 2, and a saved text.
+  function intro(first: string): string {
+    const text = compactionNotesText(notesData({ ...userMessagesData([first, 'New lyrics: …']), history: SAVED }))
     return partText(text, USER_MESSAGES).split('\n\n')[0]
   }
   const MARK_SENTENCE = '"[Dez: user message <n> replaced this part. …]"'
@@ -767,8 +767,8 @@ describe('the marks of Dez', () => {
 
   it.each<[string, string, boolean, boolean]>([
     ['no mark', 'Old lyrics.', false, false],
-    ['a mark that counts, with a saved text', `Lyrics: ${markText({ source: 2, compaction: 1 })}`, true, true],
-    ['a mark that counts, with no saved text', `Lyrics: ${markText({ source: 2, compaction: null })}`, true, false],
+    ['a mark that counts, which names a saved text', `Lyrics: ${markText({ source: 2, compaction: 1 })}`, true, true],
+    ['a mark that counts, which names no saved text', `Lyrics: ${markText({ source: 2, compaction: null })}`, true, false],
     ['a mark of a cut', `Lyrics: ${markText({ source: null, compaction: 1 })}`, true, true],
     ['a mark that names an older message, which is text of the user', `Lyrics: ${markText({ source: 1, compaction: 1 })}`, false, false],
     ['a mark that names no message of the notes', `Lyrics: ${markText({ source: 7, compaction: 1 })}`, false, false],

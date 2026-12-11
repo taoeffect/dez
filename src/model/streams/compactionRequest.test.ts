@@ -18,15 +18,13 @@ import {
   repliedSinceCompaction,
   type AnswerAsset,
   type AnswerBlock,
-  type AnswerMessage,
   type AssetDecision,
   type CompactionAnswer,
   type CompactionInstruction,
   type CompactionReason,
-  type MessageDecision,
 } from './compactionRequest'
 import { NO_PICTURE_BUDGET, type PictureBudget } from './pictureBudget'
-import { model, reply, user } from './testing'
+import { cutPart, message, model, replacePart, replaceWhole, reply, user } from './testing'
 
 const LIMITS: PictureBudget = { tokens: 50_000, bytes: 20_000_000, pictures: 20 }
 // What a compaction leaves of LIMITS: half of each (`compactedPictureLimits`).
@@ -274,19 +272,14 @@ describe('compactionInstruction', () => {
     const forms = text.slice(text.indexOf('u7 replaces a part of u1:'), text.indexOf('\n- "u7 replaces'))
 
     expect(readCompactionAnswer(`## User messages\n${forms}`).blocks).toStrictEqual([
-      block('replace', 7, 1, '<the first words of the old part>', '<the last words of the old part>'),
-      { ...block('replace', 'final', 4, null), part: false },
-      block('cut', null, 2, '<the first words>', '<the last words>'),
+      replacePart(7, 1, '<the first words of the old part>', '<the last words of the old part>'),
+      replaceWhole('final', 4),
+      cutPart(2, '<the first words>', '<the last words>'),
     ])
   })
 })
 
 const asset = (id: string, decision: AssetDecision, sentence = ''): AnswerAsset => ({ id, decision, sentence })
-const message = (number: number, decision: MessageDecision): AnswerMessage => ({ number, decision })
-// A block that names a part.
-function block(kind: AnswerBlock['kind'], source: AnswerBlock['source'], target: AnswerBlock['target'], from: string | null, to: string | null = null): AnswerBlock {
-  return { kind, source, target, part: true, from, to }
-}
 
 describe('readCompactionAnswer', () => {
   it('reads the three parts, the message lines, and the asset lines of the plain form', () => {
@@ -511,7 +504,7 @@ describe('readCompactionAnswer', () => {
     expect(readCompactionAnswer('## Requirements and decisions\r\nDone.\r\n## User messages\r\nu1: drop\r\nu3 replaces a part of u2:\r\nfrom: red\r\n## Assets\r\n@a: keep - The cat.\r\n@b: drop\r\n')).toStrictEqual({
       requirements: 'Done.',
       messages: [message(1, 'drop')],
-      blocks: [block('replace', 3, 2, 'red')],
+      blocks: [replacePart(3, 2, 'red')],
       assets: [asset('a', 'keep', 'The cat.'), asset('b', 'drop')],
     })
   })
@@ -522,39 +515,39 @@ describe('readCompactionAnswer of blocks', () => {
   const blocksOf = (...lines: string[]) => readCompactionAnswer(['## User messages', ...lines].join('\n')).blocks
 
   it.each<[string, AnswerBlock]>([
-    ['u7 replaces a part of u1:', block('replace', 7, 1, 'old words')],
-    ['u7 replaces part of u1', block('replace', 7, 1, 'old words')],
-    ['**u7 replaces a part of u1:**', block('replace', 7, 1, 'old words')],
-    ['- `u7` replaces a part of `u1`:', block('replace', 7, 1, 'old words')],
-    ['### U7 Replaces A Part Of U1', block('replace', 7, 1, 'old words')],
-    ['m7 replaces a part of m1:', block('replace', 7, 1, 'old words')],
-    ['newest replaces a part of u1:', block('replace', 'final', 1, 'old words')],
-    ['final message replaces a part of u1:', block('replace', 'final', 1, 'old words')],
-    ['u7 replaces u1:', { ...block('replace', 7, 1, 'old words'), part: false }],
-    ['cut a part of u2:', block('cut', null, 2, 'old words')],
-    ['Cut part of u2', block('cut', null, 2, 'old words')],
+    ['u7 replaces a part of u1:', replacePart(7, 1, 'old words')],
+    ['u7 replaces part of u1', replacePart(7, 1, 'old words')],
+    ['**u7 replaces a part of u1:**', replacePart(7, 1, 'old words')],
+    ['- `u7` replaces a part of `u1`:', replacePart(7, 1, 'old words')],
+    ['### U7 Replaces A Part Of U1', replacePart(7, 1, 'old words')],
+    ['m7 replaces a part of m1:', replacePart(7, 1, 'old words')],
+    ['newest replaces a part of u1:', replacePart('final', 1, 'old words')],
+    ['final message replaces a part of u1:', replacePart('final', 1, 'old words')],
+    ['u7 replaces u1:', { ...replaceWhole(7, 1), from: 'old words' }],
+    ['cut a part of u2:', cutPart(2, 'old words')],
+    ['Cut part of u2', cutPart(2, 'old words')],
   ])('reads the block header %s', (header, expected) => {
     expect(blocksOf(header, 'from: old words')).toStrictEqual([expected])
   })
 
   it('reads a header with no from line as a block with no part', () => {
-    expect(blocksOf('newest replaces u4')).toStrictEqual([{ ...block('replace', 'final', 4, null), part: false }])
+    expect(blocksOf('newest replaces u4')).toStrictEqual([replaceWhole('final', 4)])
   })
 
   it.each(['from: red fur', '- from: red fur', '**from:** red fur', '**from**: red fur', '`from`: red fur', 'From: red fur', '1. FROM:   red fur  '])('reads the from line %s', (line) => {
-    expect(blocksOf('u3 replaces a part of u1:', line)).toStrictEqual([block('replace', 3, 1, 'red fur')])
+    expect(blocksOf('u3 replaces a part of u1:', line)).toStrictEqual([replacePart(3, 1, 'red fur')])
   })
 
   it('gives the to line to the block of its header, before or after its from line', () => {
-    expect(blocksOf('u3 replaces a part of u1:', 'from: red', 'to: fur')).toStrictEqual([block('replace', 3, 1, 'red', 'fur')])
-    expect(blocksOf('u3 replaces a part of u1:', 'to: fur', 'from: red')).toStrictEqual([block('replace', 3, 1, 'red', 'fur')])
+    expect(blocksOf('u3 replaces a part of u1:', 'from: red', 'to: fur')).toStrictEqual([replacePart(3, 1, 'red', 'fur')])
+    expect(blocksOf('u3 replaces a part of u1:', 'to: fur', 'from: red')).toStrictEqual([replacePart(3, 1, 'red', 'fur')])
   })
 
   it('starts a second block with the same header at a second from line, and gives a to line to the block of the newest from line', () => {
     expect(blocksOf('u3 replaces a part of u1:', 'from: red', 'to: fur', 'from: long', 'to: tail', 'from: blue')).toStrictEqual([
-      block('replace', 3, 1, 'red', 'fur'),
-      block('replace', 3, 1, 'long', 'tail'),
-      block('replace', 3, 1, 'blue'),
+      replacePart(3, 1, 'red', 'fur'),
+      replacePart(3, 1, 'long', 'tail'),
+      replacePart(3, 1, 'blue'),
     ])
   })
 
@@ -563,21 +556,21 @@ describe('readCompactionAnswer of blocks', () => {
   // parts.
   it('gives a to line to no block before the newest from line', () => {
     expect(blocksOf('u7 replaces a part of u1:', 'from: alpha one', 'from: gamma three', 'to: beta two', 'to: delta four')).toStrictEqual([
-      block('replace', 7, 1, 'alpha one'),
-      block('replace', 7, 1, 'gamma three', 'beta two'),
+      replacePart(7, 1, 'alpha one'),
+      replacePart(7, 1, 'gamma three', 'beta two'),
     ])
   })
 
   it('leaves out a from or a to line with no value, a second to line, and a from or to line with no header before it', () => {
     expect(blocksOf('from: red', 'u3 replaces a part of u1:', 'from:', 'to:  ', 'from: long', 'to: tail', 'to: end', 'u2: keep', 'from: blue')).toStrictEqual([
-      block('replace', 3, 1, 'long', 'tail'),
+      replacePart(3, 1, 'long', 'tail'),
     ])
   })
 
   it('ends the from and to lines of a header at a message line and at the next header', () => {
     const answer = readCompactionAnswer('## User messages\ncut a part of u1:\nfrom: red\nu2: keep\nto: fur\nu4 replaces a part of u2:\nfrom: blue')
 
-    expect(answer.blocks).toStrictEqual([block('cut', null, 1, 'red'), block('replace', 4, 2, 'blue')])
+    expect(answer.blocks).toStrictEqual([cutPart(1, 'red'), replacePart(4, 2, 'blue')])
     expect(answer.messages).toStrictEqual([message(2, 'keep')])
   })
 
@@ -586,7 +579,7 @@ describe('readCompactionAnswer of blocks', () => {
   it('reads a header line and a from line as no heading, and a header as no message line', () => {
     const answer = readCompactionAnswer('## User messages\nu2 replaces u1:\nu2 replaces a part of u1 - drop\nfrom:\nu3: keep\n@a: drop')
 
-    expect(answer.blocks).toStrictEqual([{ ...block('replace', 2, 1, null), part: false }])
+    expect(answer.blocks).toStrictEqual([replaceWhole(2, 1)])
     expect(answer.messages).toStrictEqual([message(3, 'keep')])
     expect(answer.requirements).toBe('')
     expect(answer.assets).toStrictEqual([])
@@ -618,7 +611,7 @@ describe('answerHasNotes', () => {
   it.each<[string, Partial<CompactionAnswer>]>([
     ['only requirements text', { requirements: 'Red only.' }],
     ['only message lines', { messages: [message(1, 'keep')] }],
-    ['only a block', { blocks: [block('replace', 'final', 1, null)] }],
+    ['only a block', { blocks: [replacePart('final', 1, null)] }],
     ['only asset lines', { assets: [asset('a', 'keep', 'The cat.')] }],
   ])('is true for an answer with %s', (_name, part) => {
     expect(answerHasNotes({ ...NO_NOTES, ...part })).toBe(true)

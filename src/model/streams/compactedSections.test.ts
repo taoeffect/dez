@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assetPlaces } from '../chat/assetOrigins'
 import { blockLinkedRule, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { markText, notesAssetLines, notesFinalReply, notesMessages, notesUserMessages } from '../chat/compactionNotes'
+import { notesAssetLines, notesFinalReply, notesMessages, notesUserMessages } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
 import { fontTagText, fontTagTextWithKeptMark, type FontTagData } from '../chat/fontTags'
 import { findKeptAssets } from '../chat/hiddenAssets'
@@ -15,7 +15,7 @@ import { assetDecisions, compactionAssets, compactionScope, keptTexts } from './
 import { readCompactionAnswer } from './compactionRequest'
 import { conversationAssets } from './mediaRequest'
 import { sectionsToStreamMessages } from './messages'
-import { model, reply, user } from './testing'
+import { mark, model, reply, user } from './testing'
 
 const APP = '/home/u/.config/dez'
 const pasted = (name: string) => `${APP}/assets/images/${name}.png`
@@ -647,7 +647,6 @@ describe('compactedSections', () => {
   describe('with the blocks of the answer', () => {
     const LYRICS = 'Make a music video. Lyrics: roses are red. Slow beat.'
     const NEWER = 'New lyrics: the sky is grey.'
-    const mark = (source: number, compaction: number) => markText({ source, compaction })
     const MARKED = `Make a music video. ${mark(2, 1)} Slow beat.`
     const firstCompaction = () => compact(
       [user('u0', LYRICS), reply('r1', 'ok'), user('u1', NEWER), reply('r2', 'working')],

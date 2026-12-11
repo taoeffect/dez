@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bridgedInvoke } from '../chat/testing'
 import {
   blockJobStarts,
   cancelledJobIds,
@@ -137,7 +138,7 @@ describe('blockJobStarts', () => {
 })
 
 describe('ownJobId', () => {
-  const bridged = (jobId: string) => ({ calls: [{ name: 'model_invoke', arguments: { model: 'p/m', prompt: 'A fox' }, status: 'success' as const, result: jobStartedText(jobId, 1) }], more: 0 })
+  const bridged = (jobId: string) => ({ calls: [bridgedInvoke(jobId)], more: 0 })
 
   it('gives the job that the call of a block started itself', () => {
     expect(ownJobId({ result: `${jobStartedText('j-aaaa', 3)}\nThe model takes about 2 minutes.` })).toBe('j-aaaa')

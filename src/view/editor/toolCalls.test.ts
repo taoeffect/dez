@@ -21,6 +21,9 @@ function block(id: string, status: ToolBlockStatus = 'success', result = 'ok'): 
 /** A compaction block, the start of a compaction section. */
 const COMPACTION_BLOCK = compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, 'Notes')
 
+/** A finished job of a `model_invoke` call, with its time. */
+const CAT: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
+
 /** A state whose doc is `texts`, one section each, with the roles of
  *  `roles` (section ids `s0`, `s1`, …). The first section is `user`, as
  *  its text starts with no compaction tag (`normalizeSectionModels` in
@@ -214,18 +217,17 @@ describe('the compare of two chips (ToolCallWidget.eq)', () => {
   // The open panel shows the job results of a call (`renderJobResults`).
   it('draws a new chip for a change of the job results of a call, and keeps it for an edit before it', () => {
     const start = invokeBlock('j-aaaa', { intermediate: false })
-    const result: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
     const waited = (each: JobResult) => reply(`${start}\n${waitBlock(jobsWaitText([each], 0))}`)
-    const base = waited(result)
+    const base = waited(CAT)
     const changed = {
       'no result': reply(start),
-      'the status': waited({ ...result, status: 'failed' }),
-      'the text': waited({ ...result, text: 'The cat is red.' }),
-      'the time': waited({ ...result, durationMs: 5200 }),
-      'no time': waited({ ...result, durationMs: undefined }),
+      'the status': waited({ ...CAT, status: 'failed' }),
+      'the text': waited({ ...CAT, text: 'The cat is red.' }),
+      'the time': waited({ ...CAT, durationMs: 5200 }),
+      'no time': waited({ ...CAT, durationMs: undefined }),
     }
     const kept = {
-      'a new state of the same doc': waited(result),
+      'a new state of the same doc': waited(CAT),
       'text before the chip': base.update({ changes: { from: 0, insert: 'more ' } }).state,
     }
 
@@ -237,14 +239,13 @@ describe('the compare of two chips (ToolCallWidget.eq)', () => {
   // intermediate data tells only the status: the time is only in the own
   // job of the call.
   it('draws a new chip for a change of the result of the job that the call started', () => {
-    const result: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
     const waited = (each: JobResult) => reply(`${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([each], 0))}`)
     const changed = {
-      'the time': waited({ ...result, durationMs: 5200 }),
-      'no time': waited({ ...result, durationMs: undefined }),
+      'the time': waited({ ...CAT, durationMs: 5200 }),
+      'no time': waited({ ...CAT, durationMs: undefined }),
     }
 
-    expect(notDrawnAgain(waited(result), changed)).toStrictEqual([])
+    expect(notDrawnAgain(waited(CAT), changed)).toStrictEqual([])
   })
 })
 
@@ -442,7 +443,6 @@ describe('the intermediate data of a call (RenderedToolCall.intermediate)', () =
 
 describe('the job results of a call (RenderedToolCall.jobResults)', () => {
   const START = invokeBlock('j-aaaa', { intermediate: false })
-  const cat: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
   const dog: JobResult = { id: 'j-bbbb', tool: 'model_invoke', status: 'failed', text: 'The provider refused the prompt.', call: { number: 2, label: 'A dog' } }
 
   /** The id and the job results of each chip of a state of the sections
@@ -454,8 +454,8 @@ describe('the job results of a call (RenderedToolCall.jobResults)', () => {
   }
 
   it('gives the chip of a call that started a job the result of a jobs_wait block, with the time that its part tells', () => {
-    expect(results(['ask', `${START}\n${waitBlock(jobsWaitText([cat], 0))}`])).toStrictEqual([
-      ['call_1', [{ ...cat, waitCallId: 'call_w' }]],
+    expect(results(['ask', `${START}\n${waitBlock(jobsWaitText([CAT], 0))}`])).toStrictEqual([
+      ['call_1', [{ ...CAT, waitCallId: 'call_w' }]],
       ['call_w', []],
     ])
   })
@@ -466,8 +466,8 @@ describe('the job results of a call (RenderedToolCall.jobResults)', () => {
   })
 
   it('gives the result that a later reply gave, past a user section', () => {
-    expect(results(['ask', START, 'Go on.', waitBlock(jobsWaitText([cat], 0))])).toStrictEqual([
-      ['call_1', [{ ...cat, waitCallId: 'call_w' }]],
+    expect(results(['ask', START, 'Go on.', waitBlock(jobsWaitText([CAT], 0))])).toStrictEqual([
+      ['call_1', [{ ...CAT, waitCallId: 'call_w' }]],
       ['call_w', []],
     ])
   })
@@ -475,8 +475,8 @@ describe('the job results of a call (RenderedToolCall.jobResults)', () => {
   it('gives a js_eval call the result of each job of its code, in start order', () => {
     const code = evalBlock([bridgedInvoke('j-aaaa'), bridgedInvoke('j-bbbb', 2)])
 
-    expect(results(['ask', `${code}\n${waitBlock(jobsWaitText([dog, cat], 0))}`])).toStrictEqual([
-      ['call_e', [{ ...cat, waitCallId: 'call_w' }, { ...dog, waitCallId: 'call_w' }]],
+    expect(results(['ask', `${code}\n${waitBlock(jobsWaitText([dog, CAT], 0))}`])).toStrictEqual([
+      ['call_e', [{ ...CAT, waitCallId: 'call_w' }, { ...dog, waitCallId: 'call_w' }]],
       ['call_w', []],
     ])
   })
@@ -487,7 +487,7 @@ describe('the job results of a call (RenderedToolCall.jobResults)', () => {
   it('gives an intermediate call only the results of the jobs that did not finish', () => {
     const failed: JobResult = { ...dog, id: 'j-aaaa' }
 
-    expect(results(['ask', `${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([cat], 0))}`])).toStrictEqual([['call_1', []], ['call_w', []]])
+    expect(results(['ask', `${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([CAT], 0))}`])).toStrictEqual([['call_1', []], ['call_w', []]])
     expect(results(['ask', `${invokeBlock('j-aaaa')}\n${waitBlock(jobsWaitText([failed], 0))}`])).toStrictEqual([
       ['call_1', [{ ...failed, waitCallId: 'call_w' }]],
       ['call_w', []],
@@ -497,7 +497,6 @@ describe('the job results of a call (RenderedToolCall.jobResults)', () => {
 
 describe('the job that a call started (RenderedToolCall.ownJob)', () => {
   const START = invokeBlock('j-aaaa')
-  const cat: JobResult = { id: 'j-aaaa', tool: 'model_invoke', status: 'finished', text: 'The cat is blue.', call: { number: 1, label: 'A cat' }, durationMs: 4200 }
 
   /** The id and the own job of each chip of a reply of the text `text`. */
   function ownJobs(text: string): [string, OwnJob | null][] {
@@ -506,11 +505,11 @@ describe('the job that a call started (RenderedToolCall.ownJob)', () => {
 
   it('gives a call that started a job its id, and the status and the time of its result once a jobs_wait block gives it', () => {
     expect(ownJobs(START)).toStrictEqual([['call_1', { id: 'j-aaaa', status: null, durationMs: null }]])
-    expect(ownJobs(`${START}\n${waitBlock(jobsWaitText([cat], 0))}`)).toStrictEqual([
+    expect(ownJobs(`${START}\n${waitBlock(jobsWaitText([CAT], 0))}`)).toStrictEqual([
       ['call_1', { id: 'j-aaaa', status: 'finished', durationMs: 4200 }],
       ['call_w', null],
     ])
-    expect(ownJobs(`${START}\n${waitBlock(jobsWaitText([{ ...cat, status: 'timed out', durationMs: undefined }], 0))}`)[0]).toStrictEqual(['call_1', { id: 'j-aaaa', status: 'timed out', durationMs: null }])
+    expect(ownJobs(`${START}\n${waitBlock(jobsWaitText([{ ...CAT, status: 'timed out', durationMs: undefined }], 0))}`)[0]).toStrictEqual(['call_1', { id: 'j-aaaa', status: 'timed out', durationMs: null }])
   })
 
   // The chip of the js_eval call shows the jobs of its code under Job

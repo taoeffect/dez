@@ -55,6 +55,11 @@ export async function waitFor (browser: E2EBrowser, selector: string, timeoutMs 
   )
 }
 
+/** Whether an element matches `selector`. */
+export async function exists (browser: E2EBrowser, selector: string): Promise<boolean> {
+  return browser.execute((sel: string) => document.querySelector(sel) !== null, selector)
+}
+
 /**
  * Poll until `read()` returns `expected` (deep equality). The failure
  * message shows the last value read, which `waitUntil` alone would not.

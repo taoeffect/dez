@@ -2,7 +2,7 @@ import type { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Key } from 'webdriverio'
 import { openAiSystemMessage } from './harness/chatBody'
-import { click, consoleErrors, openHistoryPanel, pointerClick, pointerDoubleClick, resetConsoleErrors, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
+import { click, consoleErrors, exists, openHistoryPanel, pointerClick, pointerDoubleClick, resetConsoleErrors, screenshotOnFailure, typeInto, typeKeys, waitFor, waitForValue } from './harness/dom'
 import { startMockProviderApp } from './harness/mockProviderApp'
 import { replyText, sendChatReply, startEventStream, writeChatFrame, type HeldRequest, type HoldingChatMock, type MockProvider } from './harness/mockServer'
 import type { E2EBrowser } from './harness/session'
@@ -52,10 +52,6 @@ describe('submit and stop a streaming reply', () => {
   async function expectStopped (request: HeldRequest, sections: Array<{ role: string, text: string }>): Promise<void> {
     await waitForThread(browser, sections)
     await waitForValue(browser, 'request closed by the app', async () => request.closed, true)
-  }
-
-  async function exists (selector: string): Promise<boolean> {
-    return browser.execute((sel: string) => document.querySelector(sel) !== null, selector)
   }
 
   async function focusElement (selector: string): Promise<void> {
@@ -141,7 +137,7 @@ describe('submit and stop a streaming reply', () => {
     await waitFor(browser, '.find-dropdown', 10_000)
     await focusEditor(browser)
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'find open after Esc in the editor', () => exists('.find-dropdown'), false)
+    await waitForValue(browser, 'find open after Esc in the editor', () => exists(browser, '.find-dropdown'), false)
     await expectStreamGoesOn(request, 'Partial')
 
     await browser.keys([Key.Control, 'f'])
@@ -149,7 +145,7 @@ describe('submit and stop a streaming reply', () => {
     await typeInto(browser, '.find-field', 'Part', { clear: true })
     expect(await focusedArea(browser)).toBe('find')
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'find open after Esc in the search field', () => exists('.find-dropdown'), false)
+    await waitForValue(browser, 'find open after Esc in the search field', () => exists(browser, '.find-dropdown'), false)
     await expectStreamGoesOn(request, 'Partial more')
 
     await browser.keys([Key.Escape])
@@ -165,7 +161,7 @@ describe('submit and stop a streaming reply', () => {
 
     await openPicker(browser)
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'dropdown open after Esc', () => exists('.model-dropdown'), false)
+    await waitForValue(browser, 'dropdown open after Esc', () => exists(browser, '.model-dropdown'), false)
     await expectStreamGoesOn(request, 'Partial')
 
     await browser.keys([Key.Escape])
@@ -183,7 +179,7 @@ describe('submit and stop a streaming reply', () => {
     await waitFor(browser, '.settings-overlay', 10_000)
     expect(await focusedArea(browser)).toBe('editor')
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'Settings open after Esc', () => exists('.settings-overlay'), false)
+    await waitForValue(browser, 'Settings open after Esc', () => exists(browser, '.settings-overlay'), false)
     await expectStreamGoesOn(request, 'Partial')
 
     await browser.keys([Key.Escape])
@@ -202,7 +198,7 @@ describe('submit and stop a streaming reply', () => {
     await focusElement('.settings-close')
     expect(await focusedArea(browser)).toBe('button')
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'Settings open after Esc', () => exists('.settings-overlay'), false)
+    await waitForValue(browser, 'Settings open after Esc', () => exists(browser, '.settings-overlay'), false)
     await expectStreamGoesOn(request, 'Partial')
 
     await browser.keys([Key.Escape])
@@ -220,7 +216,7 @@ describe('submit and stop a streaming reply', () => {
     await focusElement('.history-search')
     expect(await focusedArea(browser)).toBe('input')
     await browser.keys([Key.Escape])
-    await waitForValue(browser, 'History open after Esc', () => exists('.history-overlay'), false)
+    await waitForValue(browser, 'History open after Esc', () => exists(browser, '.history-overlay'), false)
     await expectStreamGoesOn(request, 'Partial')
 
     await browser.keys([Key.Escape])
@@ -251,7 +247,7 @@ describe('submit and stop a streaming reply', () => {
     }, 'Stop with no autocomplete')
     await typeKeys(browser, '/prompt ')
     await expectStreamGoesOn(request, 'Partial')
-    expect(await exists('.prompt-autocomplete'), 'autocomplete open').toBe(false)
+    expect(await exists(browser, '.prompt-autocomplete'), 'autocomplete open').toBe(false)
 
     await browser.keys([Key.Escape])
     await expectStopped(request, [

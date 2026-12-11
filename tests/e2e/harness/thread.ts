@@ -5,7 +5,7 @@ import { Key } from 'webdriverio'
 import type { TabCostNumbers } from '../../../src/model/chat/conversationCost'
 import type { ModelRef } from '../../../src/model/chat/types'
 import type { ToastVariant } from '../../../src/view/toast/selectors'
-import { click, elementCenter, movePointer, typeKeys, waitFor, waitForValue, type Point } from './dom'
+import { click, elementCenter, exists, movePointer, typeKeys, waitFor, waitForValue, type Point } from './dom'
 import { conversationFilePath, makeConversation, seedConversation } from './fixtures'
 import type { E2EBrowser } from './session'
 
@@ -202,7 +202,7 @@ export async function openPicker (browser: E2EBrowser): Promise<void> {
 /** Whether the model picker of the bottom bar, or the one at `root`, is
  *  open. */
 export async function pickerOpen (browser: E2EBrowser, root = '.model-dropdown'): Promise<boolean> {
-  return browser.execute((rootSelector: string) => document.querySelector(rootSelector) !== null, root)
+  return exists(browser, root)
 }
 
 /** The name of the model that the model button of the bottom bar shows. */

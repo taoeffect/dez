@@ -1,35 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { appTagText } from '../chat/appTags'
-import { markText } from '../chat/compactionNotes'
 import { idImage } from '../chat/testing'
 import { RED } from '../tools/testing'
 import { compactionScope } from './compactionAssets'
 import { messageCuts } from './compactionCuts'
 import type { AnswerBlock, AnswerMessage } from './compactionRequest'
-import { reply, user } from './testing'
+import { cutPart, mark, message, replacePart, replaceWhole, reply, user } from './testing'
 
 // The history number of the compaction of the tests.
 const HISTORY = 2
-
-// The mark of a replacement by the message `source`, or of a cut (null),
-// with the saved text of the compaction `compaction`.
-const mark = (source: number | null, compaction: number | null = HISTORY) => markText({ source, compaction })
-
-// A block that replaces the words `from` to `to` of `target` with the
-// words of `source`.
-function replacePart(source: AnswerBlock['source'], target: AnswerBlock['target'], from: string | null, to: string | null = null): AnswerBlock {
-  return { kind: 'replace', source, target, part: true, from, to }
-}
-
-// A block that replaces the whole message `target` with `source`.
-function replaceWhole(source: AnswerBlock['source'], target: AnswerBlock['target']): AnswerBlock {
-  return { kind: 'replace', source, target, part: false, from: null, to: null }
-}
-
-// A block that cuts the words `from` to `to` of `target`.
-function cutPart(target: AnswerBlock['target'], from: string | null, to: string | null = null): AnswerBlock {
-  return { kind: 'cut', source: null, target, part: true, from, to }
-}
 
 // The problems of the cuts of a test (`MessageCuts.problems`), in order:
 // `quoted` adds them.
@@ -55,9 +34,6 @@ function quoted(texts: readonly string[], blocks: AnswerBlock[], lines: AnswerMe
   return cuts.quoted.map(({ number, text }) => [number, text])
 }
 
-const keep = (number: number): AnswerMessage => ({ number, decision: 'keep' })
-const drop = (number: number): AnswerMessage => ({ number, decision: 'drop' })
-
 // The first message of a music video, with the lyrics.
 const VIDEO = 'Make a music video. Lyrics: roses are red, violets are blue. Use a slow beat. Add a cat at the end.'
 const NEW_LYRICS = 'Use these lyrics: the sky is grey.'
@@ -72,29 +48,29 @@ describe('messageCuts', () => {
     const noMessage = messageCuts(compactionScope([reply('r', 'Going on.')], 'r'), { requirements: '', messages: [], blocks: [], assets: [] }, HISTORY)
 
     expect(noMessage).toStrictEqual({ quoted: [], problems: [] })
-    expect(quoted([RENDER], [], [drop(1)])).toStrictEqual([[1, RENDER]])
+    expect(quoted([RENDER], [], [message(1, 'drop')])).toStrictEqual([[1, RENDER]])
   })
 
   it('leaves out a first message that a drop line names, and never the final message', () => {
-    expect(quoted([VIDEO, NEW_LYRICS, RENDER], [], [drop(1), drop(3)])).toStrictEqual([[2, NEW_LYRICS], [3, RENDER]])
+    expect(quoted([VIDEO, NEW_LYRICS, RENDER], [], [message(1, 'drop'), message(3, 'drop')])).toStrictEqual([[2, NEW_LYRICS], [3, RENDER]])
   })
 
   it('puts a mark of the newer message in place of a replaced part, and a cut mark in place of a cut part, in a kept first message', () => {
     const blocks = [replacePart(2, 1, 'Lyrics: roses', 'are blue.'), cutPart(1, 'Add a cat', 'end.')]
 
     expect(quoted([VIDEO, NEW_LYRICS, RENDER], blocks)).toStrictEqual([
-      [1, `Make a music video. ${mark(2)} Use a slow beat. ${mark(null)}`],
+      [1, `Make a music video. ${mark(2, HISTORY)} Use a slow beat. ${mark(null, HISTORY)}`],
       [2, NEW_LYRICS],
       [3, RENDER],
     ])
   })
 
   it('replaces only the from words of a block with no to words', () => {
-    expect(quoted([VIDEO, RENDER], [cutPart(1, 'Add a cat')])[0]).toStrictEqual([1, `Make a music video. Lyrics: roses are red, violets are blue. Use a slow beat. ${mark(null)} at the end.`])
+    expect(quoted([VIDEO, RENDER], [cutPart(1, 'Add a cat')])[0]).toStrictEqual([1, `Make a music video. Lyrics: roses are red, violets are blue. Use a slow beat. ${mark(null, HISTORY)} at the end.`])
   })
 
   it('names the final message by its number in a mark', () => {
-    expect(quoted([VIDEO, NEW_LYRICS], [replacePart('final', 1, 'Lyrics:', 'blue.')])[0]).toStrictEqual([1, `Make a music video. ${mark(2)} Use a slow beat. Add a cat at the end.`])
+    expect(quoted([VIDEO, NEW_LYRICS], [replacePart('final', 1, 'Lyrics:', 'blue.')])[0]).toStrictEqual([1, `Make a music video. ${mark(2, HISTORY)} Use a slow beat. Add a cat at the end.`])
   })
 
   it('names no saved text in a mark when Dez saved none', () => {
@@ -105,7 +81,7 @@ describe('messageCuts', () => {
   it('puts a mark in place of each of two parts from one message', () => {
     const blocks = [replacePart(2, 1, 'roses are red'), replacePart(2, 1, 'violets are blue')]
 
-    expect(quoted([VIDEO, NEW_LYRICS, RENDER], blocks)[0]).toStrictEqual([1, `Make a music video. Lyrics: ${mark(2)}, ${mark(2)}. Use a slow beat. Add a cat at the end.`])
+    expect(quoted([VIDEO, NEW_LYRICS, RENDER], blocks)[0]).toStrictEqual([1, `Make a music video. Lyrics: ${mark(2, HISTORY)}, ${mark(2, HISTORY)}. Use a slow beat. Add a cat at the end.`])
   })
 
   it('applies the blocks in the order of their sources, cuts first, whatever the order of the answer', () => {
@@ -114,8 +90,8 @@ describe('messageCuts', () => {
 
     // The block of u2 takes `red` first; the block of u3 then finds no
     // `red fox`.
-    expect(quoted(texts, blocks)[0]).toStrictEqual([1, `A ${mark(2)} fox ${mark(null)}.`])
-    expect(quoted(texts, [...blocks].reverse())[0]).toStrictEqual([1, `A ${mark(2)} fox ${mark(null)}.`])
+    expect(quoted(texts, blocks)[0]).toStrictEqual([1, `A ${mark(2, HISTORY)} fox ${mark(null, HISTORY)}.`])
+    expect(quoted(texts, [...blocks].reverse())[0]).toStrictEqual([1, `A ${mark(2, HISTORY)} fox ${mark(null, HISTORY)}.`])
     expect(refusals()).toStrictEqual([refusal('its from words are not in its target'), refusal('its from words are not in its target')])
   })
 })
@@ -124,20 +100,20 @@ describe('messageCuts of quotes', () => {
   const TEXT = 'Sing “hello world”\nand then\n   stop. Use the ‘slow’ beat.'
 
   it.each([
-    ['a line break written as a space', 'and then stop.', `Sing “hello world”\n${mark(2)} Use the ‘slow’ beat.`],
-    ['straight quote marks for curly ones', '"hello world" and', `Sing ${mark(2)} then\n   stop. Use the ‘slow’ beat.`],
-    ['straight single quote marks for curly ones', "the 'slow' beat.", `Sing “hello world”\nand then\n   stop. Use ${mark(2)}`],
-    ['quote marks around the words', '"and then"', `Sing “hello world”\n${mark(2)}\n   stop. Use the ‘slow’ beat.`],
-    ['backticks around the words', '`and then`', `Sing “hello world”\n${mark(2)}\n   stop. Use the ‘slow’ beat.`],
-    ['spaces around the words', '  stop.  ', `Sing “hello world”\nand then\n   ${mark(2)} Use the ‘slow’ beat.`],
+    ['a line break written as a space', 'and then stop.', `Sing “hello world”\n${mark(2, HISTORY)} Use the ‘slow’ beat.`],
+    ['straight quote marks for curly ones', '"hello world" and', `Sing ${mark(2, HISTORY)} then\n   stop. Use the ‘slow’ beat.`],
+    ['straight single quote marks for curly ones', "the 'slow' beat.", `Sing “hello world”\nand then\n   stop. Use ${mark(2, HISTORY)}`],
+    ['quote marks around the words', '"and then"', `Sing “hello world”\n${mark(2, HISTORY)}\n   stop. Use the ‘slow’ beat.`],
+    ['backticks around the words', '`and then`', `Sing “hello world”\n${mark(2, HISTORY)}\n   stop. Use the ‘slow’ beat.`],
+    ['spaces around the words', '  stop.  ', `Sing “hello world”\nand then\n   ${mark(2, HISTORY)} Use the ‘slow’ beat.`],
   ])('finds words with %s', (_case, from, text) => {
     expect(quoted([TEXT, NEW_LYRICS, RENDER], [replacePart(2, 1, from)])[0]).toStrictEqual([1, text])
     expect(refusals()).toStrictEqual([])
   })
 
   it('finds the to words at or after the from words, also where the two overlap', () => {
-    expect(quoted(['one two three two four', NEW_LYRICS, RENDER], [replacePart(2, 1, 'three', 'two')])[0]).toStrictEqual([1, `one two ${mark(2)} four`])
-    expect(quoted(['one two three four', NEW_LYRICS, RENDER], [replacePart(2, 1, 'two three', 'three')])[0]).toStrictEqual([1, `one ${mark(2)} four`])
+    expect(quoted(['one two three two four', NEW_LYRICS, RENDER], [replacePart(2, 1, 'three', 'two')])[0]).toStrictEqual([1, `one two ${mark(2, HISTORY)} four`])
+    expect(quoted(['one two three four', NEW_LYRICS, RENDER], [replacePart(2, 1, 'two three', 'three')])[0]).toStrictEqual([1, `one ${mark(2, HISTORY)} four`])
   })
 })
 
@@ -161,7 +137,7 @@ describe('messageCuts of a block that Dez refuses', () => {
   })
 
   it('keeps the source of a refused block, also with a drop line', () => {
-    expect(quoted(TEXTS, [replacePart(3, 1, 'green fur')], [drop(3)])).toStrictEqual(TEXTS.map((text, index) => [index + 1, text]))
+    expect(quoted(TEXTS, [replacePart(3, 1, 'green fur')], [message(3, 'drop')])).toStrictEqual(TEXTS.map((text, index) => [index + 1, text]))
   })
 
   it.each([
@@ -175,7 +151,7 @@ describe('messageCuts of a block that Dez refuses', () => {
   it('keeps an image in place when a part ends before it', () => {
     const text = `Make a fox like ${idImage(RED, 'a')} and blue.`
 
-    expect(quoted([text, NEW_LYRICS, RENDER], [replacePart(2, 1, 'Make a fox like')])[0]).toStrictEqual([1, `${mark(2)} ${idImage(RED, 'a')} and blue.`])
+    expect(quoted([text, NEW_LYRICS, RENDER], [replacePart(2, 1, 'Make a fox like')])[0]).toStrictEqual([1, `${mark(2, HISTORY)} ${idImage(RED, 'a')} and blue.`])
   })
 
   it('keeps the words of a part that cuts into a mark of Dez', () => {
@@ -212,7 +188,7 @@ describe('messageCuts of a block that Dez refuses', () => {
 
     expect(quoted([replaced, 'New lyrics.', RENDER], [cutPart(1, 'Lyrics:', 'more.')])[0]).toStrictEqual([1, replaced])
     expect(refusals()).toStrictEqual([refusal('its part takes a mark of a replacement')])
-    expect(quoted([cut, 'New lyrics.', RENDER], [cutPart(1, 'Lyrics:', 'more.')])[0]).toStrictEqual([1, `Start. ${mark(null)} End.`])
+    expect(quoted([cut, 'New lyrics.', RENDER], [cutPart(1, 'Lyrics:', 'more.')])[0]).toStrictEqual([1, `Start. ${mark(null, HISTORY)} End.`])
   })
 
   it('lets the newer message win when one answer replaces a message whole and a part of it, in either block order', () => {
@@ -235,14 +211,14 @@ describe('messageCuts of marks', () => {
     const texts = [text, 'Old words.', 'New words.', RENDER]
     const blocks = [replacePart(3, 1, 'A', 'C.')]
 
-    expect(quoted(texts, blocks)).toStrictEqual([[1, `Start. ${mark(3)} End.`], [3, 'New words.'], [4, RENDER]])
-    expect(quoted(texts, blocks, [keep(2)])).toStrictEqual([[1, `Start. ${mark(3)} End.`], [2, 'Old words.'], [3, 'New words.'], [4, RENDER]])
+    expect(quoted(texts, blocks)).toStrictEqual([[1, `Start. ${mark(3, HISTORY)} End.`], [3, 'New words.'], [4, RENDER]])
+    expect(quoted(texts, blocks, [message(2, 'keep')])).toStrictEqual([[1, `Start. ${mark(3, HISTORY)} End.`], [2, 'Old words.'], [3, 'New words.'], [4, RENDER]])
   })
 
   it('keeps a source and a message that a mark names, also with a drop line, and tells of the drop line', () => {
     const texts = [`Lyrics: ${mark(2, 1)} Slow beat.`, 'New lyrics.', 'A fast beat.', RENDER]
 
-    expect(quoted(texts, [replacePart(3, 1, 'Slow beat.')], [drop(2), drop(3)])).toStrictEqual([[1, `Lyrics: ${mark(2, 1)} ${mark(3)}`], [2, 'New lyrics.'], [3, 'A fast beat.'], [4, RENDER]])
+    expect(quoted(texts, [replacePart(3, 1, 'Slow beat.')], [message(2, 'drop'), message(3, 'drop')])).toStrictEqual([[1, `Lyrics: ${mark(2, 1)} ${mark(3, HISTORY)}`], [2, 'New lyrics.'], [3, 'A fast beat.'], [4, RENDER]])
     expect(problemsStarting('A compaction answer dropped')).toHaveLength(2)
   })
 
@@ -258,7 +234,7 @@ describe('messageCuts of marks', () => {
   it('keeps a message that a newer one replaced whole when a keep line names it, with its marks', () => {
     const texts = [`Song: ${mark(2, 1)} Slow.`, 'Lyrics.', 'Other lyrics.', RENDER]
 
-    expect(quoted(texts, [replaceWhole(3, 2)], [keep(2)])).toStrictEqual([[1, `Song: ${mark(2, 1)} Slow.`], [2, 'Lyrics.'], [3, 'Other lyrics.'], [4, RENDER]])
+    expect(quoted(texts, [replaceWhole(3, 2)], [message(2, 'keep')])).toStrictEqual([[1, `Song: ${mark(2, 1)} Slow.`], [2, 'Lyrics.'], [3, 'Other lyrics.'], [4, RENDER]])
   })
 
   it('takes a part that covers the whole message as a whole replacement, and a cut of the whole message as a drop line', () => {
@@ -266,7 +242,7 @@ describe('messageCuts of marks', () => {
 
     expect(quoted(texts, [replacePart(2, 1, 'Make a fox.', 'red.')])).toStrictEqual([[2, 'Make a wolf.'], [3, RENDER]])
     expect(quoted(texts, [cutPart(1, 'Make a fox.', 'red.')])).toStrictEqual([[2, 'Make a wolf.'], [3, RENDER]])
-    expect(quoted(texts, [cutPart(1, 'Make a fox.', 'red.')], [keep(1)])).toStrictEqual([[1, texts[0]], [2, 'Make a wolf.'], [3, RENDER]])
+    expect(quoted(texts, [cutPart(1, 'Make a fox.', 'red.')], [message(1, 'keep')])).toStrictEqual([[1, texts[0]], [2, 'Make a wolf.'], [3, RENDER]])
     expect(refusals()).toStrictEqual([])
   })
 
@@ -277,13 +253,13 @@ describe('messageCuts of marks', () => {
     const blocks = [replacePart(3, 1, 'message 9'), replacePart(4, 2, 'message 1')]
 
     expect(quoted(texts, blocks)).toStrictEqual([
-      [1, `Title: [Dez: user ${mark(3)} replaced this part.] End.`],
-      [2, `Say [Dez: user ${mark(4)} replaced this part.] twice.`],
+      [1, `Title: [Dez: user ${mark(3, HISTORY)} replaced this part.] End.`],
+      [2, `Say [Dez: user ${mark(4, HISTORY)} replaced this part.] twice.`],
       [3, 'A title.'],
       [4, 'Words.'],
       [5, RENDER],
     ])
     expect(refusals()).toStrictEqual([])
-    expect(quoted(texts, [], [drop(1)]).map(([number]) => number)).toStrictEqual([2, 3, 4, 5])
+    expect(quoted(texts, [], [message(1, 'drop')]).map(([number]) => number)).toStrictEqual([2, 3, 4, 5])
   })
 })
