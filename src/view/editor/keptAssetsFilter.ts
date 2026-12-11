@@ -112,6 +112,26 @@ export function keptAssetShown(asset: PanelAsset, filter: KeptAssetsFilter, leng
   return seconds !== null && seconds >= (filter.minSeconds ?? 0) && seconds <= (filter.maxSeconds ?? Infinity)
 }
 
+/** The place of the kept asset at `row` of `assets` in the list that
+ *  `filter` thins: how many assets before it the list shows. Null when
+ *  the filter hides it, or `assets` has no such row. */
+export function shownRowIndex(assets: readonly PanelAsset[], row: number, filter: KeptAssetsFilter, lengths: ClipLengths): number | null {
+  const asset: PanelAsset | undefined = assets[row]
+  if (!asset || !keptAssetShown(asset, filter, lengths)) return null
+  let index = 0
+  for (let before = 0; before < row; before++) {
+    if (keptAssetShown(assets[before], filter, lengths)) index++
+  }
+  return index
+}
+
+/** The heading of the list of the kept assets: "Kept assets", and with a
+ *  filter, how many of the `total` assets it shows: "Kept assets: 12 of
+ *  140". */
+export function keptListHeading(shownCount: number, total: number, filter: KeptAssetsFilter): string {
+  return isFiltering(filter) ? `Kept assets: ${countText(shownCount)} of ${countText(total)}` : 'Kept assets'
+}
+
 /** The options of the type select after "All types": each kind that
  *  `assets` have, with its count, in one fixed order. The kind `selected`
  *  has an option also when its last asset went, so that the select still

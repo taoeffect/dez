@@ -1116,16 +1116,19 @@ export function createPanelAssetElement(view: EditorView, asset: PanelAsset, pla
   return createPlayer(view, asset.tag, asset.linkedSrc, asset.model, scroller, place)
 }
 
-/** The rows of `assets`, the hidden assets of `chip`. Each asset tells
- *  where its text is in the doc now (`AssetPlace`) by its chip and its
- *  key, as its element is at the place of the chip. That text can be in a
- *  later agent section than the chip. `scroller` is the scroll box of the
- *  players of the rows, as `createPlayer` takes it. */
-function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly PanelAsset[], scroller: Element | null): PanelAssetRow[] {
+/** The rows of `assets`, the hidden assets of `chip`, that `shown` keeps
+ *  (each by its index in `assets`). Each asset tells where its text is in
+ *  the doc now (`AssetPlace`) by its chip and its key, as its element is at
+ *  the place of the chip. That text can be in a later agent section than
+ *  the chip. `scroller` is the scroll box of the players of the rows, as
+ *  `createPlayer` takes it. */
+function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly PanelAsset[], scroller: Element | null, shown?: (index: number) => boolean): PanelAssetRow[] {
   // How many of the assets so far have each key: two references to one
-  // file (a duplicated line) are two rows.
+  // file (a duplicated line) are two rows. The count runs over all the
+  // assets, before `shown` drops some: else a later duplicate would get
+  // the key and the doc place of an earlier one.
   const counts = new Map<string, number>()
-  return assets.map((asset) => {
+  const rows = assets.map((asset): PanelAssetRow => {
     const key = assetKey(asset)
     const count = counts.get(key) ?? 0
     counts.set(key, count + 1)
@@ -1141,9 +1144,11 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
       },
     }
   })
+  return shown ? rows.filter((_, index) => shown(index)) : rows
 }
 
-/** Draws `assets`, the hidden assets of `chip`, in `list`,
+/** Draws the assets of `assets`, the hidden assets of `chip`, that
+ *  `shown` keeps (`panelAssetRows`) in `list`, and gives how many it drew:
  *  each as it shows at its own place when it is not hidden: an image with
  *  its toolbar, a clip in its player, a font in its card (`createImage`,
  *  `createPlayer`, `createFontCard`).
@@ -1158,8 +1163,10 @@ function panelAssetRows(view: EditorView, chip: AssetsChip, assets: readonly Pan
  *
  *  The list has no scroll box of its own: it scrolls with the text, so a
  *  player loads its clip when it comes near the view of the editor. */
-function renderAssets(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[]): void {
-  drawRows(list, panelAssetRows(view, chip, assets, view.scrollDOM), destroyPlayer)
+function renderAssets(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[], shown?: (index: number) => boolean): number {
+  const rows = panelAssetRows(view, chip, assets, view.scrollDOM, shown)
+  drawRows(list, rows, destroyPlayer)
+  return rows.length
 }
 
 interface MountedAssetList {
@@ -1184,12 +1191,12 @@ const mountedAssetLists = new WeakMap<Element, MountedAssetList>()
  *  part, some of them outside its box, so that their clips are there when
  *  they scroll in. The "near the view" rule of a player sees no row outside
  *  the box of the list, so it would only take that head start away. */
-function renderAssetList(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[]): void {
-  const rows = panelAssetRows(view, chip, assets, null)
+function renderAssetList(view: EditorView, list: HTMLElement, chip: AssetsChip, assets: readonly PanelAsset[], shown?: (index: number) => boolean): number {
+  const rows = panelAssetRows(view, chip, assets, null, shown)
   const mounted = mountedAssetLists.get(list)
   if (mounted) {
     mounted.rows.value = rows
-    return
+    return rows.length
   }
   const shownRows = shallowRef(rows)
   // A function ref, as the render function of an app has no template refs.
@@ -1197,6 +1204,7 @@ function renderAssetList(view: EditorView, list: HTMLElement, chip: AssetsChip, 
   const mountedList: MountedAssetList = { app, rows: shownRows, list: null }
   mountedAssetLists.set(list, mountedList)
   app.mount(list)
+  return rows.length
 }
 
 /** Asks the first long list (`renderAssetList`) in `root` to scroll its
@@ -1229,11 +1237,12 @@ export function destroyPanelPlayers(panel: Element): void {
 }
 
 /** Draws the hidden assets of `chip` as the first part of its open
- *  `panel`: `heading`, then the assets (`renderAssets`, or
- *  `renderAssetList` when `long`). With no asset, `text` shows in their
- *  place, in a field that has the heading as its name. The part is gone
- *  when it has neither. */
-export function renderHiddenPart(view: EditorView, panel: HTMLElement, chip: AssetsChip, heading: string, assets: readonly PanelAsset[], { text = '', long = false } = {}): void {
+ *  `panel`: `heading`, then the assets that `shown` keeps, each by its
+ *  index in `assets` (`renderAssets`, or `renderAssetList` when `long`).
+ *  With no asset to draw, `text` shows in their place, in a field that has
+ *  the heading as its name. The part is gone when it has no asset and no
+ *  text. */
+export function renderHiddenPart(view: EditorView, panel: HTMLElement, chip: AssetsChip, heading: string, assets: readonly PanelAsset[], { text = '', long = false, shown }: { text?: string, long?: boolean, shown?: (index: number) => boolean } = {}): void {
   let part = panel.querySelector<HTMLElement>(`.${HIDDEN_PART_CLASS}`)
   if (assets.length === 0 && text === '') {
     if (part) destroyPanelPlayers(part)
@@ -1246,11 +1255,10 @@ export function renderHiddenPart(view: EditorView, panel: HTMLElement, chip: Ass
     panel.prepend(part)
   }
   const [headingElement, list] = part.children
-  if (long) renderAssetList(view, list as HTMLElement, chip, assets)
-  else renderAssets(view, list as HTMLElement, chip, assets)
+  const drawn = long ? renderAssetList(view, list as HTMLElement, chip, assets, shown) : renderAssets(view, list as HTMLElement, chip, assets, shown)
   part.querySelector(`.${RESULT_CLASS}`)?.remove()
   headingElement.textContent = heading
-  if (assets.length === 0) part.appendChild(createField(text, heading, ''))
+  if (drawn === 0) part.appendChild(createField(text, heading, ''))
 }
 
 /** Draws what the call hides in its open `panel` (`renderHiddenPart`): its

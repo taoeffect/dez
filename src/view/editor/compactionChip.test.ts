@@ -9,8 +9,9 @@ import { displayNames } from '../../model/providers/testing'
 import { SECTION_SEP, sectionsField, toggleSectionRoleEffect } from '../thread/cmEditor'
 import { setModelDisplayNamesEffect } from '../thread/modelChip'
 import type { PanelAsset } from './toolCalls'
-import { compactionChip, compactionChipData, openCompactionChips, toggleCompactionChipEffect, type CompactionChipData } from './compactionChip'
-import { CHIP, PLAYER, createState, drawnAssetModels, drawnWidgets, keptClip, keptImage, placeOf, withSectionModels } from './testing'
+import { addClipLengthsEffect, compactionChip, compactionChipData, keptFilterState, openCompactionChips, setKeptFilterEffect, showKeptAssetEffects, toggleCompactionChipEffect, type CompactionChipData } from './compactionChip'
+import { NO_FILTER, type KeptAssetsFilter } from './keptAssetsFilter'
+import { CHIP, PLAYER, createState, drawnAssetModels, drawnWidgets, keptClip, keptFont, keptImage, placeOf, withSectionModels } from './testing'
 
 const PICTURES: ShownPicture[] = [{ file: 'f1.png', label: 'asset_view: the sheet of the video clip @d.', width: 64, height: 48, bytes: 300 }]
 const SHOWN = '![id=s](/home/u/.config/dez/assets/images/shown.png)'
@@ -190,6 +191,48 @@ describe('the compaction chips', () => {
     const state = EditorState.create({ extensions: compactionChip({ assets: true, summary: false }) })
 
     expect(openCompactionChips(state)).toStrictEqual({ assets: true, summary: false })
+  })
+})
+
+describe('the filter of the kept assets', () => {
+  const OTHER_CLIP_PATH = HIDDEN_CLIP_PATH.replace('one.wav', 'two.wav')
+  // The rows: the image k, the clip l, the font f, the clip m.
+  const NOTES = ['Notes.', '', keptImage('k'), '', keptClip('l'), '', keptFont('f'), '', keptClip('m', OTHER_CLIP_PATH)]
+  const IMAGES: KeptAssetsFilter = { ...NO_FILTER, kind: 'image' }
+
+  /** Whether the assets panel is open, and the filter, after the effects
+   *  of a jump to the kept asset at `row` of `state`. */
+  function afterJump(state: EditorState, row: number): [boolean, KeptAssetsFilter] {
+    const next = state.update({ effects: showKeptAssetEffects(state, row) }).state
+    return [openCompactionChips(next).assets, keptFilterState(next).filter]
+  }
+
+  it('keeps the filter and the lengths that came over doc changes and the open state', () => {
+    const state = compactedState(NOTES, [])
+    const filtered = state.update({ effects: [setKeptFilterEffect.of(IMAGES), addClipLengthsEffect.of(new Map([[HIDDEN_CLIP_PATH, 2.5]]))] }).state
+    const typed = filtered.update({ changes: { from: filtered.doc.length, insert: ' More.' }, effects: toggleCompactionChipEffect.of('assets') }).state
+    const more = typed.update({ effects: addClipLengthsEffect.of(new Map([[OTHER_CLIP_PATH, null]])) }).state
+
+    expect(keptFilterState(state)).toStrictEqual({ filter: NO_FILTER, lengths: new Map() })
+    expect(keptFilterState(more)).toStrictEqual({ filter: IMAGES, lengths: new Map([[HIDDEN_CLIP_PATH, 2.5], [OTHER_CLIP_PATH, null]]) })
+  })
+
+  it('lets a jump open the panel, and clear the filter only when it hides the asset', () => {
+    const images = compactedState(NOTES, []).update({ effects: setKeptFilterEffect.of(IMAGES) }).state
+    const open = images.update({ effects: toggleCompactionChipEffect.of('assets') }).state
+
+    expect(afterJump(images, 0)).toStrictEqual([true, IMAGES])
+    expect(afterJump(images, 1)).toStrictEqual([true, NO_FILTER])
+    expect(showKeptAssetEffects(open, 0)).toStrictEqual([])
+    expect(afterJump(open, 2)).toStrictEqual([true, NO_FILTER])
+  })
+
+  it('lets a jump clear a length limit that hides a clip whose length Dez did not read', () => {
+    const limit: KeptAssetsFilter = { ...NO_FILTER, kind: 'audio', maxSeconds: 5 }
+    const limited = compactedState(NOTES, []).update({ effects: [setKeptFilterEffect.of(limit), addClipLengthsEffect.of(new Map([[HIDDEN_CLIP_PATH, 2]]))] }).state
+
+    expect(afterJump(limited, 1)).toStrictEqual([true, limit])
+    expect(afterJump(limited, 3)).toStrictEqual([true, NO_FILTER])
   })
 })
 

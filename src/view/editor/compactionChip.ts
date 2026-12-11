@@ -1,9 +1,11 @@
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+import sbp from '@sbp/sbp'
 import { blockLinkedRule, readCompactionBlock, type CompactionBlock } from '../../model/chat/compaction'
 import { compactionNotesParts } from '../../model/chat/compactionNotes'
 import { endsKeptAssets } from '../../model/chat/hiddenAssets'
 import { linkedPathCounts } from '../../model/chat/images'
+import type { MediaTagKind } from '../../model/chat/mediaTags'
 import type { ShownPicture } from '../../model/chat/shownPictures'
 import { countOf } from '../../utils/countText'
 import { sameItems } from '../../utils/sameItems'
@@ -12,6 +14,7 @@ import { modelDisplayNames } from '../thread/modelChip'
 import { compactionBlockRange } from './compactionBlock'
 import { hiddenAssets, hiddenAssetsOfChips } from './hiddenAssets'
 import type { PictureChip } from './images'
+import { NO_FILTER, keptAssetShown, keptListHeading, kindHasLength, lengthsToRead, shownRowIndex, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
 import { assetModelsChanged } from './lineBlocks'
 import { sectionSpans, type SectionSpan } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
@@ -170,9 +173,18 @@ function renderCounts(chip: HTMLElement, data: CompactionChipData): void {
 
 /** Draws the assets as the first part of the open assets `panel`
  *  (`renderHiddenPart`), in a long list: a conversation can keep some
- *  hundred of them. None when there are none. */
+ *  hundred of them. None when there are none. The list holds only the
+ *  assets that the filter of the state of `view` shows (`keptAssetShown`),
+ *  and its heading tells how many. A filter that hides a clip that plays
+ *  takes its row out of the list, and its player stops: the user asked to
+ *  see the other assets. */
 function renderKeptPart(view: EditorView, panel: HTMLElement, data: CompactionChipData): void {
-  renderHiddenPart(view, panel, { kind: 'compaction' }, 'Kept assets', data.assets, { long: true })
+  const { filter, lengths } = keptFilterState(view.state)
+  const shown = data.assets.map((asset) => keptAssetShown(asset, filter, lengths))
+  const heading = keptListHeading(shown.filter(Boolean).length, data.assets.length, filter)
+  // Only a filter can leave no row; with no asset, the part is gone.
+  const text = data.assets.length > 0 ? NO_FIT_TEXT : ''
+  renderHiddenPart(view, panel, { kind: 'compaction' }, heading, data.assets, { long: true, shown: (index) => shown[index], text })
 }
 
 /** Draws `text` in its own part at the end of `panel`, in a read-only field
@@ -192,6 +204,8 @@ function renderNotesPart(panel: HTMLElement, heading: string | null, text: strin
 
 const NOTES_HEADING = 'What each asset is'
 
+const NO_FIT_TEXT = 'No kept asset fits these filters.'
+
 function createPanel(view: EditorView, part: CompactionChipPart, data: CompactionChipData): HTMLElement {
   const panel = span(PANEL_CLASS)
   if (part === 'summary') {
@@ -204,15 +218,21 @@ function createPanel(view: EditorView, part: CompactionChipPart, data: Compactio
   return panel
 }
 
-/** The pictures that the assets chip shows in `state`
- *  (`CompactionChipData.pictures`): those of the chip widget of the state,
- *  so that no read of the block is needed. */
-function compactionPictures(state: EditorState): readonly ShownPicture[] {
+/** The data of the chips of `state`: that of the chip widget of the state,
+ *  so that no read of the block is needed. Null when the state draws no
+ *  chips. */
+function chipWidgetData(state: EditorState): CompactionChipData | null {
   for (const cursor = (state.field(compactionChipField, false) ?? Decoration.none).iter(); cursor.value; cursor.next()) {
     const widget: unknown = cursor.value.spec.widget
-    if (widget instanceof CompactionChipsWidget) return widget.data.pictures
+    if (widget instanceof CompactionChipsWidget) return widget.data
   }
-  return []
+  return null
+}
+
+/** The pictures that the assets chip shows in `state`
+ *  (`CompactionChipData.pictures`). */
+function compactionPictures(state: EditorState): readonly ShownPicture[] {
+  return chipWidgetData(state)?.pictures ?? []
 }
 
 /** The assets chip for its pictures (`PictureChip`): at the start of the
@@ -240,8 +260,58 @@ export function openCompactionChips(state: EditorState): CompactionChipsOpen {
   return state.field(compactionChipOpenField, false) ?? CLOSED
 }
 
-/** The data that each drawn widget root shows. The open state changes the
- *  drawn DOM in place (`compactionChipOpenUpdater`), which needs it. */
+/** The filter of the kept assets (keptAssetsFilter.ts), and the lengths of
+ *  the kept clips that Dez read for it. */
+export interface KeptFilterState {
+  filter: KeptAssetsFilter
+  lengths: ClipLengths
+}
+
+const NO_KEPT_FILTER: KeptFilterState = { filter: NO_FILTER, lengths: new Map() }
+
+/** Sets the filter of the kept assets; `NO_FILTER` clears it. */
+export const setKeptFilterEffect = StateEffect.define<KeptAssetsFilter>()
+
+/** Adds the lengths of kept clips that Dez read
+ *  (`dez.controller/media/clipLength`), by the `src` of each clip. */
+export const addClipLengthsEffect = StateEffect.define<ClipLengths>()
+
+/** The filter of the kept assets, and the clip lengths that Dez read for
+ *  it. View state, never saved, as the open state of the chips: CM can
+ *  draw the widget again (`toDOM`), and the filter must stay. A new state
+ *  of the view (a tab switch, a compaction) starts with no filter and no
+ *  length; the memo of the controller gives the lengths again at once. */
+const keptFilterField = StateField.define<KeptFilterState>({
+  create: () => NO_KEPT_FILTER,
+  update: (value, tr) => tr.effects.reduce((current, effect) => {
+    if (effect.is(setKeptFilterEffect)) return effect.value === current.filter ? current : { ...current, filter: effect.value }
+    if (effect.is(addClipLengthsEffect)) return { ...current, lengths: new Map([...current.lengths, ...effect.value]) }
+    return current
+  }, value),
+})
+
+/** The filter of the kept assets in `state`, and the clip lengths that Dez
+ *  read for it. */
+export function keptFilterState(state: EditorState): KeptFilterState {
+  return state.field(keptFilterField, false) ?? NO_KEPT_FILTER
+}
+
+/** The effects that show the kept asset at `row` (the kept assets in doc
+ *  order) in the assets panel of `state`, for a jump to the asset
+ *  (assetJump.ts): they open the panel, and clear the filter when it hides
+ *  the asset. */
+export function showKeptAssetEffects(state: EditorState, row: number): StateEffect<unknown>[] {
+  const effects: StateEffect<unknown>[] = []
+  if (!openCompactionChips(state).assets) effects.push(toggleCompactionChipEffect.of('assets'))
+  const asset: PanelAsset | undefined = chipWidgetData(state)?.assets[row]
+  const { filter, lengths } = keptFilterState(state)
+  if (asset && !keptAssetShown(asset, filter, lengths)) effects.push(setKeptFilterEffect.of(NO_FILTER))
+  return effects
+}
+
+/** The data that each drawn widget root shows. The open state and the
+ *  filter change the drawn DOM in place (`compactionPanelUpdater`), which
+ *  needs it. */
 const drawnData = new WeakMap<HTMLElement, CompactionChipData>()
 
 function partRoot(root: HTMLElement, part: CompactionChipPart): HTMLElement | null {
@@ -249,12 +319,18 @@ function partRoot(root: HTMLElement, part: CompactionChipPart): HTMLElement | nu
 }
 
 /** Asks the long list of the open assets panel of `view` to draw the kept
- *  asset at `index` (the kept assets are its rows, in doc order); false
- *  when the panel is not drawn. */
-export function showKeptAssetRow(view: EditorView, index: number): boolean {
+ *  asset at `row` (the kept assets in doc order). The list holds only the
+ *  assets that the filter shows, so the row of the list is the place of
+ *  the asset among those (`shownRowIndex`). False when the panel is not
+ *  drawn, or the filter hides the asset. */
+export function showKeptAssetRow(view: EditorView, row: number): boolean {
   const root = view.contentDOM.querySelector<HTMLElement>(`.${CHIPS_CLASS}`)
+  const data = root && drawnData.get(root)
   const assetsRoot = root && partRoot(root, 'assets')
-  return !!assetsRoot && showLongListRow(assetsRoot, index)
+  if (!data || !assetsRoot) return false
+  const { filter, lengths } = keptFilterState(view.state)
+  const index = shownRowIndex(data.assets, row, filter, lengths)
+  return index !== null && showLongListRow(assetsRoot, index)
 }
 
 /** `renderOpenState` for the chip `part` of the widget root `root`;
@@ -396,13 +472,16 @@ const compactionChipField = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 })
 
-/** Opens and closes the drawn panels in place when the open state changes;
- *  `toDOM` reads the state, so chips that CM draws again are up to date. */
-const compactionChipOpenUpdater = ViewPlugin.define(() => ({
+/** Changes the drawn panels in place when the state changes what they
+ *  show: opens and closes them for the open state, and draws the kept
+ *  assets again for a new filter or new clip lengths. `toDOM` reads the
+ *  state, so chips that CM draws again are up to date. */
+const compactionPanelUpdater = ViewPlugin.define(() => ({
   update({ startState, state, view }: ViewUpdate) {
     const open = openCompactionChips(state)
     const before = openCompactionChips(startState)
-    if (open === before) return
+    const filtered = keptFilterState(state) !== keptFilterState(startState)
+    if (open === before && !filtered) return
     const root = view.contentDOM.querySelector<HTMLElement>(`.${CHIPS_CLASS}`)
     const data = root && drawnData.get(root)
     if (!root || !data) return
@@ -410,19 +489,111 @@ const compactionChipOpenUpdater = ViewPlugin.define(() => ({
     for (const part of PARTS) {
       if (open[part] !== before[part] && renderPartOpenState(view, root, part, data, open[part])) changed = true
     }
+    // An assets panel that opened now drew the kept assets of the filter.
+    const assetsPanel = filtered && open.assets === before.assets ? partRoot(root, 'assets')?.querySelector<HTMLElement>(`.${PANEL_CLASS}`) : null
+    if (assetsPanel) {
+      renderKeptPart(view, assetsPanel, data)
+      changed = true
+    }
     if (changed) measureLineHeights(view)
   },
 }))
 
+/** The reads of clip lengths that run, all for the clips of one kind. */
+interface LengthReads {
+  kind: MediaTagKind
+  stop: AbortController
+  /** The `src` of each clip whose length a read was asked for. */
+  asked: Set<string>
+}
+
+/** Reads the lengths of the kept clips of the kind that the filter chose
+ *  (Audio or Video) while the assets panel is open, for the track of the
+ *  length slider (`lengthTrack`): one call of
+ *  `dez.controller/media/clipLength` for each file that Dez may read and
+ *  did not read (`lengthsToRead`). The lengths go into the state at most
+ *  once a frame (`addClipLengthsEffect`), never in an update, where CM
+ *  takes no dispatch. The reads stop when the kind changes, the panel
+ *  closes, or the view gets a new state, which destroys the plugin; a
+ *  length that comes after the stop is dropped, and a later read gets it
+ *  from the memo of the controller. */
+class ClipLengthReader {
+  private reads: LengthReads | null = null
+  /** The lengths that came, which wait for the next frame. */
+  private readonly came = new Map<string, number | null>()
+  private frame = 0
+
+  constructor(private readonly view: EditorView) {
+    this.readMissing(view.state)
+  }
+
+  update({ startState, state }: ViewUpdate): void {
+    const changed = keptFilterState(state) !== keptFilterState(startState) || openCompactionChips(state) !== openCompactionChips(startState)
+      || state.field(compactionChipField, false) !== startState.field(compactionChipField, false)
+    if (changed) this.readMissing(state)
+  }
+
+  destroy(): void {
+    this.stop()
+    cancelAnimationFrame(this.frame)
+  }
+
+  /** Stops the reads that `state` needs no more, and asks for each length
+   *  that it needs and that no read gives yet. */
+  private readMissing(state: EditorState): void {
+    const { filter, lengths } = keptFilterState(state)
+    const kind = openCompactionChips(state).assets && kindHasLength(filter.kind) ? filter.kind : null
+    if (this.reads && this.reads.kind !== kind) this.stop()
+    if (kind === null) return
+    const missing = lengthsToRead(chipWidgetData(state)?.assets ?? [], kind, lengths).filter((src) => !this.came.has(src) && !this.reads?.asked.has(src))
+    if (missing.length === 0) return
+    this.reads ??= { kind, stop: new AbortController(), asked: new Set() }
+    for (const src of missing) this.read(src, this.reads)
+  }
+
+  private read(src: string, reads: LengthReads): void {
+    reads.asked.add(src)
+    const { signal } = reads.stop
+    const length = sbp('dez.controller/media/clipLength', { src }, { signal }) as Promise<number | null>
+    length.then((seconds) => {
+      if (!signal.aborted) this.take(src, seconds)
+    }, (error: unknown) => {
+      // The call rejects only with the stop of `signal`.
+      if (!signal.aborted) console.error('Dez could not read the length of a kept clip.', error)
+    })
+  }
+
+  private take(src: string, seconds: number | null): void {
+    this.came.set(src, seconds)
+    if (this.frame !== 0) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0
+      const came = new Map(this.came)
+      this.came.clear()
+      this.view.dispatch({ effects: addClipLengthsEffect.of(came) })
+    })
+  }
+
+  private stop(): void {
+    this.reads?.stop.abort()
+    this.reads = null
+  }
+}
+
+const clipLengthReader = ViewPlugin.fromClass(ClipLengthReader)
+
 /** The compaction chips for the thread editor (`buildState()` in
- *  `ThreadEditor.vue`), with the panels of `open` open, and the hidden
- *  assets (`hiddenAssetsOfChips`), which hold the assets of the assets
- *  chip. The CSS is in `dezTheme`. The state needs `sectionsField`. */
+ *  `ThreadEditor.vue`), with the panels of `open` open and no filter of
+ *  the kept assets, and the hidden assets (`hiddenAssetsOfChips`), which
+ *  hold the assets of the assets chip. The CSS is in `dezTheme`. The state
+ *  needs `sectionsField`. */
 export function compactionChip(open: CompactionChipsOpen = CLOSED): Extension {
   return [
     hiddenAssetsOfChips(),
     compactionChipField,
     open === CLOSED ? compactionChipOpenField : compactionChipOpenField.init(() => open),
-    compactionChipOpenUpdater,
+    keptFilterField,
+    compactionPanelUpdater,
+    clipLengthReader,
   ]
 }

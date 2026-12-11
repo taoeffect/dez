@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaTagKind } from '../../model/chat/mediaTags'
 import type { ModelFacts } from '../modelLabel'
-import { NO_FILTER, NO_MODEL, filterWithKind, isFiltering, keptAssetShown, kindOptions, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
+import { NO_FILTER, NO_MODEL, filterWithKind, isFiltering, keptAssetShown, keptListHeading, kindOptions, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, shownRowIndex, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
 import type { PanelAsset } from './toolCalls'
 
 const AUDIO = '/home/u/.config/dez/assets/generated/audio'
@@ -116,6 +116,30 @@ describe('keptAssetShown', () => {
     expect(shownIds(MIXED, { kind: 'audio', model: VOICE.key, text: 'a' })).toEqual(['a1'])
     expect(shownIds(MIXED, { kind: 'image', model: VOICE.key })).toEqual([])
     expect(shownIds(MIXED, { kind: 'font', text: 'i1' })).toEqual([])
+  })
+})
+
+// A mention chip names a kept asset by its row among all the kept assets
+// (assetJump.ts), and the long list holds only the rows that it shows.
+describe('shownRowIndex', () => {
+  it('gives the place of a row among the rows that the filter shows, and null for a hidden row', () => {
+    const filter = { ...NO_FILTER, model: NO_MODEL }
+
+    expect(MIXED.map((_, row) => shownRowIndex(MIXED, row, filter, new Map()))).toEqual([null, 0, null, 1, 2, 3])
+    expect(MIXED.map((_, row) => shownRowIndex(MIXED, row, NO_FILTER, new Map()))).toEqual([0, 1, 2, 3, 4, 5])
+  })
+
+  it('gives null for a row that the assets do not have', () => {
+    expect([shownRowIndex(MIXED, MIXED.length, NO_FILTER, new Map()), shownRowIndex(MIXED, -1, NO_FILTER, new Map())]).toEqual([null, null])
+  })
+})
+
+describe('keptListHeading', () => {
+  it('tells how many of the assets a filter shows', () => {
+    expect(keptListHeading(1400, 1400, NO_FILTER)).toBe('Kept assets')
+    expect(keptListHeading(1400, 1400, { ...NO_FILTER, text: ' @ ' })).toBe('Kept assets')
+    expect(keptListHeading(12, 1400, { ...NO_FILTER, kind: 'image' })).toBe('Kept assets: 12 of 1,400')
+    expect(keptListHeading(0, 3, { ...NO_FILTER, maxSeconds: 2 })).toBe('Kept assets: 0 of 3')
   })
 })
 

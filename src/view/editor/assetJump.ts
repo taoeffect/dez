@@ -2,7 +2,7 @@ import { MapMode, type EditorState, type Extension, type StateEffect } from '@co
 import { EditorView, closeHoverTooltips, type ViewUpdate } from '@codemirror/view'
 import type { HiddenAsset } from '../../model/chat/hiddenAssets'
 import { compactionBlockEnd } from './compactionBlock'
-import { openCompactionChips, showKeptAssetRow, toggleCompactionChipEffect } from './compactionChip'
+import { showKeptAssetEffects, showKeptAssetRow } from './compactionChip'
 import { ASSET_FLASH_MS, drawnAssetAt, flashDrawnAsset } from './drawnAssets'
 import { hiddenAssets } from './hiddenAssets'
 import { renderedFonts } from './fonts'
@@ -32,7 +32,9 @@ export type AssetHolder =
   /** Row `row` of the assets of the tool call chip of the call `id`, whose
    *  text starts at `from` (`IntermediateCall.assets`). */
   | { kind: 'call', id: string, from: number, row: number }
-  /** Row `row` of the kept assets of the compaction (`AssetList.vue`). */
+  /** Row `row` of the kept assets of the compaction, in doc order. The
+   *  list of the panel (`AssetList.vue`) holds only the rows that its
+   *  filter shows (`showKeptAssetRow`). */
   | { kind: 'compaction', row: number }
 
 /** The asset that a click on a mention chip shows: `from` is where its
@@ -123,8 +125,8 @@ interface Jump {
   state: EditorState
   /** Where the text of the asset starts in `state`. */
   from: number
-  /** The row of the kept assets list that holds the asset; null when the
-   *  asset is in no such list. */
+  /** The row of the asset among the kept assets of the compaction
+   *  (`AssetHolder`); null when the asset is no kept asset. */
   keptRow: number | null
   /** Whether the kept assets list took the request to draw `keptRow`. */
   rowAsked: boolean
@@ -176,15 +178,16 @@ export function assetJumps(): Extension {
   return EditorView.updateListener.of(followDocChanges)
 }
 
-/** Opens what hides the asset of `target`, scrolls the asset into view,
- *  and flashes it. Ends any jump that runs. */
+/** Opens what hides the asset of `target` (and clears a filter of the kept
+ *  assets that hides it), scrolls the asset into view, and flashes it.
+ *  Ends any jump that runs. */
 export function jumpToAsset(view: EditorView, target: AssetTarget): void {
   endJump()
   const { state } = view
   const { holder } = target
   const effects: StateEffect<unknown>[] = [closeHoverTooltips]
   if (holder?.kind === 'call') effects.push(...openToolCallEffects(state, holder.id))
-  if (holder?.kind === 'compaction' && !openCompactionChips(state).assets) effects.push(toggleCompactionChipEffect.of('assets'))
+  if (holder?.kind === 'compaction') effects.push(...showKeptAssetEffects(state, holder.row))
   // CM scrolls to a doc offset only when the asset has no element yet: to
   // its own place, or to the chip whose panel holds it (the compaction
   // chips are at the end of the first line). A drawn asset scrolls in the
