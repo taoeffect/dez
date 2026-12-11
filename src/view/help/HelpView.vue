@@ -602,6 +602,16 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               many it dropped.
             </p>
             <p>
+              In the panel of the assets chip, a bar at the top filters the list of the kept assets:
+              by type, by the model that made them, and by a part of the id or of the name of a
+              font. When the type is Audio or Video, a slider with two thumbs sets the shortest and
+              the longest length of the clips. Dez reads the length of each clip from its file; a
+              clip whose length Dez cannot read shows only while the two thumbs are at the ends of
+              the slider. The filters stay while you close and open the chip, and go when you
+              switch tabs. Click a mention of an asset that the filters hide to clear them and go
+              to the asset.
+            </p>
+            <p>
               Of the assets that a model or a Dez tool made, the model keeps only the ones that the
               work at hand needs, and the compaction drops the others: the parts of finished work,
               the versions that a newer one replaced, the versions that you rejected, and the assets
