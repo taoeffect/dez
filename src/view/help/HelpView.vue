@@ -393,34 +393,30 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
             </p>
             <p>
               A long conversation can get too large for one request to the model. Dez then compacts
-              it: it asks the model for notes of the work so far, and the notes take the place of
-              the earlier messages and replies. Dez gives each message of yours a number. The notes
-              keep your newest message and each earlier message that the work still needs, word for
-              word, with their images, each with its number. The model chooses which earlier
-              messages to keep, and the notes tell the numbers of the ones that Dez left out. When a
-              later message of yours gives new words for a part of an earlier one (for example, new
-              lyrics), the model can have Dez take the old words out of the notes: a mark in their
-              place tells which message replaced them. The notes also keep the reply right before
-              your newest message, so that an answer such as "yes, but…" still makes sense.
-              Dez also saves the text that the notes take the place of, with every message of yours
-              whole, in the work folder of the conversation (see the
+              it: it asks the model for notes of the work so far (the goal, the rules and details
+              that still apply, and the next steps), and the notes take the place of the earlier
+              messages and replies. The notes keep your newest message (with its assets) and the
+              reply right before it word for word, so that an answer such as "yes, but…" still
+              makes sense. Dez also saves the new turns since the previous compaction (without
+              thinking or local file paths) in
+              <code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> in the work folder of the
+              conversation (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
-              page), so that the model can search it later for the details that the notes leave
-              out. The bottom bar shows "Compacting…"
-              while the model writes the notes. A compacted
+              page), so that the model can search them later for the details that the notes leave
+              out. The bottom bar shows "Compacting…" while the model writes the notes. A compacted
               conversation starts with one Agent message: first two chips, then the reply, which
-              goes on under the chips. Click the summary chip to read the notes and the messages of
-              yours that they keep, and the assets chip to see the assets that the compaction kept.
+              goes on under the chips. Click the summary chip to read the notes and the last message
+              pair that they keep, and the assets chip to see the assets that the compaction kept.
               You can select and copy the notes, but you cannot edit them, and Backspace and the
-              other delete keys do not delete them.
-              A compaction cannot be undone: Undo does not bring the earlier text back. After a
-              compaction, the bottom bar
-              shows two sizes and two amounts, as in <code>~81.2k (1.2M) · $0.42 ($7.80)</code>:
-              first the size and the cost of the conversation since its last compaction, and after
-              each of them, in parentheses, the one of the whole conversation. In History, the row
-              of a compacted conversation shows how many times Dez compacted it and starts with the
-              first message of yours that the notes keep. Its message count also counts each
-              message of yours before a compaction.
+              other delete keys do not delete them. A compaction cannot be undone: Undo does not
+              bring the earlier text back. After a compaction, the bottom bar shows two sizes and
+              two amounts, as in <code>~81.2k (1.2M) · $0.42 ($7.80)</code>: first the size and the
+              cost of the conversation since its last compaction, and after each of them, in
+              parentheses, the one of the whole conversation. In History, the row of a compacted
+              conversation shows how many times Dez compacted it and starts with the message of
+              yours that the notes keep. Its message count counts the messages that stay in the
+              conversation (including the message of yours in the notes), not the earlier turns
+              that left.
             </p>
             <p>
               Paste or drop images, audio, video, and data files such as a CSV table into a message.
@@ -624,12 +620,12 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               work at hand needs, and the compaction drops the others: the parts of finished work,
               the versions that a newer one replaced, the versions that you rejected, and the assets
               of earlier replies that the work does not use. Dez never drops an asset of yours, an
-              asset that a job still uses, an asset that the notes name, or an asset that a file of
-              an app of the conversation or of its work folder names with <code>@</code> and its
-              id, but for a file of the conversation history (see The work folder below). An asset
-              that a message
-              of yours names stays too, when the notes keep that message. So to keep an asset
-              of an earlier reply, name it in your message with <code>@</code> and its id. A dropped
+              asset that a job still uses, an asset that the notes or your newest message (or the
+              reply right before it) name with <code>@</code> and its id, or an asset that a file
+              of an app of the conversation or of its work folder names with <code>@</code> and its
+              id, except in a file of the conversation history (see The work folder below). So to
+              keep an asset of an earlier reply, name it in your message with <code>@</code> and
+              its id. A dropped
               asset leaves the conversation. Dez deletes the file of a dropped intermediate asset at
               once. The file of any other dropped asset stays until you click Delete Unreferenced
               Files, and then too while the conversation history names it, unless you uncheck Count
@@ -790,22 +786,23 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
             <p>
               At each compaction (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
-              page), Dez saves the text that the notes take the place of into the folder
+              page), Dez saves the new turns since the previous compaction into the folder
               <code>{{ CONVERSATION_HISTORY_FOLDER }}</code> of the work folder
               (<code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
               <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
-              on: each message of yours, and each reply with its tool calls and their results as
-              text, as the model read them. It holds no thinking, and no path of the files of your
-              assets: at its end, it lists the id of each asset of that text with the name of its
-              stored file, a name that Dez made. A text of more than {{ HISTORY_FILE_SIZE }} goes
-              into several files. So the
-              model can search the earlier work with the <code>apps</code> tool for the details
-              that the notes leave out. The Dez tools that write files refuse to change or delete
-              these files, but the code that a model runs can, as it can change every file of the
-              work folder. A file of the history keeps no asset in the conversation: the next
-              compaction can drop an asset that only the history names. But Delete Unreferenced
-              Files and Delete Unreferenced Apps keep the files and the apps that the history names,
-              unless you uncheck Count conversation history as references in their question.
+              on: each message of yours and each reply since the last compaction, with its tool
+              calls and their results as text, without repeating earlier compaction notes. Each
+              file holds no thinking and no path of the files of your assets: at its end, it lists
+              the id of each asset introduced in those turns with the name of its stored file, a
+              name that Dez made. A text of more than {{ HISTORY_FILE_SIZE }} goes into several
+              files. So the model can search the earlier work with the <code>apps</code> tool for
+              the details that the notes leave out. The Dez tools that write files refuse to change
+              or delete these files, but the code that a model runs can, as it can change every file
+              of the work folder. A file of the conversation history keeps no asset in the
+              conversation: the next compaction can drop an asset that only the history names. But
+              Delete Unreferenced Files and Delete Unreferenced Apps keep the files and the apps
+              that the history names, unless you uncheck Count conversation history as references in
+              their question.
             </p>
 
             <h3>Copy or link</h3>

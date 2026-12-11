@@ -125,7 +125,7 @@ function formatDate(ms: number): string {
 // the rest went.
 function compactedTitle(count: number): string {
   const times = count === 1 ? 'once' : countOf(count, 'time')
-  return `Dez compacted this conversation ${times}: notes of the work took the place of its earlier messages and replies. The message count still counts each message of yours before a compaction.`
+  return `Dez compacted this conversation ${times}: notes of the work took the place of its earlier messages and replies. The message count counts the messages kept in the conversation, not the earlier turns in its conversation history.`
 }
 
 // The editor shows the opened conversation, so it gets the focus, also
