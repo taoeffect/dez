@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaTagKind } from '../../model/chat/mediaTags'
 import type { ModelFacts } from '../modelLabel'
-import { NO_FILTER, NO_MODEL, filterWithKind, isFiltering, keptAssetShown, keptListHeading, kindOptions, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, shownRowIndex, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
+import { NO_FILTER, NO_MODEL, filterWithKind, isFiltering, keptAssetShown, keptListHeading, kindOptions, lengthNote, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, shownRowIndex, unknownLengthsTip, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
 import type { PanelAsset } from './toolCalls'
 
 const AUDIO = '/home/u/.config/dez/assets/generated/audio'
@@ -216,6 +216,20 @@ describe('lengthTrack', () => {
   it('has no end while Dez knows no length', () => {
     expect(lengthTrack(CLIPS, 'video', new Map())).toEqual({ maxSeconds: null, readable: 1, pending: 1, unknown: 0 })
     expect(lengthTrack(MIXED, 'video', new Map([[`${VIDEO}/v1.webm`, null]]))).toEqual({ maxSeconds: null, readable: 1, pending: 0, unknown: 1 })
+  })
+})
+
+describe('the texts of the length slider', () => {
+  it('tells the progress of the reads, then that no length is known, in place of the slider', () => {
+    expect(lengthNote({ maxSeconds: 8, readable: 40, pending: 28, unknown: 1 })).toBe('Reading the lengths of the clips: 12 of 40')
+    expect(lengthNote({ maxSeconds: null, readable: 2, pending: 0, unknown: 3 })).toBe('Dez does not know the length of any of these clips.')
+    expect(lengthNote({ maxSeconds: 0, readable: 2, pending: 0, unknown: 0 })).toBeNull()
+  })
+
+  it('tells how many clips have an unknown length', () => {
+    expect(unknownLengthsTip({ maxSeconds: 8, readable: 5, pending: 0, unknown: 0 })).toBeNull()
+    expect(unknownLengthsTip({ maxSeconds: 8, readable: 5, pending: 0, unknown: 1 })).toBe('Dez does not know the length of 1 clip: the list shows it only while the slider sets no limit.')
+    expect(unknownLengthsTip({ maxSeconds: 8, readable: 5, pending: 0, unknown: 4 })).toBe('Dez does not know the length of 4 clips: the list shows them only while the slider sets no limit.')
   })
 })
 

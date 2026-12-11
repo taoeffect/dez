@@ -1,7 +1,7 @@
 import type { AssetKind } from '../../model/chat/assetMentions'
 import type { MediaTagKind } from '../../model/chat/mediaTags'
 import { parseModelRefKey } from '../../model/chat/modelRef'
-import { countText } from '../../utils/countText'
+import { countOf, countText } from '../../utils/countText'
 import { clipSourceKind } from '../media/clipState'
 import { UNKNOWN_PROVIDER, type ModelFacts } from '../modelLabel'
 import type { PanelAsset } from './toolCalls'
@@ -201,6 +201,22 @@ export function lengthsToRead(assets: readonly PanelAsset[], kind: MediaTagKind,
     if (src !== null && !lengths.has(src)) srcs.add(src)
   }
   return [...srcs]
+}
+
+/** The text that shows in place of the length slider of `track`: how far
+ *  the reads of the lengths are, or that Dez knows no length. Null when
+ *  the slider shows. */
+export function lengthNote(track: LengthTrack): string | null {
+  if (track.pending > 0) return `Reading the lengths of the clips: ${countText(track.readable - track.pending)} of ${countText(track.readable)}`
+  return track.maxSeconds === null ? 'Dez does not know the length of any of these clips.' : null
+}
+
+/** The tooltip of the length slider of `track`: the clips of unknown
+ *  length, which show only while the slider sets no limit. Null when Dez
+ *  knows every length. */
+export function unknownLengthsTip(track: LengthTrack): string | null {
+  if (track.unknown === 0) return null
+  return `Dez does not know the length of ${countOf(track.unknown, 'clip')}: the list shows ${track.unknown === 1 ? 'it' : 'them'} only while the slider sets no limit.`
 }
 
 /** `filter` with the kind `kind`. A new kind clears the length limits: the

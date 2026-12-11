@@ -1006,12 +1006,14 @@ export function createField(text: string, label: string, placeholder: string, bo
 /** The press rule of the chip widgets (a tool call, the compaction chips):
  *  a press keeps the caret and the focus where they are, as a press on a
  *  role pill does, so the caret never goes onto the line of a chip by the
- *  mouse. Only a press in a text that the user can select keeps its
- *  default: a text field of a panel (`createField`), and the clock's
- *  tooltip of the player of a clip. */
+ *  mouse. Only a press in a native form control or in a text that the
+ *  user can select keeps its default: a text field of a panel
+ *  (`createField`), the selects, sliders, and find field of the filter bar
+ *  of the kept assets (keptFilterBar.ts), and the clock's tooltip of the
+ *  player of a clip. */
 export function cancelChipPress(event: MouseEvent): void {
-  const inField = event.target instanceof Element && event.target.closest(`.${RESULT_TEXT_CLASS}`) !== null
-  if (!inField && !isInSelectableTooltip(event.target)) event.preventDefault()
+  const inControl = event.target instanceof Element && event.target.closest('input, select, textarea') !== null
+  if (!inControl && !isInSelectableTooltip(event.target)) event.preventDefault()
 }
 
 /** The key of a hidden asset among the assets of one chip: an image's path

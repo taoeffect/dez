@@ -3278,6 +3278,141 @@ export const dezTheme = EditorView.theme({
   '.dez-asset-list__row--after': {
     paddingTop: editorSize(8),
   },
+  // The filter bar of the kept assets (keptFilterBar.ts), over their list:
+  // its controls in one row that wraps, with the look of the controls of
+  // History (a drawn select arrow, a thin border).
+  '.dez-kept-filter': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    gap: editorSize(6, 8),
+    marginBottom: editorSize(4),
+    color: 'var(--color-text)',
+    fontSize: editorSize(12.5),
+  },
+  '.dez-kept-filter [hidden]': {
+    display: 'none',
+  },
+  '.dez-kept-filter__select, .dez-kept-filter__find, .dez-kept-filter__clear': {
+    boxSizing: 'border-box',
+    height: editorSize(26),
+    margin: '0',
+    border: '1px solid var(--color-border, #333)',
+    borderRadius: editorSize(6),
+    color: 'var(--color-text)',
+    fontFamily: 'inherit',
+    fontSize: 'inherit',
+    outline: 'none',
+  },
+  '.dez-kept-filter__select:focus-visible, .dez-kept-filter__find:focus, .dez-kept-filter__clear:focus-visible': {
+    borderColor: 'var(--color-link, #4a9eff)',
+  },
+  '.dez-kept-filter__select': {
+    maxWidth: editorSize(240),
+    padding: editorSize(0, 26, 0, 8),
+    background: `var(--color-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right ${editorSize(9)} center`,
+    colorScheme: 'dark light',
+    textOverflow: 'ellipsis',
+    cursor: 'pointer',
+    WebkitAppearance: 'none',
+    appearance: 'none',
+  },
+  '.dez-kept-filter__select option': {
+    background: 'var(--color-bg)',
+    color: 'var(--color-text)',
+  },
+  '.dez-kept-filter__find': {
+    width: editorSize(170),
+    padding: editorSize(0, 8),
+    background: 'transparent',
+    cursor: 'text',
+    userSelect: 'text',
+    WebkitUserSelect: 'text',
+    WebkitAppearance: 'none',
+    appearance: 'none',
+  },
+  '.dez-kept-filter__clear': {
+    padding: editorSize(0, 10),
+    background: 'transparent',
+    cursor: 'pointer',
+  },
+  '.dez-kept-filter__clear:hover': {
+    background: 'color-mix(in srgb, var(--color-text) 9%, transparent)',
+  },
+  '.dez-kept-filter__length': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: editorSize(6),
+  },
+  '.dez-kept-filter__value': {
+    minWidth: '4ch',
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'center',
+  },
+  '.dez-kept-filter__note': {
+    color: 'var(--color-muted, #888)',
+  },
+  // The length slider: two range inputs over one drawn track. The inputs
+  // take no press, only their thumbs, so each thumb moves its own input.
+  // The track runs between the centers of the thumbs at its two ends, and
+  // its part between the two thumbs is filled (`--from`, `--to`). The
+  // track and the thumbs follow the volume slider of Settings: WebKitGTK
+  // draws the native track in a gray that does not show on the dark theme.
+  '.dez-kept-filter__slider': {
+    position: 'relative',
+    display: 'inline-block',
+    width: editorSize(170),
+    height: editorSize(16),
+  },
+  '.dez-kept-filter__slider::before': {
+    content: '""',
+    position: 'absolute',
+    top: '50%',
+    left: editorSize(7),
+    right: editorSize(7),
+    height: '4px',
+    marginTop: '-2px',
+    borderRadius: '2px',
+    background: 'linear-gradient(to right, var(--color-border) var(--from, 0%), var(--color-accent) var(--from, 0%), var(--color-accent) var(--to, 100%), var(--color-border) var(--to, 100%))',
+  },
+  '.dez-kept-filter__thumb': {
+    position: 'absolute',
+    inset: '0',
+    width: '100%',
+    height: '100%',
+    margin: '0',
+    background: 'transparent',
+    outline: 'none',
+    pointerEvents: 'none',
+    WebkitAppearance: 'none',
+    appearance: 'none',
+  },
+  '.dez-kept-filter__slider[data-min-on-top] .dez-kept-filter__thumb[data-thumb="min"]': {
+    zIndex: '1',
+  },
+  '.dez-kept-filter__thumb::-webkit-slider-runnable-track': {
+    height: '4px',
+    background: 'transparent',
+  },
+  '.dez-kept-filter__thumb::-webkit-slider-thumb': {
+    width: editorSize(14),
+    height: editorSize(14),
+    marginTop: `calc(2px - ${editorSize(7)})`,
+    borderRadius: '50%',
+    background: 'white',
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.35)',
+    pointerEvents: 'auto',
+    cursor: 'pointer',
+    WebkitAppearance: 'none',
+    appearance: 'none',
+  },
+  '.dez-kept-filter__thumb:focus-visible::-webkit-slider-thumb': {
+    boxShadow: '0 0 0 2px var(--color-link, #4a9eff)',
+  },
+  '.dez-kept-filter__thumb:disabled::-webkit-slider-thumb': {
+    cursor: 'default',
+  },
   // The text at the place of a hidden asset (`HiddenAssetWidget` in
   // hiddenAssets.ts). Its line has no height while no caret is on it
   // (`.dez-tool-call-gap`, font size zero), so every size here is in `em`:

@@ -15,6 +15,7 @@ import { compactionBlockRange } from './compactionBlock'
 import { hiddenAssets, hiddenAssetsOfChips } from './hiddenAssets'
 import type { PictureChip } from './images'
 import { NO_FILTER, keptAssetShown, keptListHeading, kindHasLength, lengthsToRead, shownRowIndex, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
+import { renderKeptFilterBar } from './keptFilterBar'
 import { assetModelsChanged } from './lineBlocks'
 import { sectionSpans, type SectionSpan } from './sectionSpans'
 import { ROUND_STROKE, svgIcon } from './svgIcon'
@@ -173,18 +174,22 @@ function renderCounts(chip: HTMLElement, data: CompactionChipData): void {
 
 /** Draws the assets as the first part of the open assets `panel`
  *  (`renderHiddenPart`), in a long list: a conversation can keep some
- *  hundred of them. None when there are none. The list holds only the
- *  assets that the filter of the state of `view` shows (`keptAssetShown`),
- *  and its heading tells how many. A filter that hides a clip that plays
- *  takes its row out of the list, and its player stops: the user asked to
- *  see the other assets. */
+ *  hundred of them, under the filter bar (keptFilterBar.ts). None when
+ *  there are none. The list holds only the assets that the filter of the
+ *  state of `view` shows (`keptAssetShown`), and its heading tells how
+ *  many. A filter that hides a clip that plays takes its row out of the
+ *  list, and its player stops: the user asked to see the other assets. */
 function renderKeptPart(view: EditorView, panel: HTMLElement, data: CompactionChipData): void {
-  const { filter, lengths } = keptFilterState(view.state)
+  const keptFilter = keptFilterState(view.state)
+  const { filter, lengths } = keptFilter
   const shown = data.assets.map((asset) => keptAssetShown(asset, filter, lengths))
   const heading = keptListHeading(shown.filter(Boolean).length, data.assets.length, filter)
   // Only a filter can leave no row; with no asset, the part is gone.
   const text = data.assets.length > 0 ? NO_FIT_TEXT : ''
   renderHiddenPart(view, panel, { kind: 'compaction' }, heading, data.assets, { long: true, shown: (index) => shown[index], text })
+  // The bar reads the filter of the state when the user acts, never the
+  // one of this draw.
+  renderKeptFilterBar(panel, data.assets, keptFilter, (change) => view.dispatch({ effects: setKeptFilterEffect.of(change(keptFilterState(view.state).filter)) }))
 }
 
 /** Draws `text` in its own part at the end of `panel`, in a read-only field
@@ -473,9 +478,9 @@ const compactionChipField = StateField.define<DecorationSet>({
 })
 
 /** Changes the drawn panels in place when the state changes what they
- *  show: opens and closes them for the open state, and draws the kept
- *  assets again for a new filter or new clip lengths. `toDOM` reads the
- *  state, so chips that CM draws again are up to date. */
+ *  show: opens and closes them for the open state, and draws the filter
+ *  bar and the kept assets again for a new filter or new clip lengths.
+ *  `toDOM` reads the state, so chips that CM draws again are up to date. */
 const compactionPanelUpdater = ViewPlugin.define(() => ({
   update({ startState, state, view }: ViewUpdate) {
     const open = openCompactionChips(state)
