@@ -89,8 +89,10 @@ let ticker: ReturnType<typeof setInterval> | undefined
 
 // The rows in the order of the popup (`popupJobOrder`): the ended jobs by
 // outcome as the parts of the tag, then the running jobs, each group by
-// start. A job that ends moves to the group of its outcome.
-const rows = computed(() => popupJobOrder(jobRows.value).map((row) => jobRowTexts(row, now.value, modelDisplayNames.value)))
+// start. A job that ends moves to the group of its outcome. The order
+// reads no `now`, so a tick of the clock does not sort the rows again.
+const orderedRows = computed(() => popupJobOrder(jobRows.value))
+const rows = computed(() => orderedRows.value.map((row) => jobRowTexts(row, now.value, modelDisplayNames.value)))
 const anyOpen = computed(() => rows.value.some((row) => row.cancel !== null))
 const detailsColumn = computed(() => rows.value.some((row) => row.details !== null))
 
