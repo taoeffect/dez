@@ -84,6 +84,7 @@ describe('keptAssetShown', () => {
 
   it('finds a part of an id or of a font name, in any case, with no leading @', () => {
     expect(shownIds(MIXED, { text: '@A1' })).toEqual(['a1'])
+    expect(shownIds(MIXED, { text: ' @ a1 ' })).toEqual(['a1'])
     expect(shownIds(MIXED, { text: ' i1 ' })).toEqual(['i1'])
     expect(shownIds(MIXED, { text: 'BOLD' })).toEqual(['f1'])
     expect(shownIds(MIXED, { text: 'f' })).toEqual(['f1', 'f2'])

@@ -278,7 +278,7 @@ function assetModel(asset: PanelAsset): ModelFacts | null {
 /** The find text `text` as the assets match it: with no space at its ends,
  *  no leading `@` (the form of a mention), and in lower case. */
 function findQuery(text: string): string {
-  return text.trim().replace(/^@/, '').toLowerCase()
+  return text.replace(/^\s*@/, '').trim().toLowerCase()
 }
 
 /** Whether `query` (`findQuery`) is blank, or a part of the id of `asset`
