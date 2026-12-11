@@ -62,7 +62,7 @@ import { modelCost, modelInfoText, type ModelInfoFacts } from '../model/tools/mo
 import { IMAGE_NOT_SAVED_TEXT, INVOCATION_TEXT_CAP, invocationAnswerStateText, invocationAnswerText, modelInvocation } from '../model/tools/modelInvoke'
 import { modelListArguments, modelListText } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unexpectedToolErrorText, unknownToolText } from '../model/tools/registry'
-import { CONVERSATION_ID, FOCO, jobInfo, PNG_BYTES, probeOutput, withoutJobDurations } from '../model/tools/testing'
+import { CONVERSATION, CONVERSATION_ID, FOCO, jobInfo, PNG_BYTES, probeOutput, withoutJobDurations } from '../model/tools/testing'
 import type { ToolArguments, ToolRunResult } from '../model/tools/types'
 import { FFPROBE_TIMEOUT_MS } from '../model/tools/videoTool'
 import { byteSizeText } from '../utils/byteSize'
@@ -71,7 +71,7 @@ import type { RequestLogRow } from './diagnostics/requestLog'
 import { TabJobs, type JobOutcome, type JobReport } from './jobs'
 import { invokeModel, resumeModelInvocation } from './modelInvoke'
 import type { BundledToolEnd } from './nativeTypes'
-import { APP_DIR, audioProgress, callContext, callingProgram, CLIP_FORMAT, CONVERSATION_WORK_FOLDER, deletedWorkFolder, ENDED, fakeAppFiles, FILE_ID, H264_STREAM, heldWork, LONG, native, outputFolderHolds, resetNative, returns, running, settled, showinfoLog, writes } from './testing'
+import { APP_DIR, audioProgress, callContext, callingProgram, CLIP_FORMAT, CONVERSATION_WORK_FOLDER, deletedWorkFolder, ENDED, fakeAppFiles, FILE_ID, H264_STREAM, heldWork, jobsWithRows, LONG, native, outputFolderHolds, resetNative, returns, running, settled, showinfoLog, writes } from './testing'
 import type { ToolRunCall } from './tools'
 // Side-effect imports: register the dez.model/* selectors, the selector
 // under test, and `dez.controller/fonts/facts`, which asset_info reads.
@@ -977,6 +977,30 @@ describe('dez.controller/tools/run', () => {
       expect(native.moves).toStrictEqual([])
       expect(written).toStrictEqual([])
       expect(consoleError).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('video ffmpeg', () => {
+    let jobs: TabJobs
+
+    // Ends the time limit of the job of a test.
+    afterEach(() => jobs.stopAll())
+
+    it('starts a job whose row has the whole command line as the model wrote it, not the copy names that the run gets', async () => {
+      const popup = jobsWithRows()
+      jobs = popup.jobs
+      fakeAppFiles({ [`${CONVERSATION_WORK_FOLDER}/logo.png`]: 'logo' })
+      // Longer than the label of a job, and on more than one line, so that
+      // a row with the cut label shows another text.
+      const commandLine = ['-i @c -i /work/logo.png', '-filter_complex "[0:v][1:v] overlay=10:10"', `-metadata comment="${'long '.repeat(60)}" out.mp4`].join('\n')
+      const args = { command: 'ffmpeg', parameters: JSON.stringify({ arguments: commandLine }) }
+
+      await sbp('dez.controller/tools/run', { name: 'video', arguments: args }, running(), callContext({ jobs, sections: () => CONVERSATION }))
+
+      expect(popup.shown().rows.map(({ command }) => command)).toStrictEqual([{ kind: 'command line', text: `ffmpeg ${commandLine}` }])
+      await jobs.wait(running())
+      // The run names the copies in its folder, which the row never shows.
+      expect(native.runs[0].run.args).toStrictEqual(expect.arrayContaining(['c.webm', 'work/logo.png']))
     })
   })
 
