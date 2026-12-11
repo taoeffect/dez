@@ -157,9 +157,9 @@ function appsList(apps: readonly NotesApp[]): string {
 // and search keywords for older work. Dez saves the history after the
 // answer and names its files in the notes by itself (`historyText`,
 // chat/compactionNotes.ts).
-const HISTORY_NOTE = `Dez also saves the sanitized turns since the previous compaction in a file of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/: `
+const HISTORY_NOTE = `Dez also saves the turns since the compaction before this one, or since the start of the conversation, in ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/: `
   + 'each message of the user, and each of your replies with its tool calls and their results as text, without thinking or local file paths. '
-  + 'Dez names that file in your notes by itself, and later you can search it with apps grep and read it with apps read. '
+  + 'Dez names those files in your notes by itself, and later you can search them with apps grep and read them with apps read. '
   + 'So your summary only needs what is relevant to the unfinished task at hand, plus short reminders and search keywords for earlier work.'
 
 // For a request without Dez tools: a later reply cannot read `/work/`

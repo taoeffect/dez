@@ -137,8 +137,8 @@ describe('compactionNotesText', () => {
     const parts = compactionNotesText(notesData({ history: ['/work/conversation-history/compaction-003-part-1.md', '/work/conversation-history/compaction-003-part-2.md'] }))
 
     expect(headings(one)).toStrictEqual([SUMMARY, ASSETS, JOBS, HISTORY, COST])
-    expect(partText(one, HISTORY)).toContain(' in /work/conversation-history/compaction-002.md:')
-    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/conversation-history/compaction-003-part-1.md and /work/conversation-history/compaction-003-part-2.md:')
+    expect(partText(one, HISTORY)).toContain(' in /work/conversation-history/compaction-002.md,')
+    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/conversation-history/compaction-003-part-1.md and /work/conversation-history/compaction-003-part-2.md,')
     expect(partText(one, HISTORY)).toContain('apps grep')
     expect(partText(one, HISTORY)).toContain('apps read')
     expect([...notesJobLines(one).values()]).toStrictEqual([jobLine(job)])
@@ -332,7 +332,7 @@ describe('notesNameHistory', () => {
   // A model can copy the part of earlier notes into its summary, and a
   // message can quote it.
   it('counts no copy of the part in the summary of a model, and none in a message part', () => {
-    const copy = `${HISTORY}\n\nDez saved the sanitized turns since the previous compaction in ${FILE}.`
+    const copy = `${HISTORY}\n\nDez saved the turns since the compaction before this one, or since the start of the conversation, in ${FILE}.`
 
     expect(notesNameHistory(compactionNotesText(notesData({ summary: copy })))).toBe(false)
     expect(notesNameHistory(compactionNotesText(notesData({ finalReply: copy, finalMessage: copy })))).toBe(false)

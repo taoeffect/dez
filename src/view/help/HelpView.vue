@@ -397,8 +397,8 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               that still apply, and the next steps), and the notes take the place of the earlier
               messages and replies. The notes keep your newest message (with its assets) and the
               reply right before it word for word, so that an answer such as "yes, but…" still
-              makes sense. Dez also saves the new turns since the previous compaction (without
-              thinking or local file paths) in
+              makes sense. Dez also saves the turns since the last compaction (or since the start of
+              the conversation), without thinking or local file paths, in
               <code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> in the work folder of the
               conversation (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
@@ -786,19 +786,18 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
             <p>
               At each compaction (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
-              page), Dez saves the new turns since the previous compaction into the folder
-              <code>{{ CONVERSATION_HISTORY_FOLDER }}</code> of the work folder
-              (<code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
+              page), Dez saves the turns since the compaction before it (or since the start of the
+              conversation) into the folder <code>{{ CONVERSATION_HISTORY_FOLDER }}</code> of the
+              work folder (<code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
               <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
-              on: each message of yours and each reply since the last compaction, with its tool
-              calls and their results as text, without repeating earlier compaction notes. When the
-              compaction before saved no file (Dez could not save it, or an older Dez made it), the
-              file starts with the messages that its notes kept word for word, and its list has the
-              assets that those notes kept too. Each
-              file holds no thinking and no path of the files of your assets: at its end, it lists
-              the id of each asset introduced in those turns with the name of its stored file, a
-              name that Dez made. A text of more than {{ HISTORY_FILE_SIZE }} goes into several
-              files. So the model can search the earlier work with the <code>apps</code> tool for
+              on: each message of yours and each reply, with its tool calls and their results as
+              text, without repeating earlier compaction notes. When the compaction before saved no
+              file (Dez could not save it, or an older Dez made it), the file starts with the
+              messages that its notes kept word for word, and its list has the assets that those
+              notes kept too. Each file holds no thinking and no path of the files of your assets: at
+              its end, it lists the id of each asset introduced in those turns with the name of its
+              stored file, a name that Dez made. A text of more than {{ HISTORY_FILE_SIZE }} goes into
+              several files. So the model can search the earlier work with the <code>apps</code> tool for
               the details that the notes leave out. The Dez tools that write files refuse to change
               or delete these files, but the code that a model runs can, as it can change every file
               of the work folder. A file of the conversation history keeps no asset in the

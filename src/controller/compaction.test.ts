@@ -485,7 +485,7 @@ describe('compactConversation', () => {
 
       const saved = text(files, HISTORY_FILE)
       expect(saved).toContain('\n## 1. Assistant\n\nA draft:\n@b\n@c\n\n## 2. User\n\nMake it longer.\n\n## 3. User\n\nAnd now?\n')
-      expect(saved).toContain('Each message up to place 2 is from the notes of the previous compaction')
+      expect(saved).toContain('Each message up to place 2 is from the notes of the compaction before this one')
       expect(saved.slice(saved.indexOf('\n## Stored files of the assets\n')).trim().split('\n').slice(2).sort()).toStrictEqual(['@a: fox.png', '@b: draft.png', '@c: scene.mp4'])
       expect(saved).not.toContain(APP_DIR)
       expect(notesOf(second)).toContain('/work/conversation-history/compaction-001.md')

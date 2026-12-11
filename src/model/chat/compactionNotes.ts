@@ -54,7 +54,7 @@ import type { Role } from './types'
 //
 //   ## Conversation history
 //
-//   Dez saved the sanitized turns since the previous compaction in /work/conversation-history/compaction-002.md: …
+//   Dez saved the turns since the compaction before this one, or since the start of the conversation, in /work/conversation-history/compaction-002.md, …
 //
 //   ## Cost
 //
@@ -206,8 +206,9 @@ const NO_NOTES_JOBS_TEXT = 'None: no job of a reply ran at this compaction.'
 // next compaction.
 function historyText(paths: readonly string[]): string {
   const files = paths.length === 1 ? paths[0] : `the ${countOf(paths.length, 'file')} ${seriesText(paths, 'and')}`
-  return `Dez saved the sanitized turns since the previous compaction in ${files}: each message of the user, and each reply of the assistant with its tool calls and their results as text. `
-    + `Earlier turns are in the files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers. `
+  return `Dez saved the turns since the compaction before this one, or since the start of the conversation, in ${files}, with no thinking and no local file paths: `
+    + 'each message of the user, and each reply of the assistant with its tool calls and their results as text. '
+    + `The files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers, if there are any, hold the turns before the earlier compactions. `
     + 'These files hold the details that these notes leave out: apps grep searches them, and apps read reads them.'
 }
 

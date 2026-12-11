@@ -255,7 +255,7 @@ describe('compactionHistoryFiles', () => {
   // No file holds the messages that such notes keep word for word, and the
   // next compaction keeps only the newest message of the user.
   describe('a compaction block whose notes name no history file', () => {
-    const HISTORY_LINE = (count: number) => `Each message up to place ${count} is from the notes of the previous compaction`
+    const HISTORY_LINE = (count: number) => `Each message up to place ${count} is from the notes of the compaction before this one`
     const blockOf = (notes: string) => compactionBlockText({ count: 1, lastId: 'a', pictures: [] }, notes)
     const afterBlock = (notes: string) => [reply('c', `${blockOf(notes)}\nPart two is done.`), user('u1', 'Now part three.')]
     const NEW_TURNS = ['## 1. Assistant', '', 'Part two is done.', '', '## 2. User', '', 'Now part three.', '']
@@ -328,7 +328,7 @@ describe('compactionHistoryFiles', () => {
       const [file] = compactionHistoryFiles(afterBlock(notes), 2, [])
 
       expect(body(file.text)).toBe(['', ...NEW_TURNS].join('\n'))
-      expect(file.text).not.toContain('from the notes of the previous compaction')
+      expect(file.text).not.toContain('from the notes of the compaction before this one')
     })
 
     it('keeps each part within the size, each with the line of the header', () => {

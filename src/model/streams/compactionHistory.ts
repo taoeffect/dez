@@ -225,18 +225,18 @@ function historyHeader(number: number, part: { index: number, count: number } | 
   const lines = [
     `# Conversation history ${number}`,
     '',
-    'Dez saved this file when it compacted this conversation. It holds the sanitized turns since the previous compaction, as the model read them: '
+    'Dez saved this file when it compacted this conversation. It holds the turns since the compaction before this one, or since the start of the conversation, as the model read them: '
       + 'each message of the user, and each reply of the assistant with its tool calls and their results as text. It holds no thinking, no image data, and no local file paths.',
-    'Each message starts with a heading: "## <place>. User" or "## <place>. Assistant", where <place> is the place of the message in this file. '
+    'Each message starts with a heading: "## <place>. User" or "## <place>. Assistant", where <place> is the place of the message in this text. '
       + 'The pattern "^## \\d+\\. (User|Assistant)" finds them.',
     ...(fromNotes === 0
       ? []
-      : [`Each message up to place ${countText(fromNotes)} is from the notes of the previous compaction: those notes kept it word for word (a reply of the assistant with no tool calls). `
+      : [`Each message up to place ${countText(fromNotes)} is from the notes of the compaction before this one: those notes kept it word for word (a reply of the assistant with no tool calls). `
         + 'That compaction saved no history file, so no file holds the other turns that it replaced.']),
-    `Earlier turns are in the files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers.`,
+    `The files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers, if there are any, hold the turns before the earlier compactions.`,
     'An @id, an image reference, or a tag in this text can name an image, a clip, or a font that the conversation no longer has, or an app that is gone now. '
       + 'A name in this folder keeps no asset in the conversation.',
-    `When these turns name an image, a clip, or a font whose file Dez stored, the part "## ${ASSET_FILES_HEADING}" at the end gives the name of that file after the @id. `
+    `When these turns bring in an image, a clip, or a font whose file Dez stored, the part "## ${ASSET_FILES_HEADING}" at the end gives the name of that file after the @id. `
       + 'The names are for Dez: no tool opens a file by such a name.',
     `Dez broke each line of more than ${countText(lineCharacters)} characters into shorter lines.`,
   ]
