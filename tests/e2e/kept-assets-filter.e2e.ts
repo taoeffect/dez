@@ -23,9 +23,10 @@ import { pressToolChip, toolChips } from './harness/toolChips'
 // model that made them. One audio clip is a linked file that the tag of the
 // block does not list, so Dez must never read it.
 // - The bar is the first part of the open assets panel. The type select
-//   and the Made by select offer each kind and each model of the kept
-//   assets with its count. The heading of the list tells how many assets
-//   the filters show.
+//   offers each kind of the kept assets, and the Made by select each model
+//   of the kept assets of the selected type, each with its count. A new
+//   type drops a model that made no asset of it. The heading of the list
+//   tells how many assets the filters show.
 // - The find field takes real keys, and no key reaches the editor. It
 //   matches a part of an id (a leading `@` is no part of it) or of the name
 //   of a font. When no asset fits, the list shows a text in its place.
@@ -54,6 +55,15 @@ const NO_FIT_TEXT = 'No kept asset fits these filters.'
 const ALL_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const TYPE_OPTIONS = ['All types', 'Images (2)', 'Audio (4)', 'Video (1)', 'Fonts (1)']
 const MODEL_OPTIONS = ['Any model', 'No model (4)', 'Compact Model (2)', 'Paint Model (2)']
+// The Made by options of each type: the models of its kept assets (`a` and
+// `e` Compact, `c` and `f` Paint). No model made the font: for Fonts, the
+// select does not show.
+const TYPE_MODEL_OPTIONS = {
+  'Images (2)': ['Any model', 'No model (1)', 'Compact Model (1)'],
+  'Audio (4)': ['Any model', 'No model (2)', 'Compact Model (1)', 'Paint Model (1)'],
+  'Video (1)': ['Any model', 'Paint Model (1)'],
+}
+type TypeOption = keyof typeof TYPE_MODEL_OPTIONS
 const UNKNOWN_TIP = 'Dez does not know the length of 1 clip: the list shows it only while the slider sets no limit.'
 const ASSETS_PANEL = '.cm-content .dez-compaction-chip[data-part="assets"]'
 const FIND_FIELD = `${ASSETS_PANEL} .dez-kept-filter input[type="search"]`
@@ -208,9 +218,9 @@ describe('the filters of the kept assets of a compaction', () => {
     return { type: { selected: 'All types', options: TYPE_OPTIONS }, length: null, madeBy: { selected: 'Any model', options: MODEL_OPTIONS }, find: '', clear: false }
   }
 
-  // The bar with the type `type` and the length part `length`.
-  function barWithType (type: string, length: FilterBarView['length']): FilterBarView {
-    return { ...emptyBar(), type: { selected: type, options: TYPE_OPTIONS }, length, clear: true }
+  // The bar with the type `type`, the length part `length`, and no model.
+  function barWithType (type: TypeOption, length: FilterBarView['length']): FilterBarView {
+    return { ...emptyBar(), type: { selected: type, options: TYPE_OPTIONS }, length, madeBy: { selected: 'Any model', options: TYPE_MODEL_OPTIONS[type] }, clear: true }
   }
 
   // The length part of the audio clips: the slider from `min` to `max`.
@@ -280,11 +290,21 @@ describe('the filters of the kept assets of a compaction', () => {
     await choose('Type', 'All types')
     await choose('Made by', 'Paint Model (2)')
     await waitForValue(browser, 'the assets of the paint model', keptList, listOf(['c', 'f']))
+    // A new type keeps a model that made an asset of it, and drops one that
+    // made none. Only the model part of the bar: the video length waits for
+    // its read.
+    await choose('Type', 'Video (1)')
+    await waitForValue(browser, 'the video of the paint model', keptList, listOf(['f']))
+    expect((await filterBar())?.madeBy).toStrictEqual({ selected: 'Paint Model (1)', options: TYPE_MODEL_OPTIONS['Video (1)'] })
+    await choose('Type', 'Images (2)')
+    await waitForValue(browser, 'the images of any model', keptList, listOf(['a', 'b']))
+    expect((await filterBar())?.madeBy).toStrictEqual({ selected: 'Any model', options: TYPE_MODEL_OPTIONS['Images (2)'] })
+    await choose('Type', 'All types')
     await choose('Made by', 'No model (4)')
     await waitForValue(browser, 'the assets of no model', keptList, listOf(['b', 'd', 'g', 'h']))
     await choose('Type', 'Audio (4)')
     await waitForValue(browser, 'the audio clips of no model', keptList, listOf(['d', 'g']))
-    expect((await filterBar())?.madeBy).toStrictEqual({ selected: 'No model (4)', options: MODEL_OPTIONS })
+    expect((await filterBar())?.madeBy).toStrictEqual({ selected: 'No model (2)', options: TYPE_MODEL_OPTIONS['Audio (4)'] })
 
     await pointerClick(browser, CLEAR_BUTTON)
     await waitForValue(browser, 'the bar after Clear', filterBar, emptyBar())

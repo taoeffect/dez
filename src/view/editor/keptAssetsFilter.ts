@@ -87,6 +87,17 @@ function keptAssetKind(asset: PanelAsset): AssetKind {
   return asset.kind === 'clip' ? asset.tag.kind : asset.kind
 }
 
+/** Whether `asset` is of the kind `kind`; any kind when null. */
+function fitsKind(asset: PanelAsset, kind: AssetKind | null): boolean {
+  return kind === null || keptAssetKind(asset) === kind
+}
+
+/** Whether the model `model` (`KeptAssetsFilter.model`) made `asset`; any
+ *  model when null. */
+function fitsModel(asset: PanelAsset, model: string | null): boolean {
+  return model === null || (assetModel(asset)?.key ?? NO_MODEL) === model
+}
+
 /** Whether the assets of `kind` have a length: the clips. */
 export function kindHasLength(kind: AssetKind | null): kind is MediaTagKind {
   return kind === 'audio' || kind === 'video'
@@ -107,8 +118,7 @@ export function readableClipSrc(asset: PanelAsset): string | null {
  *  the clip lengths `lengths`. The list first puts its filter in the track
  *  of the length slider (`filterInTrack`). */
 export function keptAssetShown(asset: PanelAsset, filter: KeptAssetsFilter, lengths: ClipLengths): boolean {
-  if (filter.kind !== null && keptAssetKind(asset) !== filter.kind) return false
-  if (filter.model !== null && (assetModel(asset)?.key ?? NO_MODEL) !== filter.model) return false
+  if (!fitsKind(asset, filter.kind) || !fitsModel(asset, filter.model)) return false
   if (!fitsQuery(asset, findQuery(filter.text))) return false
   if (filter.minSeconds === null && filter.maxSeconds === null) return true
   const seconds = shownLength(asset, lengths)
@@ -149,14 +159,16 @@ export function kindOptions(assets: readonly PanelAsset[], selected: AssetKind |
 }
 
 /** The options of the Made by select after "Any model": "No model", then
- *  each model that made an asset of `assets`, by its name, each with its
- *  count. None when no asset has a model, as the select then has nothing
- *  to choose. The option `selected` is there also when its last asset
- *  went: a model that made no asset any more shows its id. */
-export function modelOptions(assets: readonly PanelAsset[], selected: string | null): FilterOption<string>[] {
+ *  each model that made an asset of the kind `kind` (any kind when null) in
+ *  `assets`, by its name, each with its count of those assets. None when
+ *  no asset of the kind has a model, as the select then has nothing to
+ *  choose. The option `selected` is there also when its last asset went: a
+ *  model that made no asset any more shows its id. */
+export function modelOptions(assets: readonly PanelAsset[], kind: AssetKind | null, selected: string | null): FilterOption<string>[] {
   const models = new Map<string, { facts: ModelFacts, count: number }>()
   let unmarked = 0
   for (const asset of assets) {
+    if (!fitsKind(asset, kind)) continue
     const facts = assetModel(asset)
     if (!facts) {
       unmarked++
@@ -227,9 +239,13 @@ export function unknownLengthsTip(track: LengthTrack): string | null {
 
 /** `filter` with the kind `kind`. A new kind clears the length limits: the
  *  slider of another clip kind has another track, and the other kinds have
- *  no slider. */
-export function filterWithKind(filter: KeptAssetsFilter, kind: AssetKind | null): KeptAssetsFilter {
-  return kind === filter.kind ? filter : { ...filter, kind, minSeconds: null, maxSeconds: null }
+ *  no slider. It also clears a model that made no asset of the new kind in
+ *  `assets` (also "No model" when a model made each one): the list would
+ *  be empty, with a model that Made by no longer offers (`modelOptions`). */
+export function filterWithKind(filter: KeptAssetsFilter, kind: AssetKind | null, assets: readonly PanelAsset[]): KeptAssetsFilter {
+  if (kind === filter.kind) return filter
+  const keepsModel = assets.some((asset) => fitsKind(asset, kind) && fitsModel(asset, filter.model))
+  return { ...filter, kind, model: keepsModel ? filter.model : null, minSeconds: null, maxSeconds: null }
 }
 
 /** The places of the two thumbs of a length slider whose right end is

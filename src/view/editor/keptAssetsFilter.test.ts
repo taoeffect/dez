@@ -174,12 +174,12 @@ describe('kindOptions', () => {
 
 describe('modelOptions', () => {
   it('gives no option when no asset has a model', () => {
-    expect(modelOptions([image('i1'), clip('audio', 'a', null), font('f1', 'Foco')], null)).toEqual([])
+    expect(modelOptions([image('i1'), clip('audio', 'a', null), font('f1', 'Foco')], null, null)).toEqual([])
   })
 
   it('gives "No model" first, for the assets that no model made and the fonts, then each model by name, with counts', () => {
     const assets = [clip('audio', 'a', null, { made: VOICE }), image('i1', PAINT), image('i2', PAINT), image(null), font('f1', 'Foco')]
-    expect(modelOptions(assets, null)).toEqual([
+    expect(modelOptions(assets, null, null)).toEqual([
       { value: NO_MODEL, label: 'No model (2)' },
       { value: PAINT.key, label: 'Paint Pro (2)' },
       { value: VOICE.key, label: 'Voice (1)' },
@@ -189,23 +189,36 @@ describe('modelOptions', () => {
   it('tells models of one name apart by their provider, else by their key', () => {
     const venice = model('venice/flux', 'Flux', 'Venice')
     const fal = model('fal/flux', 'Flux', 'Fal')
-    expect(modelOptions([image('a', venice), image('b', fal), image('c', PAINT)], null)).toEqual([
+    expect(modelOptions([image('a', venice), image('b', fal), image('c', PAINT)], null, null)).toEqual([
       { value: fal.key, label: 'Flux · Fal (1)' },
       { value: venice.key, label: 'Flux · Venice (1)' },
       { value: PAINT.key, label: 'Paint Pro (1)' },
     ])
     const first = model('p1/flux', 'Flux', null)
     const second = model('p2/flux', 'Flux', null)
-    expect(modelOptions([image('a', second), image('b', first)], null).map(({ label }) => label)).toEqual(['Flux · p1/flux (1)', 'Flux · p2/flux (1)'])
+    expect(modelOptions([image('a', second), image('b', first)], null, null).map(({ label }) => label)).toEqual(['Flux · p1/flux (1)', 'Flux · p2/flux (1)'])
   })
 
   it('keeps the selected option when its last asset went', () => {
-    expect(modelOptions([image('i1', PAINT)], 'gone/sketch-2')).toEqual([
+    expect(modelOptions([image('i1', PAINT)], null, 'gone/sketch-2')).toEqual([
       { value: PAINT.key, label: 'Paint Pro (1)' },
       { value: 'gone/sketch-2', label: 'sketch-2 (0)' },
     ])
-    expect(modelOptions([image('i1', PAINT)], NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (0)' }, { value: PAINT.key, label: 'Paint Pro (1)' }])
-    expect(modelOptions([image(null)], NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (1)' }])
+    expect(modelOptions([image('i1', PAINT)], null, NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (0)' }, { value: PAINT.key, label: 'Paint Pro (1)' }])
+    expect(modelOptions([image(null)], null, NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (1)' }])
+  })
+
+  // An image edit model must not show for Video, nor a lipsync model for
+  // Images.
+  it('gives only the models of the assets of the selected kind, with their counts', () => {
+    const edit = model('studio/nano-banana-2-1-edit', 'nano-banana-2-1-edit')
+    const lipsync = model('studio/lipsync', 'Lipsync')
+    const assets = [image('i1', edit), clip('video', 'v', null, { made: lipsync }), clip('audio', 'a', null, { made: VOICE }), image('i2'), font('f1', 'Foco')]
+    expect(modelOptions(assets, 'video', null)).toEqual([{ value: lipsync.key, label: 'Lipsync (1)' }])
+    expect(modelOptions(assets, 'image', null)).toEqual([{ value: NO_MODEL, label: 'No model (1)' }, { value: edit.key, label: 'nano-banana-2-1-edit (1)' }])
+    expect(modelOptions(assets, 'audio', null)).toEqual([{ value: VOICE.key, label: 'Voice (1)' }])
+    expect(modelOptions(assets, 'font', null)).toEqual([])
+    expect(modelOptions(assets, null, null).map(({ label }) => label)).toEqual(['No model (2)', 'Lipsync (1)', 'nano-banana-2-1-edit (1)', 'Voice (1)'])
   })
 })
 
@@ -277,8 +290,21 @@ describe('the length slider', () => {
 
   it('clears the length limits for a new kind, and keeps the other filters', () => {
     const filter = { ...limits(2, 5), model: PAINT.key, text: 'x' }
-    expect(filterWithKind(filter, 'video')).toEqual({ kind: 'video', model: PAINT.key, text: 'x', minSeconds: null, maxSeconds: null })
-    expect(filterWithKind(filter, 'audio')).toEqual(filter)
+    const assets = [clip('video', 'v1', null, { made: PAINT })]
+    expect(filterWithKind(filter, 'video', assets)).toEqual({ kind: 'video', model: PAINT.key, text: 'x', minSeconds: null, maxSeconds: null })
+    expect(filterWithKind(filter, 'audio', assets)).toBe(filter)
+  })
+
+  it('clears a model that made no asset of the new kind', () => {
+    const assets = [image('i1', PAINT), clip('video', 'v1', null, { made: VOICE }), clip('audio', 'a1', null), font('f1', 'Foco')]
+    const painted: KeptAssetsFilter = { ...NO_FILTER, kind: 'audio', model: PAINT.key, text: 'x' }
+    expect(filterWithKind(painted, 'video', assets)).toEqual({ ...painted, kind: 'video', model: null })
+    expect(filterWithKind(painted, 'image', assets)).toEqual({ ...painted, kind: 'image' })
+    expect(filterWithKind(painted, null, assets)).toEqual({ ...painted, kind: null })
+    // A model made each video, and no model made the fonts.
+    const unmarked: KeptAssetsFilter = { ...painted, model: NO_MODEL }
+    expect(filterWithKind(unmarked, 'video', assets)).toEqual({ ...unmarked, kind: 'video', model: null })
+    expect(filterWithKind(unmarked, 'font', assets)).toEqual({ ...unmarked, kind: 'font' })
   })
 })
 

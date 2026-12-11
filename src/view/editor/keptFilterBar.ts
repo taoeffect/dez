@@ -52,8 +52,9 @@ interface FilterBar {
   model: HTMLSelectElement
   find: HTMLInputElement
   clear: HTMLButtonElement
-  /** The `ChangeKeptFilter` of the last draw. */
+  /** The `ChangeKeptFilter` and the kept assets of the last draw. */
   change: ChangeKeptFilter
+  assets: readonly PanelAsset[]
 }
 
 const drawnBars = new WeakMap<HTMLElement, FilterBar>()
@@ -102,7 +103,7 @@ function createClear(): HTMLButtonElement {
   return button
 }
 
-function createBar(change: ChangeKeptFilter): FilterBar {
+function createBar(change: ChangeKeptFilter, assets: readonly PanelAsset[]): FilterBar {
   const root = span(BAR_CLASS)
   root.setAttribute('role', 'group')
   root.setAttribute('aria-label', 'Filters of the kept assets')
@@ -118,6 +119,7 @@ function createBar(change: ChangeKeptFilter): FilterBar {
     find: createFind(),
     clear: createClear(),
     change,
+    assets,
   }
   bar.slider.append(bar.thumbs.min, bar.thumbs.max)
   bar.length.append(bar.values.min, bar.slider, bar.values.max, bar.note)
@@ -125,7 +127,7 @@ function createBar(change: ChangeKeptFilter): FilterBar {
   bar.kind.addEventListener('change', () => {
     // The values of its options are '' (All types) and kinds (`kindOptions`).
     const kind = bar.kind.value === '' ? null : bar.kind.value as AssetKind
-    bar.change((filter) => filterWithKind(filter, kind))
+    bar.change((filter) => filterWithKind(filter, kind, bar.assets))
   })
   // A native range input does not stop at the other thumb: the draw of the
   // new filter puts both thumbs back where `withLengthLimit` stopped them.
@@ -214,15 +216,16 @@ export function renderKeptFilterBar(panel: HTMLElement, assets: readonly PanelAs
     drawn?.remove()
     return
   }
-  const bar = (drawn && drawnBars.get(drawn)) ?? createBar(change)
+  const bar = (drawn && drawnBars.get(drawn)) ?? createBar(change, assets)
   bar.change = change
+  bar.assets = assets
   const { filter } = state
   // The list of the kept assets goes first when it is new
   // (`renderHiddenPart`).
   if (panel.firstElementChild !== bar.root) panel.prepend(bar.root)
   renderOptions(bar.kind, [ALL_TYPES, ...kindOptions(assets, filter.kind)], filter.kind ?? '')
   renderLength(bar, assets, state)
-  const models = modelOptions(assets, filter.model)
+  const models = modelOptions(assets, filter.kind, filter.model)
   bar.model.hidden = models.length === 0
   renderOptions(bar.model, [ANY_MODEL, ...models], filter.model ?? '')
   if (bar.find.value !== filter.text) bar.find.value = filter.text
