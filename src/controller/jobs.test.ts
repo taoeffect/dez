@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
-import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, NO_ENDED_JOBS, type AwaitedJob, type EndedJobCounts, type JobRequest, type JobRows } from '../model/tools/jobs'
+import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, NO_ENDED_JOBS, type AwaitedJob, type EndedJobCounts, type JobCommand, type JobRequest, type JobRows } from '../model/tools/jobs'
 import { jobInfo } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
 import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type JobAssetWriter, type MadeAsset } from './jobs'
@@ -1232,6 +1232,7 @@ describe('TabJobs', () => {
     const MODEL = { providerId: 'media', modelId: 'video-1' }
     const PROVIDER_JOB: StoredProviderJob = { providerId: 'media', modelId: 'video-1', kind: 'video', jobId: 'q-1', resume: { queue_id: 'q-1' }, quote: 0.4 }
     const REQUEST: JobRequest = { prompt: 'A fox in the snow, as in @a', parameters: { duration: '5s', loop: false } }
+    const COMMAND: JobCommand = { kind: 'command line', text: 'ffmpeg -i @a -vf hflip /work/out.mp4' }
     let records: StoredJob[][]
 
     beforeEach(() => {
@@ -1239,17 +1240,17 @@ describe('TabJobs', () => {
       jobs = new TabJobs(() => {}, (open) => records.push(open))
     })
 
-    it('gives the open numbered jobs at each change, with their start and request, the end of a job that ended, and the price only of a job of a provider that runs', async () => {
+    it('gives the open numbered jobs at each change, with their start, request, and command, the end of a job that ended, and the price only of a job of a provider that runs', async () => {
       const start = Date.now()
       const media = heldWork()
       const local = heldWork()
       const { id: mediaId } = jobs.start('model_invoke', media.work, { ...LONG, label: 'A fox', inputs: ['1'], model: MODEL, hidesAssets: true, request: REQUEST })
-      const { id: localId } = jobs.start('video', local.work, LONG)
+      const { id: localId } = jobs.start('video', local.work, { ...LONG, command: COMMAND })
       media.reportCost(0.4)
       local.reportCost(0.1)
       media.report('Queued at the provider.', { providerJob: PROVIDER_JOB })
       const mediaRecord: StoredJob = { id: mediaId, number: 1, tool: 'model_invoke', label: 'A fox', inputs: ['1'], hidesAssets: true, model: MODEL, timeoutMs: LONG.timeoutMs, startedAt: start, providerJob: PROVIDER_JOB, request: REQUEST }
-      const localRecord: StoredJob = { id: localId, number: 2, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, startedAt: start }
+      const localRecord: StoredJob = { id: localId, number: 2, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, startedAt: start, command: COMMAND }
       const { providerJob: _, ...mediaStart } = mediaRecord
       expect(records).toStrictEqual([[mediaStart], [mediaStart, localRecord], [{ ...mediaRecord, cost: 0.4 }, localRecord]])
 
@@ -1459,8 +1460,9 @@ describe('TabJobs', () => {
         const first = heldWork()
         const { id } = jobs.start('model_invoke', first.work, { ...LONG, label: 'A fox', model: MODEL, request: REQUEST })
         const second = heldWork()
-        jobs.start('video', second.work, LONG)
+        jobs.start('video', second.work, { ...LONG, command: COMMAND })
         expect(shown.rows[0]).toStrictEqual({ id, number: 1, tool: 'model_invoke', label: 'A fox', model: MODEL, request: REQUEST, startedAt: Date.now(), endedAt: null, status: 'running', read: false, assets: [] })
+        expect(shown.rows[1].command).toStrictEqual(COMMAND)
         first.finish()
         await settled()
         expect(rows()).toStrictEqual([[1, 'finished', false, []], [2, 'running', false, []]])
@@ -1557,10 +1559,14 @@ describe('TabJobs', () => {
         expect(rows()).toStrictEqual([[1, 'cancelled', false, []], [2, 'finished', true, []]])
       })
 
-      it('shows the restored jobs at once, with their requests, and the ended jobs of the earlier start', () => {
+      it('shows the restored jobs at once, with their requests and commands, and the ended jobs of the earlier start', () => {
         const earlier = { done: 3, failed: 1, cancelled: 0 }
-        jobs.restore([{ id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB, request: REQUEST }], () => heldWork().work, earlier)
-        expect([rows(), shown.earlier, shown.rows[0].request]).toStrictEqual([[[4, 'running', false, []]], earlier, REQUEST])
+        jobs.restore([
+          { id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB, request: REQUEST },
+          { id: 'j-bbbb', number: 5, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, command: COMMAND },
+        ], () => heldWork().work, earlier)
+        expect([rows()[0], shown.earlier]).toStrictEqual([[4, 'running', false, []], earlier])
+        expect(shown.rows.map(({ number, request, command }) => [number, request, command])).toStrictEqual([[4, REQUEST, undefined], [5, undefined, COMMAND]])
       })
     })
   })

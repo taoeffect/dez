@@ -151,7 +151,7 @@ export default sbp('sbp/selectors/register', {
   // and so its work folder too.
   //
   // The Close Tab key and its menu item pass `panelFirst`: while a panel
-  // of Dez covers the tab (the confirm prompt, the request dialog of a
+  // of Dez covers the tab (the confirm prompt, the details dialog of a
   // job, Settings, History, Help, the image zoom), they close the top one,
   // as Escape does, and no tab. The user would not see the tab go, and its
   // reply would stop. The × and the middle click of a tab close that tab:

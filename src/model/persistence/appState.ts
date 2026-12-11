@@ -108,10 +108,10 @@ const jobRequestSchema = z.object({
 
 // `StoredJob`. A bad provider job or cost drops only that field: the job
 // then comes back as a job whose work is lost, and its number stays taken.
-// A bad start, end, or request drops only that field too: the start and
-// the end give the time of a restored job (`restoredStart`,
-// controller/jobs.ts), and the request is only for the details of its row
-// in the jobs popup.
+// A bad start, end, request, or command drops only that field too: the
+// start and the end give the time of a restored job (`restoredStart`,
+// controller/jobs.ts), and the request and the command are only for the
+// details of its row in the jobs popup.
 const storedJobSchema = z.object({
   id: z.string().min(1),
   number: z.number().int().positive(),
@@ -126,6 +126,7 @@ const storedJobSchema = z.object({
   cost: z.number().nonnegative().nullable().optional().catch(undefined),
   providerJob: providerJobSchema.optional().catch(undefined),
   request: jobRequestSchema.optional().catch(undefined),
+  command: z.object({ kind: z.enum(['code', 'command line', 'arguments']), text: z.string() }).optional().catch(undefined),
 })
 
 // The counts of the ended jobs of `ConversationJobs`: a bad count drops

@@ -6,6 +6,7 @@ import type { MediaTagData } from '../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER, type ShownPicture } from '../model/chat/shownPictures'
 import type { Section } from '../model/chat/types'
 import { APP_RUN_MAX_TOOL_CALLS } from '../model/tools/appsTool'
+import { NO_ENDED_JOBS, type JobRows } from '../model/tools/jobs'
 import { JS_EVAL_MAX_TOOL_CALLS, type JsEvalCallLine, type RunFolderForms } from '../model/tools/jsEval'
 import { APP_RUN_BRIDGE, bridgedToolCall, JS_EVAL_BRIDGE, UNEXPECTED_BRIDGE_ERROR_TEXT, type BridgeRules } from '../model/tools/toolBridge'
 import { TabJobs, type MadeAsset, type ToolJobs } from './jobs'
@@ -249,8 +250,9 @@ describe('ScriptRunBridge', () => {
     expect(toolRuns.calls).toStrictEqual([])
   })
 
-  it('starts the jobs of the calls as jobs of the job, with the handle in the label and no id of the run in the inputs, and gives the open ones', async () => {
-    const tabJobs = new TabJobs()
+  it('starts the jobs of the calls as jobs of the job, with the handle in the label and the command and no id of the run in the inputs, and gives the open ones', async () => {
+    let shown: JobRows = { rows: [], earlier: NO_ENDED_JOBS }
+    const tabJobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
     const run = heldWork()
     tabJobs.start('apps', run.work, LONG)
     const started: { id: string, number: number }[] = []
@@ -259,7 +261,7 @@ describe('ScriptRunBridge', () => {
         toolContext.writeImage('/x/flipped.png')
         return TOOL_DONE
       }
-      started.push(toolContext.jobs.start('model_invoke', heldWork().work, { ...LONG, label: 'Paint @b like @a', inputs: ['b', 'a'] }))
+      started.push(toolContext.jobs.start('video', heldWork().work, { ...LONG, label: 'ffmpeg -i @b -i @a', command: { kind: 'command line', text: 'ffmpeg -i @b -i @a -filter_complex hstack /work/both.png' }, inputs: ['b', 'a'] }))
       return TOOL_DONE
     }
     const bridge = newBridge({ jobs: run.jobs() })
@@ -270,7 +272,8 @@ describe('ScriptRunBridge', () => {
     await vi.waitFor(() => expect(answers).toHaveLength(3))
     run.jobs().cancel([started[0].id])
 
-    expect(run.jobs().list().map(({ call, inputs }) => [call.label, inputs])).toStrictEqual([['Paint @&1 like @a', ['a']], ['Paint @&1 like @a', ['a']]])
+    expect(run.jobs().list().map(({ call, inputs }) => [call.label, inputs])).toStrictEqual([['ffmpeg -i @&1 -i @a', ['a']], ['ffmpeg -i @&1 -i @a', ['a']]])
+    expect(shown.rows.slice(1).map(({ command }) => command?.text)).toStrictEqual(Array(2).fill('ffmpeg -i @&1 -i @a -filter_complex hstack /work/both.png'))
     expect(tabJobs.list()).toHaveLength(1)
     expect((await bridge.end()).jobs).toStrictEqual([started[1]])
   })

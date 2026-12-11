@@ -65,6 +65,7 @@ export async function runJsEval(call: CodeRunCall, signal: AbortSignal, context:
     {
       timeoutMs: call.timeoutMs,
       label: jobCallLabel(call.code),
+      command: { kind: 'code', text: call.code },
       inputs: call.inputs.map(({ id }) => id),
       signal,
       timedOutText: (timeoutMs, state) => withRunTime(codeTimedOutText(timeoutMs, state), clock),

@@ -307,14 +307,19 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               each outcome. The wheel has a hole in its center while a job runs. An open job runs,
               or it ended and its result waits for a reply of the tab. A job whose images or clips
               are already in the reply is not open. Click the label to see the jobs of the reply:
-              the tool and the model of each one, how its call begins, its status, and its time. A
+              the tool and the model of each one, how its call begins, its status, and its time.
+              The jobs that ended come first: the done ones, then the failed ones, then the
+              cancelled ones. The jobs that run come last. Each group is in the order of their
+              starts. A
               job that ended stays in the list and in its count until the reply ends, also after a
               reply got its result; a stop hands the list on to the next reply only while a job of
               it is open. A cancelled job stays in the list too, as cancelled, with no result. The
               images and clips of a job show
               as chips: rest the pointer on a chip to see the image or play the clip. A chip shows
               the <code>@</code> name of its asset when the reply holds the asset. For a request to
-              a model, the details button shows its prompt and its parameters. Drag the top edge,
+              a model, the details button shows its prompt and its parameters. For code that a
+              model runs, a run of ffmpeg, or a run of an app, it shows the whole code, command
+              line, or arguments of the call, which you can select and copy. Drag the top edge,
               the left edge, or the top left corner of the list to change its size. To end an open
               job that you no longer need, click its
               X there, or click Cancel All, which asks first. You can also ask the model to cancel

@@ -25,7 +25,7 @@ export interface TabPopupParts {
  *  Escape, and a switch of the active tab close it.
  *
  *  A layer over the whole window (`isWindowCovered`: the confirm prompt,
- *  the request dialog of a job, Settings, History, Help) gets the presses
+ *  the details dialog of a job, Settings, History, Help) gets the presses
  *  and Escape first: the popup stays open under it, as the user cannot see
  *  it. The image zoom of the conversation is under the popup, so the popup
  *  gets Escape before it.

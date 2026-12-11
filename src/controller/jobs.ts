@@ -4,7 +4,7 @@ import { isSavedMediaPath, type MediaTagData } from '../model/chat/mediaTags'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
 import type { ModelRef } from '../model/chat/types'
 import type { GeneratedClip } from '../model/providers/types'
-import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobOutcome, jobTimedOutText, MAX_OPEN_JOBS, newJobId, NO_ENDED_JOBS, type AwaitedJob, type EndedJobCounts, type EndedJobOutcome, type JobCall, type JobInfo, type JobRequest, type JobResultStatus, type JobRow, type JobRowAsset, type JobRows, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
+import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobOutcome, jobTimedOutText, MAX_OPEN_JOBS, newJobId, NO_ENDED_JOBS, type AwaitedJob, type EndedJobCounts, type EndedJobOutcome, type JobCall, type JobCommand, type JobInfo, type JobRequest, type JobResultStatus, type JobRow, type JobRowAsset, type JobRows, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
 import { unexpectedToolErrorText } from '../model/tools/registry'
 import { ToolError } from '../model/tools/types'
 import type { ToolRunContext } from './tools'
@@ -105,7 +105,8 @@ export type JobReport = (state: string, options?: { queued?: boolean, providerJo
  *  the result of the job when its time limit passes, from the limit and
  *  the last state of its work (`JobReport`); the default is
  *  `jobTimedOutText`. `request`: what the call of a `model_invoke` job
- *  asks of its model, which the row of the job shows (`JobRow.request`). */
+ *  asks of its model, and `command`: the whole call of a job that runs
+ *  code or a program; the row of the job shows each one (`JobRow`). */
 export interface JobOptions {
   timeoutMs: number
   hidesAssets?: boolean
@@ -113,6 +114,7 @@ export interface JobOptions {
   label?: string
   inputs?: readonly string[]
   request?: JobRequest
+  command?: JobCommand
   signal?: AbortSignal
   timedOutText?: (timeoutMs: number, state: string) => string
 }
@@ -248,6 +250,9 @@ interface Job extends Omit<EndedJob, 'status' | 'assets' | 'call' | 'durationMs'
   label: string
   // The request of a `model_invoke` job (`JobOptions.request`).
   request?: JobRequest
+  // The whole call of a job that runs code or a program
+  // (`JobOptions.command`).
+  command?: JobCommand
   // The job of a provider that the work waits for (`JobReport`).
   providerJob?: StoredProviderJob
   // What a wait of the model put into the reply of its assets
@@ -525,6 +530,7 @@ export class TabJobs implements ToolJobs {
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
       ...(job.request && { request: job.request }),
+      ...(job.command && { command: job.command }),
     })), ended, wroteAssets)
     this.onRows({ rows: this.rows(), earlier: this.restoredEnded })
   }
@@ -540,6 +546,7 @@ export class TabJobs implements ToolJobs {
       label: job.label,
       ...(job.model && { model: job.model }),
       ...(job.request && { request: job.request }),
+      ...(job.command && { command: job.command }),
       startedAt: job.startedAt,
       endedAt: job.endedAt,
       status: job.status,
@@ -603,7 +610,15 @@ export class TabJobs implements ToolJobs {
     for (const record of records) {
       this.lastNumber = Math.max(this.lastNumber, record.number)
       const { providerJob, cost } = record
-      const options: JobOptions = { timeoutMs: record.timeoutMs, hidesAssets: record.hidesAssets, label: record.label, inputs: record.inputs, ...(record.model && { model: record.model }), ...(record.request && { request: record.request }) }
+      const options: JobOptions = {
+        timeoutMs: record.timeoutMs,
+        hidesAssets: record.hidesAssets,
+        label: record.label,
+        inputs: record.inputs,
+        ...(record.model && { model: record.model }),
+        ...(record.request && { request: record.request }),
+        ...(record.command && { command: record.command }),
+      }
       if (providerJob === undefined) {
         this.launch(null, record.tool, async () => ({ text: JOB_LOST_AT_QUIT_TEXT, isError: true, assets: [] }), options, record.number, { id: record.id })
         continue
@@ -799,7 +814,7 @@ export class TabJobs implements ToolJobs {
     number: number | null,
     restored?: Pick<Job, 'id' | 'cost' | 'providerJob'> & { startedAt?: number },
   ): Job {
-    const { timeoutMs, hidesAssets = false, model, label = '', inputs = [], request, timedOutText = jobTimedOutText } = options
+    const { timeoutMs, hidesAssets = false, model, label = '', inputs = [], request, command, timedOutText = jobTimedOutText } = options
     const job: Job = {
       id: restored?.id ?? this.newId(),
       tool,
@@ -808,6 +823,7 @@ export class TabJobs implements ToolJobs {
       number,
       label,
       ...(request && { request }),
+      ...(command && { command }),
       status: 'running',
       text: '',
       assets: [],

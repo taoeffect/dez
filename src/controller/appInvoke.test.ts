@@ -13,7 +13,7 @@ import { assetProbeArgs } from '../model/tools/assetFacts'
 import { frameEncodeArgs, frameFileName, FRAMES_ENCODE_STATE } from '../model/tools/frameSequences'
 import { unreadableImageText } from '../model/tools/imageTool'
 import { APP_DECODES_STATE, clipDecodeArgs, DECODE_NOT_PROBED_DETAILS, DECODED_TOO_LARGE_TEXT, decodeFailedText, NO_DECODE } from '../model/tools/inputDecode'
-import { jobStartedText, jobTimedOutText } from '../model/tools/jobs'
+import { jobStartedText, jobTimedOutText, NO_ENDED_JOBS, type JobRows } from '../model/tools/jobs'
 import { JS_EVAL_OUTPUT_BYTES, JS_EVAL_RUNNER, JS_EVAL_RUNNER_FILE, RUN_DESCRIPTION_FILE } from '../model/tools/jsEval'
 import { PROGRAM_READS_INPUTS, programNotStartedText } from '../model/tools/programRuns'
 import { aliasOf, appsArgs, CONVERSATION, CONVERSATION_ID, FILM, FOCO, FONT_CONVERSATION, OPUS, PNG_BYTES, probeOutput, protocolLine, RED, SKY, SONG, textBytes, VP9, WAV_BYTES, withoutJobDurations } from '../model/tools/testing'
@@ -1202,7 +1202,9 @@ describe('apps invoke', () => {
   // Ends the time limits of the jobs that a test left.
   afterEach(() => jobs.stopAll())
 
-  it('starts a job at once and tells its inputs; jobs_wait gives what the code returned and puts the output files into the reply', async () => {
+  it('starts a job at once and tells its inputs, with the arguments of the call in its row; jobs_wait gives what the code returned and puts the output files into the reply', async () => {
+    let shown: JobRows = { rows: [], earlier: NO_ENDED_JOBS }
+    jobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
     native.program = returns('2 rows')
     outputFolderHolds({ 'sheet.png': PNG_BYTES })
     fakeAppFiles(appFiles('notes', { 'main.ts': MAIN }))
@@ -1216,6 +1218,8 @@ describe('apps invoke', () => {
     // A compaction keeps an input of an open job (`openJobInputs`).
     expect(job.inputs).toStrictEqual(['c', 'a'])
     expect(job.tool).toBe('apps')
+    const command = shown.rows[0].command
+    expect([command?.kind, JSON.parse(command?.text ?? 'null')]).toStrictEqual(['arguments', { name: 'notes', parameters: { rows: 2 }, inputs: '@c @a' }])
 
     const result = withoutJobDurations((await tool('jobs_wait', {})).content)
     expect(result).toContain(`<job id="${job.id}" number="1" tool="apps" status="finished" call="invoke notes `)

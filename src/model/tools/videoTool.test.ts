@@ -13,6 +13,7 @@ import {
   DEFAULT_VIDEO_TIMEOUT_SECONDS,
   FFMPEG_FIXED_ARGS,
   ffmpegCall,
+  ffmpegCommand,
   ffmpegRunResult,
   ffmpegSaveResult,
   ffmpegStateText,
@@ -128,6 +129,13 @@ describe('the video tool', () => {
     expect(() => ffmpegCall(subcommand('ffmpeg').example as ToolArguments, context)).not.toThrow()
     expect(() => ffprobeCall(subcommand('ffprobe').example as ToolArguments, context)).not.toThrow()
     expect(() => joinClipsCall(subcommand('join_clips').example as ToolArguments, CONVERSATION)).not.toThrow()
+  })
+})
+
+describe('ffmpegCommand', () => {
+  it('gives the whole command line of the call as the model wrote it, with its names and paths, and its lines', () => {
+    const args = ['-i @a -i /work/logo.png', '-filter_complex "[0:v][1:v] overlay=10:10"', `-metadata comment="${'long '.repeat(60)}" /work/out.mp4`].join('\n')
+    expect(ffmpegCommand({ arguments: args })).toStrictEqual({ kind: 'command line', text: `ffmpeg ${args}` })
   })
 })
 

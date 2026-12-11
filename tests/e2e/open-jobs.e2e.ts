@@ -29,8 +29,10 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 //   of the bottom bar shows how many jobs of the batch are done, failed,
 //   cancelled, and running, the failed ones in red and the cancelled ones
 //   in gray, with a wheel that fills with a part of each color as they
-//   end. Its popup lists them, each open one with a cancel. The tag and the
-//   open popup follow each `job_cancel` of the model of that next reply.
+//   end. Its popup lists them, each open one with a cancel: the jobs that
+//   ended first, then the cancelled ones, and the jobs that run last; each
+//   group in the order of the starts. The tag and the open popup follow
+//   each `job_cancel` of the model of that next reply.
 //   One cancel of the user asks nothing; Cancel All asks first. A panel
 //   over the popup gets Escape first.
 // - A job whose result a reply got stays in the popup, quiet and with no
@@ -41,9 +43,10 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 //   the run goes into the reply. A rest of the pointer on a chip shows the
 //   asset next to the popup; a press in the box keeps it, and a press
 //   outside, Escape, and the close of the popup close it.
-// - The details button of a `model_invoke` row shows the prompt and the
-//   parameters of its request in a dialog over the popup, which Escape
-//   closes alone.
+// - The details button of a row shows the details of its job in a dialog
+//   over the popup, which Escape closes alone: the prompt and the
+//   parameters of a `model_invoke` request, or the whole code of a
+//   `js_eval` call in a read-only text field.
 // - A drag of the top, the left, or the top left handle of the popup
 //   resizes it. The size stays for the next popup, in app_state.json.
 // - An edit of the user that takes out the start of an open job (the block
@@ -292,18 +295,20 @@ describe('open jobs', () => {
     await pointerClick(browser, '.jobs-tag')
     const longRow = row(jobIds, 0, LONG_CODE, 'running', 'Running')
     const failedRow = row(jobIds, 2, FAIL_CODE, 'failed', 'Failed · waits for a reply')
+    // The jobs that ended come first, and the job that runs last.
     await waitForValue(browser, 'the rows once two jobs ended', jobRows, [
-      longRow,
       row(jobIds, 1, DONE_CODE, 'finished', 'Finished · waits for a reply'),
       failedRow,
+      longRow,
     ])
     // The two jobs that ended deleted their run folders.
     const program = await runningProgram(browser, workRoot)
 
-    // The cancelled job stays, as cancelled, with no cancel.
+    // The cancelled job stays, as cancelled, with no cancel, between the
+    // failed job and the job that runs.
     await pointerClick(browser, `.jobs-popup__job[data-job-id="${jobIds[1]}"] .jobs-popup__cancel`)
     const cancelledRow = row(jobIds, 1, DONE_CODE, 'cancelled', 'Cancelled')
-    await waitForValue(browser, 'the rows after one cancel', jobRows, [longRow, cancelledRow, failedRow])
+    await waitForValue(browser, 'the rows after one cancel', jobRows, [failedRow, cancelledRow, longRow])
     expect((await rowMarks())?.[1]).toStrictEqual({ read: false, cancel: false, chips: [] })
     expect(await tagText()).toBe('1 failed · 1 cancelled · 1 running')
     expect(await tagWheel()).toStrictEqual({ hole: true, parts: [['failed', 0.33], ['cancelled', 0.33]] })
@@ -325,14 +330,14 @@ describe('open jobs', () => {
       await waitFor(browser, overlay)
       await browser.keys([Key.Escape])
       await waitForValue(browser, `${overlay} after Escape`, () => exists(browser, overlay), false)
-      expect(await jobRows()).toStrictEqual([longRow, cancelledRow, failedRow])
+      expect(await jobRows()).toStrictEqual([failedRow, cancelledRow, longRow])
     }
     await browser.execute(() => document.querySelector<HTMLElement>('.jobs-popup__cancel-all')?.focus())
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'the popup after Escape', jobRows, null)
     expect(await focusedArea(browser)).toBe('editor')
     await pointerClick(browser, '.jobs-tag')
-    await waitForValue(browser, 'the popup open again', jobRows, [longRow, cancelledRow, failedRow])
+    await waitForValue(browser, 'the popup open again', jobRows, [failedRow, cancelledRow, longRow])
 
     // Keep Jobs leaves the jobs, and the popup open under the question.
     await pointerClick(browser, '.jobs-popup__cancel-all')
@@ -340,7 +345,7 @@ describe('open jobs', () => {
     expect(await promptButtons(browser)).toStrictEqual(['Keep Jobs', 'Cancel Jobs'])
     await pointerClick(browser, '.confirm-btn--cancel')
     await waitForValue(browser, 'no question after Keep Jobs', () => promptMessage(browser), null)
-    expect(await jobRows()).toStrictEqual([longRow, cancelledRow, failedRow])
+    expect(await jobRows()).toStrictEqual([failedRow, cancelledRow, longRow])
 
     await pointerClick(browser, '.jobs-popup__cancel-all')
     await waitForValue(browser, 'the question of Cancel All again', () => promptMessage(browser), CANCEL_ALL_JOBS_QUESTION)
@@ -376,13 +381,13 @@ describe('open jobs', () => {
     await pointerClick(browser, '.jobs-tag')
     const bRow = row(jobIds, 1, LONG_CODE, 'running', 'Running')
     const doneRow = row(jobIds, 2, DONE_CODE, 'finished', 'Finished · waits for a reply')
-    await waitForValue(browser, 'the rows in the reply to the next message', jobRows, [row(jobIds, 0, LONG_CODE, 'running', 'Running'), bRow, doneRow])
+    await waitForValue(browser, 'the rows in the reply to the next message', jobRows, [doneRow, row(jobIds, 0, LONG_CODE, 'running', 'Running'), bRow])
 
     sendToolCalls(third.reply, [openAiToolCall('call_cancel_a', 'job_cancel', { jobs: `${a} ${done}` })])
     const fourth = await chatRequest()
     expect(toolResult(fourth, 'call_cancel_a')).toBe(jobCancelText([namedJob(a, 1, LONG_CODE, 'cancelled'), namedJob(done, 3, DONE_CODE, 'finished')], [a], 1))
     const aCancelled = row(jobIds, 0, LONG_CODE, 'cancelled', 'Cancelled')
-    await waitForValue(browser, 'the rows after the first job_cancel', jobRows, [aCancelled, bRow, doneRow])
+    await waitForValue(browser, 'the rows after the first job_cancel', jobRows, [doneRow, aCancelled, bRow])
     expect(await tagText()).toBe('1 done · 1 cancelled · 1 running')
     expect(await tagWheel()).toStrictEqual({ hole: true, parts: [['done', 0.33], ['cancelled', 0.33]] })
     expect(await tagTooltip()).toBe('1 of 3 jobs done, 1 cancelled.\nOpen jobs of this tab: 1 running, 1 waiting for a reply.\nClick to see them, or to cancel them.')
@@ -391,7 +396,7 @@ describe('open jobs', () => {
     sendToolCalls(fourth.reply, [openAiToolCall('call_cancel_b', 'job_cancel', { jobs: b })])
     const fifth = await chatRequest()
     expect(toolResult(fifth, 'call_cancel_b')).toBe(jobCancelText([namedJob(b, 2, LONG_CODE, 'cancelled')], [b], 0))
-    await waitForValue(browser, 'the rows after the second job_cancel', jobRows, [aCancelled, row(jobIds, 1, LONG_CODE, 'cancelled', 'Cancelled'), doneRow])
+    await waitForValue(browser, 'the rows after the second job_cancel', jobRows, [doneRow, aCancelled, row(jobIds, 1, LONG_CODE, 'cancelled', 'Cancelled')])
     expect(await tagText()).toBe('1 done · 2 cancelled')
     expect(await tagWheel()).toStrictEqual({ hole: false, parts: [['done', 0.33], ['cancelled', 0.67]] })
     await waitForValue(browser, 'run folders after the second job_cancel', () => filesIn(workRoot), [])
@@ -534,16 +539,17 @@ describe('open jobs', () => {
     await pointerClick(browser, '.jobs-tag')
     const summary = async () => (await jobRows())?.map(({ title, tool, state, status }) => ({ title, tool, state, status })) ?? null
     // The code took the result of its job: a reply has it, but not the
-    // image, which the run keeps by a handle.
+    // image, which the run keeps by a handle. The job that ended comes
+    // before the run, which runs on.
     await waitForValue(browser, 'the rows once the job of the code ended', summary, [
-      { title: 'Job 1', tool: 'js_eval', state: 'running', status: 'Running' },
       { title: 'Job 2', tool: 'video', state: 'finished', status: `Finished · ${READ_STATUS}` },
+      { title: 'Job 1', tool: 'js_eval', state: 'running', status: 'Running' },
     ])
     expect(await rowMarks()).toStrictEqual([
-      { read: false, cancel: true, chips: [] },
       { read: true, cancel: false, chips: [{ id: null, text: 'image' }] },
+      { read: false, cancel: true, chips: [] },
     ])
-    const innerId = (await jobRows())?.[1].id
+    const innerId = (await jobRows())?.[0].id
     const chip = `.jobs-popup__job[data-job-id="${innerId}"] .jobs-popup__asset`
 
     await pointAt(chip)
@@ -635,6 +641,50 @@ describe('open jobs', () => {
     await endedReply(browser)
     await waitForValue(browser, 'the jobs tag after the reply end', tagText, null)
     await expectRunsEnded(setup)
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('shows the whole code of a js_eval job that runs in a read-only text field of a dialog over the popup, which Escape closes alone', async () => {
+    const tabId = await activeTabId(browser)
+    const [jobId] = await stoppedReplyWithJobs('Run a long one.', [{ id: 'call_long', code: LONG_CODE, more: LONG_LIMIT }])
+    await waitForValue(browser, 'the jobs tag', tagText, '1 running')
+    await pointerClick(browser, '.jobs-tag')
+    await waitForValue(browser, 'the row of the job', jobRows, [row([jobId], 0, LONG_CODE, 'running', 'Running')])
+
+    await pointerClick(browser, `.jobs-popup__job[data-job-id="${jobId}"] .jobs-popup__details`)
+    const dialog = () => browser.execute(() => {
+      const box = document.querySelector('.job-request-dialog')
+      const field = box?.querySelector<HTMLTextAreaElement>('.job-request-command')
+      return box && {
+        title: box.querySelector('.job-request-title')?.textContent ?? '',
+        heading: box.querySelector('.job-request-label')?.textContent ?? '',
+        value: field?.value ?? null,
+        readOnly: field?.readOnly ?? null,
+        disabled: field?.disabled ?? null,
+        focus: document.activeElement?.textContent?.trim() ?? null,
+      }
+    })
+    await waitForValue(browser, 'the dialog of the code', dialog, {
+      title: 'Job 1 · js_eval',
+      heading: 'Code',
+      value: LONG_CODE,
+      readOnly: true,
+      disabled: false,
+      focus: 'Close',
+    })
+
+    // A key in the field changes no text.
+    await browser.execute(() => document.querySelector<HTMLTextAreaElement>('.job-request-command')?.focus())
+    await typeKeys(browser, 'x')
+    expect(await dialog()).toMatchObject({ value: LONG_CODE })
+
+    await browser.keys([Key.Escape])
+    await waitForValue(browser, 'the dialog after Escape', dialog, null)
+    expect(await exists(browser, '.jobs-popup')).toBe(true)
+
+    await sbpCall(browser, 'dez.stream/cancelJobs', tabId, 'all')
+    await waitForValue(browser, 'the jobs tag at the end', tagText, null)
+    await waitForValue(browser, 'run folders at the end', () => filesIn(workRoot), [])
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 

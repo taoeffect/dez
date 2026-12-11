@@ -14,7 +14,7 @@ import { titleOverlayArguments, VIDEO_ALIASES } from './appAliases'
 import { HIDDEN_NAMES, type AppsPath } from './appsTool'
 import { assetIdWords } from './arguments'
 import { COMPACTION_HISTORY_HOLDS, isCompactionHistoryPath, isWorkVirtualPath, WORK_VIRTUAL_ROOT } from './conversationWork'
-import { ASSET_NAMES, INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter } from './jobs'
+import { ASSET_NAMES, INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter, type JobCommand } from './jobs'
 import { clipInput, tellUserConsole, workPath, type ClipInput, type KeptFile, type ProgramEnd, type ShippedProgram } from './programRuns'
 import { subcommandToolDefinition, type SubcommandTool } from './subcommands'
 import { assetText, unknownInputsProblem } from './toolInputs'
@@ -960,6 +960,14 @@ const LABEL_ARGUMENTS: Readonly<Record<string, string>> = { join_clips: 'clips',
  *  are the subcommand's own arguments. */
 export function videoCallLabel(command: string, args: ToolArguments): string {
   return jobCallLabel(`${command} ${String(args[LABEL_ARGUMENTS[command] ?? 'arguments'] ?? '')}`)
+}
+
+/** The whole command line of a `video ffmpeg` call (`JobRow.command`):
+ *  `ffmpeg` and the model's `arguments`, with their `@id` names and
+ *  `/work` paths, as `videoCallLabel` begins it. `args` are the
+ *  subcommand's own arguments. */
+export function ffmpegCommand(args: ToolArguments): JobCommand {
+  return { kind: 'command line', text: `ffmpeg ${typeof args.arguments === 'string' ? args.arguments : ''}` }
 }
 
 /** The clips of a `join_clips` call. */

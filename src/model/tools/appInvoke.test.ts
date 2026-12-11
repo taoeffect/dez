@@ -18,6 +18,7 @@ import {
   fileUrl,
   frameInputs,
   invokeCall,
+  invokeCommand,
   invokeInputsText,
   invokeLabel,
   listedOutputs,
@@ -479,6 +480,16 @@ describe('invokeLabel', () => {
     expect(label.startsWith('invoke notes {')).toBe(true)
     expect(label).not.toContain('\n')
     expect(label.length).toBeLessThan(200)
+  })
+})
+
+describe('invokeCommand', () => {
+  it('gives the whole arguments of the call as JSON with 2-space indents, also the long parameters that the label cuts', () => {
+    const text = 'line one\nline two '.repeat(100)
+    expect(invokeCommand(appsArgs('invoke', { name: 'notes', parameters: { text, columns: 4 }, inputs: '@a @c' }))).toStrictEqual({
+      kind: 'arguments',
+      text: `{\n  "name": "notes",\n  "parameters": {\n    "text": ${JSON.stringify(text)},\n    "columns": 4\n  },\n  "inputs": "@a @c"\n}`,
+    })
   })
 })
 

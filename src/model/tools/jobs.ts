@@ -634,6 +634,20 @@ export interface JobRequest {
   parameters: ParameterValues
 }
 
+/** The whole text of the call of a job that runs code or a program, as
+ *  the details dialog of its row in the jobs popup shows it
+ *  (`JobRow.command`): the code of a `js_eval` call, the command line of
+ *  a `video ffmpeg` call, or the arguments of an `apps invoke` call, where
+ *  the label of the call (`JobCall.label`) has at most 80 characters on
+ *  one line. It is the model's own text, which the conversation holds
+ *  already: never the words of a run, which name the copies of its run
+ *  folder. The kind is also the noun of the texts of the dialog, as in
+ *  "Show the code". */
+export interface JobCommand {
+  kind: 'code' | 'command line' | 'arguments'
+  text: string
+}
+
 /** One job of the batch of the jobs tag (`TabJobs`, controller/jobs.ts),
  *  as a row of the jobs popup shows it: a job that runs, that ended with a
  *  result, or that a cancel or a stop ended. */
@@ -648,6 +662,10 @@ export interface JobRow {
   model?: ModelRef
   /** The request of a `model_invoke` job; absent for any other job. */
   request?: JobRequest
+  /** The whole call of a job that runs code or a program; absent for a
+   *  job with none (`model_invoke` has its `request`, and Dez builds the
+   *  ffmpeg run of `video join_clips`, whose label holds its clips). */
+  command?: JobCommand
   startedAt: number
   /** Null while the job runs. */
   endedAt: number | null
@@ -663,7 +681,8 @@ export interface JobRow {
 /** The rows of the jobs popup of a conversation (`dez.model/jobRows/*`).
  *  In memory only, as an asset holds a local path. */
 export interface JobRows {
-  /** In the order of their numbers (`TabJobs.rows`). */
+  /** In the order of their numbers (`TabJobs.rows`); the popup shows them
+   *  in its own order (`popupJobOrder`, view/thread/jobsLabel.ts). */
   rows: JobRow[]
   /** The ended jobs of the batch of an earlier start of Dez, which have no
    *  row (`TabJobs.restore`). */

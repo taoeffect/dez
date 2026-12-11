@@ -19,7 +19,7 @@ import { effectiveRequest, type ModelInfo, type ProviderInfo, type ProviderInput
 import type { SettingsSnapshot } from '../model/state'
 import type { CallPictureBudget } from '../model/streams/pictureBudget'
 import { AUDIO_ALIASES, VIDEO_ALIASES, type AppAlias } from '../model/tools/appAliases'
-import { codeRunCall, invokeCall, invokeInputsText, invokeLabel, INVOKE_RUN_TEXTS } from '../model/tools/appInvoke'
+import { codeRunCall, invokeCall, invokeCommand, invokeInputsText, invokeLabel, INVOKE_RUN_TEXTS } from '../model/tools/appInvoke'
 import { APPS_TOOL } from '../model/tools/appsTool'
 import { AUDIO_TOOL, audioClipId, audioClipOf, audioCutPart, audioCutRequest, audioCutResultText, audioLengthText } from '../model/tools/audioTool'
 import { conversationInfoText } from '../model/tools/conversationInfo'
@@ -32,7 +32,7 @@ import { modelListArguments, modelListText } from '../model/tools/modelList'
 import { unexpectedToolErrorText, unknownToolText } from '../model/tools/registry'
 import { parseSubcommandCall, type SubcommandTool } from '../model/tools/subcommands'
 import { ToolError, type ArgumentsOf, type SubcommandParameter, type ToolArguments, type ToolRunResult } from '../model/tools/types'
-import { ffmpegCall, ffprobeCall, joinClipsCall, VIDEO_TOOL, videoCallLabel, videoInputsText } from '../model/tools/videoTool'
+import { ffmpegCall, ffmpegCommand, ffprobeCall, joinClipsCall, VIDEO_TOOL, videoCallLabel, videoInputsText } from '../model/tools/videoTool'
 import { untilAborted } from '../utils/abort'
 import { rawErrorText } from '../utils/errorText'
 import { isFresh } from '../utils/freshness'
@@ -566,7 +566,7 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
     async ffmpeg (args, callSignal, context) {
       const call = ffmpegCall(args, { sections: context.sections(), conversationId: context.conversationId })
       await checkWorkPaths(call, 'ffmpeg')
-      return startJob(context, callSignal, VIDEO_TOOL.name, (signal, report) => runFfmpegJob(call, signal, report), { timeoutMs: call.timeoutMs, hidesAssets: isIntermediate(args), label: videoCallLabel('ffmpeg', args) }, videoInputsText(call))
+      return startJob(context, callSignal, VIDEO_TOOL.name, (signal, report) => runFfmpegJob(call, signal, report), { timeoutMs: call.timeoutMs, hidesAssets: isIntermediate(args), label: videoCallLabel('ffmpeg', args), command: ffmpegCommand(args) }, videoInputsText(call))
     },
     async ffprobe (args, signal, context) {
       return runFfprobe(ffprobeCall(args, { sections: context.sections(), conversationId: context.conversationId }), signal)
@@ -670,6 +670,7 @@ const TOOL_RUNNERS: Record<string, ToolRunner> = {
         timeoutMs: call.timeoutMs,
         hidesAssets: isIntermediate(args),
         label: invokeLabel(args),
+        command: invokeCommand(args),
       }, invokeInputsText(call.inputs, call.kind))
     },
   }),

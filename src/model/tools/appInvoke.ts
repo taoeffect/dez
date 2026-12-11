@@ -31,7 +31,7 @@ import { assetIdWords } from './arguments'
 import { COMPACTION_HISTORY_HOLDS, isCompactionHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { FRAMES_FOLDER_ENDING, isFramesFolderName, sequenceText, type FrameSequence } from './frameSequences'
 import { callDecode, DECODED_TOO_LARGE_TEXT, decodedInputFacts, decodeFailedText, type DecodedClip, type InputDecode } from './inputDecode'
-import { ASSET_NAMES, assetKindWithArticle, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind } from './jobs'
+import { ASSET_NAMES, assetKindWithArticle, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind, type JobCommand } from './jobs'
 import { codeTimedOutText, cutCallsParagraphs, endedOutcome, errorAdvice, failedOutcome, jsEvalCall, namesDenoFlag, openJobLines, returnedOutcome, runResultText, skiaCanvasRefused, textForModel, type JsEvalCall, type JsEvalEndLine, type RunClock, type RunOutcome, type RunSubject } from './jsEval'
 import { clipInput, tellUserConsole, type ClipInput, type KeptFile, type ProgramEnd } from './programRuns'
 import { assetText, unknownAssetsText, type InputWording } from './toolInputs'
@@ -568,6 +568,13 @@ export function invokeLabel(args: SubcommandArguments): string {
   const parameters = parametersOf(args)
   const name = typeof args.name === 'string' ? args.name.trim() : ''
   return jobCallLabel(`invoke ${name}${Object.keys(parameters).length === 0 ? '' : ` ${JSON.stringify(parameters)}`}`)
+}
+
+/** The whole call of an `invoke` (`JobRow.command`): the subcommand's own
+ *  arguments `args` (the app, its parameters, its inputs, ...) as JSON
+ *  with indents. */
+export function invokeCommand(args: SubcommandArguments): JobCommand {
+  return { kind: 'arguments', text: JSON.stringify(args, null, 2) }
 }
 
 // What an error text of Deno that names a flag gets as advice: a model can

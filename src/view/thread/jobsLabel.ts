@@ -1,5 +1,5 @@
 import type { ModelDisplayNames } from '../../model/providers/types'
-import { ENDED_JOB_CANCEL_TEXT, hasJobResult, JOB_OUTCOMES, jobOutcome, RUNNING_JOB_CANCEL_TEXT, type EndedJobCounts, type EndedJobOutcome, type JobRow, type JobRowAsset, type JobStatus } from '../../model/tools/jobs'
+import { ENDED_JOB_CANCEL_TEXT, hasJobResult, JOB_OUTCOMES, jobOutcome, RUNNING_JOB_CANCEL_TEXT, type EndedJobCounts, type EndedJobOutcome, type JobCommand, type JobRow, type JobRowAsset, type JobStatus } from '../../model/tools/jobs'
 import { countOf, countText } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
@@ -158,7 +158,9 @@ export interface JobRowTexts {
   /** Null for a row with no cancel: a read row, or a job that a cancel or
    *  a stop ended. */
   cancel: { label: string, tooltip: string } | null
-  /** Null for a job with no request to show (`JobRow.request`). */
+  /** The details button: the request of a `model_invoke` job
+   *  (`JobRow.request`), or the call of a job that runs code or a program
+   *  (`JobRow.command`). Null for a job with neither. */
   details: { label: string, tooltip: string } | null
 }
 
@@ -203,6 +205,27 @@ function rowStatus(row: JobRow): { status: string, statusTooltip: string } {
   }
 }
 
+// The rank of `row` in the order of the popup: its outcome in the order of
+// the parts of the jobs tag (`JOB_OUTCOMES`), and the running jobs last.
+function popupRank(row: JobRow): number {
+  return row.status === 'running' ? JOB_OUTCOMES.length : JOB_OUTCOMES.indexOf(jobOutcome(row.status))
+}
+
+/** The rows `rows` in the order of the jobs popup: the done jobs, then the
+ *  failed, the cancelled, and the running ones, as the parts of the jobs
+ *  tag; in each group by start, then by number. A new array: `rows` can
+ *  be the array of the store. */
+export function popupJobOrder(rows: readonly JobRow[]): JobRow[] {
+  return [...rows].sort((a, b) => popupRank(a) - popupRank(b) || a.startedAt - b.startedAt || a.number - b.number)
+}
+
+// The details button of `row`, whose title is `title`.
+function detailsButton(row: JobRow, title: string): JobRowTexts['details'] {
+  if (row.request) return { label: `Show the prompt and the parameters of ${title.toLowerCase()}`, tooltip: 'Show the prompt and the parameters' }
+  if (row.command) return { label: `Show the ${row.command.kind} of ${title.toLowerCase()}`, tooltip: `Show the ${row.command.kind}` }
+  return null
+}
+
 /** The row of `row` at the time `nowMs`, with the model names `names`. */
 export function jobRowTexts(row: JobRow, nowMs: number, names: ModelDisplayNames): JobRowTexts {
   const facts = row.model ? modelFacts(row.model, names) : null
@@ -225,15 +248,14 @@ export function jobRowTexts(row: JobRow, nowMs: number, names: ModelDisplayNames
     cancel: open
       ? { label: `Cancel ${title.toLowerCase()}`, tooltip: `Cancel ${title.toLowerCase()}. ${running ? RUNNING_JOB_CANCEL_TEXT : ENDED_JOB_CANCEL_TEXT}` }
       : null,
-    details: row.request
-      ? { label: `Show the prompt and the parameters of ${title.toLowerCase()}`, tooltip: 'Show the prompt and the parameters' }
-      : null,
+    details: detailsButton(row, title),
   }
 }
 
-/** What the request dialog (`JobRequestDialog.vue`) shows of the request
+/** What the details dialog (`JobRequestDialog.vue`) shows of the request
  *  of a `model_invoke` job (`JobRow.request`). */
 export interface JobRequestTexts {
+  kind: 'request'
   /** `Job 2 · model_invoke`. */
   title: string
   model: { name: string, tooltip: string } | null
@@ -244,12 +266,13 @@ export interface JobRequestTexts {
   note: string
 }
 
-/** The request dialog of `row`, a row with a request, with the model names
+/** The details dialog of `row`, a row with a request, with the model names
  *  `names`. */
 export function jobRequestTexts(row: JobRow & { request: NonNullable<JobRow['request']> }, names: ModelDisplayNames): JobRequestTexts {
   const facts = row.model ? modelFacts(row.model, names) : null
   const parameters = Object.entries(row.request.parameters).map(([name, value]) => ({ name, value: String(value) }))
   return {
+    kind: 'request',
     title: `Job ${row.number} · ${row.tool}`,
     model: facts && { name: facts.name, tooltip: modelFactLines(facts).join('\n') },
     prompt: row.request.prompt === '' ? null : row.request.prompt,
@@ -257,6 +280,45 @@ export function jobRequestTexts(row: JobRow & { request: NonNullable<JobRow['req
     note: parameters.length > 0
       ? 'The values of the call, over the values that you chose for the model. The model uses its own defaults for the other parameters.'
       : 'The request sent no parameter values: the model uses its own defaults.',
+  }
+}
+
+/** What the details dialog (`JobRequestDialog.vue`) shows of the call of a
+ *  job that runs code or a program (`JobRow.command`). */
+export interface JobCommandTexts {
+  kind: 'command'
+  /** `Job 2 · js_eval`. */
+  title: string
+  /** `Code`, `Command line`, or `Arguments`. */
+  heading: string
+  /** The whole text of the call. */
+  text: string
+  /** Whether the lines wrap: only one long command line does; code and
+   *  JSON keep their lines, and scroll sideways. */
+  wrap: boolean
+  note: string
+}
+
+/** The texts of the details dialog: of a request, or of a call. */
+export type JobDetailsTexts = JobRequestTexts | JobCommandTexts
+
+const COMMAND_NOTES: Readonly<Record<JobCommand['kind'], string>> = {
+  code: 'The code of the call, as the model wrote it.',
+  'command line': 'The command line of the call, as the model wrote it. ffmpeg got a copy of each input in place of its @ name or its /work path.',
+  arguments: 'The arguments of the call, as the model wrote them.',
+}
+
+/** The details dialog of `row`, a row with the call of a job that runs code
+ *  or a program. */
+export function jobCommandTexts(row: JobRow & { command: JobCommand }): JobCommandTexts {
+  const { kind, text } = row.command
+  return {
+    kind: 'command',
+    title: `Job ${row.number} · ${row.tool}`,
+    heading: kind.charAt(0).toUpperCase() + kind.slice(1),
+    text,
+    wrap: kind === 'command line',
+    note: COMMAND_NOTES[kind],
   }
 }
 

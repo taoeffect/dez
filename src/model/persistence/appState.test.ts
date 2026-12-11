@@ -457,6 +457,15 @@ describe('open jobs in app state', () => {
     expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...timed, startedAt: undefined }, { ...timed, id: 'j-efgh', number: 2, endedAt: undefined }, { ...timed, id: 'j-ijkl', number: 3, request: undefined }] } })
   })
 
+  it('keeps the command of a job, and drops only the command when it is bad', () => {
+    const command = { kind: 'code', text: 'const n = 2\nreturn n * 21' }
+    const withCommand = { ...job, command }
+    expect(parseOpenJobs({ conversation: { jobs: [withCommand] } })).toStrictEqual({ conversation: { jobs: [withCommand] } })
+
+    const parsed = parseOpenJobs({ conversation: { jobs: [{ ...job, command: { kind: 'shell', text: 'ls' } }, { ...job, id: 'j-efgh', number: 2, command: { ...command, text: 7 } }] } })
+    expect(parsed).toStrictEqual({ conversation: { jobs: [{ ...job, command: undefined }, { ...job, id: 'j-efgh', number: 2, command: undefined }] } })
+  })
+
   // An older Dez saved the status of an ended job, which no reader needs
   // any more.
   it('drops only a bad parameter value of a request, keeps a __proto__ parameter as a plain key, and drops the status of an older record', () => {

@@ -253,14 +253,14 @@ onUnmounted(() => {
 </style>
 
 <!-- The look of the dialogs over the whole window that this layout mounts:
-     the confirm prompt (ConfirmDialog.vue) and the request dialog of a job
+     the confirm prompt (ConfirmDialog.vue) and the details dialog of a job
      (JobRequestDialog.vue). Each dialog sets the width of its box. Not
      scoped, because a parent's scoped styles do not reach elements inside a
      child component. -->
 <style>
 /* Above Settings (100) and History (90), below the toasts (120). Of two
    open dialogs, the one later in the template above shows on top: the
-   confirm prompt over the job request dialog. */
+   confirm prompt over the job details dialog. */
 .dialog-overlay {
   position: fixed;
   inset: 0;
@@ -303,7 +303,7 @@ onUnmounted(() => {
 }
 
 /* The primary button (the confirm button of the prompt, Close of the job
-   request dialog): the text and background colors swapped, which reads
+   details dialog): the text and background colors swapped, which reads
    well in both themes. */
 .dialog-btn--primary {
   border-color: var(--color-text);

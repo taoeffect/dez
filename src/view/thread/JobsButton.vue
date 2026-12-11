@@ -9,7 +9,7 @@ import PickerHandles from '../model-selector/PickerHandles.vue'
 import { usePickerResize } from '../model-selector/pickerResize'
 import { useModelState } from '../modelState'
 import { showJobRequest } from './jobRequestDialog'
-import { CANCEL_ALL_JOBS_QUESTION, earlierJobsText, jobRequestTexts, jobRowTexts, jobsTagTexts, type JobChipTexts, type JobsWheelSegment } from './jobsLabel'
+import { CANCEL_ALL_JOBS_QUESTION, earlierJobsText, jobCommandTexts, jobRequestTexts, jobRowTexts, jobsTagTexts, popupJobOrder, type JobChipTexts, type JobsWheelSegment } from './jobsLabel'
 
 // `barRoom`: how many pixels the right end of the bottom bar can still
 // grow (AppLayout.vue); below 0 when the bar is too narrow already.
@@ -18,7 +18,8 @@ const props = withDefaults(defineProps<{ barRoom?: number }>(), { barRoom: Infin
 const { activeTabId, activeTabJobs, modelDisplayNames, settings } = useModelState()
 
 // The jobs of the batch of the tag (`JobRows`): the open ones, and the
-// ended ones, until the reply ends.
+// ended ones, until the reply ends. The array of the store, in the order of
+// the job numbers: the popup sorts a copy (`popupJobOrder`).
 const jobRows = computed(() => activeTabJobs.value.rows)
 const earlierJobs = computed(() => activeTabJobs.value.earlier)
 const earlierText = computed(() => earlierJobsText(earlierJobs.value))
@@ -86,7 +87,10 @@ const popupStyle = computed(() => ({ width: `${shownSize.value.width}px`, maxHei
 const now = ref(0)
 let ticker: ReturnType<typeof setInterval> | undefined
 
-const rows = computed(() => jobRows.value.map((row) => jobRowTexts(row, now.value, modelDisplayNames.value)))
+// The rows in the order of the popup (`popupJobOrder`): the ended jobs by
+// outcome as the parts of the tag, then the running jobs, each group by
+// start. A job that ends moves to the group of its outcome.
+const rows = computed(() => popupJobOrder(jobRows.value).map((row) => jobRowTexts(row, now.value, modelDisplayNames.value)))
 const anyOpen = computed(() => rows.value.some((row) => row.cancel !== null))
 const detailsColumn = computed(() => rows.value.some((row) => row.details !== null))
 
@@ -123,15 +127,20 @@ async function cancelAll(): Promise<void> {
   if (confirmed) sbp('dez.stream/cancelJobs', tabId, 'all')
 }
 
-// The request dialog of a `model_invoke` job, a layer over the whole
-// window: the popup stays open under it. The focus goes back where it
+// The details dialog of a job, a layer over the whole window: the request
+// of a `model_invoke` job, or the call text of a job that runs code or a
+// program. The popup stays open under it. The focus goes back where it
 // was: the editor after a click (the button keeps the focus where it is),
 // or the button.
-function showRequest(id: string): void {
+function showDetails(id: string): void {
   const row = jobRows.value.find((job) => job.id === id)
-  if (!row?.request) return
+  if (!row) return
+  const texts = row.request
+    ? jobRequestTexts({ ...row, request: row.request }, modelDisplayNames.value)
+    : row.command && jobCommandTexts({ ...row, command: row.command })
+  if (!texts) return
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  showJobRequest(jobRequestTexts({ ...row, request: row.request }, modelDisplayNames.value), opener)
+  showJobRequest(texts, opener)
 }
 
 // A rest of the pointer on a chip shows its asset next to the popup, in
@@ -259,7 +268,7 @@ onUnmounted(closePopup)
               :title="row.details.tooltip"
               :aria-label="row.details.label"
               @mousedown.prevent
-              @click="showRequest(row.id)"
+              @click="showDetails(row.id)"
             >
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="6" cy="6" r="5" />
@@ -547,6 +556,39 @@ onUnmounted(closePopup)
 .jobs-popup__status--running {
   color: var(--color-brand);
   opacity: 1;
+}
+
+/* The dots after "Running" count 0, 1, 2, 3, and start again, 500 ms
+   each. They are generated content, so the text of the status stays
+   `Running` (the e2e specs read it). `/ ''` hides them from screen readers
+   where WebKit knows that form; an older WebKit drops that line and keeps
+   the first. The dots keep their full width and a clip shows a part of
+   them, so nothing after the word moves. CSS and no timer: a timer would
+   draw every row again, as the 1 s ticker of the times does. Each dot is
+   a third of the width: the 4 steps of `jump-none` clip 3, 2, 1, and 0
+   thirds. */
+.jobs-popup__status--running::after {
+  content: '...';
+  content: '...' / '';
+  display: inline-block;
+  animation: jobs-running-dots 2s steps(4, jump-none) infinite;
+}
+
+@keyframes jobs-running-dots {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jobs-popup__status--running::after {
+    animation: none;
+    clip-path: none;
+  }
 }
 
 .jobs-popup__status--error {

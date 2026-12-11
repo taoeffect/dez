@@ -156,12 +156,13 @@ export class ScriptRunBridge {
     this.unlinkCallSignal = () => callSignal.removeEventListener('abort', stop)
     const handles = this.handleById
     // The jobs of the job, with one difference: a job keeps no id that
-    // stands for a handle. Its label names the handle, and its inputs (for
-    // a compaction, `JobInfo.inputs`) leave the asset out, as no text of
-    // the conversation holds it yet.
+    // stands for a handle. Its label and its command name the handle, and
+    // its inputs (for a compaction, `JobInfo.inputs`) leave the asset out,
+    // as no text of the conversation holds it yet.
     const callOptions = (options: JobOptions): JobOptions => ({
       ...options,
       ...(options.label !== undefined && { label: withHandles(options.label, handles) }),
+      ...(options.command && { command: { ...options.command, text: withHandles(options.command.text, handles) } }),
       inputs: (options.inputs ?? []).filter((id) => !handles.has(id)),
     })
     this.callJobs = {

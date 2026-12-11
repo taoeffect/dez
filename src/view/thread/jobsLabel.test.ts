@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelDisplayNames } from '../../model/providers/types'
 import { NO_ENDED_JOBS, type JobRow } from '../../model/tools/jobs'
-import { earlierJobsText, jobRequestTexts, jobRowTexts, jobsTagTexts, LEAST_WHEEL_PART } from './jobsLabel'
+import { earlierJobsText, jobCommandTexts, jobRequestTexts, jobRowTexts, jobsTagTexts, LEAST_WHEEL_PART, popupJobOrder } from './jobsLabel'
 
 const NAMES: ModelDisplayNames = {
   providers: new Map([['venice', 'Venice']]),
@@ -159,6 +159,63 @@ describe('a row of the jobs popup', () => {
     expect(chips.map(({ asset, kind, text }) => [asset, kind, text])).toStrictEqual([[assets[0], 'image', '@c'], [assets[1], 'image', 'image'], [assets[2], 'audio', 'audio'], [assets[3], 'video', '@e']])
     expect(chips[0].tooltip).toBe('An image of the reply, @c. Point to it to see it.')
     expect(chips[2].tooltip).toBe('An audio clip that the job made. The reply does not hold it yet. Point to it to see it.')
+  })
+})
+
+describe('the order of the jobs popup', () => {
+  it('puts the done, failed, cancelled, and running jobs in that order, each group by start, then by number, and leaves its input as it was', () => {
+    const rows = [
+      job({ id: 'run-late', number: 1, startedAt: 300 }),
+      job({ id: 'stopped', number: 2, startedAt: 100, endedAt: 900, status: 'stopped' }),
+      job({ id: 'done-late', number: 3, startedAt: 200, endedAt: 400, status: 'finished', read: true }),
+      job({ id: 'timed-out', number: 4, startedAt: 50, endedAt: 500, status: 'timed out' }),
+      job({ id: 'run-early', number: 5, startedAt: 100 }),
+      job({ id: 'done-tie-b', number: 7, startedAt: 150, endedAt: 600, status: 'finished' }),
+      job({ id: 'done-tie-a', number: 6, startedAt: 150, endedAt: 700, status: 'finished' }),
+      job({ id: 'failed', number: 8, startedAt: 10, endedAt: 20, status: 'failed' }),
+      job({ id: 'cancelled', number: 9, startedAt: 50, endedAt: 60, status: 'cancelled' }),
+    ]
+    const input = [...rows]
+    expect(popupJobOrder(rows).map(({ id }) => id)).toStrictEqual(['done-tie-a', 'done-tie-b', 'done-late', 'failed', 'timed-out', 'cancelled', 'stopped', 'run-early', 'run-late'])
+    expect(rows).toStrictEqual(input)
+  })
+})
+
+describe('the details dialog of a job that runs code or a program', () => {
+  const code = 'const frames = []\nfor (let n = 0; n < 10; n++) {\n\tframes.push(n)\n}\nreturn frames'
+  const evalJob = job({ tool: 'js_eval', number: 3, label: 'const frames = [] for (let n = 0; …', command: { kind: 'code', text: code } })
+  const ffmpegJob = job({ command: { kind: 'command line', text: 'ffmpeg -i @a -vf scale=640:-2 /work/out.mp4' } })
+  const invokeJob = job({ tool: 'apps', number: 5, command: { kind: 'arguments', text: '{\n  "name": "notes"\n}' } })
+
+  it('gives the row a details button that names the kind of its call, and none to a job with no request and no call text', () => {
+    expect(jobRowTexts(evalJob, 0, NAMES).details).toStrictEqual({ label: 'Show the code of job 3', tooltip: 'Show the code' })
+    expect(jobRowTexts(ffmpegJob, 0, NAMES).details).toStrictEqual({ label: 'Show the command line of job 2', tooltip: 'Show the command line' })
+    expect(jobRowTexts(invokeJob, 0, NAMES).details).toStrictEqual({ label: 'Show the arguments of job 5', tooltip: 'Show the arguments' })
+    expect(jobRowTexts(job({ label: 'join_clips @a @b' }), 0, NAMES).details).toBeNull()
+  })
+
+  it('shows the whole text of the call under the heading of its kind; only a command line wraps', () => {
+    expect(jobCommandTexts({ ...evalJob, command: evalJob.command! })).toStrictEqual({
+      kind: 'command',
+      title: 'Job 3 · js_eval',
+      heading: 'Code',
+      text: code,
+      wrap: false,
+      note: 'The code of the call, as the model wrote it.',
+    })
+    expect(jobCommandTexts({ ...ffmpegJob, command: ffmpegJob.command! })).toMatchObject({
+      title: 'Job 2 · video',
+      heading: 'Command line',
+      text: 'ffmpeg -i @a -vf scale=640:-2 /work/out.mp4',
+      wrap: true,
+      note: 'The command line of the call, as the model wrote it. ffmpeg got a copy of each input in place of its @ name or its /work path.',
+    })
+    expect(jobCommandTexts({ ...invokeJob, command: invokeJob.command! })).toMatchObject({
+      heading: 'Arguments',
+      text: '{\n  "name": "notes"\n}',
+      wrap: false,
+      note: 'The arguments of the call, as the model wrote them.',
+    })
   })
 })
 
