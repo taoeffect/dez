@@ -550,11 +550,21 @@ describe('readCompactionAnswer of blocks', () => {
     expect(blocksOf('u3 replaces a part of u1:', 'to: fur', 'from: red')).toStrictEqual([block('replace', 3, 1, 'red', 'fur')])
   })
 
-  it('starts a second block with the same header at a second from line, and gives a to line to the last block with no to', () => {
+  it('starts a second block with the same header at a second from line, and gives a to line to the block of the newest from line', () => {
     expect(blocksOf('u3 replaces a part of u1:', 'from: red', 'to: fur', 'from: long', 'to: tail', 'from: blue')).toStrictEqual([
       block('replace', 3, 1, 'red', 'fur'),
       block('replace', 3, 1, 'long', 'tail'),
       block('replace', 3, 1, 'blue'),
+    ])
+  })
+
+  // The grouped form of two parts. The second to line must not go back to
+  // the first block: that block would then take the words between the two
+  // parts.
+  it('gives a to line to no block before the newest from line', () => {
+    expect(blocksOf('u7 replaces a part of u1:', 'from: alpha one', 'from: gamma three', 'to: beta two', 'to: delta four')).toStrictEqual([
+      block('replace', 7, 1, 'alpha one'),
+      block('replace', 7, 1, 'gamma three', 'beta two'),
     ])
   })
 

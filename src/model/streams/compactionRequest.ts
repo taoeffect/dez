@@ -213,7 +213,7 @@ function blocksText(tools: boolean): string {
   const forms = ['u7 replaces a part of u1:', 'from: <the first words of the old part>', 'to: <the last words of the old part>', '', 'newest replaces u4']
   if (tools) forms.push('', 'cut a part of u2:', 'from: <the first words>', 'to: <the last words>')
   const rules = [
-    '- "u7 replaces a part of u1": the words of u1 from the "from" words to the "to" words, both in, leave u1, and a mark of Dez that names u7 takes their place. With no "to" line, the part is the "from" words alone. You can write two or more "from" lines (each with its "to" line) under one header.',
+    '- "u7 replaces a part of u1": the words of u1 from the "from" words to the "to" words, both in, leave u1, and a mark of Dez that names u7 takes their place. With no "to" line, the part is the "from" words alone. You can write two or more "from" lines under one header: each "to" line belongs to the "from" line before it.',
     '- "newest replaces u4": the newest message replaces all that still counts of u4, and u4 leaves the notes. Name the newest message "newest" in a block.',
     ...(tools ? ['- "cut a part of u2": words of a kept message that the work no longer needs leave it. They stay in the saved text, where you can read them later.'] : []),
     '- Copy the words of the message exactly, each value on one line: write a line break as a space. Give enough words that Dez finds them only once in the message. End a part before an image, a clip, a font, or an app, and take a mark of Dez ("[Dez: …]") whole or not at all.',
@@ -426,8 +426,9 @@ function withoutFence(text: string): string {
  *  - A `from` or `to` line belongs to the block header before it
  *    (`blockHeader`), up to the next header, message line, or heading. A
  *    second `from` line starts a second block with the same header; a `to`
- *    line goes to the last block of its header that has no `to`. Any other
- *    `from` or `to` line, and one with no value, is left out.
+ *    line goes to the last block of its header, when that block has no
+ *    `to`. Any other `from` or `to` line, and one with no value, is left
+ *    out.
  *  - An asset line counts only under the assets heading. A line of other
  *    text right after an asset line goes on with the sentence of that
  *    line, up to the next blank line.
@@ -442,15 +443,16 @@ export function readCompactionAnswer(text: string): CompactionAnswer {
   let part: AnswerPart = 'requirements'
   // The asset whose sentence the next line can go on with.
   let open: AnswerAsset | null = null
-  // The blocks of the block header that the next `from` or `to` line
-  // belongs to.
-  let header: AnswerBlock[] = []
+  // The last block of the block header that the next `from` or `to` line
+  // belongs to: the block that the header started, or the block of its
+  // newest `from` line. Null with no header.
+  let lastBlock: AnswerBlock | null = null
   for (const line of withoutFence(stripLiveSentinels(text).replace(/\r\n?/g, '\n')).split('\n')) {
     const heading = headingPart(line)
     if (heading !== null) {
       part = heading
       open = null
-      header = []
+      lastBlock = null
       continue
     }
     if (part === 'requirements') {
@@ -462,29 +464,30 @@ export function readCompactionAnswer(text: string): CompactionAnswer {
       if (match) {
         const number = Number(match[1])
         if (!messages.has(number)) messages.set(number, { number, decision: match[2].toLowerCase() as MessageDecision })
-        header = []
+        lastBlock = null
         continue
       }
       const started = blockHeader(line)
       if (started !== null) {
         blocks.push(started)
-        header = [started]
+        lastBlock = started
         continue
       }
       const key = blockKey(line)
-      if (key === null || key.value === '' || header.length === 0) continue
+      if (key === null || key.value === '' || lastBlock === null) continue
       if (key.key === 'to') {
-        const block = header.findLast((candidate) => candidate.to === null)
-        if (block !== undefined) block.to = key.value
+        // Only the last block takes a `to`. A `to` line never goes back
+        // over a later `from` line to an earlier block: that block would
+        // then also take the words between the two parts, which the model
+        // kept.
+        if (lastBlock.to === null) lastBlock.to = key.value
         continue
       }
-      let block = header[header.length - 1]
-      if (block.from !== null) {
-        block = { ...block, from: null, to: null }
-        blocks.push(block)
-        header.push(block)
+      if (lastBlock.from !== null) {
+        lastBlock = { ...lastBlock, from: null, to: null }
+        blocks.push(lastBlock)
       }
-      block.from = key.value
+      lastBlock.from = key.value
       continue
     }
     const match = ASSET_LINE.exec(line)
