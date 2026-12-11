@@ -99,9 +99,12 @@ export function jobsTagTexts(rows: readonly JobRow[], earlier: EndedJobCounts): 
     running > 0 && `${running} running`,
     waiting > 0 && `${waiting} waiting for a reply`,
   ].filter(Boolean)
+  // A cancelled job has no result, and a cancel of the user can drop a
+  // result that no reply got (`discard`, controller/jobs.ts).
+  const noOpenJob = ended.cancelled > 0 ? 'No job is open.' : 'No job is open: a reply got each result.'
   const open = openParts.length > 0
     ? `Open jobs of this tab: ${openParts.join(', ')}.\nClick to see them, or to cancel them.`
-    : 'No job is open: a reply got each result.\nClick to see the jobs.'
+    : `${noOpenJob}\nClick to see the jobs.`
   return {
     text: parts.map(({ text }) => text).join(' · '),
     parts,

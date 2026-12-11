@@ -59,7 +59,8 @@ describe('the jobs tag', () => {
     expect(tag.segments).toStrictEqual([{ outcome: 'done', start: 0, fraction: 0.5 }, { outcome: 'cancelled', start: 0.5, fraction: 0.5 }])
     expect(jobsTagTexts([failed], NO_ENDED_JOBS)).toMatchObject({ text: '1 failed', segments: [{ outcome: 'failed', start: 0, fraction: 1 }] })
     expect(jobsTagTexts([waiting], { done: 4, failed: 0, cancelled: 0 }).tooltip).toMatch(/^5 of 5 jobs done\.\nOpen jobs of this tab: 1 waiting for a reply\.\n/)
-    expect(jobsTagTexts([read, cancelled], NO_ENDED_JOBS).tooltip).toBe('1 of 2 jobs done, 1 cancelled.\nNo job is open: a reply got each result.\nClick to see the jobs.')
+    expect(jobsTagTexts([read, cancelled], NO_ENDED_JOBS).tooltip).toBe('1 of 2 jobs done, 1 cancelled.\nNo job is open.\nClick to see the jobs.')
+    expect(jobsTagTexts([read, failed], NO_ENDED_JOBS).tooltip).toBe('1 of 2 jobs done, 1 failed.\nNo job is open: a reply got each result.\nClick to see the jobs.')
     expect(jobsTagTexts([running], NO_ENDED_JOBS).tooltip).toMatch(/^0 of 1 job done\./)
   })
 
