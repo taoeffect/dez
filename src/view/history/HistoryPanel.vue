@@ -122,10 +122,13 @@ function formatDate(ms: number): string {
 
 // The tooltip of the mark of a compacted conversation. A compaction can
 // leave a long conversation with one message, so the row must tell where
-// the rest went.
+// the rest went. It tells the rule of `messageCount` (summaries.ts): the
+// notes of Dez 0.61.0 also give the number of the messages of the user
+// that they left out, which counts. It names no saved history: a
+// compaction of Dez 0.61.0, or one whose save failed, has none.
 function compactedTitle(count: number): string {
   const times = count === 1 ? 'once' : countOf(count, 'time')
-  return `Dez compacted this conversation ${times}: notes of the work took the place of its earlier messages and replies. The message count counts the messages kept in the conversation, not the earlier turns in its conversation history.`
+  return `Dez compacted this conversation ${times}: notes of the work took the place of its earlier messages and replies. Of those, the message count includes only the messages of yours that the notes quote or count.`
 }
 
 // The editor shows the opened conversation, so it gets the focus, also
