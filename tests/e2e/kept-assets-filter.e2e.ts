@@ -98,13 +98,15 @@ describe('the filters of the kept assets of a compaction', () => {
   let block: string
 
   // Seeds and opens the conversation `id`: the compaction section with the
-  // block of the eight kept assets, and a message with two mentions.
+  // block of the eight kept assets, and a message with two mentions. Gives
+  // the sections as the thread shows them.
   async function openKept (id: string): Promise<ThreadSection[]> {
-    await openSeededConversation(browser, setup.app.home, id, [
-      { role: 'agent', text: block, model: { providerId: PROVIDER.id, modelId: PROVIDER.modelId } },
-      { role: 'user', text: MENTIONS_TEXT },
-    ])
-    return [{ role: 'agent', text: block }, { role: 'user', text: MENTIONS_TEXT }]
+    const sections = [
+      { role: 'agent' as const, text: block, model: { providerId: PROVIDER.id, modelId: PROVIDER.modelId } },
+      { role: 'user' as const, text: MENTIONS_TEXT },
+    ]
+    await openSeededConversation(browser, setup.app.home, id, sections)
+    return sections.map(({ role, text }) => ({ role, text }))
   }
 
   // Opens the assets chip, and waits until its list shows every kept
