@@ -1095,10 +1095,10 @@ describe('dez.model/tabs/compact', () => {
     expect(tabNow(tab.id).sections).toStrictEqual([...compacted(), after])
   })
 
-  // The notes hold each prompt pill of the first message as its body, with
-  // no name: a title from the notes would change at the compaction. The
-  // user cannot edit the notes, so the title stays, also after a later
-  // message.
+  // The notes hold only the newest message of the user, and each prompt
+  // pill of a message as its body, with no name: a title from the notes
+  // would change at the compaction. The user cannot edit the notes, so the
+  // title stays, also after a later message.
   it.each([
     { holds: 'text and a prompt pill', start: 'Please do this: ', body: 'Review the code for faults.', title: 'Please do this:' },
     { holds: 'only a prompt pill', start: '', body: 'Review the code for faults.', title: '[Review] Review the code for f…' },

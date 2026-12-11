@@ -50,8 +50,8 @@ export function compactionThreshold(contextWindow: number): number {
 
 // The share of the compaction threshold by which a conversation must grow
 // after a compaction before its size makes the next one due. What a
-// compaction leaves (the system prompt, the tools, the notes, and the
-// messages of the user that they keep, word for word) can be near the
+// compaction leaves (the system prompt, the tools, and the notes, with the
+// last message pair that they keep word for word) can be near the
 // threshold by itself, and the next compaction takes little out of that:
 // with no such growth, each request of that conversation would compact it
 // again.

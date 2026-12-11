@@ -441,12 +441,15 @@ function createDefaultTab(): Tab {
 // message never names the tab.
 //
 // A tab whose first section is a compaction section keeps `current`, the
-// title that it has. The first message is in the notes, where the user
-// cannot edit it, or, in an older layout, in a user section right after
-// it; a block can also hold no message part at all. A title from the notes
-// would not be the title from before: a message part holds the body of
-// each prompt pill as plain text, with no pill name, so the `[<name>]` of
-// a leading pill would be lost.
+// title that it has. The notes hold only the newest message of the user,
+// where the user cannot edit it, so the first message is most often gone
+// from the conversation (the notes of an older Dez also hold the first
+// one, and the oldest layout has it in a user section right after the
+// compaction section); a block can also hold no message part at all. And
+// when the notes do hold the first message, a title from them would not
+// be the title from before: a message part holds the body of each prompt
+// pill as plain text, with no pill name, so the `[<name>]` of a leading
+// pill would be lost.
 function tabTitle(sections: Section[], current: string): string {
   if (sections.length > 0 && sectionCompactionBlock(sections[0]) !== null) return current
   const firstMessage = sections.find((section) => section.role === 'user' && !sectionIsEmpty(section))

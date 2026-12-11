@@ -67,11 +67,12 @@ import type { ContentNode, Role, Section } from './types'
 //   - `linked`: the linked paths (linkedFiles.ts) that the user gave and
 //     that the notes name, as a JSON list of strings. A linked path counts
 //     in the block only when this list holds it (`linkedRuleParts`): the
-//     compaction moves the messages of the user into the block, and their
-//     linked files must still count there. A model cannot write the tag,
-//     so it cannot add a path. Absent when there is none; a value that is
-//     no list of strings reads as none. The text after the block is text
-//     of a model: no linked path counts there.
+//     compaction moves the newest message of the user, and the references
+//     of the assets that stay, into the block, and their linked files must
+//     still count there. A model cannot write the tag, so it cannot add a
+//     path. Absent when there is none; a value that is no list of strings
+//     reads as none. The text after the block is text of a model: no
+//     linked path counts there.
 // - The role of the first section follows its text: `agent` when it starts
 //   with a valid tag, else `user`, as the first section of every other
 //   conversation (`firstSectionRole`, `contentCompactionBlock`). So a user

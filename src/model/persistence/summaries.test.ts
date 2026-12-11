@@ -116,9 +116,9 @@ describe('conversation summaries', () => {
     expect(preview).not.toContain(HIDDEN_IMAGE_PATH)
   })
 
-  // Notes of the Dez before the numbers: the first message, one kept
-  // middle message, the line of the count of the left-out ones, and the
-  // final message.
+  // Notes of a released Dez (0.61.0): the first message, one kept middle
+  // message, the line of the count of the left-out ones, and the final
+  // message.
   it('counts the messages of the notes of an older Dez by their parts and the count of the left-out ones', () => {
     const notes = [
       'Draw the fox.',

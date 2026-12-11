@@ -12,11 +12,12 @@ import { findMediaTags, isLinkedMediaPath } from './mediaTags'
 // A linked path counts only where the user put it (`LinkedPathRule` in
 // images.ts, `sectionClipSource` in mediaTags.ts): in a user section, and
 // in a compaction block whose tag lists it, as a compaction moves the
-// messages of the user into its notes (compaction.ts). A model must not
-// choose a file of this computer that Dez then reads. Dez never deletes a
-// linked file; its trash removes only the reference or the tag. Providers
-// get no linked path (`withoutStoredFilePaths`, storedFilePaths.ts), and
-// Delete Unreferenced Files lists only the files that Dez stores.
+// newest message of the user, and the references of the assets that stay,
+// into its notes (compaction.ts). A model must not choose a file of this
+// computer that Dez then reads. Dez never deletes a linked file; its trash
+// removes only the reference or the tag. Providers get no linked path
+// (`withoutStoredFilePaths`, storedFilePaths.ts), and Delete Unreferenced
+// Files lists only the files that Dez stores.
 
 /** True when the absolute path `path` is the folder `folder` or a path in
  *  it. Both must be canonical (`dez.native/canonicalPath`), as a link or a

@@ -65,8 +65,9 @@ describe('compactionReason', () => {
     ]).toStrictEqual(['tokens', 'images', 'bytes', 'pictureTokens'])
   })
 
-  // The images of the kept messages of the user stay in the compaction
-  // message, so a second compaction would make no room for pictures.
+  // The images that the newest message of the user names with an `@id`
+  // mention stay in the compaction message, so a second compaction would
+  // make no room for pictures.
   it.each<[CompactionReason, keyof PictureBudget]>([
     ['images', 'pictures'],
     ['bytes', 'bytes'],

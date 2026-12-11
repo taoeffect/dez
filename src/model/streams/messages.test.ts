@@ -1452,14 +1452,15 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
     expect(mediaRequestInput('imageEdit', newestUserMessage, tab)).toStrictEqual({ prompt: 'Like ![id=a](image)?', images: [IMAGE], imagesLeftOut: 0, ...NO_CLIPS })
   })
 
-  // The form of a compaction that moves the messages of the user that the
-  // work needs into its notes, as message parts (`notesMessages`). A
-  // request sends each part in a code fence.
+  // The notes hold messages of the user as message parts
+  // (`notesMessages`): the newest one, and the notes of Dez 0.61.0 also
+  // the first one and the middle ones that the work needed. A request
+  // sends each part in a code fence.
   describe('with the messages of the user in the notes', () => {
     const FENCE = '```'
-    // The notes of a compaction: the requirements `requirements`, then the
-    // messages of the user: `first`, each of `middle`, and `final` (null
-    // when the first message is the final one).
+    // The notes of a compaction of Dez 0.61.0: the requirements
+    // `requirements`, then the messages of the user: `first`, each of
+    // `middle`, and `final` (null when the first message is the final one).
     const notesText = (requirements: string, first: string, final: string | null, middle: string[] = []) => [
       `## Requirements and decisions\n\n${requirements}`,
       '## User messages',

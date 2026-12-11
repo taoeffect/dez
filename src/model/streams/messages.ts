@@ -92,12 +92,13 @@ export function imageOptionsOf(model: Pick<ModelInfo, 'id' | 'imageInput' | 'ima
 // first. So the compaction block goes as a `user` message, the compaction
 // message (`addCompactionNotes`), and the text after the block goes as the
 // agent messages of the reply that ran the compaction, with its thinking.
-// The notes hold the messages of the user that the work needs in message
-// parts (chat/compactionNotes.ts): each part goes as a text of the user
-// (`addUserText`), with the images of its references, in a code fence. In
-// a conversation that an older Dez compacted, the user sections right
-// after the compaction section, up to the first later agent section, held
-// these messages: they go in the same message, each one after its label.
+// The notes hold the newest message of the user in a message part
+// (chat/compactionNotes.ts), and the notes of an older Dez also hold
+// earlier ones: each part goes as a text of the user (`addUserText`), with
+// the images of its references, in a code fence. In the oldest layout,
+// the user sections right after the compaction section, up to the first
+// later agent section, held the kept messages of the user: they go in the
+// same message, each one after its label.
 // The message carries the pictures of the tag too. The compaction took
 // every other image out of the conversation, so these are the ones that
 // the model must still see. An image reference with the kept mark of a

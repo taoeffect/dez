@@ -45,9 +45,9 @@ const NEAR_PICTURE_LIMIT = 0.9
  *    limit rounds to the limit itself.
  *  - `kept`, what the images and the pictures cost right after the newest
  *    compaction of the reply (nothing before its first one). A compaction
- *    cannot take out the images that the messages of the user name with
- *    an `@id` mention, so with no newer picture it would make no room. It
- *    also covers a model that takes no image, whose limit is 0. */
+ *    cannot take out the images that the newest message of the user names
+ *    with an `@id` mention, so with no newer picture it would make no
+ *    room. It also covers a model that takes no image, whose limit is 0. */
 export function compactionReason({ contextTokens, dueSize, limits, leaves, spent, kept }: {
   contextTokens: number
   dueSize: number
