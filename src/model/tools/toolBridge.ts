@@ -131,8 +131,10 @@ const HANDLE_MENTION = mentionRegExp(HANDLE_SOURCE)
 // becomes the id (`&1` → `d`, `@&1` → `@d`), and each handle mention in a
 // longer text becomes the mention of the id (`@&1` → `@d`). `ids` are the
 // ids that stand for the handles, in the order of the handles. A handle
-// of no asset stays, and goes into `unknown`.
-function withHandleIds(text: string, ids: readonly string[], unknown: Set<string>): string {
+// of no asset stays, and goes into `unknown`. A whole handle with no `@`
+// goes into `values`, by its id: the id is no mention, so `withHandles`
+// cannot find it again.
+function withHandleIds(text: string, ids: readonly string[], unknown: Set<string>, values: Map<string, string>): string {
   const idOf = (handle: string): string | undefined => {
     const id = ids[Number(handle.slice(1)) - 1]
     if (id === undefined) unknown.add(handle)
@@ -140,8 +142,11 @@ function withHandleIds(text: string, ids: readonly string[], unknown: Set<string
   }
   const whole = WHOLE_HANDLE.exec(text.trim())
   if (whole) {
-    const id = idOf(whole[2])
-    return id === undefined ? text : `${whole[1]}${id}`
+    const [, at, handle] = whole
+    const id = idOf(handle)
+    if (id === undefined) return text
+    if (at === '') values.set(id, handle)
+    return `${at}${id}`
   }
   return text.replace(HANDLE_MENTION, (match, before: string, handle: string) => {
     const id = idOf(handle)
@@ -241,9 +246,12 @@ export interface BridgedToolCall {
 }
 
 /** What a call line asks for: a call to run, or the text of the error
- *  that the code gets, which tells the model how to fix its code. */
+ *  that the code gets, which tells the model how to fix its code.
+ *  `handleValues` are the ids that the arguments of the call got for a
+ *  handle that was a whole value with no `@` (`&1` → `d`), each with its
+ *  handle; absent when the call gave none. */
 export type BridgedCallCheck =
-  | { ok: true, call: BridgedToolCall }
+  | { ok: true, call: BridgedToolCall, handleValues?: ReadonlyMap<string, string> }
   | { ok: false, error: string }
 
 /** The tool call that the call line `line` of a run asks for, by the
@@ -274,7 +282,8 @@ export type BridgedCallCheck =
  *  the earlier calls of the run made (`assetHandle`), in the order of the
  *  handles. Each text of the arguments then gets the id of each handle in
  *  it (`withHandleIds`), and a call that names a handle of no asset is
- *  refused. */
+ *  refused. The check tells the ids of the handles that were whole values
+ *  (`BridgedCallCheck.handleValues`). */
 export function bridgedToolCall(line: Pick<JsEvalCallLine, 'selector' | 'arguments'>, number: number, folders: RunFolderForms, rules: BridgeRules, handleIds: readonly string[]): BridgedCallCheck {
   const refused = (error: string): BridgedCallCheck => ({ ok: false, error })
   if (number > rules.maxCalls) return refused(rules.overLimitText)
@@ -300,11 +309,12 @@ export function bridgedToolCall(line: Pick<JsEvalCallLine, 'selector' | 'argumen
     return refused(`The second argument of \`dez.sbp\` must be an object, as in ${toolCallForm(definition.name)}. Leave it out for a call with no arguments.`)
   }
   const unknownHandles = new Set<string>()
-  const forCall = (text: string) => withHandleIds(forModel(text), handleIds, unknownHandles)
+  const handleValues = new Map<string, string>()
+  const forCall = (text: string) => withHandleIds(forModel(text), handleIds, unknownHandles, handleValues)
   const values = mapJsonStrings(given, forCall) as Record<string, unknown>
   const call = (checked: BridgedToolCall): BridgedCallCheck => (unknownHandles.size > 0
     ? refused(unknownHandlesText(unknownHandles, handleIds.length))
-    : { ok: true, call: checked })
+    : { ok: true, call: checked, ...(handleValues.size > 0 && { handleValues }) })
 
   if (subcommand === undefined) {
     const parameters: unknown = (given as Record<string, unknown>).parameters

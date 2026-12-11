@@ -7,10 +7,11 @@ import { newMediaIds } from '../model/chat/mediaIds'
 import { MEDIA_JOB_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from '../model/chat/mediaTags'
 import type { ModelRef, Section } from '../model/chat/types'
 import { NO_CALL_PICTURE_BUDGET } from '../model/streams/pictureBudget'
-import { isOpenJob } from '../model/tools/jobs'
+import { isOpenJob, type JobCommand } from '../model/tools/jobs'
 import { jsEvalAnswerLine, type JsEvalCallLine, type RunFolderForms } from '../model/tools/jsEval'
 import { assetHandle, bridgedToolCall, shownSelector, UNEXPECTED_BRIDGE_ERROR_TEXT, withHandles, type BridgeRules } from '../model/tools/toolBridge'
 import type { ToolRunResult } from '../model/tools/types'
+import { mapJsonStrings } from '../utils/json'
 import type { JobOptions, MadeAsset, ToolJobs } from './jobs'
 import type { ProgramInputWriter } from './programRuns'
 import { discardShownPictures } from './shownPictures'
@@ -134,8 +135,6 @@ export class ScriptRunBridge {
   private readonly handleById = new Map<string, string>()
   // The text of each made asset, with its id (`madeAssetMarkup`).
   private readonly madeTexts: string[] = []
-  // The jobs that a call sees (`ToolRunContext.jobs`).
-  private readonly callJobs: ToolJobs
   // One entry for each call line up to the limit of a run, in the order of
   // the lines, when the run keeps a list (`ScriptRunTools.onCalls`). An
   // entry starts as a call that the end of the run cut, and its call fills
@@ -149,36 +148,10 @@ export class ScriptRunBridge {
     callSignal: AbortSignal,
     private readonly rules: BridgeRules,
   ) {
-    const { jobs } = tools
     const stop = () => this.stop.abort(callSignal.reason)
     if (callSignal.aborted) stop()
     else callSignal.addEventListener('abort', stop, { once: true })
     this.unlinkCallSignal = () => callSignal.removeEventListener('abort', stop)
-    const handles = this.handleById
-    // The jobs of the job, with one difference: a job keeps no id that
-    // stands for a handle. Its label and its command name the handle, and
-    // its inputs (for a compaction, `JobInfo.inputs`) leave the asset out,
-    // as no text of the conversation holds it yet.
-    const callOptions = (options: JobOptions): JobOptions => ({
-      ...options,
-      ...(options.label !== undefined && { label: withHandles(options.label, handles) }),
-      ...(options.command && { command: { ...options.command, text: withHandles(options.command.text, handles) } }),
-      inputs: (options.inputs ?? []).filter((id) => !handles.has(id)),
-    })
-    this.callJobs = {
-      start: (tool, work, options) => jobs.start(tool, work, callOptions(options)),
-      startWithWait: (tool, work, options, waitMs, write) => jobs.startWithWait(tool, work, callOptions(options), waitMs, write),
-      get running() {
-        return jobs.running
-      },
-      get ready() {
-        return jobs.ready
-      },
-      wait: (signal, options) => jobs.wait(signal, options),
-      list: () => jobs.list(),
-      cancel: (ids) => jobs.cancel(ids),
-      takeUserCancels: (ids) => jobs.takeUserCancels(ids),
-    }
   }
 
   /** Takes the call line `line` of the run: runs its call after the calls
@@ -262,7 +235,7 @@ export class ScriptRunBridge {
     }
     if (this.ended) return null
     if (!check.ok) return { text: check.error, isError: true }
-    const result = await sbp('dez.controller/tools/run', check.call, this.stop.signal, this.callContext(check.call.name)) as ToolRunResult
+    const result = await sbp('dez.controller/tools/run', check.call, this.stop.signal, this.callContext(check.call.name, check.handleValues)) as ToolRunResult
     // A call has no picture budget, so no tool shows a picture; a copy that
     // comes anyway goes.
     if (result.pictures) void discardShownPictures(result.pictures)
@@ -308,6 +281,50 @@ export class ScriptRunBridge {
     return id
   }
 
+  // The jobs that a call sees (`ToolRunContext.jobs`): the jobs of the job,
+  // with one difference: a job keeps no id that stands for a handle. Its
+  // label and its command name the handle, and its inputs (for a
+  // compaction, `JobInfo.inputs`) leave the asset out, as no text of the
+  // conversation holds it yet. A mention of the id gets the handle back in
+  // any text (`withHandles`). A handle that the call gave as a whole value
+  // became the bare id (`handleValues`, `bridgedToolCall`): only the
+  // `arguments` command keeps the strings of the call apart, so there each
+  // string that is such an id gets the handle back, as the bridge mapped
+  // the strings one by one. Only the ids of this call: a string of another
+  // call can have the letters of an id and no handle (`"key": "d"`).
+  private callJobs(handleValues: ReadonlyMap<string, string> | undefined): ToolJobs {
+    const { jobs } = this.tools
+    const handles = this.handleById
+    const stringWithHandles = (text: string) => handleValues?.get(text) ?? withHandles(text, handles)
+    const commandWithHandles = ({ kind, text }: JobCommand): JobCommand => ({
+      kind,
+      // The JSON form of the arguments of a command (`invokeCommand`).
+      text: kind === 'arguments'
+        ? JSON.stringify(mapJsonStrings(JSON.parse(text), stringWithHandles), null, 2)
+        : withHandles(text, handles),
+    })
+    const callOptions = (options: JobOptions): JobOptions => ({
+      ...options,
+      ...(options.label !== undefined && { label: withHandles(options.label, handles) }),
+      ...(options.command && { command: commandWithHandles(options.command) }),
+      inputs: (options.inputs ?? []).filter((id) => !handles.has(id)),
+    })
+    return {
+      start: (tool, work, options) => jobs.start(tool, work, callOptions(options)),
+      startWithWait: (tool, work, options, waitMs, write) => jobs.startWithWait(tool, work, callOptions(options), waitMs, write),
+      get running() {
+        return jobs.running
+      },
+      get ready() {
+        return jobs.ready
+      },
+      wait: (signal, options) => jobs.wait(signal, options),
+      list: () => jobs.list(),
+      cancel: (ids) => jobs.cancel(ids),
+      takeUserCancels: (ids) => jobs.takeUserCancels(ids),
+    }
+  }
+
   // The sections of a call: those of the tab, then one with the assets
   // that the earlier calls of the run made.
   private sections(): Section[] {
@@ -317,17 +334,18 @@ export class ScriptRunBridge {
 
   // The context of a bridged call of the tool `tool`: the tab, the
   // conversation, and the model of the call that started the job, with
-  // the sections of the run (`sections`), the jobs of the job, and the
-  // writers of the job (`keep`). It shows no app and no picture: the job
-  // has no reply to show them in, and the result of a job has no picture.
-  private callContext(tool: string): ToolRunContext {
+  // the sections of the run (`sections`), the jobs of the job with the
+  // handles of the call (`callJobs`, `handleValues`), and the writers of
+  // the job (`keep`). It shows no app and no picture: the job has no reply
+  // to show them in, and the result of a job has no picture.
+  private callContext(tool: string, handleValues: ReadonlyMap<string, string> | undefined): ToolRunContext {
     const { context } = this.tools
     return {
       tabId: context.tabId,
       conversationId: context.conversationId,
       model: context.model,
       sections: () => this.sections(),
-      jobs: this.callJobs,
+      jobs: this.callJobs(handleValues),
       takesAssets: () => !this.ended,
       writeImage: (path, options) => this.keep({ kind: 'image', path }, tool, options),
       writeClip: (clip, options) => this.keep({ kind: 'clip', clip, ...(options?.jobId !== undefined && { jobId: options.jobId }) }, tool, options),
