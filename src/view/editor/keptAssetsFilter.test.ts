@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest'
+import type { MediaTagKind } from '../../model/chat/mediaTags'
+import type { ModelFacts } from '../modelLabel'
+import { NO_FILTER, NO_MODEL, filterWithKind, isFiltering, keptAssetShown, kindOptions, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
+import type { PanelAsset } from './toolCalls'
+
+const AUDIO = '/home/u/.config/dez/assets/generated/audio'
+const VIDEO = '/home/u/.config/dez/assets/generated/video'
+const TEMP = '/home/u/.cache/dez/media'
+const LINKED = '/home/u/Music/song.wav'
+
+function model(key: string, name: string, providerName: string | null = 'Studio'): ModelFacts {
+  return { key, name, tooltipName: key.slice(key.indexOf('/') + 1), providerName }
+}
+
+const PAINT = model('studio/paint', 'Paint Pro')
+const VOICE = model('studio/voice', 'Voice')
+
+function image(id: string | null, made: ModelFacts | null = null): PanelAsset {
+  return { kind: 'image', path: `/home/u/.config/dez/assets/images/${id ?? 'plain'}.png`, id, linked: false, model: made, earlierJob: null }
+}
+
+function clip(kind: MediaTagKind, id: string, src: string | null, { linkedSrc = false, made = null }: { linkedSrc?: boolean, made?: ModelFacts | null } = {}): PanelAsset {
+  return { kind: 'clip', tag: { kind, id, type: `${kind}/x`, src, url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] }, linkedSrc, model: made }
+}
+
+function font(id: string, name: string | null): PanelAsset {
+  return { kind: 'font', tag: { id, type: 'font/ttf', src: `/home/u/.config/dez/assets/fonts/${id}.ttf`, name, other: [] } }
+}
+
+/** The ids of the assets of `assets` that the filter `filter` shows. */
+function shownIds(assets: readonly PanelAsset[], filter: Partial<KeptAssetsFilter>, lengths: ClipLengths = new Map()): Array<string | null> {
+  return assets.filter((asset) => keptAssetShown(asset, { ...NO_FILTER, ...filter }, lengths)).map((asset) => asset.kind === 'image' ? asset.id : asset.tag.id)
+}
+
+const MIXED = [
+  image('i1', PAINT),
+  image(null),
+  clip('audio', 'a1', `${AUDIO}/a1.wav`, { made: VOICE }),
+  clip('video', 'v1', `${VIDEO}/v1.webm`),
+  font('f1', 'Foco Bold'),
+  font('f2', null),
+]
+
+// The clips of the length rules. `foreign` has the path of `eight`, but in
+// a place where a linked path does not count: Dez must not use its length.
+const CLIPS = [
+  clip('audio', 'one', `${AUDIO}/one.wav`),
+  clip('audio', 'three', `${TEMP}/three.wav`),
+  clip('audio', 'eight', LINKED, { linkedSrc: true }),
+  clip('audio', 'broken', `${AUDIO}/broken.wav`),
+  clip('audio', 'waiting', `${AUDIO}/waiting.wav`),
+  clip('audio', 'remote', 'https://example.com/r.wav'),
+  clip('audio', 'gone', null),
+  clip('audio', 'foreign', LINKED),
+  clip('video', 'film', `${VIDEO}/film.webm`),
+]
+
+const LENGTHS: ClipLengths = new Map([
+  [`${AUDIO}/one.wav`, 1.2],
+  [`${TEMP}/three.wav`, 3.9],
+  [LINKED, 8.6],
+  [`${AUDIO}/broken.wav`, null],
+  [`${VIDEO}/film.webm`, 20],
+])
+
+describe('keptAssetShown', () => {
+  it('shows every asset with no filter, an image with no id too', () => {
+    expect(isFiltering(NO_FILTER)).toBe(false)
+    expect(shownIds(MIXED, {})).toEqual(['i1', null, 'a1', 'v1', 'f1', 'f2'])
+  })
+
+  it('filters by kind', () => {
+    expect(shownIds(MIXED, { kind: 'image' })).toEqual(['i1', null])
+    expect(shownIds(MIXED, { kind: 'audio' })).toEqual(['a1'])
+    expect(shownIds(MIXED, { kind: 'video' })).toEqual(['v1'])
+    expect(shownIds(MIXED, { kind: 'font' })).toEqual(['f1', 'f2'])
+  })
+
+  it('filters by the model that made an asset, and NO_MODEL takes the assets that no model made, the fonts too', () => {
+    expect(shownIds(MIXED, { model: PAINT.key })).toEqual(['i1'])
+    expect(shownIds(MIXED, { model: NO_MODEL })).toEqual([null, 'v1', 'f1', 'f2'])
+  })
+
+  it('finds a part of an id or of a font name, in any case, with no leading @', () => {
+    expect(shownIds(MIXED, { text: '@A1' })).toEqual(['a1'])
+    expect(shownIds(MIXED, { text: ' i1 ' })).toEqual(['i1'])
+    expect(shownIds(MIXED, { text: 'BOLD' })).toEqual(['f1'])
+    expect(shownIds(MIXED, { text: 'f' })).toEqual(['f1', 'f2'])
+    expect(shownIds(MIXED, { text: 'plain' })).toEqual([])
+  })
+
+  it('takes a find text of only spaces or only @ as no filter', () => {
+    for (const text of ['   ', '@', ' @ ']) {
+      expect(isFiltering({ ...NO_FILTER, text })).toBe(false)
+      expect(shownIds(MIXED, { text })).toEqual(['i1', null, 'a1', 'v1', 'f1', 'f2'])
+    }
+  })
+
+  it('shows a clip of unknown or unread length only with no length limit', () => {
+    expect(shownIds(CLIPS, { kind: 'audio' }, LENGTHS)).toEqual(['one', 'three', 'eight', 'broken', 'waiting', 'remote', 'gone', 'foreign'])
+    expect(shownIds(CLIPS, { kind: 'audio', maxSeconds: 100 }, LENGTHS)).toEqual(['one', 'three', 'eight'])
+  })
+
+  it('compares a length limit with the whole seconds that the player shows', () => {
+    expect(shownIds(CLIPS, { kind: 'audio', minSeconds: 3, maxSeconds: 3 }, LENGTHS)).toEqual(['three'])
+    expect(shownIds(CLIPS, { kind: 'audio', maxSeconds: 3 }, LENGTHS)).toEqual(['one', 'three'])
+    expect(shownIds(CLIPS, { minSeconds: 8 }, LENGTHS)).toEqual(['eight', 'film'])
+  })
+
+  it('hides an asset with no length under a length limit', () => {
+    expect(shownIds(MIXED, { maxSeconds: 5 }, new Map([[`${AUDIO}/a1.wav`, 2]]))).toEqual(['a1'])
+  })
+
+  it('shows only the assets that fit every filter', () => {
+    expect(shownIds(MIXED, { kind: 'audio', model: VOICE.key, text: 'a' })).toEqual(['a1'])
+    expect(shownIds(MIXED, { kind: 'image', model: VOICE.key })).toEqual([])
+    expect(shownIds(MIXED, { kind: 'font', text: 'i1' })).toEqual([])
+  })
+})
+
+describe('readableClipSrc', () => {
+  it('gives the file of a saved clip, of a temp copy, and of a linked clip whose path counts', () => {
+    expect(readableClipSrc(CLIPS[0])).toBe(`${AUDIO}/one.wav`)
+    expect(readableClipSrc(CLIPS[1])).toBe(`${TEMP}/three.wav`)
+    expect(readableClipSrc(CLIPS[2])).toBe(LINKED)
+  })
+
+  it('gives no file for a URL, no source, a linked path that does not count, or an asset that is no clip', () => {
+    for (const asset of [CLIPS[5], CLIPS[6], CLIPS[7], image('i1'), font('f1', 'Foco')]) expect(readableClipSrc(asset)).toBeNull()
+  })
+})
+
+describe('kindOptions', () => {
+  it('gives each kind of the assets with its count, in one fixed order', () => {
+    expect(kindOptions([...MIXED].reverse(), null)).toEqual([
+      { value: 'image', label: 'Images (2)' },
+      { value: 'audio', label: 'Audio (1)' },
+      { value: 'video', label: 'Video (1)' },
+      { value: 'font', label: 'Fonts (2)' },
+    ])
+    expect(kindOptions([], null)).toEqual([])
+  })
+
+  it('keeps the selected kind when its last asset went', () => {
+    expect(kindOptions([image('i1')], 'video')).toEqual([{ value: 'image', label: 'Images (1)' }, { value: 'video', label: 'Video (0)' }])
+  })
+})
+
+describe('modelOptions', () => {
+  it('gives no option when no asset has a model', () => {
+    expect(modelOptions([image('i1'), clip('audio', 'a', null), font('f1', 'Foco')], null)).toEqual([])
+  })
+
+  it('gives "No model" first, for the assets that no model made and the fonts, then each model by name, with counts', () => {
+    const assets = [clip('audio', 'a', null, { made: VOICE }), image('i1', PAINT), image('i2', PAINT), image(null), font('f1', 'Foco')]
+    expect(modelOptions(assets, null)).toEqual([
+      { value: NO_MODEL, label: 'No model (2)' },
+      { value: PAINT.key, label: 'Paint Pro (2)' },
+      { value: VOICE.key, label: 'Voice (1)' },
+    ])
+  })
+
+  it('tells models of one name apart by their provider, else by their key', () => {
+    const venice = model('venice/flux', 'Flux', 'Venice')
+    const fal = model('fal/flux', 'Flux', 'Fal')
+    expect(modelOptions([image('a', venice), image('b', fal), image('c', PAINT)], null)).toEqual([
+      { value: fal.key, label: 'Flux · Fal (1)' },
+      { value: venice.key, label: 'Flux · Venice (1)' },
+      { value: PAINT.key, label: 'Paint Pro (1)' },
+    ])
+    const first = model('p1/flux', 'Flux', null)
+    const second = model('p2/flux', 'Flux', null)
+    expect(modelOptions([image('a', second), image('b', first)], null).map(({ label }) => label)).toEqual(['Flux · p1/flux (1)', 'Flux · p2/flux (1)'])
+  })
+
+  it('keeps the selected option when its last asset went', () => {
+    expect(modelOptions([image('i1', PAINT)], 'gone/sketch-2')).toEqual([
+      { value: PAINT.key, label: 'Paint Pro (1)' },
+      { value: 'gone/sketch-2', label: 'sketch-2 (0)' },
+    ])
+    expect(modelOptions([image('i1', PAINT)], NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (0)' }, { value: PAINT.key, label: 'Paint Pro (1)' }])
+    expect(modelOptions([image(null)], NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (1)' }])
+  })
+})
+
+describe('lengthTrack', () => {
+  it('counts the clips of the kind by what Dez knows of their length, and ends at the longest whole second', () => {
+    expect(lengthTrack(CLIPS, 'audio', LENGTHS)).toEqual({ maxSeconds: 8, readable: 5, pending: 1, unknown: 4 })
+  })
+
+  it('has no end while Dez knows no length', () => {
+    expect(lengthTrack(CLIPS, 'video', new Map())).toEqual({ maxSeconds: null, readable: 1, pending: 1, unknown: 0 })
+    expect(lengthTrack(MIXED, 'video', new Map([[`${VIDEO}/v1.webm`, null]]))).toEqual({ maxSeconds: null, readable: 1, pending: 0, unknown: 1 })
+  })
+})
+
+describe('lengthsToRead', () => {
+  it('gives each file of the clips of the kind that Dez may read and did not read, one time', () => {
+    const assets = [...CLIPS, clip('audio', 'one', `${AUDIO}/one.wav`)]
+    expect(lengthsToRead(assets, 'audio', new Map())).toEqual([`${AUDIO}/one.wav`, `${TEMP}/three.wav`, LINKED, `${AUDIO}/broken.wav`, `${AUDIO}/waiting.wav`])
+    expect(lengthsToRead(assets, 'audio', LENGTHS)).toEqual([`${AUDIO}/waiting.wav`])
+    expect(lengthsToRead(assets, 'video', LENGTHS)).toEqual([])
+  })
+})
+
+describe('the length slider', () => {
+  const limits = (minSeconds: number | null, maxSeconds: number | null): KeptAssetsFilter => ({ ...NO_FILTER, kind: 'audio', minSeconds, maxSeconds })
+
+  it('puts a thumb with no limit at its end, and a limit past the end of the track at the end', () => {
+    expect(lengthRange(NO_FILTER, 8)).toEqual([0, 8])
+    expect(lengthRange(limits(3, 5), 8)).toEqual([3, 5])
+    expect(lengthRange(limits(6, 12), 4)).toEqual([4, 4])
+  })
+
+  it('sets no limit for a thumb at its end of the track', () => {
+    expect(withLengthLimit(NO_FILTER, 'min', 3, 8)).toMatchObject({ minSeconds: 3, maxSeconds: null })
+    expect(withLengthLimit(limits(3, null), 'min', 0, 8)).toMatchObject({ minSeconds: null })
+    expect(withLengthLimit(NO_FILTER, 'max', 5, 8)).toMatchObject({ minSeconds: null, maxSeconds: 5 })
+    expect(withLengthLimit(limits(null, 5), 'max', 8, 8)).toMatchObject({ maxSeconds: null })
+    expect(withLengthLimit(NO_FILTER, 'min', 1, 0)).toEqual(NO_FILTER)
+    expect(withLengthLimit(NO_FILTER, 'max', 0, 0)).toEqual(NO_FILTER)
+  })
+
+  it('stops a thumb at the other thumb', () => {
+    expect(withLengthLimit(limits(null, 5), 'min', 7, 8)).toMatchObject({ minSeconds: 5, maxSeconds: 5 })
+    expect(withLengthLimit(limits(4, null), 'max', 2, 8)).toMatchObject({ minSeconds: 4, maxSeconds: 4 })
+    expect(withLengthLimit(NO_FILTER, 'min', 9, 8)).toMatchObject({ minSeconds: 8, maxSeconds: null })
+  })
+
+  it('takes whole seconds', () => {
+    expect(withLengthLimit(NO_FILTER, 'min', 2.6, 8)).toMatchObject({ minSeconds: 3 })
+  })
+
+  it('clears the length limits for a new kind, and keeps the other filters', () => {
+    const filter = { ...limits(2, 5), model: PAINT.key, text: 'x' }
+    expect(filterWithKind(filter, 'video')).toEqual({ kind: 'video', model: PAINT.key, text: 'x', minSeconds: null, maxSeconds: null })
+    expect(filterWithKind(filter, 'audio')).toEqual(filter)
+  })
+})
