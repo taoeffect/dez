@@ -7,7 +7,7 @@ import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from './compaction'
 import { compactionNotesText, type CompactionNotes, type NotesAsset } from './compactionNotes'
 import { findImageReferences, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
 import { MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from './mediaTags'
-import { bridgedInvoke, evalBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, userMessagesData, waitBlock } from './testing'
+import { bridgedInvoke, evalBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, waitBlock } from './testing'
 import { toolBlockText } from './toolBlocks'
 import type { ModelRef, Section } from './types'
 
@@ -146,7 +146,7 @@ describe('assetPlaces in a compacted conversation', () => {
   // job lines `jobs`, then `more`, and the other parts of `fields`. Its
   // tag's newest id is `lastId`.
   function compaction(assets: NotesAsset[], jobs: JobInfo[] = [], more = '', { lastId = 'b', ...fields }: Partial<CompactionNotes> & { lastId?: string } = {}): Section {
-    const notes = compactionNotesText(notesData({ requirements: 'A fox for the user.', ...fields, assets, jobs }))
+    const notes = compactionNotesText(notesData({ summary: 'A fox for the user.', ...fields, assets, jobs }))
     return section('agent', compactionBlockText({ count: 1, lastId, pictures: [] }, `${notes}${more}`), PAINTER)
   }
 
@@ -163,16 +163,15 @@ describe('assetPlaces in a compacted conversation', () => {
     expect(placeOf([compaction([FOX_LINE]), section('user', 'Go on.')], 'b')?.origin).toStrictEqual({ kind: 'carried', text: FOX_ORIGIN })
   })
 
-  it('gives an asset of each message part of the notes, and an asset whose line tells that it is from the user, the user as their origin', () => {
+  it('gives an asset of a message part of the notes, and an asset whose line tells that it is from the user, the user as their origin', () => {
     const line = (id: string, text: string | null): NotesAsset => ({ id, kind: 'image', facts: 'PNG, 800x600, 120 KB', origin: 'from the user', sentence: '', byReply: false, text })
     const notes = compaction([line('a', null), line('c', idImage(PASTED, 'c', true)), FOX_LINE], [], '', {
-      ...userMessagesData([`Like this:\n${idImage(PASTED, 'a')}`, `And this:\n${idImage(PASTED, 'd')}`, `Now with ${idImage(PASTED, 'e')}`]),
+      finalMessage: `Like this:\n${idImage(PASTED, 'a')}\nNow with ${idImage(PASTED, 'e')}`,
       lastId: 'e',
     })
     const sections = [notes, section('agent', '', PAINTER)]
 
-    expect(['a', 'd', 'e', 'c', 'b'].map((id) => placeOf(sections, id))).toStrictEqual([
-      { origin: { kind: 'user' }, hidden: true },
+    expect(['a', 'e', 'c', 'b'].map((id) => placeOf(sections, id))).toStrictEqual([
       { origin: { kind: 'user' }, hidden: true },
       { origin: { kind: 'user' }, hidden: true },
       { origin: { kind: 'user' }, hidden: true },
@@ -183,9 +182,9 @@ describe('assetPlaces in a compacted conversation', () => {
   // The writer escapes the text of a model, so a part that a model wrote
   // is no message part.
   it('gives an asset in a message part that the model wrote into its notes no user origin', () => {
-    const requirements = messagePart(idImage(PASTED, 'z'))
+    const summary = messagePart(idImage(PASTED, 'z'))
 
-    expect(placeOf([compaction([], [], '', { requirements }), section('agent', '', PAINTER)], 'z')?.origin).toStrictEqual({ kind: 'model', model: null })
+    expect(placeOf([compaction([], [], '', { summary }), section('agent', '', PAINTER)], 'z')?.origin).toStrictEqual({ kind: 'model', model: null })
   })
 
   it('gives an asset of the compaction section with no line and no tool mark to no model, as the model of the section wrote only the notes', () => {

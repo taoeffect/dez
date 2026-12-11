@@ -6,7 +6,7 @@ import { sectionPlainText, textNode } from '../chat/content'
 import { fontTagText } from '../chat/fontTags'
 import { IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown } from '../chat/images'
 import { mediaTagText } from '../chat/mediaTags'
-import { compactionBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, notesData, userMessagesData } from '../chat/testing'
+import { compactionBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, notesData } from '../chat/testing'
 import type { Section } from '../chat/types'
 import type { JobInfo, JobStatus } from '../tools/jobs'
 import { jobInfo, RED, SKY, SONG } from '../tools/testing'
@@ -15,15 +15,12 @@ import {
   assetTableText,
   carriedAssetLines,
   compactionScope,
-  earlierMessageStarts,
   keptTexts,
   openJobInputs,
   type CompactionAsset,
-  type CompactionScope,
-  type KeptMessage,
 } from './compactionAssets'
-import { MAX_ASSET_SENTENCE_LENGTH, type AnswerAsset, type AnswerBlock, type AnswerMessage, type AssetDecision, type CompactionAnswer } from './compactionRequest'
-import { assetsOf, message, replacePart, reply, user } from './testing'
+import { MAX_ASSET_SENTENCE_LENGTH, type AnswerAsset, type AssetDecision, type CompactionAnswer } from './compactionRequest'
+import { assetsOf, reply, user } from './testing'
 
 // The notes of a compaction of an older Dez, with no message part, that
 // kept the image `a` of the user and the image `b` that a job of an
@@ -63,27 +60,16 @@ function byId<K extends keyof CompactionAsset>(assets: readonly CompactionAsset[
   return Object.fromEntries(assets.map((asset) => [asset.asset.id, asset[field]]))
 }
 
-// A message of the user as the index of its section and its number.
-function place({ section, number }: KeptMessage): string {
-  return `${section}#${number}`
-}
-
 // The scope of a compaction of `sections` in the reply `replySectionId`,
-// with each message of the user as its `place`.
-function sectionScope(sections: readonly Section[], replySectionId: string): Record<string, number | string | string[] | null> {
-  const { reply, end, earlier, final } = compactionScope(sections, replySectionId)
-  return { reply, end, earlier: earlier.map(place), final: final === null ? null : place(final) }
+// with the final message as the index of its section.
+function sectionScope(sections: readonly Section[], replySectionId: string): { reply: number | null, end: number, final: number | null } {
+  const { reply, end, final } = compactionScope(sections, replySectionId)
+  return { reply, end, final: final === null ? null : final.section }
 }
 
-// The numbers and the texts of the messages of the user of `scope`.
-function scopeTexts({ earlier, final }: CompactionScope): { earlier: [number, string][], final: [number, string] | null } {
-  return { earlier: earlier.map((message) => [message.number, message.text]), final: final === null ? null : [final.number, final.text] }
-}
-
-// An answer with the message lines `messages`, the blocks `blocks`, and no
-// asset line.
-function answerWith(messages: AnswerMessage[] = [], blocks: AnswerBlock[] = []): CompactionAnswer {
-  return { requirements: 'The fox runs.', messages, blocks, assets: [] }
+// An answer with no asset line.
+function answerWith(): CompactionAnswer {
+  return { summary: 'The fox runs.', assets: [] }
 }
 
 // A linked image of the user: it counts in the notes only with the
@@ -91,26 +77,25 @@ function answerWith(messages: AnswerMessage[] = [], blocks: AnswerBlock[] = []):
 const LINKED = '/home/u/Pictures/run.png'
 const RUN_LIKE_THIS = `Make it run like this:\n${idImage(LINKED, 'e')}`
 
-// The compaction section of a compaction with message parts: the message
-// 1 of the user, and the final one 2, which links the image `e`, unless
-// `fields` give other ones.
+// The compaction section of a compaction with message parts: the final
+// message links the image `e`, unless `fields` give another one.
 function partsCompaction(fields: Partial<CompactionNotes> = {}): Section {
-  const notes = compactionNotesText({ ...NOTES_DATA, ...userMessagesData(['Make a fox.', RUN_LIKE_THIS]), ...fields })
+  const notes = compactionNotesText({ ...NOTES_DATA, finalMessage: RUN_LIKE_THIS, ...fields })
   return reply('n', compactionBlockText({ count: 1, lastId: 'e', pictures: [], linked: [LINKED] }, notes))
 }
 
 describe('compactionScope', () => {
   const SECTIONS = [...COMPACTED, user('u3', 'Now make it jump.')]
 
-  it('replaces the sections up to the reply, and numbers the messages of the user before it from 1, the last one the final message', () => {
-    expect(sectionScope(SECTIONS, 'r')).toStrictEqual({ reply: 4, end: 5, earlier: ['1#1'], final: '3#2' })
+  it('replaces the sections up to the reply, and keeps only the last message of the user before it', () => {
+    expect(sectionScope(SECTIONS, 'r')).toStrictEqual({ reply: 4, end: 5, final: 3 })
   })
 
   it('replaces every section in a reply whose section is gone', () => {
-    expect(sectionScope(SECTIONS, 'gone')).toStrictEqual({ reply: null, end: 6, earlier: ['1#1', '3#2'], final: '5#3' })
+    expect(sectionScope(SECTIONS, 'gone')).toStrictEqual({ reply: null, end: 6, final: 5 })
   })
 
-  it('takes each message of the user before the final one as an earlier message, oldest first', () => {
+  it('ignores earlier user messages and takes only the last non-empty user message before the reply', () => {
     const sections = [
       user('u0', 'Make a fox.'),
       reply('r0', 'A fox.'),
@@ -124,87 +109,57 @@ describe('compactionScope', () => {
       reply('r', ''),
     ]
 
-    expect(sectionScope(sections, 'r')).toStrictEqual({ reply: 9, end: 10, earlier: ['0#1', '2#2', '6#3'], final: '8#4' })
-    expect(compactionScope(sections, 'r').sectionNumbers).toStrictEqual(new Map([[0, 1], [2, 2], [6, 3], [8, 4]]))
+    expect(sectionScope(sections, 'r')).toStrictEqual({ reply: 9, end: 10, final: 8 })
   })
 
-  it('has only the final message when the user wrote one message', () => {
-    expect(sectionScope([user('u1', 'Make a fox.'), reply('r', 'A fox.')], 'r')).toStrictEqual({ reply: 1, end: 2, earlier: [], final: '0#1' })
+  it('has the final message when the user wrote one message', () => {
+    expect(sectionScope([user('u1', 'Make a fox.'), reply('r', 'A fox.')], 'r')).toStrictEqual({ reply: 1, end: 2, final: 0 })
   })
 
   it('counts an empty user section as no message', () => {
-    expect(sectionScope([user('u1', 'Make a fox.'), reply('r', 'A fox.'), user('u2', ' \n'), reply('r2', '')], 'r2')).toStrictEqual({ reply: 3, end: 4, earlier: [], final: '0#1' })
+    expect(sectionScope([user('u1', 'Make a fox.'), reply('r', 'A fox.'), user('u2', ' \n'), reply('r2', '')], 'r2')).toStrictEqual({ reply: 3, end: 4, final: 0 })
   })
 
   it('counts the carried assets of the user as no message in the compaction message, but as a message after a reply', () => {
-    expect(sectionScope([COMPACTION, user('u1', 'Make a fox.'), CARRIED, reply('r', '')], 'r')).toStrictEqual({ reply: 3, end: 4, earlier: [], final: '1#1' })
+    expect(sectionScope([COMPACTION, user('u1', 'Make a fox.'), CARRIED, reply('r', '')], 'r')).toStrictEqual({ reply: 3, end: 4, final: 1 })
     expect(sectionScope([COMPACTION, user('u1', 'Make a fox.'), CARRIED, reply('r', 'A fox.'), { ...CARRIED, id: 'u2' }, reply('r2', '')], 'r2'))
-      .toStrictEqual({ reply: 5, end: 6, earlier: ['1#1'], final: '4#2' })
+      .toStrictEqual({ reply: 5, end: 6, final: 4 })
   })
 
   it('has no message when the user wrote none', () => {
-    expect(sectionScope([COMPACTION, reply('r', 'Going on.')], 'r')).toStrictEqual({ reply: 1, end: 2, earlier: [], final: null })
+    expect(sectionScope([COMPACTION, reply('r', 'Going on.')], 'r')).toStrictEqual({ reply: 1, end: 2, final: null })
   })
 
   it('keeps a user section as its whole plain text, in which a linked path counts', () => {
     const { final } = compactionScope([user('u1', RUN_LIKE_THIS), reply('r', '')], 'r')
 
-    expect(final).toStrictEqual({ section: 0, number: 1, text: RUN_LIKE_THIS, from: 0, to: RUN_LIKE_THIS.length, rule: 'user' })
+    expect(final).toStrictEqual({ section: 0, text: RUN_LIKE_THIS, from: 0, to: RUN_LIKE_THIS.length, rule: 'user' })
   })
 })
 
 describe('compactionScope of notes with message parts', () => {
-  it('takes the messages from the parts while no user section came after them, with the linked paths of the tag', () => {
+  it('takes the final message from the part while no user section came after it, with the linked paths of the tag', () => {
     const compaction = partsCompaction()
-    const { earlier: [first], final } = compactionScope([compaction, reply('r', 'Running.')], 'r')
+    const { final } = compactionScope([compaction, reply('r', 'Running.')], 'r')
     const text = (compaction.content[0] as { text: string }).text
 
-    expect([first.section, first.number, first.text, final?.section, final?.number, final?.text]).toStrictEqual([0, 1, 'Make a fox.', 0, 2, RUN_LIKE_THIS])
-    expect(first.rule).toStrictEqual(new Set([LINKED]))
+    expect([final?.section, final?.text]).toStrictEqual([0, RUN_LIKE_THIS])
+    expect(final?.rule).toStrictEqual(new Set([LINKED]))
     // The offsets are of the text with its escape, in the section.
-    expect(text.slice(first.from, first.to)).toBe('Make a fox.')
     expect(text.slice(final?.from, final?.to)).toBe(RUN_LIKE_THIS)
   })
 
-  it('takes the newest user section after the parts as the final message, with the next number, and the final part as an earlier message', () => {
+  it('takes the newest user section after the part as the final message', () => {
     const compaction = partsCompaction()
     const scope = compactionScope([compaction, reply('r', 'A fox.'), user('u2', 'Now a wolf.'), reply('r2', '')], 'r2')
-    const part = scope.earlier[1]
 
-    expect(scopeTexts(scope)).toStrictEqual({ earlier: [[1, 'Make a fox.'], [2, RUN_LIKE_THIS]], final: [3, 'Now a wolf.'] })
-    expect(scope.final).toStrictEqual({ section: 2, number: 3, text: 'Now a wolf.', from: 0, to: 11, rule: 'user' })
-    expect([part.section, part.rule]).toStrictEqual([0, new Set([LINKED])])
-    expect((compaction.content[0] as { text: string }).text.slice(part.from, part.to)).toBe(RUN_LIKE_THIS)
+    expect(scope.final).toStrictEqual({ section: 2, text: 'Now a wolf.', from: 0, to: 11, rule: 'user' })
   })
 
-  it('keeps the numbers of the parts, and gives each user section after them the next number after the highest one', () => {
-    const compaction = partsCompaction(userMessagesData(['Make a fox.', 'Use the red fur.', RUN_LIKE_THIS], [2, 3]))
-    const scope = compactionScope([compaction, reply('r', 'A fox.'), user('u2', 'Now a wolf.'), reply('r2', 'A wolf.'), user('u3', 'Now a hare.'), reply('r3', '')], 'r3')
-
-    expect(scopeTexts(scope)).toStrictEqual({
-      earlier: [[1, 'Make a fox.'], [4, 'Use the red fur.'], [5, RUN_LIKE_THIS], [6, 'Now a wolf.']],
-      final: [7, 'Now a hare.'],
-    })
-    expect(scope.sectionNumbers).toStrictEqual(new Map([[2, 6], [4, 7]]))
-  })
-
-  it('keeps the final part as the final message while no user section came after the parts', () => {
-    const scope = compactionScope([partsCompaction(userMessagesData(['Make a fox.', 'Use the red fur.', 'Make it 16:9.', RUN_LIKE_THIS])), reply('r', '')], 'r')
-
-    expect(scopeTexts(scope)).toStrictEqual({ earlier: [[1, 'Make a fox.'], [2, 'Use the red fur.'], [3, 'Make it 16:9.']], final: [4, RUN_LIKE_THIS] })
-    expect(scope.sectionNumbers).toStrictEqual(new Map())
-  })
-
-  it('has only the final message when the notes hold one part and no user section came after it', () => {
-    const scope = compactionScope([partsCompaction(userMessagesData(['Make a fox.'])), reply('r', '')], 'r')
-
-    expect(scopeTexts(scope)).toStrictEqual({ earlier: [], final: [1, 'Make a fox.'] })
-  })
-
-  it('gives the messages of the parts as the kept texts of the user', () => {
+  it('gives the final message of the part and any later user sections as the kept texts', () => {
     const sections = [partsCompaction(), reply('r', 'Running.'), user('u3', 'Then use @b again.')]
 
-    expect(keptTexts(sections, compactionScope(sections, 'r'), answerWith())).toStrictEqual(['Make a fox.', RUN_LIKE_THIS, 'Then use @b again.'])
+    expect(keptTexts(sections, compactionScope(sections, 'r'))).toStrictEqual([RUN_LIKE_THIS, 'Then use @b again.'])
   })
 
   it('counts an asset of a message part as an asset of the user, whatever its line tells, and an asset whose line tells the user', () => {
@@ -454,114 +409,35 @@ describe('openJobInputs', () => {
   })
 })
 
-describe('earlierMessageStarts', () => {
-  // The starts of the earlier messages of a compaction of `sections` in
-  // the reply `r`.
-  const starts = (sections: readonly Section[]) => earlierMessageStarts(compactionScope(sections, 'r')).map(({ start }) => start)
-
-  it('gives the number and the start of each earlier message on one line, with a label and the id in place of each image and clip, and a label in place of each app', () => {
-    const screen = mediaTagText({ kind: 'video', id: 'd', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
-    const sections = [
-      user('u0', 'Make a film.'),
-      reply('r0', 'ok'),
-      user('u1', `For the middle part use\n${idImage(LINKED, 'e')}  and\n${screen}\nnot the renders.`),
-      reply('r1', 'ok'),
-      user('u2', 'Why is this empty?\n<dez:app name="notes" open="1"/>'),
-      reply('r2', 'ok'),
-      user('u3', 'Now make the film.'),
-      reply('r', ''),
-    ]
-
-    expect(earlierMessageStarts(compactionScope(sections, 'r'))).toStrictEqual([
-      { number: 1, start: 'Make a film.' },
-      { number: 2, start: 'For the middle part use [image @e] and [video @d] not the renders.' },
-      { number: 3, start: 'Why is this empty? [app notes]' },
-    ])
-  })
-
-  it('labels an image of a message part by the linked paths of the tag', () => {
-    const scope = compactionScope([partsCompaction(), reply('r', 'A fox.'), user('u2', 'Now a wolf.'), reply('r2', '')], 'r2')
-
-    expect(earlierMessageStarts(scope)).toStrictEqual([{ number: 1, start: 'Make a fox.' }, { number: 2, start: 'Make it run like this: [image @e]' }])
-  })
-
-  it('cuts a long message at 160 characters, with … as its last char', () => {
-    const [start] = starts([user('u1', `${'word '.repeat(60)}end`), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')])
-
-    expect(start).toHaveLength(160)
-    expect(start).toMatch(/^(word )+word…$/)
-  })
-
-  // The labeled message is `x…x [image @ab] more words.`, and the cut
-  // keeps its first 159 characters: the pad moves the label over the cut.
-  it.each([
-    ['a whole label', 147, `${'x'.repeat(147)} [image @ab]…`],
-    ['a label with no ]', 148, `${'x'.repeat(148)}…`],
-    ['a label with a part of its id', 149, `${'x'.repeat(149)}…`],
-    ['a label with no letter of its id', 150, `${'x'.repeat(150)}…`],
-  ])('keeps only a whole id label at the cut: %s', (_case, pad, start) => {
-    expect(starts([user('u1', `${'x'.repeat(pad)} ${idImage(LINKED, 'ab')} more words.`), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')])).toStrictEqual([start])
-  })
-
-  it('drops the id label of a clip that the cut splits', () => {
-    const clip = mediaTagText({ kind: 'video', id: 'ab', type: 'video/webm', src: '/home/u/Videos/screen.webm', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
-
-    expect(starts([user('u1', `${'x'.repeat(149)}\n${clip}\nmore words.`), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')])).toStrictEqual([`${'x'.repeat(149)}…`])
-  })
-
-  // Each path crosses character 160 of its message, where the cut falls.
-  it.each([
-    ['a bare stored path', `${'word '.repeat(28)}/home/alice/.config/dez/assets/images/0123.png`, `${'word '.repeat(28)}image`],
-    ['the linked path of a broken image reference', `${'word '.repeat(28)}![id=a](/home/alice/Pictures/holiday/beach.png`, `${'word '.repeat(28)}![id=a](image`],
-    ['the src path of a broken media tag', `${'word '.repeat(26)}<dez:video src="/home/alice/Videos/holiday.webm"`, `${'word '.repeat(26)}<dez:video src="video"`],
-  ])('takes %s out of a message before the cut, so no part of it stays', (_case, message, start) => {
-    expect(starts([user('u1', message), reply('r1', 'ok'), user('u2', 'Go on.'), reply('r', '')])).toStrictEqual([start])
-  })
-
-  it('gives no start when the user wrote only the final message', () => {
-    expect(starts([user('u0', 'Make a fox.'), reply('r', '')])).toStrictEqual([])
-  })
-})
-
 describe('keptTexts', () => {
-  it('gives the messages of the user that the notes quote, and each user section after the replaced ones', () => {
+  it('gives the final message, the reply right before it, and each user section after the replaced ones', () => {
     const sections = [...COMPACTED, reply('later', 'More.'), user('u3', 'Then use @b again.')]
 
-    expect(keptTexts(sections, compactionScope(sections, 'r'), answerWith())).toStrictEqual([
-      'Make a fox.',
+    expect(keptTexts(sections, compactionScope(sections, 'r'))).toStrictEqual([
       `Make it run like this:\n${idImage(SKY, 'e')}`,
       'Then use @b again.',
     ])
   })
 
-  const SECTIONS = [
-    user('u0', 'Make a fox.'),
-    reply('r0', 'A fox.'),
-    user('u1', 'Use the fur of @b.'),
-    reply('r1', 'ok'),
-    user('u2', 'Then use @c.'),
-    reply('r2', 'Done with @c.'),
-    user('u3', 'Now make it run.'),
-    reply('r', 'working'),
-  ]
-  const SCOPE = compactionScope(SECTIONS, 'r')
+  it('gives only the final message and the reply right before it, not earlier user messages', () => {
+    const sections = [
+      user('u0', 'Make a fox.'),
+      reply('r0', 'A fox.'),
+      user('u1', 'Use the fur of @b.'),
+      reply('r1', 'ok'),
+      user('u2', 'Then use @c.'),
+      reply('r2', 'Done with @c.'),
+      user('u3', 'Now make it run.'),
+      reply('r', 'working'),
+    ]
 
-  it('gives the earlier messages that the answer keeps, in order, and not the ones that it drops, then the reply right before the final message', () => {
-    expect(keptTexts(SECTIONS, SCOPE, answerWith())).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
-    expect(keptTexts(SECTIONS, SCOPE, answerWith([message(3, 'drop')]))).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Now make it run.', 'Done with @c.'])
-    expect(keptTexts(SECTIONS, SCOPE, answerWith([message(1, 'drop')]))).toStrictEqual(['Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
-  })
-
-  // A mention in the words that a block cuts keeps its asset at this
-  // compaction; the next one reads the cut text.
-  it('gives the whole text of a message whose words a block cuts', () => {
-    expect(keptTexts(SECTIONS, SCOPE, answerWith([], [replacePart(4, 2, 'the fur of @b')]))).toStrictEqual(['Make a fox.', 'Use the fur of @b.', 'Then use @c.', 'Now make it run.', 'Done with @c.'])
+    expect(keptTexts(sections, compactionScope(sections, 'r'))).toStrictEqual(['Now make it run.', 'Done with @c.'])
   })
 
   it('gives only the one message of a conversation in which the user wrote one', () => {
     const sections = [user('u1', 'Make a fox.'), reply('r', 'A fox.')]
 
-    expect(keptTexts(sections, compactionScope(sections, 'r'), answerWith())).toStrictEqual(['Make a fox.'])
+    expect(keptTexts(sections, compactionScope(sections, 'r'))).toStrictEqual(['Make a fox.'])
   })
 })
 
@@ -631,7 +507,7 @@ describe('assetDecisions', () => {
     ['an asset of the user', USER, NO_GUARDS, {}],
     ['an input of an open job', { ...EARLIER, jobInput: true }, NO_GUARDS, {}],
     ['an asset that a file of an app or of the work folder names', { ...EARLIER, fileInput: true }, NO_GUARDS, {}],
-    ['an asset that the requirements name', EARLIER, NO_GUARDS, { requirements: 'Keep the fur of @b.' }],
+    ['an asset that the summary names', EARLIER, NO_GUARDS, { summary: 'Keep the fur of @b.' }],
     ['an asset that a kept message of the user names', EARLIER, { keptTexts: ['Make it run like @b.'] }, {}],
     ['a font that the user put in a reply', FONT_IN_REPLY, NO_GUARDS, {}],
   ])('keeps %s that the answer drops or has no line for, and shows it when the answer shows it', (_name, asset, guards, notes) => {

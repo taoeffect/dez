@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { CONVERSATION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { jobResultState, type JobInfo } from '../tools/jobs'
 import { jobInfo } from '../tools/testing'
 import { COMPACTION_END_LINE, compactionBlockText, readCompactionBlock } from './compaction'
@@ -9,8 +8,6 @@ import {
   compactionNotesText,
   compactionTextForPeople,
   conversationCostText,
-  markCounts,
-  markText,
   messageFence,
   notesAppLines,
   notesAssetLines,
@@ -18,55 +15,40 @@ import {
   notesFinalReply,
   notesJobLines,
   notesMessages,
-  notesUserMessages,
-  readMarks,
-  withShortMarks,
+  oldLeftOutCount,
   type NotesApp,
   type NotesAsset,
   type NotesAssetLine,
   type NotesJobLine,
-  type NotesMark,
-  type NotesUserMessage,
 } from './compactionNotes'
 import { findFontTags, fontTagTextWithKeptMark } from './fontTags'
 import { findImageReferences, imageReferenceTextWithKeptMark } from './images'
 import { findMediaTags, mediaTagText } from './mediaTags'
-import { FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, replyPart, userMessagesData } from './testing'
+import { FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, replyPart } from './testing'
 import { findToolBlocks, unescapedModelText } from './toolBlocks'
 
-const REQUIREMENTS = '## Requirements and decisions'
+const SUMMARY = '## Summary'
 const ASSETS = '## Assets of the conversation'
 const APPS = '## Apps of the conversation'
 const JOBS = '## Jobs of the reply'
-const HISTORY = '## Saved text of the conversation'
+const HISTORY = '## Conversation history'
 const COST = '## Cost'
-const USER_MESSAGES = '## User messages'
-const FINAL_MESSAGE = '### Final message'
-const FINAL_PAIR = '### Final message pair'
-// The history file of a compaction, which turns on the sentences of the
-// saved text.
-const SAVED = ['/work/conversation-history/compaction-001.md']
+const LAST_MESSAGE = '## Last message'
+const REPLY_LABEL = 'The last reply of the assistant before the newest message of the user, with its tool calls left out:'
+const FINAL_MESSAGE_LABEL = 'The newest message of the user:'
+const FINAL_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which came after that reply:'
 // Headings of the notes of an older Dez.
-const SUMMARY = '## Summary'
-const NEXT_STEPS = '## Next steps'
+const LEGACY_REQUIREMENTS = '## Requirements and decisions'
+const LEGACY_NEXT_STEPS = '## Next steps'
+const LEGACY_USER_MESSAGES = '## User messages'
 const OLD_FIRST_MESSAGE = '### First message'
 const OLD_MIDDLE_MESSAGES = '### Relevant middle messages'
+const OLD_FINAL_PAIR = '### Final message pair'
 
-// The heading of the earlier message `number` of the user.
-function earlierHeading(number: number): string {
-  return `### User message ${number}`
+// The text of each user part of the notes `notes`.
+function messageTexts(notes: string): string[] {
+  return notesMessages(notes).map(({ text }) => text)
 }
-
-// The label line of the final message `number` of the user.
-function finalLine(number: number, afterReply = false): string {
-  return `User message ${number}, the final message of the user${afterReply ? ', which came after that reply' : ''}:`
-}
-
-// The number and the text of each user part of the notes `notes`.
-function numberedTexts(notes: string): NotesUserMessage[] {
-  return notesUserMessages(notes).map(({ number, text }) => ({ number, text }))
-}
-
 const PHOTO: NotesAsset = { id: 'a', kind: 'image', facts: 'PNG, 800x600, 120 KB', origin: 'from the user', sentence: 'The reference photo.', byReply: false, text: null }
 const FRAME: NotesAsset = {
   id: 'c',
@@ -99,11 +81,6 @@ const FONT: NotesAsset = {
 
 function headings(text: string): string[] {
   return text.split('\n').filter((line) => line.startsWith('## '))
-}
-
-// The headings of the parts of the messages of the user in `text`.
-function messageHeadings(text: string): string[] {
-  return text.split('\n').filter((line) => line.startsWith('### '))
 }
 
 // The text `text` in a code fence of `length` backticks.
@@ -139,18 +116,18 @@ const FIRST_FORM_JOBS_HEAD = 'The jobs of the reply that ran at this compaction.
   + 'result: `ready` means that the next jobs_wait of that reply gives it, `given` that a jobs_wait gave it, and `-` that there is none.'
 
 describe('compactionNotesText', () => {
-  it('writes the requirements of the model under their heading, then the assets, the jobs, and the cost', () => {
+  it('writes the summary of the model under its heading, then the assets, the jobs, and the cost', () => {
     const text = compactionNotesText(notesData({ assets: [FRAME], jobs: [jobInfo({})], cost: { usd: 0.25, requests: 3, unpriced: 0 } }))
     const lines = text.split('\n')
 
-    expect(headings(text)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, COST])
-    expect(lines[lines.indexOf(REQUIREMENTS) + 2]).toBe('Every frame is 16:9.')
+    expect(headings(text)).toStrictEqual([SUMMARY, ASSETS, JOBS, COST])
+    expect(lines[lines.indexOf(SUMMARY) + 2]).toBe('Every frame is 16:9.')
     expect(lines.at(-1)).toContain('$0.25')
   })
 
-  it('leaves out blank requirements with their heading, and always writes the parts of Dez', () => {
-    expect(headings(compactionNotesText(notesData({ requirements: ' \n\t' })))).toStrictEqual([ASSETS, JOBS, COST])
-    expect(headings(compactionNotesText(notesData({ requirements: '' })))).toStrictEqual([ASSETS, JOBS, COST])
+  it('leaves out a blank summary with its heading, and always writes the parts of Dez', () => {
+    expect(headings(compactionNotesText(notesData({ summary: ' \n\t' })))).toStrictEqual([ASSETS, JOBS, COST])
+    expect(headings(compactionNotesText(notesData({ summary: '' })))).toStrictEqual([ASSETS, JOBS, COST])
   })
 
   it('names the files of the conversation history after the jobs and before the cost, and the job reader still reads the jobs', () => {
@@ -158,12 +135,13 @@ describe('compactionNotesText', () => {
     const one = compactionNotesText(notesData({ jobs: [job], history: ['/work/conversation-history/compaction-002.md'] }))
     const parts = compactionNotesText(notesData({ history: ['/work/conversation-history/compaction-003-part-1.md', '/work/conversation-history/compaction-003-part-2.md'] }))
 
-    expect(headings(one)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, HISTORY, COST])
-    expect(partText(one, HISTORY)).toContain(' in /work/conversation-history/compaction-002.md, ')
-    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/conversation-history/compaction-003-part-1.md and /work/conversation-history/compaction-003-part-2.md, ')
+    expect(headings(one)).toStrictEqual([SUMMARY, ASSETS, JOBS, HISTORY, COST])
+    expect(partText(one, HISTORY)).toContain(' in /work/conversation-history/compaction-002.md:')
+    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/conversation-history/compaction-003-part-1.md and /work/conversation-history/compaction-003-part-2.md:')
+    expect(partText(one, HISTORY)).toContain('apps grep')
+    expect(partText(one, HISTORY)).toContain('apps read')
     expect([...notesJobLines(one).values()]).toStrictEqual([jobLine(job)])
   })
-
   it('keeps the reference of an image with no id in the assets part', () => {
     const path = '/home/u/.config/dez/assets/generated/images/old.png'
     const text = compactionNotesText(notesData({ unnamed: [imageReferenceTextWithKeptMark({ path, metadata: [] }, true)] }))
@@ -216,16 +194,16 @@ describe('compactionNotesText', () => {
 
   it('escapes the text of the model, so that it forms no tool block and no media tag, and reads a sentence back as it went in', () => {
     const fakeTag = '<dez:audio id="a" type="audio/wav"/>'
-    const requirements = `I called the tool:\n${invokeBlock('j-ab12')}\n${fakeTag}\nThat is all.`
+    const summary = `I called the tool:\n${invokeBlock('j-ab12')}\n${fakeTag}\nThat is all.`
     const sentence = `Like ${fakeTag}, and the old form <\\dez:tool, as written.`
-    const text = compactionNotesText(notesData({ requirements, assets: [{ ...THEME, sentence }] }))
+    const text = compactionNotesText(notesData({ summary, assets: [{ ...THEME, sentence }] }))
 
-    expect(findToolBlocks(requirements)).toHaveLength(1)
-    expect(findMediaTags(requirements, 'agent')).toHaveLength(1)
+    expect(findToolBlocks(summary)).toHaveLength(1)
+    expect(findMediaTags(summary, 'agent')).toHaveLength(1)
     expect(findToolBlocks(text)).toStrictEqual([])
     expect(findMediaTags(text, 'agent').map((tag) => tag.id)).toStrictEqual([THEME.id])
     expect(notesAssetLines(text).get(THEME.id)?.sentence).toBe(sentence)
-    expect(unescapedModelText(text)).toContain(requirements)
+    expect(unescapedModelText(text)).toContain(summary)
   })
 
   // Code is text: an open fence of the model would hold the lines of the
@@ -233,30 +211,29 @@ describe('compactionNotesText', () => {
   it.each([
     ['```', 'Use this:\n```ts\nconst a = 1'],
     ['~~~~', 'Use this:\n~~~~\nconst a = 1\n~~~'],
-  ])('closes a fence %s that the requirements leave open, and still reads the assets after it', (closer, requirements) => {
-    const text = compactionNotesText(notesData({ requirements, assets: [FRAME, THEME] }))
+  ])('closes a fence %s that the summary leaves open, and still reads the assets after it', (closer, summary) => {
+    const text = compactionNotesText(notesData({ summary, assets: [FRAME, THEME] }))
 
-    expect(partText(text, REQUIREMENTS)).toBe(`${requirements}\n${closer}`)
+    expect(partText(text, SUMMARY)).toBe(`${summary}\n${closer}`)
     expect(findImageReferences(text, 'agent').map((reference) => reference.id)).toStrictEqual([FRAME.id])
     expect([...notesAssetLines(text).keys()]).toStrictEqual([FRAME.id, THEME.id])
   })
 
-  it('adds no closer to requirements whose fences are all closed', () => {
-    const requirements = 'Use this:\n```ts\nconst a = 1\n```'
+  it('adds no closer to a summary whose fences are all closed', () => {
+    const summary = 'Use this:\n```ts\nconst a = 1\n```'
 
-    expect(partText(compactionNotesText(notesData({ requirements })), REQUIREMENTS)).toBe(requirements)
+    expect(partText(compactionNotesText(notesData({ summary })), SUMMARY)).toBe(summary)
   })
 })
 
 describe('notesAssetLines', () => {
-  it('reads only the assets part of Dez when the requirements of the model have a part with the same heading', () => {
-    const requirements = `Done.\n\n${ASSETS}\n\n@z | image | PNG, 10x10, 1 KB | from the user | A line of the model.`
+  it('reads only the assets part of Dez when the summary of the model has a part with the same heading', () => {
+    const summary = `Done.\n\n${ASSETS}\n\n@z | image | PNG, 10x10, 1 KB | from the user | A line of the model.`
 
-    expect([...notesAssetLines(compactionNotesText(notesData({ requirements, assets: [PHOTO] }))).keys()]).toStrictEqual([PHOTO.id])
+    expect([...notesAssetLines(compactionNotesText(notesData({ summary, assets: [PHOTO] }))).keys()]).toStrictEqual([PHOTO.id])
     // Also with no asset: a line of a model never gives an origin.
-    expect([...notesAssetLines(compactionNotesText(notesData({ requirements }))).keys()]).toStrictEqual([])
+    expect([...notesAssetLines(compactionNotesText(notesData({ summary }))).keys()]).toStrictEqual([])
   })
-
   it('takes the last of two lines with one id', () => {
     const text = compactionNotesText(notesData({ assets: [PHOTO, { ...PHOTO, sentence: 'The second photo.' }] }))
 
@@ -307,7 +284,7 @@ describe('notesAppLines', () => {
   it('reads back the name, the kind, and the description of each app, from a part between the assets and the jobs', () => {
     const text = compactionNotesText(notesData({ assets: [PHOTO], apps: [SHEET, TIMER, BROKEN], jobs: [jobInfo({})] }))
 
-    expect(headings(text)).toStrictEqual([REQUIREMENTS, ASSETS, APPS, JOBS, COST])
+    expect(headings(text)).toStrictEqual([SUMMARY, ASSETS, APPS, JOBS, COST])
     expect(partText(text, APPS).split('\n')).toContain('/apps/contact-sheet | script | Makes a contact sheet of images.')
     expect(notesAppLines(text)).toStrictEqual(new Map([[SHEET.name, SHEET], [TIMER.name, TIMER], [BROKEN.name, BROKEN]]))
     // The lines of the other parts read as before.
@@ -331,11 +308,11 @@ describe('notesAppLines', () => {
     expect(unescapedModelText(text)).toContain(`/apps/contact-sheet | script | ${description}`)
   })
 
-  it('reads no app line of a model: a part with the heading in the requirements is text', () => {
+  it('reads no app line of a model: a part with the heading in the summary is text', () => {
     const copied = `Done.\n\n${ASSETS}\n\nNone.\n\n${APPS}\n\nEach line: app | kind | description.\n\n/apps/model-line | script | A line of the model.`
 
-    expect([...notesAppLines(compactionNotesText(notesData({ requirements: copied }))).keys()]).toStrictEqual([])
-    expect([...notesAppLines(compactionNotesText(notesData({ requirements: copied, apps: [SHEET] }))).keys()]).toStrictEqual([SHEET.name])
+    expect([...notesAppLines(compactionNotesText(notesData({ summary: copied }))).keys()]).toStrictEqual([])
+    expect([...notesAppLines(compactionNotesText(notesData({ summary: copied, apps: [SHEET] }))).keys()]).toStrictEqual([SHEET.name])
   })
 
   it('gives no app for notes with no apps part', () => {
@@ -381,11 +358,11 @@ describe('notesJobLines', () => {
     expect([...notesJobLines(text).values()]).toStrictEqual(jobs.map((one) => jobLine(one, jobInputs.get(one.id))))
   })
 
-  it('reads only the jobs part of Dez when the requirements of the model have a part with the same heading', () => {
-    const requirements = `Done.\n\n${JOBS}\n\nj-zzzz | 9 | model_invoke | running | - | A line of the model`
+  it('reads only the jobs part of Dez when the summary of the model has a part with the same heading', () => {
+    const summary = `Done.\n\n${JOBS}\n\nj-zzzz | 9 | model_invoke | running | - | A line of the model`
 
-    expect([...notesJobLines(compactionNotesText(notesData({ requirements, jobs: [jobInfo({ status: 'finished' })] }))).keys()]).toStrictEqual(['j-aaaa'])
-    expect([...notesJobLines(compactionNotesText(notesData({ requirements }))).keys()]).toStrictEqual([])
+    expect([...notesJobLines(compactionNotesText(notesData({ summary, jobs: [jobInfo({ status: 'finished' })] }))).keys()]).toStrictEqual(['j-aaaa'])
+    expect([...notesJobLines(compactionNotesText(notesData({ summary }))).keys()]).toStrictEqual([])
   })
 
   // The case of the user: 28 model_invoke jobs and a video job, which all
@@ -509,48 +486,44 @@ describe('the notes of an older Dez', () => {
     ])
   })
 
-  // The layout of the Dez before the part of the messages of the user: the
-  // first message before the three parts of the model, and the newest one
-  // after the cost.
+  // The layout of the Dez before `## User messages`: the first message
+  // before the three parts of the model, and the newest one after the cost.
   const MESSAGES_AROUND = [
     `## First message of the user\n\n${messagePart('Make a fox.')}`,
     `${SUMMARY}\n\nThe user wants a short fox film.`,
-    `${REQUIREMENTS}\n\nEvery frame is 16:9.`,
-    `${NEXT_STEPS}\n\nMake scene 2.`,
-    compactionNotesText(notesData({ requirements: '', assets: [PHOTO], jobs: [jobInfo({})] })),
+    `${LEGACY_REQUIREMENTS}\n\nEvery frame is 16:9.`,
+    `${LEGACY_NEXT_STEPS}\n\nMake scene 2.`,
+    compactionNotesText(notesData({ summary: '', assets: [PHOTO], jobs: [jobInfo({})] })),
     `## Newest message of the user\n\n${messagePart('Go on.')}`,
   ].join('\n\n')
 
-  it('reads the message parts in order, numbered by place, and the lines of Dez of the layout with the messages of the user around the other parts', () => {
-    expect(numberedTexts(MESSAGES_AROUND)).toStrictEqual([{ number: 1, text: 'Make a fox.' }, { number: 2, text: 'Go on.' }])
+  it('reads the message parts in order, and the lines of Dez of the layout with the messages of the user around the other parts', () => {
+    expect(messageTexts(MESSAGES_AROUND)).toStrictEqual(['Make a fox.', 'Go on.'])
     expect([...notesAssetLines(MESSAGES_AROUND).keys()]).toStrictEqual([PHOTO.id])
     expect([...notesJobLines(MESSAGES_AROUND).keys()]).toStrictEqual(['j-aaaa'])
   })
 
-  // The layout of the Dez before the numbers: the first message, the
+  // The v0.61.0 layout: `## User messages` with the first message, the
   // middle messages that the model kept after the line of the count of
   // the left-out ones, and the final message pair.
   const BEFORE_NUMBERS = [
     compactionNotesText(notesData({ assets: [PHOTO] })),
-    USER_MESSAGES,
+    LEGACY_USER_MESSAGES,
     OLD_FIRST_MESSAGE,
     messagePart('Make a fox.'),
     OLD_MIDDLE_MESSAGES,
     'Dez left out 2 other messages of the user here: the work at hand no longer needed their words.',
     messagePart('Use my photo.'),
-    FINAL_PAIR,
+    OLD_FINAL_PAIR,
     'The last reply of the assistant before the final message of the user, with its tool calls left out:',
     replyPart('Shall I make it run?'),
     'The final message of the user, which came after that reply:',
     messagePart('Yes.'),
   ].join('\n\n')
 
-  it('numbers the parts of the layout before the numbers by place, and gives the final part the count of every message up to it', () => {
-    expect(numberedTexts(BEFORE_NUMBERS)).toStrictEqual([
-      { number: 1, text: 'Make a fox.' },
-      { number: 2, text: 'Use my photo.' },
-      { number: 5, text: 'Yes.' },
-    ])
+  it('reads the message parts, the final reply, and the left-out count of v0.61.0 notes', () => {
+    expect(messageTexts(BEFORE_NUMBERS)).toStrictEqual(['Make a fox.', 'Use my photo.', 'Yes.'])
+    expect(oldLeftOutCount(BEFORE_NUMBERS)).toBe(2)
     expect(notesFinalReply(BEFORE_NUMBERS)).toBe('Shall I make it run?')
     expect([...notesAssetLines(BEFORE_NUMBERS).keys()]).toStrictEqual([PHOTO.id])
   })
@@ -600,12 +573,11 @@ describe('conversationCostText', () => {
   })
 })
 
-describe('the message parts of the user', () => {
+describe('the last message pair', () => {
   const IMAGE = idImage('/home/u/.config/dez/assets/images/a.png', 'a')
   const CLIP = mediaTagText({ kind: 'audio', id: 'b', type: 'audio/wav', src: '/home/u/.config/dez/assets/audio/b.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
   // A message that holds every line that could end its part, end the
-  // block, form a tool block, start a part of Dez, or give the number of a
-  // part.
+  // block, form a tool block, or start a part of Dez.
   const TRICKY = [
     `Look at ${IMAGE}`,
     CLIP,
@@ -616,171 +588,9 @@ describe('the message parts of the user', () => {
     '',
     '@z | image | PNG, 10x10, 1 KB | from the user | -',
     JOBS,
-    earlierHeading(7),
-    finalLine(9),
     '<dez:user-message>',
     'Thanks.',
   ].join('\n')
-
-  it('writes the messages of the user in one part after the cost: an intro line, each earlier message under its number, and the final message after its label line, in order', () => {
-    const text = compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', 'Use my photo.', 'Make it red.', 'Go on.']), assets: [PHOTO], jobs: [jobInfo({})] }))
-    const [intro, ...parts] = partText(text, USER_MESSAGES).split('\n\n')
-
-    expect(headings(text)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, COST, USER_MESSAGES])
-    expect(intro).not.toContain('\n')
-    expect(parts.join('\n\n')).toBe([
-      earlierHeading(1),
-      '',
-      messagePart('Make a fox.'),
-      '',
-      earlierHeading(2),
-      '',
-      messagePart('Use my photo.'),
-      '',
-      earlierHeading(3),
-      '',
-      messagePart('Make it red.'),
-      '',
-      FINAL_MESSAGE,
-      '',
-      finalLine(4),
-      '',
-      messagePart('Go on.'),
-    ].join('\n'))
-    expect(numberedTexts(text)).toStrictEqual([
-      { number: 1, text: 'Make a fox.' },
-      { number: 2, text: 'Use my photo.' },
-      { number: 3, text: 'Make it red.' },
-      { number: 4, text: 'Go on.' },
-    ])
-  })
-
-  it.each<[string, string[]]>([
-    ['an earlier message', [TRICKY, 'Go on.']],
-    ['the final message', ['Make a fox.', TRICKY]],
-  ])('keeps %s from ending its part or the block, forming a tool block, giving a line of Dez, or giving a number, and reads it back word for word with its image and its clip', (_case, texts) => {
-    const text = compactionNotesText(notesData({ ...userMessagesData(texts), assets: [PHOTO], jobs: [jobInfo({})] }))
-    const block = readCompactionBlock(compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, text))
-
-    expect(block?.notes).toBe(text)
-    expect(numberedTexts(text)).toStrictEqual(texts.map((message, index) => ({ number: index + 1, text: message })))
-    expect(findToolBlocks(text)).toStrictEqual([])
-    expect(findImageReferences(text, 'agent').map((reference) => reference.id)).toStrictEqual(['a'])
-    expect(findMediaTags(text, 'agent').map((tag) => tag.id)).toStrictEqual(['b'])
-    expect([...notesAssetLines(text).keys()]).toStrictEqual([PHOTO.id])
-    expect([...notesJobLines(text).keys()]).toStrictEqual(['j-aaaa'])
-  })
-
-  it('writes only the final message when the notes keep no earlier message', () => {
-    const text = compactionNotesText(notesData(userMessagesData(['Make a fox.'])))
-
-    expect(messageHeadings(text)).toStrictEqual([FINAL_MESSAGE])
-    expect(partText(text, FINAL_MESSAGE)).toBe(`${finalLine(1)}\n\n${messagePart('Make a fox.')}`)
-    expect(numberedTexts(text)).toStrictEqual([{ number: 1, text: 'Make a fox.' }])
-  })
-
-  it.each<[string, number[], string, number[]]>([
-    ['one message', [2], 'Dez left out user message 2: ', [1, 3, 4]],
-    ['two messages', [1, 3], 'Dez left out user messages 1 and 3: ', [2, 4, 5]],
-    ['a run of three as a range, and a lone number', [1, 2, 3, 5], 'Dez left out user messages 1 to 3 and 5: ', [4, 6, 7]],
-    ['a run of two as two numbers, and a range', [2, 3, 5, 6, 7], 'Dez left out user messages 2, 3, and 5 to 7: ', [1, 4, 8]],
-  ])('lists the numbers of the left-out messages on one line before the final message, for %s', (_case, leftOut, start, numbers) => {
-    const data = userMessagesData(['Make a fox.', 'Use my photo.', 'Go on.'], leftOut)
-    const parts = partText(compactionNotesText(notesData({ ...data, history: SAVED })), USER_MESSAGES).split('\n\n')
-    const line = parts[parts.indexOf(FINAL_MESSAGE) - 1]
-    const unsaved = partText(compactionNotesText(notesData(data)), USER_MESSAGES).split('\n\n')
-
-    expect(line.startsWith(start)).toBe(true)
-    expect(line).not.toContain('\n')
-    expect(line).toMatch(/ The saved text of the conversation holds (it|them) whole, but for what an earlier compaction took out when Dez saved no text\.$/)
-    expect(unsaved[unsaved.indexOf(FINAL_MESSAGE) - 1]).not.toContain('saved text')
-    expect(numberedTexts(compactionNotesText(notesData(data))).map(({ number }) => number)).toStrictEqual(numbers)
-  })
-
-  // A compaction before this one can have saved no text (an older Dez, a
-  // save that failed), so the sentence does not claim every message.
-  it('tells in the intro that the saved text holds the messages whole, but for what a compaction with no saved text took out, only when Dez saved one', () => {
-    const intro = (history: readonly string[]) => partText(compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', 'Go on.']), history })), USER_MESSAGES).split('\n\n')[0]
-
-    expect(intro(SAVED)).toContain('The saved text of the conversation holds the messages whole, under the heading "User message <n>", but for what an earlier compaction took out when Dez saved no text.')
-    expect(intro([])).not.toContain('saved text')
-  })
-
-  it('writes no part for a conversation with no message of the user', () => {
-    const text = compactionNotesText(notesData({}))
-
-    expect(headings(text)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, COST])
-    expect(messageHeadings(text)).toStrictEqual([])
-    expect(notesMessages(text)).toStrictEqual([])
-  })
-
-  it('reads a part with no end line up to the end of the notes', () => {
-    const text = `${REQUIREMENTS}\n\nDone.\n\n${USER_MESSAGES}\n\n${FINAL_MESSAGE}\n\n${finalLine(3)}\n\n<dez:user-message>\nGo on.\nAnd on.`
-
-    expect(numberedTexts(text)).toStrictEqual([{ number: 3, text: 'Go on.\nAnd on.' }])
-  })
-
-  it('numbers the parts by place when the numbers of their lines do not go up', () => {
-    const text = compactionNotesText(notesData({ earlierMessages: [{ number: 4, text: 'Make a fox.' }], finalMessage: { number: 2, text: 'Go on.' } }))
-
-    expect(numberedTexts(text)).toStrictEqual([{ number: 1, text: 'Make a fox.' }, { number: 2, text: 'Go on.' }])
-  })
-})
-
-describe('the marks of Dez', () => {
-  const MARKS: Pick<NotesMark, 'source' | 'compaction'>[] = [
-    { source: 3, compaction: 2 },
-    { source: 3, compaction: null },
-    { source: null, compaction: 2 },
-    { source: null, compaction: null },
-  ]
-
-  it.each(MARKS)('reads back the mark %o at its place in a text', (mark) => {
-    const text = `Verse 1:\n${markText(mark)}\nChorus.`
-
-    expect(readMarks(text)).toStrictEqual([{ ...mark, from: 9, to: 9 + markText(mark).length }])
-    expect(withShortMarks(text)).toBe('Verse 1:\n[…]\nChorus.')
-  })
-
-  it('reads no mark from a text that is only like one', () => {
-    expect(readMarks('[Dez: user message x replaced this part.] [Dez: cut words.] [dez: user message 3 replaced this part.]')).toStrictEqual([])
-  })
-
-  it('counts a mark of a cut always, and a mark of a replacement only when it names a newer message that the notes know', () => {
-    const known = new Set([1, 3, 5])
-    const mark = (source: number | null): NotesMark => ({ source, compaction: null, from: 0, to: 0 })
-
-    expect(markCounts(mark(null), 5, known)).toBe(true)
-    expect(markCounts(mark(3), 1, known)).toBe(true)
-    expect(markCounts(mark(3), 3, known)).toBe(false)
-    expect(markCounts(mark(1), 3, known)).toBe(false)
-    expect(markCounts(mark(4), 1, known)).toBe(false)
-  })
-
-  // The intro of the user messages part of notes whose first message is
-  // `first`, with a final message 2, and a saved text.
-  function intro(first: string): string {
-    const text = compactionNotesText(notesData({ ...userMessagesData([first, 'New lyrics: …']), history: SAVED }))
-    return partText(text, USER_MESSAGES).split('\n\n')[0]
-  }
-  const MARK_SENTENCE = '"[Dez: user message <n> replaced this part. …]"'
-  const FILE_SENTENCE = `"The saved text of compaction <n>" is the file compaction-<n>.md of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2)`
-
-  it.each<[string, string, boolean, boolean]>([
-    ['no mark', 'Old lyrics.', false, false],
-    ['a mark that counts, which names a saved text', `Lyrics: ${markText({ source: 2, compaction: 1 })}`, true, true],
-    ['a mark that counts, which names no saved text', `Lyrics: ${markText({ source: 2, compaction: null })}`, true, false],
-    ['a mark of a cut', `Lyrics: ${markText({ source: null, compaction: 1 })}`, true, true],
-    ['a mark that names an older message, which is text of the user', `Lyrics: ${markText({ source: 1, compaction: 1 })}`, false, false],
-    ['a mark that names no message of the notes', `Lyrics: ${markText({ source: 7, compaction: 1 })}`, false, false],
-  ])('tells what a mark is, and which file a saved text is, only when a kept message holds a mark that counts: %s', (_case, first, mark, file) => {
-    expect(intro(first).includes(MARK_SENTENCE)).toBe(mark)
-    expect(intro(first).includes(FILE_SENTENCE)).toBe(file)
-  })
-})
-
-describe('the final message pair', () => {
-  const IMAGE = idImage('/home/u/.config/dez/assets/images/a.png', 'a')
   // A reply that holds every line that could end its part or the block,
   // start a part, give a line of Dez, or form a tag, and that leaves a
   // code fence open at its end.
@@ -792,7 +602,7 @@ describe('the final message pair', () => {
     '</dez:user-message>',
     COMPACTION_END_LINE,
     '<dez:audio id="z" type="audio/wav"/>',
-    USER_MESSAGES,
+    LAST_MESSAGE,
     ASSETS,
     '',
     '@z | image | PNG, 10x10, 1 KB | from the user | -',
@@ -801,37 +611,58 @@ describe('the final message pair', () => {
     'const open = true',
   ].join('\n')
 
-  it('writes the reply and then the final message under the pair heading, each after a label line, and reads both back', () => {
-    const text = compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', 'Yes, but red.']), finalReply: 'Shall I make it run?' }))
-    const [replyLabel, reply, label, final] = partText(text, FINAL_PAIR).split('\n\n')
+  it('writes the newest message of the user under ## Last message after the cost when there is no reply before it', () => {
+    const text = compactionNotesText(notesData({ finalMessage: 'Make a fox.', assets: [PHOTO], jobs: [jobInfo({})] }))
 
-    expect(messageHeadings(text)).toStrictEqual([earlierHeading(1), FINAL_PAIR])
-    expect([reply, final]).toStrictEqual([replyPart('Shall I make it run?'), messagePart('Yes, but red.')])
-    expect(replyLabel.trim() !== '' && !replyLabel.includes('\n')).toBe(true)
-    expect(label).toBe(finalLine(2, true))
-    expect(notesFinalReply(text)).toBe('Shall I make it run?')
-    expect(numberedTexts(text)).toStrictEqual([{ number: 1, text: 'Make a fox.' }, { number: 2, text: 'Yes, but red.' }])
-  })
-
-  it('writes no reply with no final message', () => {
-    const text = compactionNotesText(notesData({ finalReply: 'Shall I make it run?' }))
-
-    expect(messageHeadings(text)).toStrictEqual([])
-    expect(text).not.toContain('Shall I make it run?')
+    expect(headings(text)).toStrictEqual([SUMMARY, ASSETS, JOBS, COST, LAST_MESSAGE])
+    expect(partText(text, LAST_MESSAGE)).toBe(`${FINAL_MESSAGE_LABEL}\n\n${messagePart('Make a fox.')}`)
+    expect(messageTexts(text)).toStrictEqual(['Make a fox.'])
     expect(notesFinalReply(text)).toBeNull()
   })
 
-  it('reads no reply from notes with no reply part', () => {
-    expect(notesFinalReply(compactionNotesText(notesData(userMessagesData(['Make a fox.', 'Go on.']))))).toBeNull()
+  it('writes the reply and then the newest message under ## Last message, each after a label line, and reads both back', () => {
+    const text = compactionNotesText(notesData({ finalMessage: 'Yes, but red.', finalReply: 'Shall I make it run?' }))
+
+    expect(headings(text)).toStrictEqual([SUMMARY, ASSETS, JOBS, COST, LAST_MESSAGE])
+    expect(partText(text, LAST_MESSAGE)).toBe([
+      REPLY_LABEL,
+      replyPart('Shall I make it run?'),
+      FINAL_MESSAGE_AFTER_REPLY_LABEL,
+      messagePart('Yes, but red.'),
+    ].join('\n\n'))
+    expect(notesFinalReply(text)).toBe('Shall I make it run?')
+    expect(messageTexts(text)).toStrictEqual(['Yes, but red.'])
   })
 
-  it('keeps a reply from ending its part or the block, starting a part, forming a tag, or giving a line of Dez, and reads it back word for word', () => {
-    const text = compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', `Yes, like ${IMAGE}`]), finalReply: TRICKY_REPLY, assets: [PHOTO], jobs: [jobInfo({})] }))
+  it('writes no ## Last message part for a conversation with no message of the user, even with a finalReply', () => {
+    const text = compactionNotesText(notesData({ finalReply: 'Shall I make it run?' }))
+
+    expect(headings(text)).toStrictEqual([SUMMARY, ASSETS, JOBS, COST])
+    expect(text).not.toContain('Shall I make it run?')
+    expect(notesMessages(text)).toStrictEqual([])
+    expect(notesFinalReply(text)).toBeNull()
+  })
+
+  it('keeps a tricky user message from ending its part or the block, forming a tool block, or giving a line of Dez, and reads it back word for word with its image and its clip', () => {
+    const text = compactionNotesText(notesData({ finalMessage: TRICKY, assets: [PHOTO], jobs: [jobInfo({})] }))
+    const block = readCompactionBlock(compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, text))
+
+    expect(block?.notes).toBe(text)
+    expect(messageTexts(text)).toStrictEqual([TRICKY])
+    expect(findToolBlocks(text)).toStrictEqual([])
+    expect(findImageReferences(text, 'agent').map((reference) => reference.id)).toStrictEqual(['a'])
+    expect(findMediaTags(text, 'agent').map((tag) => tag.id)).toStrictEqual(['b'])
+    expect([...notesAssetLines(text).keys()]).toStrictEqual([PHOTO.id])
+    expect([...notesJobLines(text).keys()]).toStrictEqual(['j-aaaa'])
+  })
+
+  it('keeps a tricky reply from ending its part or the block, starting a part, forming a tag, or giving a line of Dez, and reads it back word for word', () => {
+    const text = compactionNotesText(notesData({ finalMessage: `Yes, like ${IMAGE}`, finalReply: TRICKY_REPLY, assets: [PHOTO], jobs: [jobInfo({})] }))
     const block = readCompactionBlock(compactionBlockText({ count: 1, lastId: 'b', pictures: [] }, text))
 
     expect(block?.notes).toBe(text)
     expect(notesFinalReply(text)).toBe(TRICKY_REPLY)
-    expect(numberedTexts(text)).toStrictEqual([{ number: 1, text: 'Make a fox.' }, { number: 2, text: `Yes, like ${IMAGE}` }])
+    expect(messageTexts(text)).toStrictEqual([`Yes, like ${IMAGE}`])
     expect(findToolBlocks(text)).toStrictEqual([])
     expect(findMediaTags(text, 'agent')).toStrictEqual([])
     // The fence that the reply left open ends at its part: the image of
@@ -841,22 +672,28 @@ describe('the final message pair', () => {
     expect([...notesJobLines(text).keys()]).toStrictEqual(['j-aaaa'])
   })
 
+  it('reads a part with no end line up to the end of the notes', () => {
+    const text = `${SUMMARY}\n\nDone.\n\n${LAST_MESSAGE}\n\n${FINAL_MESSAGE_LABEL}\n\n<dez:user-message>\nGo on.\nAnd on.`
+
+    expect(messageTexts(text)).toStrictEqual(['Go on.\nAnd on.'])
+  })
+
   // Notes before the escape of model text took the tag of the reply part:
-  // a model could write its start line into the requirements.
-  it('opens no reply part at a start line in the requirements of older notes, so the lines of Dez after it still read', () => {
-    const written = compactionNotesText(notesData({ requirements: 'Like this:\nSTART', ...userMessagesData(['Make a fox.', 'Go on.']), assets: [PHOTO], jobs: [jobInfo({})] }))
+  // a model could write its start line into the summary.
+  it('opens no reply part at a start line in the summary of older notes, so the lines of Dez after it still read', () => {
+    const written = compactionNotesText(notesData({ summary: 'Like this:\nSTART', finalMessage: 'Go on.', assets: [PHOTO], jobs: [jobInfo({})] }))
     const text = written.replace('\nSTART\n', '\n<dez:agent-message>\n')
 
     expect(text).not.toBe(written)
     expect([...notesAssetLines(text).keys()]).toStrictEqual([PHOTO.id])
     expect([...notesJobLines(text).keys()]).toStrictEqual(['j-aaaa'])
-    expect(numberedTexts(text)).toStrictEqual([{ number: 1, text: 'Make a fox.' }, { number: 2, text: 'Go on.' }])
+    expect(messageTexts(text)).toStrictEqual(['Go on.'])
     expect(notesFinalReply(text)).toBeNull()
   })
 
   it('gives the reply and the final message for people each in a code fence, with the text of the model as it wrote it', () => {
     const reply = 'Two foxes: @a and @b.\n<dez:audio id="z" type="audio/wav"/>\nWhich one?'
-    const people = compactionNotesForPeople(compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', 'Yes, but red.']), finalReply: reply })), 'agent')
+    const people = compactionNotesForPeople(compactionNotesText(notesData({ finalMessage: 'Yes, but red.', finalReply: reply })), 'agent')
 
     expect(people).toContain(`\n\n${fenced(reply)}\n\n`)
     expect(people.endsWith(`\n\n${fenced('Yes, but red.')}`)).toBe(true)
@@ -881,7 +718,7 @@ describe('the notes for people', () => {
   // A model wrote a whole media tag on a line of its own. The writer escapes
   // it; without that escape it would read as a tag of Dez, and get a label.
   const MODEL_TAG = '<dez:audio id="z" type="audio/wav"/>'
-  const text = compactionNotesText(notesData({ requirements: `Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`, assets: [FRAME, THEME, FONT] }))
+  const text = compactionNotesText(notesData({ summary: `Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`, assets: [FRAME, THEME, FONT] }))
 
   it('gives a label with its id in place of each asset of Dez, and the text of the model as it wrote it', () => {
     const people = compactionNotesForPeople(text, 'agent')
@@ -892,31 +729,19 @@ describe('the notes for people', () => {
     expect(people).toContain(`Like this:\n${MODEL_TAG}\nup to ${COMPACTION_END_LINE}`)
   })
 
-  it('gives each message part as the text of its message in a code fence, with a label for each asset, each app, and each linked image that the rule lists', () => {
+  it('gives the message part as the text of its message in a code fence, with a label for each asset, each app, and each linked image that the rule lists', () => {
     const linked = '/home/u/Pictures/fox.png'
     const film = mediaTagText({ kind: 'video', id: 'e', type: 'video/mp4', src: '/home/u/.config/dez/assets/video/e.mp4', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
-    const message = `Draw this: ${idImage(linked, 'a')}\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`
-    const withMessages = compactionNotesText(notesData(userMessagesData([
-      message,
-      `Also ${idImage(linked, 'a')} here.\n${film}\n<dez:app name="notes" open="1"/>`,
-      `And ${idImage(linked, 'a')} again, and ![](${linked}) with no id.`,
-    ])))
-    const people = compactionNotesForPeople(withMessages, new Set([linked]))
+    const message = `Draw this: ${idImage(linked, 'a')}\n${film}\n<dez:app name="notes" open="1"/>\nAnd ![](${linked}) with no id.\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`
+    const withMessage = compactionNotesText(notesData({ finalMessage: message }))
+    const people = compactionNotesForPeople(withMessage, new Set([linked]))
 
     expect(people.endsWith([
-      earlierHeading(1),
+      LAST_MESSAGE,
       '',
-      fenced(`Draw this: [image @a]\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`),
+      FINAL_MESSAGE_LABEL,
       '',
-      earlierHeading(2),
-      '',
-      fenced('Also [image @a] here.\n[video @e]\n[app notes]'),
-      '',
-      FINAL_MESSAGE,
-      '',
-      finalLine(3),
-      '',
-      fenced('And [image @a] again, and [image] with no id.'),
+      fenced(`Draw this: [image @a]\n[video @e]\n[app notes]\nAnd [image] with no id.\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`),
     ].join('\n'))).toBe(true)
     expect(people).not.toContain(linked)
     expect(people).not.toContain('e.mp4')
@@ -926,32 +751,23 @@ describe('the notes for people', () => {
   it('keeps an image reference in Markdown code of a message as its text', () => {
     const linked = '/home/u/Pictures/fox.png'
     const message = `Not \`${idImage(linked, 'a')}\` but ${idImage(linked, 'b')}.`
-    const people = compactionNotesForPeople(compactionNotesText(notesData(userMessagesData(['Make a fox.', message]))), new Set([linked]))
+    const people = compactionNotesForPeople(compactionNotesText(notesData({ finalMessage: message })), new Set([linked]))
 
     expect(people.endsWith(fenced(`Not \`${idImage(linked, 'a')}\` but [image @b].`))).toBe(true)
   })
 
-  it('draws the fence of each message longer than the longest run of backticks in it, so that no run closes it', () => {
+  it('draws the fence of a message longer than the longest run of backticks in it, so that no run closes it', () => {
     const message = 'Run this:\n````sh\nls ``*.png``\n````'
-    const people = compactionNotesForPeople(compactionNotesText(notesData(userMessagesData(['Make a fox.', message, 'Go on with `ls`.']))), 'agent')
+    const people = compactionNotesForPeople(compactionNotesText(notesData({ finalMessage: message })), 'agent')
 
     expect(people.endsWith([
-      earlierHeading(1),
+      LAST_MESSAGE,
       '',
-      fenced('Make a fox.'),
-      '',
-      earlierHeading(2),
+      FINAL_MESSAGE_LABEL,
       '',
       fenced(message, 5),
-      '',
-      FINAL_MESSAGE,
-      '',
-      finalLine(3),
-      '',
-      fenced('Go on with `ls`.'),
     ].join('\n'))).toBe(true)
   })
-
   it('gives the notes in place of the block of a compaction section, with the text after the block, and any other text, in the form of the caller', () => {
     const block = compactionBlockText({ count: 1, lastId: 'd', pictures: [] }, text)
     const section = `${block}\nTyped after it.`
@@ -965,33 +781,29 @@ describe('the notes for people', () => {
   })
 
   it('splits the notes into the assets part of Dez and every other part, in order', () => {
-    // The model copied the heading of the assets part into its requirements.
-    const copied = compactionNotesText(notesData({ requirements: `${ASSETS}\n\nA line of the model.`, assets: [PHOTO] }))
+    // The model copied the heading of the assets part into its summary.
+    const copied = compactionNotesText(notesData({ summary: `${ASSETS}\n\nA line of the model.`, assets: [PHOTO] }))
     const { assets, summary } = compactionNotesParts(copied, 'agent')
 
     expect(assets).toBe(compactionNotesForPeople(partText(copied.slice(copied.lastIndexOf(ASSETS)), ASSETS), 'agent').trim())
     expect(assets).toContain('@a | ')
-    expect(headings(summary)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, COST])
+    expect(headings(summary)).toStrictEqual([SUMMARY, ASSETS, JOBS, COST])
     expect(summary).toContain('A line of the model.')
     expect(summary).not.toContain('@a | ')
     expect(compactionNotesParts('Only a summary.', 'agent')).toStrictEqual({ assets: '', summary: 'Only a summary.' })
   })
 
-  it('keeps the message parts in the summary, also when a message holds the heading of the assets part', () => {
-    const withMessages = compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', `${ASSETS}\n\nNot a line of Dez.`]), assets: [PHOTO] }))
-    const { assets, summary } = compactionNotesParts(withMessages, 'agent')
+  it('keeps the message part in the summary, also when the message holds the heading of the assets part', () => {
+    const withMessage = compactionNotesText(notesData({ finalMessage: `${ASSETS}\n\nNot a line of Dez.`, assets: [PHOTO] }))
+    const { assets, summary } = compactionNotesParts(withMessage, 'agent')
 
     expect(assets).toContain('@a | ')
     expect(assets).not.toContain('Not a line of Dez.')
-    expect(summary.startsWith(`${REQUIREMENTS}\n\nEvery frame is 16:9.\n\n${JOBS}`)).toBe(true)
+    expect(summary.startsWith(`${SUMMARY}\n\nEvery frame is 16:9.\n\n${JOBS}`)).toBe(true)
     expect(summary.endsWith([
-      earlierHeading(1),
+      LAST_MESSAGE,
       '',
-      fenced('Make a fox.'),
-      '',
-      FINAL_MESSAGE,
-      '',
-      finalLine(2),
+      FINAL_MESSAGE_LABEL,
       '',
       fenced(`${ASSETS}\n\nNot a line of Dez.`),
     ].join('\n'))).toBe(true)

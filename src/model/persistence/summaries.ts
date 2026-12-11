@@ -1,5 +1,5 @@
 import { blockLinkedRule, readCompactionBlock, type CompactionBlock } from '../chat/compaction'
-import { compactionTextForPeople, CUT_ID_LABEL_AT_END, notesMessages, notesUserMessages, withAssetLabels, withShortMarks } from '../chat/compactionNotes'
+import { compactionTextForPeople, CUT_ID_LABEL_AT_END, notesMessages, oldLeftOutCount, withAssetLabels } from '../chat/compactionNotes'
 import { labelImageReferences } from '../chat/images'
 import { cloneModelRef } from '../chat/modelRef'
 import { labelToolBlocks } from '../chat/toolBlocks'
@@ -46,25 +46,22 @@ function conversationBlock(sections: SectionData[]): CompactionBlock | null {
 
 /** The count of messages on the History row of the conversation
  *  `sections`: each section with visible content, and, in a compacted
- *  conversation, each message of the user before its newest compaction:
- *  the number of the last message of the notes, as each message of the
- *  user has a number for good, from 1 (`notesUserMessages`; for the notes
- *  of an older Dez, the count of their parts and of the messages that they
- *  left out). The replies before a compaction do not count: the notes keep
- *  no count of them. */
+ *  conversation, each message of the user quoted in the notes (plus any
+ *  left-out message count recorded by an older Dez, `oldLeftOutCount`).
+ *  Earlier replies before a compaction do not count: the notes keep no
+ *  count of them. */
 export function messageCount(sections: SectionData[]): number {
   const block = conversationBlock(sections)
-  const notesCount = block === null ? 0 : notesUserMessages(block.notes).at(-1)?.number ?? 0
+  const notesCount = block === null ? 0 : notesMessages(block.notes).length + oldLeftOutCount(block.notes)
   return sections.filter(sectionHasVisibleContent).length + notesCount
 }
 
 // The first message of the user that the notes of `block` keep, with a
 // label in place of each image, clip, font, and app, as a user section
-// gives it (`nodePlainText`), and `[…]` in place of each mark of Dez; null
-// when the notes keep none.
+// gives it (`nodePlainText`); null when the notes keep none.
 function firstNotesMessage(block: CompactionBlock): string | null {
   const [first] = notesMessages(block.notes)
-  return first === undefined ? null : withShortMarks(withAssetLabels(first.text, blockLinkedRule(block)))
+  return first === undefined ? null : withAssetLabels(first.text, blockLinkedRule(block))
 }
 
 /** The preview on the History row of the conversation `sections`, on one

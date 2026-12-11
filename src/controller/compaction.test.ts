@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { namedApps } from '../model/chat/appNames'
 import { appTagText } from '../model/chat/appTags'
 import { sectionCompactionBlock, sectionTextParts } from '../model/chat/compaction'
-import { notesAppLines, notesAssetLines, notesJobLines, notesMessages, notesUserMessages } from '../model/chat/compactionNotes'
+import { notesAppLines, notesAssetLines, notesFinalReply, notesJobLines, notesMessages } from '../model/chat/compactionNotes'
 import { sectionPlainText, textNode } from '../model/chat/content'
 import { withRequestCost, type ConversationCost } from '../model/chat/conversationCost'
 import { fontTagText, type StoredFontFacts } from '../model/chat/fontTags'
@@ -46,7 +46,7 @@ const SECTIONS: Section[] = [
 const ASIDE: Section[] = [user('u1b', 'Good.'), reply('r1b', 'What next?')]
 const MESSAGES: StreamMessage[] = [{ role: 'user', content: 'Make a fox film.' }, { role: 'agent', content: 'A draft.' }]
 const TOOLS: ToolDefinition[] = [{ name: 'model_list', description: 'Lists the models.', parameters: [] }]
-const NOTES = '## Requirements and decisions\nThe user wants a fox film.\nMake the film longer.'
+const NOTES = '## Summary\nThe user wants a fox film.\nMake the film longer.'
 const USAGE: ChatUsage = { inputTokens: 900, outputTokens: 50 }
 // The frame sheet that ffmpeg makes of the clip `c`.
 const SHEET_JPEG = jpegHeader(968, 364)
@@ -202,7 +202,7 @@ describe('compactConversation', () => {
     expect(instruction()).not.toContain(APP_DIR)
   })
 
-  it('gives the notes, with the first and the final message of the user in them, in the section of the reply as the new sections', async () => {
+  it('gives the notes, with only the last message pair in them, in the section of the reply as the new sections', async () => {
     const compaction = await compactConversation(compactionInput())
 
     expect(compaction.sections.map(({ id, role }) => ({ id, role }))).toStrictEqual([{ id: 'r', role: 'agent' }])
@@ -211,8 +211,9 @@ describe('compactConversation', () => {
     expect(notesOf(compaction)).toContain('The user wants a fox film.')
     expect(notesOf(compaction)).toContain('Make the film longer.')
     expect([...notesAssetLines(notesOf(compaction)).keys()]).toStrictEqual(['a', 'b', 'c'])
-    expect(notesMessages(sectionCompactionBlock(compaction.sections[0])!.notes).map(({ text }) => text))
-      .toStrictEqual([SECTIONS[0], SECTIONS[2]].map(sectionPlainText))
+    const notes = sectionCompactionBlock(compaction.sections[0])!.notes
+    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual([sectionPlainText(SECTIONS[2])])
+    expect(notesFinalReply(notes)).toBe('A draft:\n@b\n@c')
     // The reply starts new on the line after the block.
     expect(sectionTextParts(compaction.sections[0], 0).text).toBe('')
     expect(compaction.dropped).toStrictEqual([])
@@ -484,8 +485,6 @@ describe('compactConversation', () => {
 
   describe('the earlier messages of the user', () => {
     const LOOK = `${APP_DIR}/assets/images/look.png`
-    // Two messages of the user between the first and the final one: an
-    // instruction, and thanks with an image of the user.
     const sections = [
       ...SECTIONS.slice(0, 3),
       reply('r2', 'A longer film.'),
@@ -495,45 +494,15 @@ describe('compactConversation', () => {
       reply('r', 'I look at the film first.'),
     ]
 
-    it('are listed in the instruction by number, each as its start, with a label in place of an image', async () => {
-      await compactConversation(compactionInput({ sections }))
-
-      expect(instruction()).toContain('u1: "Make a fox film like [image @a]"\nu2: "Make it longer."\nu3: "Thanks, it looks like [image @d]"\nThe newest message of the user is u4')
-      expect(instruction()).not.toContain(APP_DIR)
-    })
-
-    it('stay in the notes word for word under their numbers when the answer keeps them, and leave the notes when it drops them, with their images kept as lines', async () => {
-      streamChat = answers(`${NOTES}\n\n## User messages\nu2: keep\nu3: drop`)
-
+    it('are not carried verbatim, while their user assets stay as lines and only the last message pair stays verbatim', async () => {
       const compaction = await compactConversation(compactionInput({ sections }))
 
       const notes = sectionCompactionBlock(compaction.sections[0])!.notes
-      expect(notesUserMessages(notes).map(({ number, text }) => [number, text])).toStrictEqual([[1, 0], [2, 2], [4, 6]].map(([number, index]) => [number, sectionPlainText(sections[index])]))
-      expect(notes).toContain('Dez left out user message 3: ')
+      expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['Now add music.'])
+      expect(notesFinalReply(notes)).toBe('Good.')
       expect(notes).not.toContain('Thanks')
+      expect(notesAssetLines(notes).get('a')?.origin).toBe('from the user')
       expect(notesAssetLines(notes).get('d')?.origin).toBe('from the user')
-    })
-
-    it('lose the words that a newer message replaced, with a mark that names the newer message and the saved text', async () => {
-      streamChat = answers(`${NOTES}\n\n## User messages\nnewest replaces a part of u2:\nfrom: longer`)
-
-      const compaction = await compactConversation(compactionInput({ sections }))
-
-      const notes = sectionCompactionBlock(compaction.sections[0])!.notes
-      expect(notesUserMessages(notes).find(({ number }) => number === 2)?.text)
-        .toBe('Make it [Dez: user message 4 replaced this part. The old words are in the saved text of compaction 1.].')
-      expect(native.savedFiles.find(({ file }) => file.path === HISTORY_FILE)?.content).toContain('Make it longer.')
-    })
-
-    it('get a mark that names no saved text when Dez cannot save it', async () => {
-      native.saveAppFile = async (file) => { if (file.path.startsWith(`${HISTORY_FOLDER}/`)) throw new Error('No space left on device (os error 28)') }
-      streamChat = answers(`${NOTES}\n\n## User messages\nnewest replaces a part of u2:\nfrom: longer`)
-
-      const compaction = await compactConversation(compactionInput({ sections }))
-
-      const notes = sectionCompactionBlock(compaction.sections[0])!.notes
-      expect(notesUserMessages(notes).find(({ number }) => number === 2)?.text).toBe('Make it [Dez: user message 4 replaced this part.].')
-      expect(notes).not.toContain('saved text of compaction')
     })
   })
 
@@ -647,7 +616,7 @@ describe('compactConversation', () => {
 
     it.each([
       ['an empty answer', ''],
-      ['an answer with only other text under the messages heading', '## User messages\nKeep them all.'],
+      ['an answer with only other text under the assets heading', '## Assets\nKeep them all.'],
     ])('rejects with an explained error for %s, with the request counted and no picture made', async (_name, text) => {
       streamChat = answers(text)
 
@@ -677,7 +646,7 @@ describe('compactConversation', () => {
       const stop = new AbortController()
       streamChat = async (input) => {
         input.onSent?.()
-        input.onToken('## Requirements and decisions\nThe user wa')
+        input.onToken('## Summary\nThe user wa')
         stop.abort(STOP)
       }
 

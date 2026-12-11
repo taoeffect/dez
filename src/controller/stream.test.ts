@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { ActiveModel, ModelRef, Section, SectionThinking, Tab, ThinkingReplay } from '../model/chat/types'
 import { appTagText } from '../model/chat/appTags'
 import { compactionTagText, sectionCompactionBlock, sectionTextParts } from '../model/chat/compaction'
-import { compactionNotesText, notesMessages, notesUserMessages } from '../model/chat/compactionNotes'
+import { compactionNotesText, notesFinalReply, notesMessages } from '../model/chat/compactionNotes'
 import { sectionVisibleText } from '../model/chat/content'
 import type { ContextSize } from '../model/chat/contextSize'
 import type { DrawnImage, DrawnMediaType, ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
@@ -237,7 +237,7 @@ function replyRounds(rounds: Array<(input: ProviderStreamChatInput) => Promise<P
 }
 
 // The first line of the instruction of a compaction request.
-const COMPACTION_INSTRUCTION_START = compactionInstruction({ messages: [], finalMessage: null, assetTable: '', apps: [], jobs: [], cost: undefined, tools: false }).split('\n')[0]
+const COMPACTION_INSTRUCTION_START = compactionInstruction({ assetTable: '', apps: [], jobs: [], cost: undefined, tools: false }).split('\n')[0]
 
 // Whether `input` is a compaction request: its last message is the
 // instruction of Dez.
@@ -256,7 +256,7 @@ const NOTES_REQUIREMENTS = 'The user wants a model.'
 
 // Answers a compaction request with notes: `text`, by default the
 // requirements.
-async function notesAnswer(input: ProviderStreamChatInput, text = `## Requirements and decisions\n${NOTES_REQUIREMENTS}\n`): Promise<ProviderStreamChatResult> {
+async function notesAnswer(input: ProviderStreamChatInput, text = `## Summary\n${NOTES_REQUIREMENTS}\n`): Promise<ProviderStreamChatResult> {
   input.onSent?.()
   await input.onToken(text)
   return { requestId: input.requestId as string, usage: COMPACTION_USAGE, cost: 0.5 }
@@ -4737,22 +4737,24 @@ describe('dez.stream/start compaction', () => {
       { role: 'agent', content: 'An earlier answer.' },
       { role: 'user', content: 'More' },
     ])
-    // The first and the final message of the user stay word for word, in
-    // the notes, with the reply right before the final one.
+    // Only the last message pair stays word for word in the notes: the
+    // newest message of the user and the reply right before it.
     expect(sent[1].map((message) => message.role)).toStrictEqual(['user'])
     const next = JSON.stringify(sent[1])
-    for (const kept of [NOTES_REQUIREMENTS, 'Hi', 'An earlier answer.', 'More']) expect(next).toContain(kept)
+    for (const kept of [NOTES_REQUIREMENTS, 'An earlier answer.', 'More']) expect(next).toContain(kept)
+    expect(next).not.toContain('"Hi"')
     expect(sectionCompactionBlock(activeTab().sections[0])?.count).toBe(1)
     expect(replyText()).toBe('None.')
     expect(sectionTexts().slice(1)).toStrictEqual([{ role: 'user', text: '' }])
-    const parts = notesMessages(sectionCompactionBlock(activeTab().sections[0])!.notes).map(({ text }) => text)
-    expect(parts).toStrictEqual(['Hi', 'More'])
+    const notes = sectionCompactionBlock(activeTab().sections[0])!.notes
+    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['More'])
+    expect(notesFinalReply(notes)).toBe('An earlier answer.')
     expect(toasts).toStrictEqual([])
   })
 
-  // The messages of the user before the final one: the model keeps or
-  // drops each one.
-  it('lists the earlier messages in the instruction, and quotes in the notes only the ones that the answer keeps', async () => {
+  // Earlier user messages are not carried verbatim; only the newest user
+  // message and the reply right before it stay word for word.
+  it('keeps only the newest message of the user and the reply right before it, dropping earlier user messages into the summary', async () => {
     sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
     sbp('dez.model/tabs/replaceSections', activeTab().id, [
       { id: 'u1', role: 'user', content: [text('Hi')] },
@@ -4765,21 +4767,19 @@ describe('dez.stream/start compaction', () => {
     ])
     sbp('dez.model/tabs/countRequestContext', activeTab().id, model, 140_000)
     replyRounds([
-      (input) => notesAnswer(input, `## Requirements and decisions\n${NOTES_REQUIREMENTS}\n\n## User messages\nu2: keep\nu3: drop\n`),
+      (input) => notesAnswer(input, `## Summary\n${NOTES_REQUIREMENTS}\nAlways answer in French.\n`),
       lastRound,
     ])
 
     await sbp('dez.controller/submitTab', activeTab().id)
 
     expect(requests.map(isCompactionRequest)).toStrictEqual([true, false])
-    const instruction = requests[0].messages.at(-1)
-    expect(instruction?.role === 'user' ? instruction.content : '').toContain('u1: "Hi"\nu2: "Always answer in French."\nu3: "Thanks!"')
     const notes = sectionCompactionBlock(activeTab().sections[0])!.notes
-    expect(notesUserMessages(notes).map(({ number, text }) => [number, text])).toStrictEqual([[1, 'Hi'], [2, 'Always answer in French.'], [4, 'More']])
-    expect(notes).toContain('Dez left out user message 3: ')
-    // The next request holds the kept message, and not the dropped one.
+    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['More'])
+    expect(notesFinalReply(notes)).toBe('De rien.')
     const next = JSON.stringify(sent[1])
     expect(next).toContain('Always answer in French.')
+    expect(next).toContain('De rien.')
     expect(next).not.toContain('Thanks!')
     expect(toasts).toStrictEqual([])
   })
@@ -4952,13 +4952,13 @@ describe('dez.stream/start compaction', () => {
     })
     sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
     sbp('dez.model/tabs/replaceSections', activeTab().id, [
+      { id: 'u1', role: 'user', content: [text('Make foxes.')] },
+      { id: 'r1', role: 'agent', content: [text('Sure.')], model },
       {
-        id: 'u1',
+        id: 'u2',
         role: 'user',
         content: [text(['one.png', 'two.jpg', 'three.webp', 'four.png', 'five.png'].map((name, n) => `![id=${'abcde'[n]}](${image(name)})`).join(' '))],
       },
-      { id: 'r1', role: 'agent', content: [text('Five foxes.')], model },
-      { id: 'u2', role: 'user', content: [text('More')] },
     ])
     sbp('dez.model/tabs/countRequestContext', activeTab().id, model, 140_000)
     expect((sbp('dez.model/streamMessagesForTab', activeTab().id, model) as RequestMessages).imagesOverLimit).toBe(1)

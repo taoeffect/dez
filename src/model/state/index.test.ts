@@ -5,8 +5,8 @@ import { computed } from 'vue'
 import type { ContextSize } from '../chat/contextSize'
 import { compactionBlockText, type Compactions } from '../chat/compaction'
 import { compactionNotesText } from '../chat/compactionNotes'
-import { promptNode, sectionPlainText } from '../chat/content'
-import { notesData, userMessagesData } from '../chat/testing'
+import { promptNode } from '../chat/content'
+import { notesData } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import type { ActiveModel, ContentNode, ModelRef, Section, SectionThinking, Tab, ThinkingReplay } from '../chat/types'
 import type { MoneyLimit } from '../chat/moneyLimit'
@@ -1113,7 +1113,7 @@ describe('dez.model/tabs/compact', () => {
     sbp('dez.model/tabs/replaceSections', tab.id, [first, section('a1', 'agent', 'An old reply'), section('u2', 'user', 'Now the tests.'), section('b', 'agent', '')])
     expect(tabNow(tab.id).title).toBe(title)
 
-    const notes = compactionNotesText(notesData({ ...userMessagesData([sectionPlainText(first), 'Now the tests.']), requirements: 'The notes.' }))
+    const notes = compactionNotesText(notesData({ finalMessage: 'Now the tests.', summary: 'The notes.' }))
     const block = compactionBlockText({ count: 1, lastId: null, pictures: [] }, notes)
     expect(compact(tab.id, [section('b', 'agent', `${block}\nThe reply so far`)], 150_000)).toBe(true)
     expect(tabNow(tab.id).title).toBe(title)

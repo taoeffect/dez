@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { compactionBlockText, compactionTagText } from '../chat/compaction'
-import { compactionNotesText, markText } from '../chat/compactionNotes'
+import { compactionNotesText } from '../chat/compactionNotes'
 import { fontTagText } from '../chat/fontTags'
-import { HIDDEN_IMAGE_PATH, idImage, messagePart, notesData, userMessagesData } from '../chat/testing'
+import { HIDDEN_IMAGE_PATH, idImage, messagePart, notesData } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import { conversationPreview, messageCount } from './summaries'
 import type { ContentNodeData, SectionData } from './types'
@@ -98,12 +98,12 @@ describe('conversation summaries', () => {
     expect(conversationPreview(sections)).toBe(`${'x'.repeat(150)}…`)
   })
 
-  // Notes of a second compaction: the first, a kept earlier, and the final
-  // message of the user, and the messages that both compactions left out.
-  it('counts the messages of the user up to the number of the final one of the notes, and starts the preview with the first kept one, with no path and with a short mark', () => {
+  // Notes of a compaction: the kept newest message of the user, the
+  // summary, and the section after the compaction.
+  it('counts the kept message of the user in the notes and starts the preview with it, with no path', () => {
     const notes = compactionNotesText(notesData({
-      requirements: 'Draw the fox.',
-      ...userMessagesData([`Make a fox like\n${idImage(HIDDEN_IMAGE_PATH, 'a', true)}\n${markText({ source: 4, compaction: 1 })}`, 'Keep the fur.', 'Go on.'], [2, 3]),
+      summary: 'Draw the fox.',
+      finalMessage: `Make a fox like\n${idImage(HIDDEN_IMAGE_PATH, 'a', true)}`,
     }))
     const sections = [
       section('agent', [textNode(`${compactionBlockText({ count: 2, lastId: 'a', pictures: [] }, notes)}\nDone.`)]),
@@ -111,8 +111,8 @@ describe('conversation summaries', () => {
     ]
     const preview = conversationPreview(sections)
 
-    expect(messageCount(sections)).toBe(7)
-    expect(preview).toMatch(/^Make a fox like \[image\] \[…\] ## Requirements and decisions Draw the fox\. /)
+    expect(messageCount(sections)).toBe(3)
+    expect(preview).toMatch(/^Make a fox like \[image\] ## Summary Draw the fox\. /)
     expect(preview).not.toContain(HIDDEN_IMAGE_PATH)
   })
 

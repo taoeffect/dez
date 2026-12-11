@@ -18,7 +18,6 @@ import {
   clipPictureLabel,
   compactionAssets,
   compactionScope,
-  earlierMessageStarts,
   keptTexts,
   openJobInputs,
   type AssetChoice,
@@ -336,8 +335,6 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
   const assets = compactionAssets({ sections, scope, found, places: assetPlaces(sections, found), facts, jobInputs, fileInputs, replySections: input.replySections })
 
   const instruction = compactionInstruction({
-    messages: earlierMessageStarts(scope),
-    finalMessage: scope.final?.number ?? null,
     assetTable: assetTableText(assets),
     apps,
     jobs: input.jobs,
@@ -353,7 +350,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     console.error('The answer to a compaction request holds no notes.')
     throw new ExplainedError(NO_COMPACTION_NOTES_TEXT)
   }
-  const choices = assetDecisions(assets, answer, { keptTexts: keptTexts(sections, scope, answer) })
+  const choices = assetDecisions(assets, answer, { keptTexts: keptTexts(sections, scope) })
 
   // The model of the next request: it reads the pictures of the result.
   const reader = input.readerModel ?? model
@@ -369,8 +366,7 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
     signal.throwIfAborted()
     // After the last stop check: a stop while the history is saved goes to
     // the caller, which discards the result with its files.
-    const saved = await saveCompactionHistory(input.conversationId, replaced, found)
-    history = saved?.files ?? []
+    history = await saveCompactionHistory(input.conversationId, replaced, found)
     const compacted = compactedSections({
       sections,
       replySectionId,
@@ -381,7 +377,6 @@ export async function compactConversation(input: CompactionInput): Promise<Compa
       jobs: input.jobs,
       jobInputs,
       history: history.map(({ virtual }) => virtual),
-      historyNumber: saved?.number ?? null,
       cost: input.cost(),
       clipPictures,
       sendImages,

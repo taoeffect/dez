@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assetPlaces } from '../chat/assetOrigins'
 import { blockLinkedRule, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { notesAssetLines, notesFinalReply, notesMessages, notesUserMessages } from '../chat/compactionNotes'
+import { notesAssetLines, notesFinalReply, notesMessages } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
 import { fontTagText, fontTagTextWithKeptMark, type FontTagData } from '../chat/fontTags'
 import { findKeptAssets } from '../chat/hiddenAssets'
@@ -15,7 +15,7 @@ import { assetDecisions, compactionAssets, compactionScope, keptTexts } from './
 import { readCompactionAnswer } from './compactionRequest'
 import { conversationAssets } from './mediaRequest'
 import { sectionsToStreamMessages } from './messages'
-import { mark, model, reply, user } from './testing'
+import { model, reply, user } from './testing'
 
 const APP = '/home/u/.config/dez'
 const pasted = (name: string) => `${APP}/assets/images/${name}.png`
@@ -30,7 +30,7 @@ const kept = (text: string) => (text.startsWith('<')
 /** The model of the compaction request, which is not the one of the
  *  replies (`model`). */
 const NOTES_MODEL: ModelRef = { providerId: 'local', modelId: 'notes' }
-const NOTES = '## Requirements and decisions\nThe user wants foxes.'
+const NOTES = '## Summary\nThe user wants foxes.'
 const FACTS = 'PNG | 10x10 | 1 KB'
 /** The file size of every image, unless a test gives its own sizes. */
 const IMAGE_BYTES = 300
@@ -51,13 +51,12 @@ function compact(sections: Section[], answerText: string, replySectionId: string
     sections,
     replySectionId,
     model: NOTES_MODEL,
-    choices: assetDecisions(assets, answer, { keptTexts: keptTexts(sections, scope, answer) }),
+    choices: assetDecisions(assets, answer, { keptTexts: keptTexts(sections, scope) }),
     answer,
     apps: [],
     jobs: [],
     jobInputs: new Map(),
     history: [],
-    historyNumber: null,
     cost: undefined,
     clipPictures: new Map(),
     sendImages: true,
@@ -98,9 +97,6 @@ function hidden(sections: Section[]): string[] {
 const notesText = (result: CompactedSections) => sectionCompactionBlock(result.sections[0])?.notes ?? ''
 /** The texts of the message parts of the notes of `result`. */
 const messagesOf = (result: CompactedSections) => notesMessages(notesText(result)).map((message) => message.text)
-/** The numbers of the messages of the user that the notes of `result`
- *  keep. */
-const numbersOf = (result: CompactedSections) => notesUserMessages(notesText(result)).map((message) => message.number)
 /** The compaction section of `result`, which a request sends alone. */
 const headOf = (result: CompactedSections) => result.sections.slice(0, 1)
 /** The compaction section of `result` after the reply that ran it wrote
@@ -111,7 +107,7 @@ const replied = (result: CompactedSections, text: string): Section => ({
 })
 
 describe('compactedSections', () => {
-  it('puts the notes, with the first and the final message of the user, in place of the sections up to the reply, into the section of the reply', () => {
+  it('puts the notes, with only the newest message of the user, in place of the sections up to the reply, into the section of the reply', () => {
     const sections = [
       user('u0', `Make a fox like ${idImage(pasted('photo'), 'a')}`),
       reply('r1', `Here it is.\n${idImage(made('fox'), 'b')}`),
@@ -131,7 +127,7 @@ describe('compactedSections', () => {
     expect(sectionTextParts(first, 0)).toMatchObject({ text: '', from: block!.to + 1 })
     expect(block).toMatchObject({ count: 1, lastId: 'b', dropped: 0, pictures: [] })
     expect(block?.linked).toBeUndefined()
-    expect(messagesOf(result)).toStrictEqual([`Make a fox like ${idImage(pasted('photo'), 'a')}`, 'Now make it red.'])
+    expect(messagesOf(result)).toStrictEqual(['Now make it red.'])
     expect(notesText(result)).toContain('The user wants foxes.')
     expect(result.dropped).toStrictEqual([])
   })
@@ -141,7 +137,7 @@ describe('compactedSections', () => {
     const result = compact(sections, NOTES, 'r2')
 
     expect(result.sections.map(({ id }) => id)).toStrictEqual(['r2'])
-    expect(messagesOf(result)).toStrictEqual(['Make a fox', 'Now a red one'])
+    expect(messagesOf(result)).toStrictEqual(['Now a red one'])
   })
 
   it('gives the section a new id and the model of the notes when no section is the one of the reply', () => {
@@ -152,18 +148,18 @@ describe('compactedSections', () => {
     expect(messagesOf(result)).toStrictEqual(['Make a fox'])
   })
 
-  it('writes one message part when the user wrote one message', () => {
+  it('writes the last message under ## Last message when the user wrote one message', () => {
     const result = compact([user('u0', 'Make a fox'), reply('r1', 'working')], NOTES, 'r1')
 
     expect(messagesOf(result)).toStrictEqual(['Make a fox'])
-    expect(notesText(result)).toContain('\n### Final message\n')
+    expect(notesText(result)).toContain('\n## Last message\n')
   })
 
   it('keeps a made asset that the answer does not name in the notes, as text only, with who made it', () => {
     const sections = [
-      user('u0', `Make a fox like ${idImage(pasted('photo'), 'a')}`),
+      user('u0', 'Make a fox.'),
       reply('r1', `Here it is.\n${idImage(made('fox'), 'b')}`),
-      user('u1', 'Now make it red.'),
+      user('u1', `Now make it red like ${idImage(pasted('photo'), 'a')}`),
       reply('r2', 'I start the work.'),
     ]
     const result = compact(sections, NOTES, 'r2')
@@ -172,13 +168,13 @@ describe('compactedSections', () => {
     expect(notesText(result)).toContain(`${kept(idImage(made('fox'), 'b'))}\n@b | image | `)
     expect(notesAssetLines(notesText(result)).get('b')).toMatchObject({ facts: 'PNG, 10x10, 1 KB', origin: 'made by the model local/m' })
     expect(notesAssetLines(notesText(result)).get('a')).toMatchObject({ origin: 'from the user' })
-    // The image of the first message goes by itself; the kept one sends
+    // The image of the newest message goes by itself; the kept one sends
     // no pixels.
     expect(sent(head)).toStrictEqual({ images: [pasted('photo')], pictures: [] })
     expect(hidden(head)).toStrictEqual(['b'])
     // The calls are gone, but the origin is not. The assets chip shows
-    // every asset of the block, in the order of the notes: the messages of
-    // the user are at their end.
+    // every asset of the block, in the order of the notes: the newest
+    // message of the user is at their end.
     const found = [...conversationAssets(head).found.values()]
     expect(assetPlaces(head, found).map(({ origin, hidden: isHidden }, index) => [found[index].id, origin, isHidden])).toStrictEqual([
       ['b', { kind: 'carried', text: 'made by the model local/m' }, true],
@@ -186,7 +182,7 @@ describe('compactedSections', () => {
     ])
   })
 
-  it('keeps the assets of the earlier messages that the answer drops in the notes, as lines of the user, each with its text before its line', () => {
+  it('keeps the assets of earlier user messages in the notes as lines of the user, each with its text before its line', () => {
     const unnamed = imageMarkdown(pasted('old'))
     const sections = [
       user('u0', 'Start'),
@@ -198,13 +194,11 @@ describe('compactedSections', () => {
       user('u3', 'Go on'),
       reply('r4', 'working'),
     ]
-    const result = compact(sections, `${NOTES}\n## User messages\nu2: drop\nu3: drop\n## Assets\n@c: show - the second photo`, 'r4')
+    const result = compact(sections, `${NOTES}\n## Assets\n@c: show - the second photo`, 'r4')
     const head = headOf(result)
 
     expect(result.sections.map(({ id }) => id)).toStrictEqual(['r4'])
-    expect(messagesOf(result)).toStrictEqual(['Start', 'Go on'])
-    expect(numbersOf(result)).toStrictEqual([1, 4])
-    expect(notesText(result)).toContain('Dez left out user messages 2 and 3: ')
+    expect(messagesOf(result)).toStrictEqual(['Go on'])
     expect(notesText(result)).toContain(`${kept(idImage(pasted('one'), 'a'))}\n@a | `)
     expect(notesText(result)).toContain(`${kept(clip('song', 'b'))}\n@b | `)
     expect(notesText(result)).toContain(`${idImage(pasted('two'), 'c')}\n@c | `)
@@ -214,108 +208,61 @@ describe('compactedSections', () => {
     expect([...notesAssetLines(notesText(result)).values()].map(({ id, origin }) => [id, origin])).toStrictEqual([['a', 'from the user'], ['b', 'from the user'], ['c', 'from the user']])
   })
 
-  it('keeps a font of an earlier message that the answer drops as text with the kept mark, also for a show line, and a font of a kept message as it is', () => {
-    const sections = [
+  it('keeps a font of an earlier message as text with the kept mark, also for a show line, and a font of the newest message as it is', () => {
+    const earlierSections = [
+      user('u0', `Use this font:\n${fontTagText(FONT)}`),
+      reply('r1', 'ok'),
+      user('u1', 'Go on'),
+      reply('r2', 'working'),
+    ]
+    const newestSections = [
       user('u0', 'Start'),
       reply('r1', 'ok'),
       user('u1', `Use this font:\n${fontTagText(FONT)}`),
-      reply('r2', 'ok'),
-      user('u2', 'Go on'),
-      reply('r3', 'working'),
+      reply('r2', 'working'),
     ]
-    const compactWith = (decision: string) => compact(sections, `${NOTES}\n## User messages\nu2: ${decision}\n## Assets\n@f: show - the title font`, 'r3')
-    const dropped = compactWith('drop')
-    const keptMessage = compactWith('keep')
+    const dropped = compact(earlierSections, `${NOTES}\n## Assets\n@f: show - the title font`, 'r2')
+    const keptMessage = compact(newestSections, `${NOTES}\n## Assets\n@f: show - the title font`, 'r2')
 
     expect(notesText(dropped)).toContain(`${fontTagTextWithKeptMark(FONT, true)}\n@f | `)
     expect(dropped.pictures).toStrictEqual([])
     expect(notesAssetLines(notesText(dropped)).get('f')).toMatchObject({ kind: 'font', origin: 'from the user', sentence: 'the title font' })
-    expect(messagesOf(keptMessage)).toContain(sectionPlainText(sections[2]))
+    expect(messagesOf(keptMessage)).toStrictEqual([sectionPlainText(newestSections[2])])
     expect(notesText(keptMessage)).not.toContain(fontTagTextWithKeptMark(FONT, true))
     expect(notesAssetLines(notesText(keptMessage)).get('f')).toMatchObject({ kind: 'font', sentence: 'the title font' })
   })
 
-  it('quotes an earlier message that the answer keeps word for word as a message part, with its images at their places', () => {
-    const sections = [
-      user('u0', `Make a film like ${idImage(pasted('photo'), 'a')}`),
-      reply('r1', 'ok'),
-      user('u1', `For the middle part use ${idImage(pasted('screen'), 'b')} and\n${clip('record', 'c')}\nnot the renders`),
-      reply('r2', 'ok'),
-      user('u2', 'ok'),
-      reply('r3', 'ok'),
-      user('u3', 'Now make the film'),
-      reply('r4', 'working'),
-    ]
-    const result = compact(sections, `${NOTES}\n## User messages\nu2: keep\nu3: drop`, 'r4')
-    const head = headOf(result)
-
-    expect(messagesOf(result)).toStrictEqual([sectionPlainText(sections[0]), sectionPlainText(sections[2]), 'Now make the film'])
-    expect(numbersOf(result)).toStrictEqual([1, 2, 4])
-    // Each image and clip is in its message only, and an image goes by
-    // itself.
-    expect(findImageReferences(notesText(result), 'agent').map(({ id }) => id)).toStrictEqual(['a', 'b'])
-    expect(findMediaTags(notesText(result), 'agent').map((tag) => [tag.id, isKeptClip(tag)])).toStrictEqual([['c', false]])
-    expect(sent(head)).toStrictEqual({ images: [pasted('photo'), pasted('screen')], pictures: [] })
-    expect(hidden(head)).toStrictEqual([])
-    expect([...notesAssetLines(notesText(result)).values()].map(({ id, origin }) => [id, origin])).toStrictEqual([['a', 'from the user'], ['b', 'from the user'], ['c', 'from the user']])
-  })
-
-  it('keeps a made asset that a kept earlier message names with @id, and drops it with the message', () => {
+  it('keeps a made asset that the newest message names with @id, and drops an unmentioned one of an earlier message', () => {
     const sections = [
       user('u0', 'Make a fox'),
       reply('r1', `${idImage(made('fox'), 'a')}\n${idImage(made('hare'), 'b')}`),
       user('u1', 'Keep the fur of @a'),
       reply('r2', 'ok'),
-      user('u2', 'Go on'),
+      user('u2', 'Now keep @b'),
       reply('r3', 'working'),
     ]
-    const assets = '## Assets\n@a: drop - the fox\n@b: drop - the hare'
-    const droppedIds = (decision: string) => compact(sections, `${NOTES}\n## User messages\nu2: ${decision}\n${assets}`, 'r3').dropped.map(({ asset }) => asset.id)
+    const droppedIds = compact(sections, `${NOTES}\n## Assets\n@a: drop - the fox\n@b: drop - the hare`, 'r3').dropped.map(({ asset }) => asset.id)
 
-    expect(droppedIds('keep')).toStrictEqual(['b'])
-    expect(droppedIds('drop')).toStrictEqual(['a', 'b'])
+    expect(droppedIds).toStrictEqual(['a'])
   })
 
-  it('keeps the numbers of the notes before, and adds the messages that it leaves out to the ones that they left out', () => {
-    const first = compact([
-      user('u0', 'Start'),
-      reply('r1', 'ok'),
-      user('u1', 'ok'),
-      reply('r2', 'ok'),
-      user('u2', 'Go on'),
-      reply('r3', 'working'),
-    ], `${NOTES}\n## User messages\nu2: drop`, 'r3')
-    expect(messagesOf(first)).toStrictEqual(['Start', 'Go on'])
-    expect(numbersOf(first)).toStrictEqual([1, 3])
-    const sections = [replied(first, 'Done.'), user('u3', 'ok again'), reply('r4', 'ok'), user('u4', 'More'), reply('r5', 'working')]
-    const result = compact(sections, `${NOTES}\n## User messages\nu3: keep\nu4: drop`, 'r5')
-
-    expect(messagesOf(result)).toStrictEqual(['Start', 'Go on', 'More'])
-    expect(numbersOf(result)).toStrictEqual([1, 3, 5])
-    expect(notesText(result)).toContain('Dez left out user messages 2 and 4: ')
-  })
-
-  it('copies the kept messages from the notes at a later compaction, and keeps the assets of a message part that the answer drops as lines of the user', () => {
+  it('moves the assets of the prior final message into user lines at a later compaction when a newer message came', () => {
     const first = compact([
       user('u0', `Start with ${idImage(pasted('zero'), 'a')}`),
       reply('r1', 'ok'),
-      user('u1', 'More'),
-      reply('r2', 'ok'),
-      user('u2', `Then ${idImage(pasted('two'), 'b')}`),
-      reply('r3', 'working'),
-    ], NOTES, 'r3')
-    expect(first.sections.map(({ id }) => id)).toStrictEqual(['r3'])
-    expect(messagesOf(first)).toStrictEqual([`Start with ${idImage(pasted('zero'), 'a')}`, 'More', `Then ${idImage(pasted('two'), 'b')}`])
-    // The final message of the first compaction is an earlier message
-    // now.
-    const sections = [replied(first, 'Done.'), user('u3', 'One more'), reply('r4', 'working')]
-    const result = compact(sections, `${NOTES}\n## User messages\nu2: keep\nu3: drop`, 'r4')
+      user('u1', `Then ${idImage(pasted('two'), 'b')}`),
+      reply('r2', 'working'),
+    ], NOTES, 'r2')
+    expect(first.sections.map(({ id }) => id)).toStrictEqual(['r2'])
+    expect(messagesOf(first)).toStrictEqual([`Then ${idImage(pasted('two'), 'b')}`])
+    expect(notesText(first)).toContain(`${kept(idImage(pasted('zero'), 'a'))}\n@a | `)
+    const sections = [replied(first, 'Done.'), user('u2', 'One more'), reply('r3', 'working')]
+    const result = compact(sections, NOTES, 'r3')
 
-    expect(result.sections.map(({ id }) => id)).toStrictEqual(['r4'])
-    expect(messagesOf(result)).toStrictEqual([`Start with ${idImage(pasted('zero'), 'a')}`, 'More', 'One more'])
+    expect(result.sections.map(({ id }) => id)).toStrictEqual(['r3'])
+    expect(messagesOf(result)).toStrictEqual(['One more'])
     expect(notesText(result)).toContain(`${kept(idImage(pasted('two'), 'b'))}\n@b | `)
     expect(notesAssetLines(notesText(result)).get('b')).toMatchObject({ origin: 'from the user' })
-    expect(sent(headOf(result)).images).toStrictEqual([pasted('zero')])
     expect(sectionCompactionBlock(result.sections[0])).toMatchObject({ count: 2, lastId: 'b' })
   })
 
@@ -323,23 +270,23 @@ describe('compactedSections', () => {
     const first = compact([user('u0', 'Start'), reply('r1', 'ok'), user('u1', 'Go on'), reply('r2', 'working')], NOTES, 'r2')
     const result = compact([replied(first, 'Still working.')], NOTES, 'r2')
 
-    expect(messagesOf(result)).toStrictEqual(['Start', 'Go on'])
+    expect(messagesOf(result)).toStrictEqual(['Go on'])
   })
 
   // A user gave the linked files, so they still count in the block, where
   // a linked path counts only when the tag lists it.
-  it('lists the linked paths of the kept messages and of the assets of a dropped message in the tag, and no path that a model wrote', () => {
+  it('lists the linked paths of the newest message and of the assets of earlier messages in the tag, and no path that a model wrote', () => {
     const linked = (name: string) => `/home/u/Pictures/${name}.png`
     const linkedClip = mediaTagText({ kind: 'audio', id: 'c', type: 'audio/wav', src: '/home/u/Music/song.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
     const sections = [
-      user('u0', `Like ${idImage(linked('first'), 'a')}`),
+      user('u0', 'Start'),
       reply('r1', `Copied: ${imageMarkdown(linked('model'))}`),
       user('u1', `And ${idImage(linked('other'), 'b')}\n${linkedClip}\nand ${imageMarkdown(linked('old'))}`),
       reply('r2', 'ok'),
-      user('u2', 'Go on'),
+      user('u2', `Like ${idImage(linked('first'), 'a')}`),
       reply('r3', 'working'),
     ]
-    const result = compact(sections, `## Requirements and decisions\nSee ${imageMarkdown(linked('model'))}.\n## User messages\nu2: drop`, 'r3')
+    const result = compact(sections, `## Summary\nSee ${imageMarkdown(linked('model'))}.`, 'r3')
     const block = sectionCompactionBlock(result.sections[0])
 
     expect(block?.linked).toStrictEqual([linked('first'), linked('other'), '/home/u/Music/song.wav', linked('old')])
@@ -361,7 +308,7 @@ describe('compactedSections', () => {
 
     expect(result.dropped).toStrictEqual([])
     expect(notesFinalReply(notesText(result))).toBe('Two foxes:\n@a\n@b\nWhich one?')
-    expect(messagesOf(result)).toStrictEqual(['Make a fox', 'The first one.'])
+    expect(messagesOf(result)).toStrictEqual(['The first one.'])
     expect([...notesAssetLines(notesText(result)).keys()]).toStrictEqual(['a', 'b'])
   })
 
@@ -457,18 +404,18 @@ describe('compactedSections', () => {
     expect(notesAssetLines(notesText(result)).get('a')).toMatchObject({ sentence: 'The first fox.', origin: 'made by the model local/m' })
   })
 
-  it('shows the assets that the answer wants to see in the order of its lines, with what the images of the kept messages leave of the limits', () => {
+  it('shows the assets that the answer wants to see in the order of its lines, with what the images of the newest message leave of the limits', () => {
     const sections = [
-      user('u0', `Make foxes like ${idImage(pasted('photo'), 'a')}`),
+      user('u0', 'Make foxes'),
       reply('r1', `${idImage(made('one'), 'b')}\n${idImage(made('two'), 'c')}\n${idImage(made('three'), 'd')}`),
-      user('u1', 'Go on'),
+      user('u1', `Go on like ${idImage(pasted('photo'), 'a')}`),
       reply('r2', 'working'),
     ]
     const answer = `${NOTES}\n## Assets\n@d: show - third\n@b: show - first\n@c: show - second`
     const result = compact(sections, answer, 'r2', { limits: withPictures(3) })
 
-    // The image of the first message takes one of the three pictures. It
-    // goes after the assets: the messages of the user are at the end.
+    // The image of the newest message takes one of the three pictures. It
+    // goes after the assets: the newest message of the user is at the end.
     expect(sent(headOf(result))).toStrictEqual({ images: [made('one'), made('three'), pasted('photo')], pictures: [] })
     expect(hidden(headOf(result))).toStrictEqual(['c'])
   })
@@ -503,41 +450,20 @@ describe('compactedSections', () => {
     expect(hidden(headOf(result))).toStrictEqual([])
   })
 
-  it('sends the last images of the first message as text when the kept messages hold more images than a compaction leaves', () => {
+  it('sends the last images of the newest message as text when it holds more images than a compaction leaves', () => {
     const sections = [
-      user('u0', `${idImage(pasted('one'), 'a')} then ${idImage(pasted('two'), 'b')} then ${idImage(pasted('three'), 'c')}`),
+      user('u0', 'Start'),
       reply('r1', 'ok'),
-      user('u1', `${idImage(pasted('four'), 'd')} and ${idImage(pasted('five'), 'e')}`),
+      user('u1', `${idImage(pasted('one'), 'a')} then ${idImage(pasted('two'), 'b')} then ${idImage(pasted('three'), 'c')} and ${idImage(pasted('four'), 'd')}`),
       reply('r2', 'working'),
     ]
-    const result = compact(sections, NOTES, 'r2', { limits: withPictures(3) })
+    const result = compact(sections, NOTES, 'r2', { limits: withPictures(2) })
 
     expect(messagesOf(result)).toStrictEqual([
-      `${idImage(pasted('one'), 'a')} then ${kept(idImage(pasted('two'), 'b'))} then ${kept(idImage(pasted('three'), 'c'))}`,
-      sectionPlainText(sections[2]),
+      `${idImage(pasted('one'), 'a')} then ${idImage(pasted('two'), 'b')} then ${kept(idImage(pasted('three'), 'c'))} and ${kept(idImage(pasted('four'), 'd'))}`,
     ])
-    expect(sent(headOf(result))).toStrictEqual({ images: [pasted('one'), pasted('four'), pasted('five')], pictures: [] })
-    expect(hidden(headOf(result))).toStrictEqual(['b', 'c'])
-  })
-
-  it('sends the images of the kept messages as text from the first message to the final one, each message from its last image back', () => {
-    const sections = [
-      user('u0', `${idImage(pasted('one'), 'a')} then ${idImage(pasted('two'), 'b')}`),
-      reply('r1', 'ok'),
-      user('u1', `Use ${idImage(pasted('three'), 'c')}`),
-      reply('r2', 'ok'),
-      user('u2', `${idImage(pasted('four'), 'd')} and ${idImage(pasted('five'), 'e')}`),
-      reply('r3', 'ok'),
-      user('u3', `Like ${idImage(pasted('six'), 'f')}`),
-      reply('r4', 'working'),
-    ]
-    const two = headOf(compact(sections, NOTES, 'r4', { limits: withPictures(2) }))
-    const one = headOf(compact(sections, NOTES, 'r4', { limits: withPictures(1) }))
-
-    expect(sent(two).images).toStrictEqual([pasted('four'), pasted('six')])
-    expect(hidden(two)).toStrictEqual(['a', 'b', 'c', 'e'])
-    expect(sent(one).images).toStrictEqual([pasted('six')])
-    expect(hidden(one)).toStrictEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(sent(headOf(result))).toStrictEqual({ images: [pasted('one'), pasted('two')], pictures: [] })
+    expect(hidden(headOf(result))).toStrictEqual(['c', 'd'])
   })
 
   it('puts the body of a prompt pill into the message, with its images, and still ends', () => {
@@ -553,9 +479,9 @@ describe('compactedSections', () => {
 
   it('sends an image whose file Dez cannot read as text', () => {
     const sections = [
-      user('u0', `Like ${idImage(pasted('gone'), 'a')} and ${idImage(pasted('photo'), 'b')}`),
+      user('u0', 'Start'),
       reply('r1', idImage(made('lost'), 'c')),
-      user('u1', 'Go on'),
+      user('u1', `Like ${idImage(pasted('gone'), 'a')} and ${idImage(pasted('photo'), 'b')}`),
       reply('r2', 'working'),
     ]
     const result = compact(sections, `${NOTES}\n## Assets\n@c: show - the fox`, 'r2', { imageBytes: new Map([[pasted('photo'), IMAGE_BYTES]]) })
@@ -564,14 +490,13 @@ describe('compactedSections', () => {
     expect(sent(headOf(result))).toStrictEqual({ images: [pasted('photo')], pictures: [] })
   })
 
-  it('sets the marks of a kept message new at each compaction', () => {
+  it('sets the marks of the kept newest message new at each compaction', () => {
     const first = compact([
       user('u0', `${idImage(pasted('one'), 'a')} then ${idImage(pasted('two'), 'b')}`),
       reply('r1', 'working'),
     ], NOTES, 'r1', { limits: withPictures(1) })
     expect(sent(headOf(first)).images).toStrictEqual([pasted('one')])
-    const sections = [replied(first, 'Done.'), user('u1', 'More'), reply('r2', 'working')]
-    const result = compact(sections, NOTES, 'r2')
+    const result = compact([replied(first, 'Still working.')], NOTES, 'r1')
 
     expect(messagesOf(result)[0]).toBe(`${idImage(pasted('one'), 'a')} then ${idImage(pasted('two'), 'b')}`)
     expect(sent(headOf(result)).images).toStrictEqual([pasted('one'), pasted('two')])
@@ -579,9 +504,9 @@ describe('compactedSections', () => {
 
   it('shows a clip as the picture of the tag, and keeps a clip with no picture as text', () => {
     const sections = [
-      user('u0', `Cut this\n${clip('source', 'a')}`),
+      user('u0', 'Make cuts'),
       reply('r1', `Two cuts.\n${clip('first', 'b')}\n${clip('second', 'c')}`),
-      user('u1', 'Go on'),
+      user('u1', `Cut this\n${clip('source', 'a')}`),
       reply('r2', 'working'),
     ]
     const answer = `${NOTES}\n## Assets\n@c: show - second cut\n@a: show - the source\n@b: show - first cut`
@@ -592,8 +517,8 @@ describe('compactedSections', () => {
     expect(result.pictures).toStrictEqual([picture('a'), picture('b')])
     expect(sectionCompactionBlock(head[0])?.pictures).toStrictEqual([picture('a'), picture('b')])
     expect(sent(head)).toStrictEqual({ images: [], pictures: ['a.jpg', 'b.jpg'] })
-    // The clip of the first message stays in it, as it is.
-    expect(messagesOf(result)[0]).toBe(sectionPlainText(sections[0]))
+    // The clip of the newest message stays in it, as it is.
+    expect(messagesOf(result)[0]).toBe(sectionPlainText(sections[2]))
     expect(findMediaTags(notesText(result), 'agent').map((tag) => [tag.id, isKeptClip(tag)])).toStrictEqual([['b', false], ['c', true], ['a', false]])
   })
 
@@ -644,65 +569,16 @@ describe('compactedSections', () => {
     expect(hidden(headOf(second))).toStrictEqual([made('old')])
   })
 
-  describe('with the blocks of the answer', () => {
-    const LYRICS = 'Make a music video. Lyrics: roses are red. Slow beat.'
-    const NEWER = 'New lyrics: the sky is grey.'
-    const MARKED = `Make a music video. ${mark(2, 1)} Slow beat.`
-    const firstCompaction = () => compact(
-      [user('u0', LYRICS), reply('r1', 'ok'), user('u1', NEWER), reply('r2', 'working')],
-      `${NOTES}\n## User messages\nnewest replaces a part of u1:\nfrom: Lyrics:\nto: red.`,
-      'r2',
-      { historyNumber: 1 },
-    )
+  // Older v0.61.0 notes kept multiple messages under `## User messages`.
+  // The next compaction keeps only the newest message under `## Last message`.
+  it('reads older v0.61.0 notes and keeps only the newest message under ## Last message at the next compaction', () => {
+    const oldNotes = `## Requirements and decisions\nThe user wants foxes.\n\n## User messages\n\n### First message\n\n${messagePart('Start')}\n\n### Relevant middle messages\n\n${messagePart('Middle')}\n\n### Final message\n\n${messagePart('Go on')}`
+    const again = compact([reply('c', `${compactionBlock(oldNotes)}\nStill working.`)], NOTES, 'c')
+    const next = compact([reply('c', `${compactionBlock(oldNotes)}\nDone.`), user('u3', 'More'), reply('r', 'working')], NOTES, 'r')
 
-    it('puts a mark with the number of the final message in place of the words that it replaced', () => {
-      const first = firstCompaction()
-
-      expect(messagesOf(first)).toStrictEqual([MARKED, NEWER])
-      expect(numbersOf(first)).toStrictEqual([1, 2])
-      expect(notesText(first)).not.toContain('roses')
-    })
-
-    it('keeps the number of the final message at the next compaction, as the final message while no message came after it, and as an earlier message after one', () => {
-      const first = firstCompaction()
-      const again = compact([replied(first, 'Still working.')], NOTES, 'r2', { historyNumber: 2 })
-      const second = compact([replied(first, 'Done.'), user('u2', 'Render it.'), reply('r3', 'working')], NOTES, 'r3', { historyNumber: 2 })
-
-      expect([messagesOf(again), numbersOf(again)]).toStrictEqual([[MARKED, NEWER], [1, 2]])
-      expect([messagesOf(second), numbersOf(second)]).toStrictEqual([[MARKED, NEWER, 'Render it.'], [1, 2, 3]])
-    })
-
-    it('takes out a message that a newer one replaced whole at the next compaction, and its mark in the first message names the newer one', () => {
-      const first = firstCompaction()
-      const newest = 'Even newer lyrics: the sea is blue.'
-      const second = compact([replied(first, 'Done.'), user('u2', newest), reply('r3', 'working')], `${NOTES}\n## User messages\nnewest replaces u2`, 'r3', { historyNumber: 2 })
-
-      expect(messagesOf(second)).toStrictEqual([`Make a music video. ${mark(3, 1)} Slow beat.`, newest])
-      expect(numbersOf(second)).toStrictEqual([1, 3])
-      expect(notesText(second)).toContain('Dez left out user message 2: ')
-    })
-
-    it('keeps the images of a message that a newer one replaced whole as lines of the user', () => {
-      const sections = [user('u0', `Make a fox like ${idImage(pasted('one'), 'a')}`), reply('r1', 'ok'), user('u1', 'Make a wolf instead.'), reply('r2', 'working')]
-      const result = compact(sections, `${NOTES}\n## User messages\nnewest replaces u1`, 'r2')
-
-      expect(messagesOf(result)).toStrictEqual(['Make a wolf instead.'])
-      expect(numbersOf(result)).toStrictEqual([2])
-      expect(notesText(result)).toContain(`${kept(idImage(pasted('one'), 'a'))}\n@a | `)
-      expect(notesAssetLines(notesText(result)).get('a')).toMatchObject({ origin: 'from the user' })
-    })
-
-    // The notes of an older Dez have no numbers: the messages get the
-    // numbers of their places.
-    it('numbers the messages of older notes by their places, and writes notes with numbers at the next compaction', () => {
-      const oldNotes = `${NOTES}\n\n## User messages\n\n### First message\n\n${messagePart('Start')}\n\n### Relevant middle messages\n\n${messagePart('Middle')}\n\n### Final message\n\n${messagePart('Go on')}`
-      const sections = [reply('c', `${compactionBlock(oldNotes)}\nDone.`), user('u3', 'More'), reply('r', 'working')]
-      const result = compact(sections, `${NOTES}\n## User messages\nu2: drop`, 'r')
-
-      expect(messagesOf(result)).toStrictEqual(['Start', 'Go on', 'More'])
-      expect(numbersOf(result)).toStrictEqual([1, 3, 4])
-      expect(notesText(result)).toContain('### User message 3\n\n')
-      expect(notesText(result)).toContain('Dez left out user message 2: ')
-    })
+    expect(messagesOf(again)).toStrictEqual(['Go on'])
+    expect(notesText(again)).toContain('\n## Last message\n')
+    expect(messagesOf(next)).toStrictEqual(['More'])
+    expect(notesText(next)).toContain('\n## Last message\n')
   })
 })

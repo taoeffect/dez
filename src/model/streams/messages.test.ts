@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { appTagText } from '../chat/appTags'
 import { CARRIED_USER_ASSETS_LABEL, COMPACTION_MESSAGE_INTRO, COMPACTION_USER_MESSAGE_LABEL, compactionBlockText, compactionTagText, sectionsBeforeReply } from '../chat/compaction'
-import { compactionNotesText, markText } from '../chat/compactionNotes'
+import { compactionNotesText } from '../chat/compactionNotes'
 import { fontTagText, type FontTagData } from '../chat/fontTags'
 import { imageMarkdown } from '../chat/images'
 import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagRequestText, mediaTagText, type MediaTagData } from '../chat/mediaTags'
 import { SHOWN_PICTURE_OVER_LIMIT_NOTE, type ShownPicture } from '../chat/shownPictures'
-import { messagePart, notesData, userMessagesData } from '../chat/testing'
+import { messagePart, notesData } from '../chat/testing'
 import { toolBlockText, type ToolBlockData, type ToolBlockStatus } from '../chat/toolBlocks'
 import type { Section, SectionThinking, ThinkingReplay } from '../chat/types'
 import type { ClipInputRules, MediaKind } from '../providers/types'
@@ -1498,17 +1498,14 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
       })
     })
 
-    it('sends each message of numbered notes in a code fence, with the marks of Dez in it, and reads the final message as the newest one', () => {
-      const earlier = `Use the red fur. ${markText({ source: 4, compaction: 1 })}`
-      const notes = compactionNotesText(notesData({ requirements: 'Notes.', ...userMessagesData(['Make a fox.', earlier, 'Now a wolf.'], [2]) }))
+    it('sends the last message of notes in a code fence, and reads it as the newest user message', () => {
+      const notes = compactionNotesText(notesData({ summary: 'Notes.', finalMessage: 'Now a wolf.' }))
       const { messages, newestUserMessage } = sent([partsBlock(notes), reply('r', '')])
       const [message] = messages
       const text = message.role === 'user' && typeof message.content === 'string' ? message.content : ''
 
       expect(messages).toStrictEqual([{ role: 'user', content: expect.any(String) }])
-      expect(text).toContain(`### User message 1\n\n${FENCE}\nMake a fox.\n${FENCE}`)
-      expect(text).toContain(`### User message 3\n\n${FENCE}\n${earlier}\n${FENCE}`)
-      expect(text).toContain(`User message 4, the final message of the user:\n\n${FENCE}\nNow a wolf.\n${FENCE}`)
+      expect(text).toContain(`## Last message\n\nThe newest message of the user:\n\n${FENCE}\nNow a wolf.\n${FENCE}`)
       expect(newestUserMessage).toBe('Now a wolf.')
     })
 
@@ -1551,7 +1548,7 @@ describe('sectionsToStreamMessages: a compacted conversation', () => {
     it('sends the reply of the final message pair in a code fence too, as text with no image part, and reads the final message as the newest one', () => {
       // Only a reference in code stays in a reply part (`finalReplyText`).
       const replyText = `Like this?\n${FENCE}\n![id=b](${GENERATED})\n${FENCE}`
-      const notes = compactionNotesText(notesData({ requirements: 'Notes.', ...userMessagesData(['Make a fox.', `Yes, with ![id=d](${OTHER_IMAGE})`]), finalReply: replyText }))
+      const notes = compactionNotesText(notesData({ summary: 'Notes.', finalMessage: `Yes, with ![id=d](${OTHER_IMAGE})`, finalReply: replyText }))
       const { messages, newestUserMessage } = sent([partsBlock(notes), reply('r', '')])
       const parts = messages.flatMap((message) => (message.role === 'user' && Array.isArray(message.content) ? message.content : []))
       const texts = parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')

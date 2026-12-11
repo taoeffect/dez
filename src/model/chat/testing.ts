@@ -38,16 +38,14 @@ export function compactionBlock(notes: string): string {
 /** The origin of the line of a made image in the notes of a compaction. */
 export const FOX_ORIGIN = 'made by the model_invoke job 2 of its reply: "A red fox"'
 
-/** The data of the notes of a compaction: the requirements of the model,
- *  with no message of the user, no asset, no app, no job, no history
- *  file, and no cost, unless `fields` give them. */
+/** The data of the notes of a compaction: the summary of the model, with
+ *  no message of the user, no asset, no app, no job, no history file, and
+ *  no cost, unless `fields` give them. */
 export function notesData(fields: Partial<CompactionNotes>): CompactionNotes {
   return {
-    earlierMessages: [],
-    leftOutMessages: [],
     finalMessage: null,
     finalReply: null,
-    requirements: 'Every frame is 16:9.',
+    summary: 'Every frame is 16:9.',
     assets: [],
     unnamed: [],
     apps: [],
@@ -57,19 +55,6 @@ export function notesData(fields: Partial<CompactionNotes>): CompactionNotes {
     cost: undefined,
     ...fields,
   }
-}
-
-/** The fields of `notesData` for the messages of the user `texts`, in
- *  order, the last one the final message: each gets the next number from
- *  1 that `leftOut` does not hold. */
-export function userMessagesData(texts: readonly string[], leftOut: readonly number[] = []): Pick<CompactionNotes, 'earlierMessages' | 'leftOutMessages' | 'finalMessage'> {
-  let number = 0
-  const messages = texts.map((text) => {
-    do number++
-    while (leftOut.includes(number))
-    return { number, text }
-  })
-  return { earlierMessages: messages.slice(0, -1), leftOutMessages: leftOut, finalMessage: messages.at(-1) ?? null }
 }
 
 /** A message part of the notes of a compaction (`notesMessages`,

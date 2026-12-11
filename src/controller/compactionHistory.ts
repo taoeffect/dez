@@ -16,26 +16,18 @@ import type { AppFileEntry } from './nativeTypes'
  *  path as a model names it (`/work/conversation-history/compaction-001.md`). */
 export type HistoryPath = Pick<AppsPath, 'file' | 'virtual'>
 
-/** The saved history of a compaction: its number (`historyFileName`),
- *  which the marks of the notes name, and the paths of its files, in the
- *  order of their parts. */
-export interface SavedHistory {
-  number: number
-  files: HistoryPath[]
-}
-
 /** Saves the history of a compaction of the conversation `conversationId`:
  *  the new sanitized turns of `sections` since the previous compaction, and
  *  the list of the stored files of `found` introduced in those turns
  *  (`compactionHistoryFiles`, `historyAssetFiles`).
  *
  *  A failure fails no compaction: it is logged, the files that were saved
- *  are deleted, and it gives null, so that the notes name no file. A
- *  conversation whose id names no work folder (`conversationWorkFolder`)
- *  gets no history; a missing folder is made. */
-export async function saveCompactionHistory(conversationId: string, sections: readonly Section[], found: readonly FoundAsset[]): Promise<SavedHistory | null> {
+ *  are deleted, and it gives an empty list, so that the notes name no
+ *  file. A conversation whose id names no work folder
+ *  (`conversationWorkFolder`) gets no history; a missing folder is made. */
+export async function saveCompactionHistory(conversationId: string, sections: readonly Section[], found: readonly FoundAsset[]): Promise<HistoryPath[]> {
   const work = conversationWorkFolder(conversationId)
-  if (work === null) return null
+  if (work === null) return []
   const folder = `${work}/${CONVERSATION_HISTORY_FOLDER}`
   const written: HistoryPath[] = []
   try {
@@ -55,11 +47,11 @@ export async function saveCompactionHistory(conversationId: string, sections: re
       written.push(path)
       await sbp('dez.native/saveAppFile', path.file, text, 'app')
     }
-    return { number, files: written }
+    return written
   } catch (error) {
     console.error('Failed to save the conversation history:', error)
     await discardCompactionHistory(written)
-    return null
+    return []
   }
 }
 
