@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMPACTION_MESSAGE_INTRO, compactionBlockText } from '../chat/compaction'
+import { COMPACTION_MESSAGE_INTRO, COMPACTION_USER_MESSAGE_LABEL, compactionBlockText } from '../chat/compaction'
 import { fontTagText } from '../chat/fontTags'
 import { mediaTagText } from '../chat/mediaTags'
 import { idImage } from '../chat/testing'
@@ -7,6 +7,7 @@ import { toolBlockText } from '../chat/toolBlocks'
 import type { Section } from '../chat/types'
 import { READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { textOfBytes } from '../tools/lineEdits'
+import { compactionScope } from './compactionAssets'
 import { compactionHistoryFiles, historyAssetFiles, historyFileName, isHistoryFileName, nextHistoryNumber, type HistoryFile } from './compactionHistory'
 import { conversationAssets } from './mediaRequest'
 import { reply, user } from './testing'
@@ -102,6 +103,57 @@ describe('compactionHistoryFiles', () => {
     const headings = body(compactionHistoryFiles(sections, 2, new Map([[1, 3], [4, 5]]), [])[0].text).split('\n').filter((line) => line.startsWith('## '))
 
     expect(headings).toStrictEqual(['## 1. Notes of the compaction before', '## 2. Assistant', '## 3. User message 5'])
+  })
+
+  // The reply that ran the compaction wrote no text (a stop, an error),
+  // and the user wrote again: that message is in the compaction message,
+  // with no heading. The notes of the next compaction name it by its
+  // number, and tell a model to search the saved text for "User message
+  // <n>".
+  describe('a message of the user that the compaction message holds', () => {
+    const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
+    // The saved text of the next compaction, which runs at the submit of
+    // the last section of `sections`.
+    const savedText = (sections: readonly Section[]) => {
+      const scope = compactionScope(sections, sections.at(-1)!.id)
+      return body(compactionHistoryFiles(sections.slice(0, scope.end), 2, scope.sectionNumbers, [])[0].text)
+    }
+
+    it('has its number in a line of Dez at the start of that message', () => {
+      const sections = [reply('c', block), user('u1', 'Try again.'), reply('a1', 'Done.'), user('u2', 'Make it red.'), reply('r', '')]
+
+      expect(savedText(sections)).toBe([
+        '',
+        '## 1. Notes of the compaction before',
+        '',
+        `[Dez: User message 1 has no heading of its own. It is in this message, after the notes: its words follow the line "${COMPACTION_USER_MESSAGE_LABEL}".]`,
+        '',
+        COMPACTION_MESSAGE_INTRO,
+        '',
+        'Notes.',
+        '',
+        COMPACTION_USER_MESSAGE_LABEL,
+        'Try again.',
+        '',
+        '## 2. Assistant',
+        '',
+        'Done.',
+        '',
+        '## 3. User message 2',
+        '',
+        'Make it red.',
+        '',
+      ].join('\n'))
+    })
+
+    it('is named with each other such message, in the order of the text', () => {
+      const sections = [reply('c', block), user('u1', 'Try again.'), reply('a1', ''), user('u2', 'Are you there?'), reply('r', '')]
+      const lines = savedText(sections).split('\n')
+
+      expect(lines[3]).toMatch(/^\[Dez: User message 1 and User message 2 have no heading of their own\. /)
+      expect(lines.filter((line) => line.startsWith('## '))).toStrictEqual(['## 1. Notes of the compaction before'])
+      expect(lines.slice(-6)).toStrictEqual([COMPACTION_USER_MESSAGE_LABEL, 'Try again.', '', COMPACTION_USER_MESSAGE_LABEL, 'Are you there?', ''])
+    })
   })
 
   // A model searches the files with the pattern of the header to find where

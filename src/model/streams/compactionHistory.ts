@@ -1,4 +1,4 @@
-import { compactionMessageEnd, sectionCompactionBlock } from '../chat/compaction'
+import { COMPACTION_USER_MESSAGE_LABEL, compactionMessageEnd, sectionCompactionBlock } from '../chat/compaction'
 import { sectionIsEmpty } from '../chat/content'
 import { tempMediaFile } from '../chat/mediaFiles'
 import type { Section } from '../chat/types'
@@ -7,6 +7,7 @@ import { APPS_MAX_FILE_BYTES, READ_MAX_CHARACTERS } from '../tools/appsTool'
 import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
 import { countText } from '../../utils/countText'
 import { fileNameOf } from '../../utils/fileName'
+import { seriesText } from '../../utils/seriesText'
 import { foundAssetFrom, foundAssetSource, type FoundAsset } from './mediaRequest'
 import { sectionsToStreamMessages } from './messages'
 
@@ -25,7 +26,11 @@ import { sectionsToStreamMessages } from './messages'
 // files make one chain. Each message is under a heading with its place and
 // its role (`## 3. Assistant`), so a search finds where it starts. A
 // message of the user also has its number for good (`## 2. User message
-// 5`): the notes, and their marks, name a message by it.
+// 5`): the notes, and their marks, name a message by it. A message of the
+// user that the compaction message holds (`compactionMessageEnd`,
+// chat/compaction.ts) is no message of its own in a request, so it has no
+// heading: a line of Dez at the start of the compaction message names it
+// (`joinedMessagesLine`).
 //
 // The `apps` tool reads and searches a file of at most
 // `APPS_MAX_FILE_BYTES`, and one `read` call shows at most
@@ -181,7 +186,9 @@ interface HistoryMessage {
 
 // The messages of `sections` as a request with no tools and no image parts
 // sends them, each under its heading, with the number of each message of
-// the user from `numbers`. The model of a request changes only its
+// the user from `numbers`: in its heading, or for a message that the
+// compaction message holds, in the line of Dez at the start of that
+// message (`joinedMessagesLine`). The model of a request changes only its
 // thinking replays (`roundThinking`, messages.ts), which a file leaves
 // out, so the request names no model.
 function historyMessages(sections: readonly Section[], numbers: ReadonlyMap<number, number>): HistoryMessage[] {
@@ -202,11 +209,42 @@ function historyMessages(sections: readonly Section[], numbers: ReadonlyMap<numb
     if (index === 0 && notesFirst) role = NOTES_HEADING
     else if (message.role === 'user') {
       const user = numbers.get(userSections[users++])
-      if (user !== undefined) role = `${ROLE_HEADINGS.user} message ${user}`
+      if (user !== undefined) role = userMessageName(user)
     }
     if (typeof message.content !== 'string') return []
-    return [{ heading: `## ${index + 1}. ${role}`, text: message.content.replaceAll(ZERO_CHARACTER, '\uFFFD') }]
+    // Only the compaction message, which is the first message, holds
+    // other messages of the user.
+    const text = index === 0 ? joinedMessagesLine(numbers, compactionEnd) + message.content : message.content
+    return [{ heading: `## ${index + 1}. ${role}`, text: text.replaceAll(ZERO_CHARACTER, '\uFFFD') }]
   })
+}
+
+// The name of the message of the user with the number `number`, as its
+// heading has it. The notes tell a model to search the saved text for
+// this name (`userMessagesIntro`, chat/compactionNotes.ts).
+function userMessageName(number: number): string {
+  return `${ROLE_HEADINGS.user} message ${number}`
+}
+
+// The line of Dez at the start of the compaction message, with the blank
+// line after it. It names each message of the user that the compaction
+// message holds: each user section before `compactionEnd` that has a
+// number in `numbers`. The words of such a message come after the notes,
+// after the label of the request (`COMPACTION_USER_MESSAGE_LABEL`), with
+// no heading and no number. But the notes of the next compaction name the
+// message by its number, so a search for the name of its heading must
+// find it here. Blank with no such message.
+function joinedMessagesLine(numbers: ReadonlyMap<number, number>, compactionEnd: number): string {
+  const names: string[] = []
+  for (let index = 0; index < compactionEnd; index++) {
+    const number = numbers.get(index)
+    if (number !== undefined) names.push(userMessageName(number))
+  }
+  if (names.length === 0) return ''
+  const place = names.length === 1
+    ? `has no heading of its own. It is in this message, after the notes: its words follow the line "${COMPACTION_USER_MESSAGE_LABEL}".`
+    : `have no heading of their own. They are in this message, after the notes, in this order: the words of each one follow a line "${COMPACTION_USER_MESSAGE_LABEL}".`
+  return `[Dez: ${seriesText(names, 'and')} ${place}]\n\n`
 }
 
 // The header of history `number`, as lines: what the file is, and how to
