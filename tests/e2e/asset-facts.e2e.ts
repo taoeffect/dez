@@ -4,7 +4,7 @@ import { toolBlockText } from '../../src/model/chat/toolBlocks'
 import type { ShownPicture } from '../../src/model/chat/shownPictures'
 import { earlierReplyTexts } from '../../src/view/earlierReplyLabel'
 import { startApp, type RunningApp } from './harness/app'
-import { consoleErrors, elementCenter, movePointer, pointerClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, type Point } from './harness/dom'
+import { consoleErrors, elementCenter, movePointer, pointerClickAt, recordClipboard, recordedCopies, resetConsoleErrors, restoreClipboard, screenshotOnFailure, waitFor, waitForValue, type Point } from './harness/dom'
 import { appFilePath, mediaTempDir, seedAppState, writeTestFile } from './harness/fixtures'
 import { shownFontCards, storedFontTag } from './harness/fonts'
 import { shownImages, solidPng } from './harness/images'
@@ -133,27 +133,6 @@ describe('asset facts', () => {
       const pill = document.querySelector(`.cm-content ${wantedAsset} ${wantedId}`)?.closest('.dez-image__overlay, .media-player__overlay')
       return pill != null && getComputedStyle(pill).opacity === '1' && getComputedStyle(pill).transform === 'none'
     }, asset, id)
-  }
-
-  // WebDriver cannot read the system clipboard: the page's clipboard writes
-  // go into a list in its place, until `restoreClipboard`.
-  async function recordClipboard (): Promise<void> {
-    await browser.execute(() => {
-      const copies: string[] = []
-      Reflect.set(window, '__e2eCopies', copies)
-      Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => { copies.push(text) } })
-    })
-  }
-
-  async function recordedCopies (): Promise<string[]> {
-    return browser.execute(() => [...Reflect.get(window, '__e2eCopies') as string[]])
-  }
-
-  async function restoreClipboard (): Promise<void> {
-    await browser.execute(() => {
-      Reflect.deleteProperty(navigator.clipboard, 'writeText')
-      Reflect.deleteProperty(window, '__e2eCopies')
-    })
   }
 
   beforeAll(async () => {
@@ -408,7 +387,7 @@ describe('asset facts', () => {
     await setCaret(browser, 3)
     const selection = await editorSelection(browser)
     await closeToasts(browser)
-    await recordClipboard()
+    await recordClipboard(browser)
     try {
       // [what, its asset, the part that the pointer goes on first, its id badge, its mention]
       const assets: Array<[string, string, string, string, string]> = [
@@ -431,7 +410,7 @@ describe('asset facts', () => {
 
         await pointerClickAt(browser, idPoint)
         copies.push(mention)
-        await waitForValue(browser, `clipboard after a click on the id of the ${label}`, recordedCopies, copies)
+        await waitForValue(browser, `clipboard after a click on the id of the ${label}`, () => recordedCopies(browser), copies)
         // The toast of the last copy is gone: one toast shows.
         await waitForValue(browser, `toast after a click on the id of the ${label}`, () => openToastPlaces(browser), [
           { pocket: 'bottom-left', variant: 'success', message: `Copied ${mention} to clipboard.` },
@@ -445,14 +424,14 @@ describe('asset facts', () => {
       const clickedAt = Date.now()
       await pointerClickAt(browser, idPoint, 2)
       copies.push('@b', '@b')
-      await waitForValue(browser, 'clipboard after two fast clicks', recordedCopies, copies)
+      await waitForValue(browser, 'clipboard after two fast clicks', () => recordedCopies(browser), copies)
       expect(await openToastPlaces(browser)).toStrictEqual([{ pocket: 'bottom-left', variant: 'success', message: 'Copied @b to clipboard.' }])
       await waitForValue(browser, 'toasts after 3 seconds', () => openToastPlaces(browser), [])
       expect(Date.now() - clickedAt).toBeGreaterThanOrEqual(3000)
       expect(await focusedArea(browser)).toBe('editor')
       expect(await editorSelection(browser)).toStrictEqual(selection)
     } finally {
-      await restoreClipboard()
+      await restoreClipboard(browser)
     }
     expect(await consoleErrors(browser)).toStrictEqual([])
   })

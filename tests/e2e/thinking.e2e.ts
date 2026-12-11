@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Key } from 'webdriverio'
 import { startApp, type RunningApp } from './harness/app'
 import { anthropicChatBody, anthropicMarkedUser, openAiChatBody } from './harness/chatBody'
-import { click, closeSettings, consoleErrors, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
+import { click, closeSettings, consoleErrors, recordClipboard, recordedCopies, resetConsoleErrors, restoreClipboard, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
 import { conversationFilePath, makeConversation, readAppState, seedConversation, seedRawAppState } from './harness/fixtures'
 import { mockModelKey, startChatMock, startEventStream, writeAnthropicEvent, writeChatFrame, type MockServer } from './harness/mockServer'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
@@ -713,38 +713,31 @@ describe('thinking', () => {
       { role: 'agent', text: 'Answer line' },
       { role: 'user', text: 'Follow-up' },
     ])
-    // Records what the app copies. WebDriver keys are no real input events,
-    // so Wayland would not give the app the system clipboard anyway.
-    await browser.execute(() => {
-      const copied: string[] = []
-      Reflect.set(window, '__e2eCopied', copied)
-      Object.defineProperty(navigator.clipboard, 'writeText', {
-        configurable: true,
-        value: async (text: string) => { copied.push(text) },
+    await recordClipboard(browser)
+    try {
+      await browser.execute(() => {
+        const content = document.querySelector('.cm-content')
+        if (!content) throw new Error('select: .cm-content not found')
+        const view = Reflect.get(Reflect.get(content, 'cmTile'), 'root').view as EditorView
+        view.focus()
+        view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
       })
-    })
-    const copiedTexts = (): Promise<string[]> => browser.execute(() => Reflect.get(window, '__e2eCopied') as string[])
+      await browser.keys([Key.Control, Key.Shift, 'c'])
+      // The same text as Save As Markdown, without its `# Copy source` line.
+      const tabMarkdown = '## User\n\nQuestion with **bold**\n\n## Agent\n\nAnswer line\n\n## User\n\nFollow-up\n'
+      await waitForValue(browser, 'copied Markdown', () => recordedCopies(browser), [tabMarkdown])
 
-    await browser.execute(() => {
-      const content = document.querySelector('.cm-content')
-      if (!content) throw new Error('select: .cm-content not found')
-      const view = Reflect.get(Reflect.get(content, 'cmTile'), 'root').view as EditorView
-      view.focus()
-      view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
-    })
-    await browser.keys([Key.Control, Key.Shift, 'c'])
-    // The same text as Save As Markdown, without its `# Copy source` line.
-    const tabMarkdown = '## User\n\nQuestion with **bold**\n\n## Agent\n\nAnswer line\n\n## User\n\nFollow-up\n'
-    await waitForValue(browser, 'copied Markdown', copiedTexts, [tabMarkdown])
-
-    // In the thinking panel, select all selects the panel text, and Copy
-    // Markdown copies it unchanged.
-    await pressRolePill(browser, 1, '.dez-role-separator__disclosure')
-    await waitForValue(browser, 'open panel', async () => (await pillThinking(browser, 1))?.panelText ?? null, 'Seeded plan.\nSecond line.')
-    await browser.execute(() => document.querySelector<HTMLTextAreaElement>('.dez-role-separator__thinking-text')?.focus())
-    await browser.keys([Key.Control, 'a'])
-    await browser.keys([Key.Control, Key.Shift, 'c'])
-    await waitForValue(browser, 'copied thinking', copiedTexts, [tabMarkdown, 'Seeded plan.\nSecond line.'])
+      // In the thinking panel, select all selects the panel text, and Copy
+      // Markdown copies it unchanged.
+      await pressRolePill(browser, 1, '.dez-role-separator__disclosure')
+      await waitForValue(browser, 'open panel', async () => (await pillThinking(browser, 1))?.panelText ?? null, 'Seeded plan.\nSecond line.')
+      await browser.execute(() => document.querySelector<HTMLTextAreaElement>('.dez-role-separator__thinking-text')?.focus())
+      await browser.keys([Key.Control, 'a'])
+      await browser.keys([Key.Control, Key.Shift, 'c'])
+      await waitForValue(browser, 'copied thinking', () => recordedCopies(browser), [tabMarkdown, 'Seeded plan.\nSecond line.'])
+    } finally {
+      await restoreClipboard(browser)
+    }
   })
 
   it('shows an encrypted line of the thinking as a pill, and sends and saves the thinking as the provider sent it', async () => {

@@ -202,6 +202,33 @@ export async function clearOpenedUrls (browser: E2EBrowser): Promise<void> {
 }
 
 /**
+ * Records the texts that the page writes with `navigator.clipboard.writeText`,
+ * in place of the system clipboard: WebDriver cannot read the system
+ * clipboard, and its keys are no real input events, so Wayland would not
+ * give the app the clipboard anyway. Call `restoreClipboard` in a `finally`.
+ */
+export async function recordClipboard (browser: E2EBrowser): Promise<void> {
+  await browser.execute(() => {
+    const copies: string[] = []
+    Reflect.set(window, '__e2eCopies', copies)
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => { copies.push(text) } })
+  })
+}
+
+/** The texts that the page copied since `recordClipboard`, in order. */
+export async function recordedCopies (browser: E2EBrowser): Promise<string[]> {
+  return browser.execute(() => [...Reflect.get(window, '__e2eCopies') as string[]])
+}
+
+/** Ends `recordClipboard`: `writeText` is the page's own again. */
+export async function restoreClipboard (browser: E2EBrowser): Promise<void> {
+  await browser.execute(() => {
+    Reflect.deleteProperty(navigator.clipboard, 'writeText')
+    Reflect.deleteProperty(window, '__e2eCopies')
+  })
+}
+
+/**
  * Poll until exactly `count` `.history-row` elements are rendered.
  * Useful after search queries where the panel re-renders asynchronously
  * (debounced input -> re-index -> DOM update).
