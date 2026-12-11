@@ -524,14 +524,14 @@ describe('the notes of an older Dez', () => {
 
   // The v0.61.0 layout: `## User messages` with the first message, the
   // middle messages that the model kept after the line of the count of
-  // the left-out ones, and the final message pair.
-  const BEFORE_NUMBERS = [
+  // the left-out ones `leftOut`, and the final message pair.
+  const beforeNumbers = (leftOut: string) => [
     compactionNotesText(notesData({ assets: [PHOTO] })),
     LEGACY_USER_MESSAGES,
     OLD_FIRST_MESSAGE,
     messagePart('Make a fox.'),
     OLD_MIDDLE_MESSAGES,
-    'Dez left out 2 other messages of the user here: the work at hand no longer needed their words.',
+    leftOut,
     messagePart('Use my photo.'),
     OLD_FINAL_PAIR,
     'The last reply of the assistant before the final message of the user, with its tool calls left out:',
@@ -539,6 +539,7 @@ describe('the notes of an older Dez', () => {
     'The final message of the user, which came after that reply:',
     messagePart('Yes.'),
   ].join('\n\n')
+  const BEFORE_NUMBERS = beforeNumbers('Dez left out 2 other messages of the user here: the work at hand no longer needed their words.')
 
   it('reads the message parts, the final reply, and the left-out count of v0.61.0 notes', () => {
     expect(messageTexts(BEFORE_NUMBERS)).toStrictEqual(['Make a fox.', 'Use my photo.', 'Yes.'])
@@ -546,6 +547,20 @@ describe('the notes of an older Dez', () => {
     expect(notesFinalReply(BEFORE_NUMBERS)).toBe('Shall I make it run?')
     expect([...notesAssetLines(BEFORE_NUMBERS).keys()]).toStrictEqual([PHOTO.id])
     expect(notesNameHistory(BEFORE_NUMBERS)).toBe(false)
+  })
+
+  it('reads the left-out count of one message and of a count with a thousands mark', () => {
+    expect(oldLeftOutCount(beforeNumbers('Dez left out 1 other message of the user here: the work at hand no longer needed its words.'))).toBe(1)
+    expect(oldLeftOutCount(beforeNumbers('Dez left out 1,234 other messages of the user here: the work at hand no longer needed their words.'))).toBe(1234)
+  })
+
+  // A model that compacts v0.61.0 notes can copy their part of the user
+  // messages into its summary, and a message can quote it.
+  it('counts no left-out line that a model copied into its summary, and none in a message part', () => {
+    const copy = `${LEGACY_USER_MESSAGES}\n\nDez left out 3 other messages of the user here: old words.`
+
+    expect(oldLeftOutCount(compactionNotesText(notesData({ summary: copy })))).toBe(0)
+    expect(oldLeftOutCount(compactionNotesText(notesData({ finalReply: copy, finalMessage: copy })))).toBe(0)
   })
 
   it('gives each message part of that layout in a code fence for people', () => {

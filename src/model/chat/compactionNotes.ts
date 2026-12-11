@@ -554,9 +554,11 @@ export function notesFinalReply(notes: string): string | null {
 }
 
 /** How many middle messages of the user the notes `notes` of an older Dez
- *  left out (`OLD_LEFT_OUT_LINE`); 0 for none. */
+ *  left out (`OLD_LEFT_OUT_LINE`); 0 for none. The part counts only after
+ *  the part of the cost: Dez 0.61.0 wrote it right after that part, and a
+ *  model that compacts such notes can copy the part into its summary. */
 export function oldLeftOutCount(notes: string): number {
-  for (const line of partLines(notes, LEGACY_USER_MESSAGES_HEADING)) {
+  for (const line of partLines(notes, LEGACY_USER_MESSAGES_HEADING, COST_HEADING)) {
     const match = OLD_LEFT_OUT_LINE.exec(line)
     if (match) return Number(match[1].replace(/,/g, ''))
   }

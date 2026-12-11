@@ -116,12 +116,12 @@ describe('conversation summaries', () => {
     expect(preview).not.toContain(HIDDEN_IMAGE_PATH)
   })
 
-  // Notes of a released Dez (0.61.0): the first message, one kept middle
-  // message, the line of the count of the left-out ones, and the final
-  // message.
+  // Notes of a released Dez (0.61.0): the summary and the parts of Dez up
+  // to the cost, then the first message, one kept middle message, the line
+  // of the count of the left-out ones, and the final message.
   it('counts the messages of the notes of an older Dez by their parts and the count of the left-out ones', () => {
     const notes = [
-      'Draw the fox.',
+      compactionNotesText(notesData({ summary: 'Draw the fox.' })),
       '## User messages',
       '### First message',
       messagePart('Make a fox.'),
