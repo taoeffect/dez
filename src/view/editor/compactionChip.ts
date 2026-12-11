@@ -14,7 +14,7 @@ import { modelDisplayNames } from '../thread/modelChip'
 import { compactionBlockRange } from './compactionBlock'
 import { hiddenAssets, hiddenAssetsOfChips } from './hiddenAssets'
 import type { PictureChip } from './images'
-import { NO_FILTER, keptAssetShown, keptListHeading, kindHasLength, lengthsToRead, shownRowIndex, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
+import { NO_FILTER, filterInTrack, keptAssetShown, keptListHeading, kindHasLength, lengthsToRead, shownRowIndex, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
 import { renderKeptFilterBar } from './keptFilterBar'
 import { assetModelsChanged } from './lineBlocks'
 import { sectionSpans, type SectionSpan } from './sectionSpans'
@@ -176,12 +176,12 @@ function renderCounts(chip: HTMLElement, data: CompactionChipData): void {
  *  (`renderHiddenPart`), in a long list: a conversation can keep some
  *  hundred of them, under the filter bar (keptFilterBar.ts). None when
  *  there are none. The list holds only the assets that the filter of the
- *  state of `view` shows (`keptAssetShown`), and its heading tells how
- *  many. A filter that hides a clip that plays takes its row out of the
- *  list, and its player stops: the user asked to see the other assets. */
+ *  state of `view` shows, as the bar shows it (`keptListFilter`), and its
+ *  heading tells how many. A filter that hides a clip that plays takes its
+ *  row out of the list, and its player stops: the user asked to see the
+ *  other assets. */
 function renderKeptPart(view: EditorView, panel: HTMLElement, data: CompactionChipData): void {
-  const keptFilter = keptFilterState(view.state)
-  const { filter, lengths } = keptFilter
+  const { filter, lengths } = keptListFilter(view.state, data.assets)
   const shown = data.assets.map((asset) => keptAssetShown(asset, filter, lengths))
   const heading = keptListHeading(shown.filter(Boolean).length, data.assets.length, filter)
   // Only a filter can leave no row; with no asset, the part is gone.
@@ -189,7 +189,7 @@ function renderKeptPart(view: EditorView, panel: HTMLElement, data: CompactionCh
   renderHiddenPart(view, panel, { kind: 'compaction' }, heading, data.assets, { long: true, shown: (index) => shown[index], text })
   // The bar reads the filter of the state when the user acts, never the
   // one of this draw.
-  renderKeptFilterBar(panel, data.assets, keptFilter, (change) => view.dispatch({ effects: setKeptFilterEffect.of(change(keptFilterState(view.state).filter)) }))
+  renderKeptFilterBar(panel, data.assets, keptFilterState(view.state), (change) => view.dispatch({ effects: setKeptFilterEffect.of(change(keptFilterState(view.state).filter)) }))
 }
 
 /** Draws `text` in its own part at the end of `panel`, in a read-only field
@@ -301,6 +301,13 @@ export function keptFilterState(state: EditorState): KeptFilterState {
   return state.field(keptFilterField, false) ?? NO_KEPT_FILTER
 }
 
+/** The filter of the kept assets `assets` in `state` as their list applies
+ *  it (`filterInTrack`), and the clip lengths that Dez read for it. */
+function keptListFilter(state: EditorState, assets: readonly PanelAsset[]): KeptFilterState {
+  const { filter, lengths } = keptFilterState(state)
+  return { filter: filterInTrack(filter, assets, lengths), lengths }
+}
+
 /** The effects that show the kept asset at `row` (the kept assets in doc
  *  order) in the assets panel of `state`, for a jump to the asset
  *  (assetJump.ts): they open the panel, and clear the filter when it hides
@@ -308,8 +315,9 @@ export function keptFilterState(state: EditorState): KeptFilterState {
 export function showKeptAssetEffects(state: EditorState, row: number): StateEffect<unknown>[] {
   const effects: StateEffect<unknown>[] = []
   if (!openCompactionChips(state).assets) effects.push(toggleCompactionChipEffect.of('assets'))
-  const asset: PanelAsset | undefined = chipWidgetData(state)?.assets[row]
-  const { filter, lengths } = keptFilterState(state)
+  const assets = chipWidgetData(state)?.assets ?? []
+  const asset: PanelAsset | undefined = assets[row]
+  const { filter, lengths } = keptListFilter(state, assets)
   if (asset && !keptAssetShown(asset, filter, lengths)) effects.push(setKeptFilterEffect.of(NO_FILTER))
   return effects
 }
@@ -333,7 +341,7 @@ export function showKeptAssetRow(view: EditorView, row: number): boolean {
   const data = root && drawnData.get(root)
   const assetsRoot = root && partRoot(root, 'assets')
   if (!data || !assetsRoot) return false
-  const { filter, lengths } = keptFilterState(view.state)
+  const { filter, lengths } = keptListFilter(view.state, data.assets)
   const index = shownRowIndex(data.assets, row, filter, lengths)
   return index !== null && showLongListRow(assetsRoot, index)
 }

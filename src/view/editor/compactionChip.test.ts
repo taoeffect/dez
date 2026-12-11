@@ -234,6 +234,16 @@ describe('the filter of the kept assets', () => {
     expect(afterJump(limited, 1)).toStrictEqual([true, limit])
     expect(afterJump(limited, 3)).toStrictEqual([true, NO_FILTER])
   })
+
+  // The slider shows a shortest length past the end of the track at the
+  // end: the list then shows a clip there, and a jump to it needs no clear.
+  it('lets a jump keep a length limit that the track puts where the list shows the clip', () => {
+    const limit: KeptAssetsFilter = { ...NO_FILTER, kind: 'audio', minSeconds: 6 }
+    const limited = compactedState(NOTES, []).update({ effects: [setKeptFilterEffect.of(limit), addClipLengthsEffect.of(new Map([[HIDDEN_CLIP_PATH, 2], [OTHER_CLIP_PATH, null]]))] }).state
+
+    expect(afterJump(limited, 1)).toStrictEqual([true, limit])
+    expect(afterJump(limited, 3)).toStrictEqual([true, NO_FILTER])
+  })
 })
 
 // CodeMirror keeps the DOM of the chips while `eq` of their widget holds:

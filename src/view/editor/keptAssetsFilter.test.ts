@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaTagKind } from '../../model/chat/mediaTags'
 import type { ModelFacts } from '../modelLabel'
-import { NO_FILTER, NO_MODEL, filterWithKind, isFiltering, keptAssetShown, keptListHeading, kindOptions, lengthNote, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, shownRowIndex, unknownLengthsTip, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
+import { NO_FILTER, NO_MODEL, filterInTrack, filterWithKind, isFiltering, keptAssetShown, keptListHeading, kindOptions, lengthNote, lengthRange, lengthTrack, lengthsToRead, modelOptions, readableClipSrc, shownRowIndex, unknownLengthsTip, withLengthLimit, type ClipLengths, type KeptAssetsFilter } from './keptAssetsFilter'
 import type { PanelAsset } from './toolCalls'
 
 const AUDIO = '/home/u/.config/dez/assets/generated/audio'
@@ -274,5 +274,59 @@ describe('the length slider', () => {
     const filter = { ...limits(2, 5), model: PAINT.key, text: 'x' }
     expect(filterWithKind(filter, 'video')).toEqual({ kind: 'video', model: PAINT.key, text: 'x', minSeconds: null, maxSeconds: null })
     expect(filterWithKind(filter, 'audio')).toEqual(filter)
+  })
+})
+
+// The list must show what the slider shows, also after the track got
+// shorter under a limit: a trash of the longest clip of the kind.
+describe('filterInTrack', () => {
+  const limits = (minSeconds: number | null, maxSeconds: number | null): KeptAssetsFilter => ({ ...NO_FILTER, kind: 'audio', minSeconds, maxSeconds })
+  // Audio clips of 1 s and 3 s, and two of unknown length; no read waits.
+  const READ = [
+    clip('audio', 'one', `${AUDIO}/one.wav`),
+    clip('audio', 'three', `${TEMP}/three.wav`),
+    clip('audio', 'broken', `${AUDIO}/broken.wav`),
+    clip('audio', 'remote', 'https://example.com/r.wav'),
+    clip('video', 'film', `${VIDEO}/film.webm`),
+  ]
+  /** The ids that the list of `assets` shows under `filter`. */
+  const listed = (assets: readonly PanelAsset[], filter: KeptAssetsFilter, lengths: ClipLengths = LENGTHS) => shownIds(assets, filterInTrack(filter, assets, lengths), lengths)
+
+  it('puts a shortest length past the end of the track at the end, where both thumbs show it', () => {
+    expect(filterInTrack(limits(6, null), READ, LENGTHS)).toMatchObject({ minSeconds: 3, maxSeconds: null })
+    expect(listed(READ, limits(6, null))).toEqual(['three'])
+  })
+
+  it('sets no longest length when its thumb is at the end, so the clips of unknown length show', () => {
+    expect(filterInTrack(limits(null, 5), READ, LENGTHS)).toMatchObject({ minSeconds: null, maxSeconds: null })
+    expect(filterInTrack(limits(1, 3), READ, LENGTHS)).toMatchObject({ minSeconds: 1, maxSeconds: null })
+    expect(listed(READ, limits(null, 5))).toEqual(['one', 'three', 'broken', 'remote'])
+  })
+
+  it('sets no limit on a track that ends at 0, or with no known length', () => {
+    const short = [clip('audio', 'blip', `${AUDIO}/blip.wav`), clip('audio', 'remote', 'https://example.com/r.wav')]
+    const blip: ClipLengths = new Map([[`${AUDIO}/blip.wav`, 0.4]])
+    const unknown = READ.slice(2)
+
+    expect(filterInTrack(limits(2, 4), short, blip)).toEqual({ ...NO_FILTER, kind: 'audio' })
+    expect(listed(short, limits(2, 4), blip)).toEqual(['blip', 'remote'])
+    expect(filterInTrack(limits(2, null), unknown, LENGTHS)).toEqual({ ...NO_FILTER, kind: 'audio' })
+    expect(listed(unknown, limits(2, null))).toEqual(['broken', 'remote'])
+  })
+
+  it('keeps a filter whose limits are in the track, or that has none', () => {
+    const inTrack = limits(1, 2)
+    const textOnly = { ...NO_FILTER, kind: 'audio' as const, text: 'o' }
+
+    expect(filterInTrack(inTrack, READ, LENGTHS)).toBe(inTrack)
+    expect(filterInTrack(textOnly, READ, LENGTHS)).toBe(textOnly)
+  })
+
+  // A read can still make the track longer: a limit past its end now can
+  // be in it after the read.
+  it('keeps the limits while a read of a length waits', () => {
+    const past = limits(null, 5)
+
+    expect(filterInTrack(past, [...READ, clip('audio', 'waiting', `${AUDIO}/waiting.wav`)], LENGTHS)).toBe(past)
   })
 })

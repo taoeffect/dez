@@ -102,7 +102,8 @@ export function readableClipSrc(asset: PanelAsset): string | null {
 }
 
 /** Whether the list of the kept assets shows `asset` under `filter`, with
- *  the clip lengths `lengths`. */
+ *  the clip lengths `lengths`. The list first puts its filter in the track
+ *  of the length slider (`filterInTrack`). */
 export function keptAssetShown(asset: PanelAsset, filter: KeptAssetsFilter, lengths: ClipLengths): boolean {
   if (filter.kind !== null && keptAssetKind(asset) !== filter.kind) return false
   if (filter.model !== null && (assetModel(asset)?.key ?? NO_MODEL) !== filter.model) return false
@@ -232,6 +233,24 @@ export function filterWithKind(filter: KeptAssetsFilter, kind: AssetKind | null)
 export function lengthRange(filter: KeptAssetsFilter, trackMax: number): [min: number, max: number] {
   const max = Math.min(filter.maxSeconds ?? trackMax, trackMax)
   return [Math.min(filter.minSeconds ?? 0, max), max]
+}
+
+/** `filter` with its length limits as the length slider of its clip kind
+ *  in `assets` shows them (`lengthRange`), for the list of the kept
+ *  assets: the track can get shorter while a limit is set (a trash of the
+ *  longest clip), and the list must show what the slider shows. A thumb at
+ *  its end sets no limit, and with no known length no slider shows, so
+ *  no limit counts. While a read of a length waits, the end of the track
+ *  can still grow, and the limits stay as the user set them. */
+export function filterInTrack(filter: KeptAssetsFilter, assets: readonly PanelAsset[], lengths: ClipLengths): KeptAssetsFilter {
+  if (!kindHasLength(filter.kind) || (filter.minSeconds === null && filter.maxSeconds === null)) return filter
+  const track = lengthTrack(assets, filter.kind, lengths)
+  if (track.pending > 0) return filter
+  const trackMax = track.maxSeconds ?? 0
+  const [min, max] = lengthRange(filter, trackMax)
+  const minSeconds = min > 0 ? min : null
+  const maxSeconds = max < trackMax ? max : null
+  return minSeconds === filter.minSeconds && maxSeconds === filter.maxSeconds ? filter : { ...filter, minSeconds, maxSeconds }
 }
 
 /** `filter` after the user moved the thumb `thumb` of a length slider
