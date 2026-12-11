@@ -99,7 +99,7 @@ describe('fonts', () => {
   // lines of text. Waits until its card is drawn, and gives the path of the
   // font file.
   async function openFont (name: string): Promise<string> {
-    const tag = await storedFontTag(home, 'a', HEBREW_FILE, `${name}.ttf`, HEBREW_NAME)
+    const tag = await storedFontTag(home, 'a', HEBREW_FILE, `${name}.ttf`, { name: HEBREW_NAME })
     await openSeededConversation(browser, home, name, [{ role: 'user', text: `My font:\n${tag}\nIt has Hebrew letters.` }])
     await waitForValue(browser, 'the card of the font', () => shownFontCards(browser), [readyCard('a', HEBREW_NAME, 'TTF', HEBREW)])
     return storedFontPath(home, `${name}.ttf`)
@@ -252,7 +252,7 @@ describe('fonts', () => {
   })
 
   it('sends a font as its tag with no path, tells its facts with asset_info, and refuses it in asset_view and model_invoke', async () => {
-    const tag = await storedFontTag(home, 'a', HEBREW_FILE, 'fonts-request.ttf', HEBREW_NAME)
+    const tag = await storedFontTag(home, 'a', HEBREW_FILE, 'fonts-request.ttf', { name: HEBREW_NAME })
     await openSeededConversation(browser, home, 'fonts-request', [{ role: 'user', text: `Use this font:\n${tag}\nWhat is it?` }])
     await pickModel(browser, PROVIDER.name, PROVIDER.modelName)
     await submit(browser, '')
@@ -288,7 +288,7 @@ describe('fonts', () => {
   })
 
   it('shows the card of a font in the preview box of its mention chip, jumps to the card on a press, and gives it the selected look', async () => {
-    const tag = await storedFontTag(home, 'a', HEBREW_FILE, 'fonts-mention.ttf', HEBREW_NAME)
+    const tag = await storedFontTag(home, 'a', HEBREW_FILE, 'fonts-mention.ttf', { name: HEBREW_NAME })
     await openSeededConversation(browser, home, 'fonts-mention', [
       { role: 'user', text: `The font:\n${tag}` },
       { role: 'agent', text: FILLER },

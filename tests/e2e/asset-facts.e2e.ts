@@ -373,7 +373,7 @@ describe('asset facts', () => {
     const expires = new Date(Date.now() + HOUR_MS).toISOString()
     const image = await writeTestFile(appFilePath(app.home, 'assets', 'images', 'copy-id.png'), WIDE_PNG)
     const clip = await writeTestFile(path.join(mediaTempDir(app.home), 'copy-id.wav'), TONE)
-    const font = await storedFontTag(app.home, 'c', FONT_FILE, 'copy-id.ttf', FONT_NAME)
+    const font = await storedFontTag(app.home, 'c', FONT_FILE, 'copy-id.ttf', { name: FONT_NAME })
     await openSeededConversation(browser, app.home, 'asset-facts-copy-id', [
       { role: 'user', text: `Assets:\n![id=a](${image})\n${font}` },
       { role: 'agent', text: clipTag('audio', { id: 'b', type: 'audio/wav', src: clip, expires }) },

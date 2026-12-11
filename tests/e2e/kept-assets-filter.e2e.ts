@@ -85,12 +85,6 @@ interface KeptListView {
   text: string | null
 }
 
-/** The tag `tag` of a clip or a font with the kept mark of a compaction,
- *  written out here as the other fields of a tag are. */
-function kept (tag: string): string {
-  return `${tag.slice(0, -2)} kept="compaction"/>`
-}
-
 describe('the filters of the kept assets of a compaction', () => {
   let setup: MockProviderApp
   let browser: E2EBrowser
@@ -242,17 +236,17 @@ describe('the filters of the kept assets of a compaction', () => {
     const video = await writeTestFile(appFilePath(home, 'assets', 'generated', 'video', 'kept-filter.webm'), WEBM_VIDEO)
     // The longest clip: a read of it would make the track end at 0:20.
     const linkedClip = await writeTestFile(path.join(linkedDir, 'kept-filter-linked.wav'), silentWav(20))
-    const font = await storedFontTag(home, 'h', FONT_FILE, 'kept-filter.ttf', FONT_NAME)
+    const font = await storedFontTag(home, 'h', FONT_FILE, 'kept-filter.ttf', { name: FONT_NAME, kept: 'compaction' })
     const notes = [
       'The user made a film of a fox.',
       `![id=a|kept=compaction|model=${mockModelKey(PROVIDER)}](${madeImage})`,
       `![id=b|kept=compaction](${userImage})`,
-      kept(clipTag('audio', { id: 'c', type: 'audio/wav', src: shortClip, model: mockModelKey(PAINTER) })),
-      kept(clipTag('audio', { id: 'd', type: 'audio/wav', src: middleClip })),
-      kept(clipTag('audio', { id: 'e', type: 'audio/wav', src: longClip, model: mockModelKey(PROVIDER) })),
-      kept(clipTag('video', { id: 'f', type: 'video/webm', src: video, model: mockModelKey(PAINTER) })),
-      kept(clipTag('audio', { id: 'g', type: 'audio/wav', src: linkedClip })),
-      kept(font),
+      clipTag('audio', { id: 'c', type: 'audio/wav', src: shortClip, model: mockModelKey(PAINTER), kept: 'compaction' }),
+      clipTag('audio', { id: 'd', type: 'audio/wav', src: middleClip, kept: 'compaction' }),
+      clipTag('audio', { id: 'e', type: 'audio/wav', src: longClip, model: mockModelKey(PROVIDER), kept: 'compaction' }),
+      clipTag('video', { id: 'f', type: 'video/webm', src: video, model: mockModelKey(PAINTER), kept: 'compaction' }),
+      clipTag('audio', { id: 'g', type: 'audio/wav', src: linkedClip, kept: 'compaction' }),
+      font,
     ]
     block = compactionBlockText({ count: 1, lastId: 'h', pictures: [] }, notes.join('\n'))
   })

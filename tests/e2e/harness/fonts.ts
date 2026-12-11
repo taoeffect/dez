@@ -15,9 +15,11 @@ export function shippedFont (file: string): Buffer {
 }
 
 /** The text of a font tag, written out here so that the specs do not take
- *  the format from the code under test. No value needs an escape. */
-export function fontTag (fields: { id: string, type: string, src?: string, name?: string }): string {
-  const attributes = (['id', 'type', 'src', 'name'] as const).flatMap((name) => fields[name] === undefined ? [] : [` ${name}="${fields[name]}"`])
+ *  the format from the code under test. No value needs an escape. `kept`
+ *  (`compaction`) is the mark of a font that a compaction kept; it goes
+ *  last, as the app writes it. */
+export function fontTag (fields: { id: string, type: string, src?: string, name?: string, kept?: string }): string {
+  const attributes = (['id', 'type', 'src', 'name', 'kept'] as const).flatMap((name) => fields[name] === undefined ? [] : [` ${name}="${fields[name]}"`])
   return `<dez:font${attributes.join('')}/>`
 }
 
@@ -27,13 +29,13 @@ export function storedFontPath (home: string, storedName: string): string {
 }
 
 /** Copies the shipped font `file` to the stored font `storedName` in the
- *  test HOME `home`, and gives its tag with the id `id` and the name
- *  `name` (no name when it is undefined). The type follows the extension
- *  of `storedName`. */
-export async function storedFontTag (home: string, id: string, file: string, storedName: string, name?: string): Promise<string> {
+ *  test HOME `home`, and gives its tag with the id `id` and the other
+ *  `fields` of `fontTag` (no name when `fields.name` is undefined). The
+ *  type follows the extension of `storedName`. */
+export async function storedFontTag (home: string, id: string, file: string, storedName: string, fields: { name?: string, kept?: string } = {}): Promise<string> {
   const src = await writeTestFile(storedFontPath(home, storedName), shippedFont(file))
   const type = storedName.endsWith('.otf') ? 'font/otf' : 'font/ttf'
-  return fontTag({ id, type, src, name })
+  return fontTag({ id, type, src, ...fields })
 }
 
 /** The kept preview of the stored font `storedName` in the test HOME

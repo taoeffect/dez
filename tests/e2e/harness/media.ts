@@ -177,10 +177,12 @@ export type ClipKind = 'audio' | 'video'
  *  `fetchUrl` and `fetchExpires` (a link at which a provider gave the file,
  *  and its end) go only as a pair, as the app writes them. `madeBy` is the
  *  id of the job that made the clip, and `earlierReply` (`yes`) the mark
- *  of the output of a job of an earlier reply. */
-export function clipTag (kind: ClipKind, fields: { id: string, type: string, src?: string, url?: string, expires?: string, fetchUrl?: string, fetchExpires?: string, model?: string, madeBy?: string, earlierReply?: string }): string {
+ *  of the output of a job of an earlier reply. `kept` (`compaction`) is the
+ *  mark of a clip that a compaction kept; it goes last, as the app writes
+ *  it. */
+export function clipTag (kind: ClipKind, fields: { id: string, type: string, src?: string, url?: string, expires?: string, fetchUrl?: string, fetchExpires?: string, model?: string, madeBy?: string, earlierReply?: string, kept?: string }): string {
   const fetched = fields.fetchUrl !== undefined && fields.fetchExpires !== undefined
-  const attributes = ([['id', 'id'], ['type', 'type'], ['src', 'src'], ['url', 'url'], ['expires', 'expires'], ['fetch-url', 'fetchUrl'], ['fetch-expires', 'fetchExpires'], ['model', 'model'], ['made-by', 'madeBy'], ['earlier-reply', 'earlierReply']] as const)
+  const attributes = ([['id', 'id'], ['type', 'type'], ['src', 'src'], ['url', 'url'], ['expires', 'expires'], ['fetch-url', 'fetchUrl'], ['fetch-expires', 'fetchExpires'], ['model', 'model'], ['made-by', 'madeBy'], ['earlier-reply', 'earlierReply'], ['kept', 'kept']] as const)
     .flatMap(([name, field]) => fields[field] === undefined || (!fetched && name.startsWith('fetch-')) ? [] : [` ${name}="${fields[field]}"`])
   return `<dez:${kind}${attributes.join('')}/>`
 }

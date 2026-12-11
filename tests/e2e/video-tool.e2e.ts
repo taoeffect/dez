@@ -1090,7 +1090,7 @@ describe('video tool', () => {
   it('draws a title with a font of the conversation that fonts names by its id, and refuses its id in arguments', async () => {
     const { home } = setup.app
     const fontPath = storedFontPath(home, 'video-font.ttf')
-    const tag = await storedFontTag(home, 'a', TITLE_FONT, 'video-font.ttf', 'Noto Sans Bold')
+    const tag = await storedFontTag(home, 'a', TITLE_FONT, 'video-font.ttf', { name: 'Noto Sans Bold' })
     await openSeededConversation(browser, home, 'video-font-asset', [
       { role: 'user', text: `My font:\n${tag}` },
       { role: 'agent', text: 'Got it.' },
