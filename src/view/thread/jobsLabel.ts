@@ -256,7 +256,7 @@ export function jobRowTexts(row: JobRow, nowMs: number, names: ModelDisplayNames
   }
 }
 
-/** What the details dialog (`JobRequestDialog.vue`) shows of the request
+/** What the details dialog (`JobDetailsDialog.vue`) shows of the request
  *  of a `model_invoke` job (`JobRow.request`). */
 export interface JobRequestTexts {
   kind: 'request'
@@ -287,7 +287,7 @@ function jobRequestTexts(row: JobRow, request: JobRequest, names: ModelDisplayNa
   }
 }
 
-/** What the details dialog (`JobRequestDialog.vue`) shows of the call of a
+/** What the details dialog (`JobDetailsDialog.vue`) shows of the call of a
  *  job that runs code or a program (`JobRow.command`). */
 export interface JobCommandTexts {
   kind: 'command'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useOverlayPress } from '../composables/useOverlayPress'
-import { closeJobRequest, shownJobRequest } from './jobRequestDialog'
+import { closeJobDetails, shownJobDetails } from './jobDetailsDialog'
 
 const closeButton = ref<HTMLButtonElement | null>(null)
 const promptBlock = ref<HTMLElement | null>(null)
@@ -9,10 +9,10 @@ const commandField = ref<HTMLTextAreaElement | null>(null)
 
 // The two kinds of details: the request of a `model_invoke` job, or the
 // call text of a job that runs code or a program.
-const request = computed(() => (shownJobRequest.value?.kind === 'request' ? shownJobRequest.value : null))
-const command = computed(() => (shownJobRequest.value?.kind === 'command' ? shownJobRequest.value : null))
+const request = computed(() => (shownJobDetails.value?.kind === 'request' ? shownJobDetails.value : null))
+const command = computed(() => (shownJobDetails.value?.kind === 'command' ? shownJobDetails.value : null))
 
-const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(closeJobRequest)
+const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(closeJobDetails)
 
 // The textarea of a call text gets the height of its text, from 3 lines up
 // to `min(360px, 45vh)`; a longer text scrolls inside it, from its start.
@@ -35,8 +35,8 @@ function fitCommandField(field: HTMLTextAreaElement) {
 }
 
 // `post`: the dialog is in the DOM when this runs, so its button can take
-// the focus. The focus goes back to the opener in `closeJobRequest`.
-watch(shownJobRequest, (texts) => {
+// the focus. The focus goes back to the opener in `closeJobDetails`.
+watch(shownJobDetails, (texts) => {
   if (!texts) return
   if (commandField.value) fitCommandField(commandField.value)
   closeButton.value?.focus()
@@ -63,7 +63,7 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="shownJobRequest" class="dialog-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
+  <div v-if="shownJobDetails" class="dialog-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
     <div
       class="dialog-box job-request-dialog"
       :class="{ 'job-request-dialog--command': command !== null }"
@@ -73,7 +73,7 @@ function onKeydown(event: KeyboardEvent) {
       tabindex="-1"
       @keydown="onKeydown"
     >
-      <h2 id="job-request-title" class="job-request-title">{{ shownJobRequest.title }}</h2>
+      <h2 id="job-request-title" class="job-request-title">{{ shownJobDetails.title }}</h2>
       <div v-if="request" class="job-request-body">
         <p v-if="request.model" class="job-request-model">
           <span class="job-request-label">Model</span>
@@ -120,7 +120,7 @@ function onKeydown(event: KeyboardEvent) {
         <p class="job-request-muted job-request-note">{{ command.note }}</p>
       </div>
       <div class="job-request-actions">
-        <button ref="closeButton" class="dialog-btn dialog-btn--primary" @click="closeJobRequest">Close</button>
+        <button ref="closeButton" class="dialog-btn dialog-btn--primary" @click="closeJobDetails">Close</button>
       </div>
     </div>
   </div>

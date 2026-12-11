@@ -8,7 +8,7 @@ import { isInPreviewBox, type OutsideChip } from '../editor/assetPreview'
 import PickerHandles from '../model-selector/PickerHandles.vue'
 import { usePickerResize } from '../model-selector/pickerResize'
 import { useModelState } from '../modelState'
-import { showJobRequest } from './jobRequestDialog'
+import { showJobDetails } from './jobDetailsDialog'
 import { CANCEL_ALL_JOBS_QUESTION, earlierJobsText, jobDetailsTexts, jobRowTexts, jobsTagTexts, popupJobOrder, type JobChipTexts, type JobsWheelSegment } from './jobsLabel'
 
 // `barRoom`: how many pixels the right end of the bottom bar can still
@@ -137,7 +137,7 @@ function showDetails(id: string): void {
   const texts = row && jobDetailsTexts(row, modelDisplayNames.value)
   if (!texts) return
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  showJobRequest(texts, opener)
+  showJobDetails(texts, opener)
 }
 
 // A rest of the pointer on a chip shows its asset next to the popup, in

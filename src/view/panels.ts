@@ -1,10 +1,10 @@
 import sbp from '@sbp/sbp'
 import { answerConfirm, confirmRequest } from './confirm/request'
 import { closeImageZoom, isImageZoomOpen, isZoomOverPanel } from './editor/imageZoom'
-import { closeJobRequest, shownJobRequest } from './thread/jobRequestDialog'
+import { closeJobDetails, shownJobDetails } from './thread/jobDetailsDialog'
 
 // The layers of Dez that cover the window: the confirm prompt, the details
-// dialog of a job (thread/JobRequestDialog.vue), and the panels Settings,
+// dialog of a job (thread/JobDetailsDialog.vue), and the panels Settings,
 // History, and Help; and the image zoom, which covers the conversation view
 // under them, or the Help panel when a font card of Help opens it. Escape
 // closes the top one of them before anything under it, from each place
@@ -20,7 +20,7 @@ import { closeJobRequest, shownJobRequest } from './thread/jobRequestDialog'
 export function isWindowCovered(): boolean {
   return (
     confirmRequest.value !== null ||
-    shownJobRequest.value !== null ||
+    shownJobDetails.value !== null ||
     (sbp('dez.model/settings/isOpen') as boolean) ||
     (sbp('dez.model/settings/isHistoryOpen') as boolean) ||
     (sbp('dez.model/settings/isHelpOpen') as boolean)
@@ -44,7 +44,7 @@ export default sbp('sbp/selectors/register', {
    *  whether one was open. */
   'dez.ui/closeTopPanel' (): boolean {
     if (confirmRequest.value) answerConfirm(null)
-    else if (shownJobRequest.value) closeJobRequest()
+    else if (shownJobDetails.value) closeJobDetails()
     else if (isZoomOverPanel()) closeImageZoom()
     else if (sbp('dez.model/settings/isOpen') as boolean) sbp('dez.model/settings/close')
     else if (sbp('dez.model/settings/isHistoryOpen') as boolean) sbp('dez.model/settings/historyClose')
