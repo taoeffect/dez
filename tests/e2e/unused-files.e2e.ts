@@ -17,7 +17,7 @@ import { activeTabId, closeToasts, newTab, openToasts, sbpCall } from './harness
 // through the real app. Each of its two buttons scans and shows the
 // progress bar, a prompt states the count and the size of what nothing
 // uses (and names each app), and a "Yes" deletes them. The prompt has the
-// box "Count compaction history as references", checked at each prompt:
+// box "Count conversation history as references", checked at each prompt:
 // the count and the size follow it. Delete Unreferenced Files scans the
 // stored files (pasted, dropped, and generated images and clips, and stored
 // fonts) and the cache folder, and never deletes an app. Delete
@@ -34,7 +34,7 @@ import { activeTabId, closeToasts, newTab, openToasts, sbpCall } from './harness
 // - a file in an image folder that is not an image: stays;
 // - a font that a saved conversation's font tag names: stays;
 // - a font that no text names: deleted;
-// - an image that only the compaction history of a saved conversation
+// - an image that only the conversation history of a saved conversation
 //   names: stays while the box is checked, deleted when it is not.
 // The seeded entries of the cache folder:
 // - a temp copy of a clip that a saved conversation's media tag names:
@@ -53,7 +53,7 @@ import { activeTabId, closeToasts, newTab, openToasts, sbpCall } from './harness
 // - an app that no text names, with one file that has a new file time:
 //   stays (`apps init` writes the files of an app before the block of its
 //   call names it);
-// - an app that only the compaction history of a saved conversation
+// - an app that only the conversation history of a saved conversation
 //   names: stays while the box is checked, deleted when it is not.
 //
 // One app session serves the whole file, and the tests run in order.
@@ -74,27 +74,27 @@ const APP_CODE_FILE = 'main.ts'
 // The size of that file in the app that no text names. Its manifest adds
 // less than 100 B.
 const LEFT_APP_BYTES = 150_000
-// The image and the app that only the compaction history names, and the
+// The image and the app that only the conversation history names, and the
 // size of that image and of the code file of that app.
 const HISTORY_IMAGE = 'assets/images/image-history.png'
 const HISTORY_IMAGE_BYTES = 400_000
 const HISTORY_APP = 'history-app'
 const HISTORY_APP_BYTES = 60_000
 // The label of the box of each prompt.
-const BOX_LABEL = 'Count compaction history as references'
+const BOX_LABEL = 'Count conversation history as references'
 // Three stored files, four cache files, and one work folder: 2_920_000 B.
 const FILES_PROMPT = 'Are you sure you want to delete 8 unreferenced files? This frees 2.8 MB, and it cannot be undone.'
 // The same, and the image that only the history names: 3_320_000 B.
 const FILES_PROMPT_ALL = 'Are you sure you want to delete 9 unreferenced files? This frees 3.2 MB, and it cannot be undone.'
 // The prompt after a delete with the box checked, and with it unchecked.
-const HISTORY_FILE_KEPT_PROMPT = 'The compaction history names the 1 unreferenced file, which takes 391 KB. Dez keeps it while the box is checked: uncheck the box to delete it.'
+const HISTORY_FILE_KEPT_PROMPT = 'The conversation history names the 1 unreferenced file, which takes 391 KB. Dez keeps it while the box is checked: uncheck the box to delete it.'
 const HISTORY_FILE_PROMPT = 'Are you sure you want to delete 1 unreferenced file? This frees 391 KB, and it cannot be undone.'
 // The app that no text names: a bit more than 150_000 B.
 const APPS_PROMPT = 'Are you sure you want to delete 1 unreferenced app (left-app) with all its files? This frees 147 KB, and it cannot be undone.'
 // The same, and the app that only the history names: a bit more than
 // 210_000 B.
 const APPS_PROMPT_ALL = 'Are you sure you want to delete 2 unreferenced apps (left-app, history-app) with all their files? This frees 205 KB, and it cannot be undone.'
-const HISTORY_APP_KEPT_PROMPT = 'The compaction history names the 1 unreferenced app (history-app), which takes 59 KB. Dez keeps it while the box is checked: uncheck the box to delete it.'
+const HISTORY_APP_KEPT_PROMPT = 'The conversation history names the 1 unreferenced app (history-app), which takes 59 KB. Dez keeps it while the box is checked: uncheck the box to delete it.'
 const HISTORY_APP_PROMPT = 'Are you sure you want to delete 1 unreferenced app (history-app) with all its files? This frees 59 KB, and it cannot be undone.'
 
 const KEPT_FILES = [
@@ -255,9 +255,9 @@ describe('Settings: delete unreferenced files and apps', () => {
     return ['0', '33', '67', '100'].map((percent) => ({ bar, percent, filesOff: true, appsOff: true }))
   }
 
-  // The path of the one compaction history file.
+  // The path of the one conversation history file.
   function historyPath (): string {
-    return appFilePath(app.home, 'work', 'with-image', 'compaction-history', 'compaction-001.md')
+    return appFilePath(app.home, 'work', 'with-image', 'conversation-history', 'compaction-001.md')
   }
 
   beforeAll(async () => {
@@ -290,7 +290,7 @@ describe('Settings: delete unreferenced files and apps', () => {
       // A history file names a stored file by its name in the list at its
       // end, and an app as any text does.
       fs.mkdirSync(path.dirname(historyPath()), { recursive: true })
-      fs.writeFileSync(historyPath(), `## Message 1 of the user\n\nDraw a fox with /apps/${HISTORY_APP}/${APP_CODE_FILE}\n\n## Stored files of the assets\n\n@c: ${path.basename(HISTORY_IMAGE)}\n`)
+      fs.writeFileSync(historyPath(), `# Conversation history 1\n\n## 1. User\n\nDraw a fox with /apps/${HISTORY_APP}/${APP_CODE_FILE}\n\n## Stored files of the assets\n\n@c: ${path.basename(HISTORY_IMAGE)}\n`)
       await seedConversation(app.home, makeConversation({
         id: 'with-image',
         title: 'With image',
@@ -393,7 +393,7 @@ describe('Settings: delete unreferenced files and apps', () => {
     expect(await openToasts(browser)).toEqual([])
   })
 
-  it('deletes on a Yes with the box checked only the old files that no conversation, no open tab, and no compaction history names, and the old cache entries that nothing uses, and no app', async () => {
+  it('deletes on a Yes with the box checked only the old files that no conversation, no open tab, and no conversation history names, and the old cache entries that nothing uses, and no app', async () => {
     await pointerClick(browser, '.unused-files-btn')
     await waitForValue(browser, 'prompt', () => promptMessage(browser), FILES_PROMPT)
     await pointerClick(browser, '.confirm-btn--confirm')
@@ -409,7 +409,7 @@ describe('Settings: delete unreferenced files and apps', () => {
     expect(fs.existsSync(conversationFilePath(app.home, unsavedConversationId))).toBe(false)
   })
 
-  it('asks again for the file that only the compaction history names, and deletes it on a Yes with the box unchecked', async () => {
+  it('asks again for the file that only the conversation history names, and deletes it on a Yes with the box unchecked', async () => {
     await pointerClick(browser, '.unused-files-btn')
     await waitForValue(browser, 'prompt', () => promptMessage(browser), HISTORY_FILE_KEPT_PROMPT)
     await clickPromptCheckbox(browser)
@@ -456,7 +456,7 @@ describe('Settings: delete unreferenced files and apps', () => {
     expect(cacheFiles()).toStrictEqual(KEPT_CACHE_ENTRIES)
   })
 
-  it('asks again for the app that only the compaction history names, and deletes it on a Yes with the box unchecked', async () => {
+  it('asks again for the app that only the conversation history names, and deletes it on a Yes with the box unchecked', async () => {
     await pointerClick(browser, '.unused-apps-btn')
     await waitForValue(browser, 'prompt', () => promptMessage(browser), HISTORY_APP_KEPT_PROMPT)
     await clickPromptCheckbox(browser)

@@ -73,15 +73,14 @@ import { hiddenAssetNotes, hiddenPart, panelField, panelFieldWordPoint, pressToo
 //   the reply goes on in the same section right after the block: one
 //   Agent pill, with the thinking and the spinner of the reply, and no
 //   User pill before the reply. A reply can compact two times.
-//   The notes hold the messages of the user that the work needs word for
-//   word, each under its number for good: the earlier ones that the
-//   answer keeps, and the final one, which the summary chip shows, each in
-//   a code fence, and the tab keeps its title. The next request holds the
-//   notes with these messages, each in a code fence, and their images: an
-//   image that a message links goes as pixels, and no text holds a path.
-//   A message that the answer drops leaves, and its image stays an asset.
-//   Where a newer message replaced words of an earlier one, a mark of Dez
-//   that names the newer message and the saved text takes their place.
+//   The notes hold only the last message pair word for word: the newest
+//   message of the user and the reply right before it, which the summary
+//   chip shows, each in a code fence, and the tab keeps its title. The
+//   next request holds the notes with the two, each in a code fence. An
+//   earlier message of the user leaves the notes: its text is in the
+//   conversation history, and its image stays an asset of the notes,
+//   which a request sends as its text only. No text of a request holds a
+//   path. The compaction request asks nothing about the messages.
 // - A compaction request that fails two times ends the reply with an
 //   error toast, and a stop ends it with none. Both keep the
 //   conversation.
@@ -98,12 +97,14 @@ import { hiddenAssetNotes, hiddenPart, panelField, panelFieldWordPoint, pressToo
 // - Each app that the conversation named keeps a line in the notes, and
 //   the instruction of the compaction request lists it. Delete
 //   Unreferenced Apps keeps an app that only that line names.
-// - Dez saves the text that each compaction takes the place of in the
-//   compaction history of the conversation (`/work/compaction-history/`:
-//   `compaction-001.md`, then `compaction-002.md`), as the model read it
-//   and with no local path, and the notes name the file. `apps grep`
-//   finds the text there, and `apps write` changes nothing there. A
-//   compaction request that fails or stops saves no file.
+// - Dez saves the turns that each compaction takes the place of in the
+//   conversation history (`/work/conversation-history/`:
+//   `compaction-001.md`, then `compaction-002.md`), as the model read
+//   them and with no local path, and the notes name the file. A file
+//   holds only the turns since the compaction before, with no copy of its
+//   notes. `apps grep` finds the text there, and `apps write` changes
+//   nothing there. A compaction request that fails or stops saves no
+//   file.
 //
 // One app session serves the whole file. The relaunch test reopens the
 // conversation of the request test, and a conversation that compacted at
@@ -122,10 +123,10 @@ const SUMMARY_FIELD = 'Compaction summary'
 const ASSETS_NOTES_FIELD = 'What each asset is'
 
 // The first line of the instruction of a compaction request.
-const INSTRUCTION_START = compactionInstruction({ messages: [], finalMessage: null, assetTable: '', apps: [], jobs: [], cost: undefined, tools: false }).split('\n')[0]
-const NOTES_REQUIREMENTS = 'The user wants to go on with the task.'
-// An answer to a compaction request: requirements, and no other part.
-const NOTES_ANSWER = `## Requirements and decisions\n${NOTES_REQUIREMENTS}\n`
+const INSTRUCTION_START = compactionInstruction({ assetTable: '', apps: [], jobs: [], cost: undefined, tools: false }).split('\n')[0]
+const NOTES_SUMMARY = 'The user wants to go on with the task.'
+// An answer to a compaction request: a summary, and no line of an asset.
+const NOTES_ANSWER = `## Summary\n${NOTES_SUMMARY}\n`
 // The first line of the notes of the image conversation: a line that only
 // the notes hold.
 const IMAGE_NOTES_START = 'The user wants a film of a fox.'
@@ -207,7 +208,8 @@ const KEPT_MADE_IMAGE: ShownImage = { alt: 'compaction-kept-made.png', width: 36
 const KEPT_USER_IMAGE: ShownImage = { alt: 'compaction-kept.png', width: 40, height: 24 }
 const CARRIED_IMAGE: ShownImage = { alt: 'compaction-carried.png', width: 44, height: 22 }
 const KEPT_CLIP_PLAYER: ShownPlayer = { kind: 'video', id: 'c', available: true, source: 'blob', seconds: 2, picture: { width: 48, height: 36 }, clock: null, save: 'saved' }
-// The two images of the first message of the user in the notes.
+// The two images of the first message of the user, which the notes keep
+// as assets.
 const LINKED_USER_IMAGE: ShownImage = { alt: 'compaction-linked.png', width: 26, height: 18 }
 const MESSAGE_IMAGE: ShownImage = { alt: 'compaction-message.png', width: 40, height: 24 }
 
@@ -359,23 +361,26 @@ describe('a compacted conversation', () => {
     return { block: first.text.slice(0, read.to), read, reply: first.text.slice(read.textFrom) }
   }
 
-  // The one message of a request right after a compaction that kept no
+  // The one message of a request right after a compaction that sends no
   // image: the notes of the compaction block of the tab, with each message
   // part as its text in a code fence. The reply text after the block does
-  // not change it. `messages` are the texts of the user parts: the
-  // messages of the user that the notes keep, word for word. `reply` is
-  // the text of the reply part: the reply right before the final message,
-  // as the user saw it; null for notes with no reply part.
-  async function notesMessage (messages: string[], reply: string | null = null): Promise<Record<string, unknown>> {
+  // not change it. `messages` are the texts of the user parts: the newest
+  // message of the user, which the notes keep word for word. `reply` is
+  // the text of the reply part: the reply right before that message, as
+  // the user saw it; null for notes with no reply part. `files` are the
+  // paths of the images that the notes keep as assets: a request sends
+  // such an image as its text only, with `image` in place of its path.
+  async function notesMessage (messages: string[], reply: string | null = null, files: string[] = []): Promise<Record<string, unknown>> {
     const notes = (await compactedSection()).read.notes.trim()
     expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(messages)
     expect(notesFinalReply(notes)).toBe(reply)
     // A code fence takes the place of the start line and the end line of
     // a part.
-    const content = notesMessageParts(notes).reduceRight((text, part) => {
+    const fenced = notesMessageParts(notes).reduceRight((text, part) => {
       const fence = messageFence(part.text)
       return `${text.slice(0, part.partFrom)}${fence}\n${part.text}\n${fence}${text.slice(part.partTo)}`
     }, notes)
+    const content = files.reduce((text, file) => text.replaceAll(`](${file})`, '](image)'), fenced)
     return { role: 'user', content: `${COMPACTION_MESSAGE_INTRO}\n\n${content}` }
   }
 
@@ -432,9 +437,9 @@ describe('a compacted conversation', () => {
       .filter((part) => names.test(part))
   }
 
-  // The folder of the compaction history of the conversation `id`.
+  // The folder of the conversation history of the conversation `id`.
   function historyDir (id: string): string {
-    return appFilePath(setup.app.home, 'work', id, 'compaction-history')
+    return appFilePath(setup.app.home, 'work', id, 'conversation-history')
   }
 
   // The messages of the history file text `text`, from the heading of the
@@ -1102,7 +1107,7 @@ describe('a compacted conversation', () => {
     const [firstSection, ...rest] = await threadSections(browser)
     const { block, read, reply } = await compactedSection()
     expect(read.count).toBe(1)
-    expect(block).toContain(NOTES_REQUIREMENTS)
+    expect(block).toContain(NOTES_SUMMARY)
     // A new compaction writes the block form: the notes end at the end
     // line, and the reply has no text yet.
     expect(block.endsWith(`\n${COMPACTION_END_LINE}`)).toBe(true)
@@ -1114,7 +1119,7 @@ describe('a compacted conversation', () => {
     expect((await pillThinking(browser, 0))?.slot).toBe('spinner')
     expect(await firstSectionLook()).toStrictEqual(COMPACTED_LOOK)
     expect(await chipStates()).toStrictEqual([{ name: 'Compaction 1 assets', open: false }, { name: 'Compaction 1 summary', open: false }])
-    expect(await linesShow(NOTES_REQUIREMENTS)).toBe(false)
+    expect(await linesShow(NOTES_SUMMARY)).toBe(false)
     expect(await showsCompacting()).toBe(false)
     expect(await activeTabStreaming(browser)).toBe(true)
     // The open summary panel shows the notes of the new compaction, with
@@ -1122,7 +1127,7 @@ describe('a compacted conversation', () => {
     await pressToolChip(browser, 1)
     await waitForValue(browser, 'summary in the open panel', async () => {
       const shown = await chipNotes('summary')
-      return shown !== null && shown.includes(NOTES_REQUIREMENTS) && shown.includes(question)
+      return shown !== null && shown.includes(NOTES_SUMMARY) && shown.includes(question)
     }, true)
 
     // The view still follows the reply: an answer that is taller than the
@@ -1166,14 +1171,16 @@ describe('a compacted conversation', () => {
     await waitForValue(browser, '"Compacting…" in the bottom bar', showsCompacting, true)
     sendChatText(compaction.reply, NOTES_ANSWER, { promptTokens: LARGE_TOKENS + 1000 })
 
-    // The first request of the reply holds the notes, with the first
-    // message of the user and the new one in them.
+    // The first request of the reply holds the notes, with the new
+    // message of the user and the reply before it in them. The first
+    // message of the user is not in them.
     const request = await takeRequest(setup, CHAT_PATH)
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage([thread[0].text, 'Go on.'], thread[1].text)]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], thread[1].text)]))
+    expect(String(requestMessages(request)[0]?.content)).not.toContain(thread[0].text)
     await sendChatReply(request.reply, 'the reader of the notes')
     const { block, read } = await compactedSection()
     expect(read.count).toBe(1)
-    expect(block).toContain(NOTES_REQUIREMENTS)
+    expect(block).toContain(NOTES_SUMMARY)
     // The reply is in the section of the block, and the caret is in the
     // user section after it.
     await waitForThread(browser, [{ role: 'agent', text: `${block}\n${replyText('the reader of the notes')}` }, { role: 'user', text: '' }])
@@ -1253,7 +1260,7 @@ describe('a compacted conversation', () => {
     })
 
     const id = 'compaction-apps'
-    const thread = await openLarge(id, `The board of the foxes:\n<dez:app name="${board.name}"/>`)
+    await openLarge(id, `The board of the foxes:\n<dez:app name="${board.name}"/>`)
     await waitForValue(browser, 'card of the app', async () => (await shownAppCards(browser)).map(({ app }) => app), [board.name])
     expect(await unusedApps()).toStrictEqual([`apps/${spare}`])
 
@@ -1265,7 +1272,7 @@ describe('a compacted conversation', () => {
 
     const request = await takeRequest(setup, CHAT_PATH)
     // The notes quote the reply before "Go on." with a label for its app.
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage([thread[0].text, 'Go on.'], `The board of the foxes:\n${appTagLabel(board.name)}`)]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], `The board of the foxes:\n${appTagLabel(board.name)}`)]))
     await sendChatReply(request.reply, 'the reader of the notes')
     const { block, read } = await compactedSection()
     await waitForThread(browser, [{ role: 'agent', text: `${block}\n${replyText('the reader of the notes')}` }, { role: 'user', text: '' }])
@@ -1295,15 +1302,13 @@ describe('a compacted conversation', () => {
     // it from the code under test: a call made the draft as a part of its
     // work, and the user saw it only in the panel of that call.
     const notes = compactionNotesText({
-      requirements: 'A fox for the user.',
+      summary: 'A fox for the user.',
       assets: [
         { id: 'a', kind: 'image', facts: 'PNG, 36x28', origin: 'made by the model_invoke job 1 of its reply: "A fox draft"', sentence: 'A draft of the fox.', byReply: false, text: `![id=a|tool=model_invoke|hidden=j-aaaa](${draft})` },
         { id: 'b', kind: 'image', facts: 'PNG, 30x20', origin: 'made by the model_invoke job 2 of its reply: "A fox"', sentence: 'The fox.', byReply: false, text: `![id=b|tool=model_invoke](${seen})` },
       ],
       unnamed: [],
       apps: [],
-      earlierMessages: [],
-      leftOutMessages: [],
       finalMessage: null,
       finalReply: null,
       jobs: [],
@@ -1322,9 +1327,10 @@ describe('a compacted conversation', () => {
     const compaction = await takeRequest(setup, CHAT_PATH)
     sendChatText(compaction.reply, '## Summary\nThe fox is done, and a wolf is next.\n\n## Assets\n@a: drop - The wolf needs no fox draft.\n@b: drop - The wolf needs no fox.\n')
     const request = await takeRequest(setup, CHAT_PATH)
-    // The first message of the old layout and the new message are in the
-    // notes now.
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage([thread[1].text, 'Now a wolf.'], thread[2].text)]))
+    // The new message and the reply before it are in the notes now. The
+    // first message of the old layout left with the earlier turns.
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Now a wolf.'], thread[2].text)]))
+    expect(String(requestMessages(request)[0]?.content)).not.toContain(thread[1].text)
     await sendChatReply(request.reply, 'the wolf')
 
     // The second compaction left both images out of the conversation, and
@@ -1341,8 +1347,8 @@ describe('a compacted conversation', () => {
 
   // The answer keeps one made image of an earlier reply and drops the
   // image of the user. The other made image has no line, so it leaves the
-  // conversation. The answer drops the second message of the user, so it
-  // leaves too, but its image stays, with its line in the notes.
+  // conversation. The second message of the user leaves the notes with
+  // the earlier turns, but its image stays, with its line in the notes.
   it('drops at the first compaction a made image of an earlier reply that the answer does not keep, and never an image of the user', async () => {
     const { home } = setup.app
     const madeDir = appFilePath(home, 'assets', 'generated', 'images')
@@ -1350,7 +1356,7 @@ describe('a compacted conversation', () => {
     const keptFile = await writeTestFile(path.join(madeDir, names.kept), KEPT_MADE_PNG)
     const goneFile = await writeTestFile(path.join(madeDir, names.gone), MADE_PNG)
     const photo = await writeTestFile(appFilePath(home, 'assets', 'images', 'compaction-first-photo.png'), CARRIED_PNG)
-    const thread = await openSeeded('compaction-first-drop', [
+    await openSeeded('compaction-first-drop', [
       textSection('user', 'Make a fox.'),
       textSection('agent', `Two foxes.\n![id=a](${keptFile})\n![id=b](${goneFile})`),
       textSection('user', `Use this photo too:\n![id=c](${photo})`),
@@ -1360,7 +1366,7 @@ describe('a compacted conversation', () => {
 
     await submit(browser, 'Now a wolf.')
     const compaction = await takeRequest(setup, CHAT_PATH)
-    sendChatText(compaction.reply, '## Summary\nThe foxes are done, and a wolf is next.\n\n## User messages\nu2: drop\n\n## Assets\n@a: keep - The fox that the wolf meets.\n@c: drop - The photo is not needed.\n')
+    sendChatText(compaction.reply, '## Summary\nThe foxes are done, and a wolf is next.\n\n## Assets\n@a: keep - The fox that the wolf meets.\n@c: drop - The photo is not needed.\n')
     const request = await takeRequest(setup, CHAT_PATH)
     await sendChatReply(request.reply, 'the wolf')
 
@@ -1369,7 +1375,7 @@ describe('a compacted conversation', () => {
     const { block, read } = await compactedSection()
     expect(read).toMatchObject({ count: 1, dropped: 1 })
     expect([keptFile, goneFile].filter((file) => block.includes(file))).toStrictEqual([keptFile])
-    expect(notesMessages(read.notes).map(({ text }) => text)).toStrictEqual([thread[0].text, 'Now a wolf.'])
+    expect(notesMessages(read.notes).map(({ text }) => text)).toStrictEqual(['Now a wolf.'])
     expect(block).toContain(`\n![id=c|kept=compaction](${photo})\n@c `)
     // The reply scrolled the editor to its end, and the editor draws no
     // chip far out of view.
@@ -1401,9 +1407,11 @@ describe('a compacted conversation', () => {
   })
 
   // The first message of the user holds a pasted image and a linked one: a
-  // file of the user out of every Dez folder (linkedFiles.ts). The tag of
-  // the block lists the linked path, so the reference still counts there.
-  it('keeps the first and the newest message of the user in the notes with their images, and the title of the tab', async () => {
+  // file of the user out of every Dez folder (linkedFiles.ts). The message
+  // leaves the notes with the earlier turns, and its two images stay as
+  // assets of the notes. The tag of the block lists the linked path, so
+  // the reference still counts there.
+  it('keeps only the last message pair in the notes, the images of an earlier message of the user as assets, and the title of the tab', async () => {
     const photo = await writeTestFile(appFilePath(setup.app.home, 'assets', 'images', 'compaction-message.png'), KEPT_PNG)
     const linked = await writeTestFile(path.join(linkedDir, 'compaction-linked.png'), LINKED_PNG)
     const first = `Film ![id=a](${linked}) and ![id=b](${photo})`
@@ -1417,69 +1425,63 @@ describe('a compacted conversation', () => {
     const compaction = await takeRequest(setup, CHAT_PATH)
     sendChatText(compaction.reply, NOTES_ANSWER)
 
-    // One user message: the notes, with the two messages and the reply
-    // between them word for word in code fences, and each image right
-    // after its reference. No text holds a path.
+    // One user message, a text: the notes, with the reply and the newest
+    // message word for word in code fences. The first message is not in
+    // them. Its two images are assets of the notes, which go as their
+    // text only, and no text holds a path.
     const request = await takeRequest(setup, CHAT_PATH)
     const notes = await compactedSection()
     expect(notes.read.linked).toStrictEqual([linked])
-    const text = notes.read.notes.trim()
-    const [firstPart, replyPart, newestPart] = notesMessageParts(text)
-    expect([firstPart.text, replyPart.text, newestPart.text]).toStrictEqual([first, 'An earlier answer.', 'Go on.'])
-    const fence = messageFence(first)
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [{
-      role: 'user',
-      content: [
-        { type: 'text', text: `${COMPACTION_MESSAGE_INTRO}\n\n${text.slice(0, firstPart.partFrom)}${fence}\nFilm ![id=a](image)` },
-        imagePart(LINKED_PNG),
-        { type: 'text', text: ' and ![id=b](image)' },
-        imagePart(KEPT_PNG),
-        { type: 'text', text: `\n${fence}${text.slice(firstPart.partTo, replyPart.partFrom)}${fence}\nAn earlier answer.\n${fence}${text.slice(replyPart.partTo, newestPart.partFrom)}${fence}\nGo on.\n${fence}${text.slice(newestPart.partTo)}` },
-      ],
-    }]))
+    expect(notesMessageParts(notes.read.notes.trim()).map((part) => [part.role, part.text])).toStrictEqual([['agent', 'An earlier answer.'], ['user', 'Go on.']])
+    expect([`![id=a|kept=compaction](${linked})`, `![id=b|kept=compaction](${photo})`].filter((reference) => !notes.block.includes(reference))).toStrictEqual([])
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], 'An earlier answer.', [linked, photo])]))
+    expect(String(requestMessages(request)[0]?.content)).not.toContain('Film')
     expect(request.body).not.toContain(linkedDir)
     expect(request.body).not.toContain(setup.app.home)
-    // The history holds the messages in their request form, with no path.
-    // Its list names the stored file of the pasted image by its name only,
-    // and no linked file.
+    // The history holds the messages in their request form, with no path:
+    // the first message is there, word for word. Its list names the stored
+    // file of the pasted image by its name only, and no linked file.
     const saved = await fs.promises.readFile(path.join(historyDir('compaction-messages'), 'compaction-001.md'), 'utf8')
-    expect(historyMessages(saved)).toBe('## 1. User message 1\n\nFilm ![id=a](image) and ![id=b](image)\n\n## 2. Assistant\n\nAn earlier answer.\n\n## 3. User message 2\n\nGo on.\n\n## Stored files of the assets\n\n@b: compaction-message.png\n')
+    expect(historyMessages(saved)).toBe('## 1. User\n\nFilm ![id=a](image) and ![id=b](image)\n\n## 2. Assistant\n\nAn earlier answer.\n\n## 3. User\n\nGo on.\n\n## Stored files of the assets\n\n@b: compaction-message.png\n')
     expect(saved).not.toContain(linkedDir)
     expect(saved).not.toContain(setup.app.home)
     await sendChatReply(request.reply, 'the film')
 
     // One Agent pill for the notes and the reply, no User pill before the
-    // reply, and the title still tells the first message.
+    // reply, and the title still tells the first message, which the notes
+    // do not hold any more.
     await waitForThread(browser, [{ role: 'agent', text: `${notes.block}\n${replyText('the film')}` }, { role: 'user', text: '' }])
     await waitForValue(browser, 'pills after the reply', pillRoles, [{ index: 0, role: 'agent' }, { index: 1, role: 'user' }])
-    // The tab title keeps the short label; the notes add the id.
     expect(await activeTabTitle(browser)).toBe('Film [image] and [image]')
 
-    // The summary chip shows the two messages, and the assets chip shows
-    // the images of the first one, also the linked one.
+    // The summary chip shows the last message pair and no earlier message,
+    // and the assets chip shows the images of the first message, also the
+    // linked one.
     await scrollEditorToTop(browser)
     await pressToolChip(browser, 1)
-    await waitForValue(browser, 'messages in the summary panel', async () => {
-      const shown = await chipNotes('summary')
-      return shown !== null && shown.includes('Film [image @a] and [image @b]') && shown.includes('Go on.')
-    }, true)
+    await waitForValue(browser, 'summary panel', async () => (await chipNotes('summary')) !== null, true)
+    const shown = await chipNotes('summary') ?? ''
+    expect(['```\nAn earlier answer.\n```', '```\nGo on.\n```'].filter((piece) => !shown.includes(piece))).toStrictEqual([])
+    expect(shown).not.toContain('Film')
     await pressToolChip(browser, 0)
     await waitForValue(browser, 'images in the assets panel', () => shownImages(browser), [LINKED_USER_IMAGE, MESSAGE_IMAGE])
   })
 
-  // The answer keeps the second message, the instruction of the user, and
-  // drops the "ok", and it drops the render that the user rejected. The
-  // kept message and its image go in a code fence under its number; the
-  // "ok" leaves, and the notes tell its number.
-  it('keeps the earlier messages of the user that the answer keeps, each in a code fence, and leaves out the others', async () => {
+  // A middle message of the user holds an instruction and a screenshot,
+  // and the answer drops the render that the user rejected. Only the last
+  // message pair stays in the notes: the instruction and the other
+  // earlier messages are in the conversation history, and the screenshot
+  // stays an asset of the notes. The compaction request lists no message
+  // of the user: the model does not choose which ones stay.
+  it('keeps only the newest message of the user and the reply before it word for word, and the earlier messages in the conversation history', async () => {
     const { home } = setup.app
     const shot = await writeTestFile(appFilePath(home, 'assets', 'images', SHOT_IMAGE.alt), SHOT_PNG)
     const render = await writeTestFile(appFilePath(home, 'assets', 'generated', 'images', 'compaction-middle-render.png'), MADE_PNG)
-    const instruction = `For the middle part use my screenshot, not the renders:\n![id=a](${shot})`
+    const instruction = 'For the middle part use my screenshot, not the renders:'
     await openSeeded('compaction-middle', [
       textSection('user', 'Make a short film in three parts.'),
       textSection('agent', 'A plan.'),
-      textSection('user', instruction),
+      textSection('user', `${instruction}\n![id=a](${shot})`),
       textSection('agent', `A render of the middle part.\n![id=b](${render})`),
       textSection('user', 'ok'),
       textSection('agent', 'Fine.'),
@@ -1488,36 +1490,22 @@ describe('a compacted conversation', () => {
 
     await submit(browser, 'Now the end part.')
     const compaction = await takeRequest(setup, CHAT_PATH)
-    // The instruction lists the start of each earlier message after its
-    // number, the form of a line ("u2: keep|drop"), with the id of its
-    // image.
-    const list = String(requestMessages(compaction).at(-1)?.content).split('\n').filter((line) => /^u\d+: "/.test(line))
-    expect(list).toStrictEqual(['u1: "Make a short film in three parts."', 'u2: "For the middle part use my screenshot, not the renders: [image @a]"', 'u3: "ok"'])
-    sendChatText(compaction.reply, '## Requirements and decisions\nThe film has three parts.\n\n## User messages\nu2: keep\nu3: drop\n\n## Assets\n@b: drop - The user rejected the renders.\n')
+    // The form of a line of the old request ("u2: keep|drop") is gone.
+    const asked = String(requestMessages(compaction).at(-1)?.content)
+    expect(asked.startsWith(INSTRUCTION_START)).toBe(true)
+    expect(asked.split('\n').filter((line) => /^u\d+: /.test(line))).toStrictEqual([])
+    sendChatText(compaction.reply, '## Summary\nThe film has three parts.\n\n## Assets\n@b: drop - The user rejected the renders.\n')
 
-    // The next request quotes the first, the kept second, and the final
-    // message, and the reply right before the final one ("Fine."), each in
-    // a code fence, and the image of the second message right after its
-    // reference, in its fence.
+    // The next request quotes the reply right before the newest message
+    // ("Fine.") and the newest message, each in a code fence, and no
+    // earlier message. The screenshot goes as its text only.
     const request = await takeRequest(setup, CHAT_PATH)
     const { block, read } = await compactedSection()
-    const text = read.notes.trim()
-    const [first, middle, pairReply, final] = notesMessageParts(text)
-    expect(notesMessageParts(text).map((part) => [part.role, part.text])).toStrictEqual([
-      ['user', 'Make a short film in three parts.'],
-      ['user', instruction],
-      ['agent', 'Fine.'],
-      ['user', 'Now the end part.'],
-    ])
-    const fence = messageFence(instruction)
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [{
-      role: 'user',
-      content: [
-        { type: 'text', text: `${COMPACTION_MESSAGE_INTRO}\n\n${text.slice(0, first.partFrom)}${fence}\n${first.text}\n${fence}${text.slice(first.partTo, middle.partFrom)}${fence}\nFor the middle part use my screenshot, not the renders:\n![id=a](image)` },
-        imagePart(SHOT_PNG),
-        { type: 'text', text: `\n${fence}${text.slice(middle.partTo, pairReply.partFrom)}${fence}\nFine.\n${fence}${text.slice(pairReply.partTo, final.partFrom)}${fence}\nNow the end part.\n${fence}${text.slice(final.partTo)}` },
-      ],
-    }]))
+    expect(notesMessageParts(read.notes.trim()).map((part) => [part.role, part.text])).toStrictEqual([['agent', 'Fine.'], ['user', 'Now the end part.']])
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Now the end part.'], 'Fine.', [shot])]))
+    const earlier = ['Make a short film in three parts.', 'A plan.', instruction, 'A render of the middle part.']
+    const sent = String(requestMessages(request)[0]?.content)
+    expect(earlier.filter((text) => sent.includes(text))).toStrictEqual([])
     await sendChatReply(request.reply, 'the end part')
     await waitForValue(browser, 'reply after the notes', async () => (await compactedSection()).reply, replyText('the end part'))
 
@@ -1525,36 +1513,47 @@ describe('a compacted conversation', () => {
     expect(read).toMatchObject({ count: 1, dropped: 1 })
     expect([shot, render].filter((file) => block.includes(file))).toStrictEqual([shot])
 
-    // The summary chip shows the kept messages under their numbers, each
-    // in a code fence, and tells the number of the message that it left
-    // out. Under the heading of the final message pair, the reply comes
-    // before the final message, each in a code fence. The assets chip
-    // shows the screenshot and no render.
+    // The history holds every message in its place, in its request form,
+    // and the stored file of each image by its name only.
+    const saved = await fs.promises.readFile(path.join(historyDir('compaction-middle'), 'compaction-001.md'), 'utf8')
+    expect(historyMessages(saved)).toBe([
+      '## 1. User\n\nMake a short film in three parts.',
+      '## 2. Assistant\n\nA plan.',
+      `## 3. User\n\n${instruction}\n![id=a](image)`,
+      '## 4. Assistant\n\nA render of the middle part.\n![id=b](image)',
+      '## 5. User\n\nok',
+      '## 6. Assistant\n\nFine.',
+      '## 7. User\n\nNow the end part.',
+      `## Stored files of the assets\n\n@a: ${SHOT_IMAGE.alt}\n@b: ${path.basename(render)}\n`,
+    ].join('\n\n'))
+
+    // Under the heading of the last message, the summary chip shows the
+    // reply before the newest message, each in a code fence, and no
+    // earlier message. The assets chip shows the screenshot and no
+    // render.
     await scrollEditorToTop(browser)
     await pressToolChip(browser, 1)
     await waitForValue(browser, 'summary panel', async () => (await chipNotes('summary')) !== null, true)
     const shown = await chipNotes('summary') ?? ''
-    expect(shown).toContain('### User message 1\n\n```\nMake a short film in three parts.\n```')
-    expect(shown).toContain('### User message 2\n\n```\nFor the middle part use my screenshot, not the renders:\n')
-    expect(shown).toContain('Dez left out user message 3: ')
-    expect(shown).toContain('User message 4, the final message of the user, which came after that reply:')
-    const pair = ['### Final message pair\n\n', '```\nFine.\n```', '```\nNow the end part.\n```'].map((piece) => shown.indexOf(piece))
+    const pair = ['## Last message\n\n', '```\nFine.\n```', '```\nNow the end part.\n```'].map((piece) => shown.indexOf(piece))
     expect(pair.filter((at) => at < 0)).toStrictEqual([])
     expect(pair).toStrictEqual([...pair].sort((a, b) => a - b))
-    expect(shown).not.toContain('```\nok\n```')
+    expect([...earlier, '```\nok\n```'].filter((text) => shown.includes(text))).toStrictEqual([])
     await pressToolChip(browser, 0)
     await waitForValue(browser, 'images in the assets panel', () => shownImages(browser), [SHOT_IMAGE])
   })
 
   // A music video: the first message holds the lyrics, and each newer
-  // message gives new lyrics. At each compaction the answer tells which
-  // words a newer message replaced, and the notes keep a mark of Dez in
-  // their place: no later request holds the old lyrics, and the saved
-  // text of the compaction keeps them.
-  it('puts a mark of Dez in place of the words that a newer message replaced, and keeps the old words in the saved text', async () => {
+  // message gives new lyrics. The notes keep only the newest message word
+  // for word, so no later request holds the lyrics that it replaced; the
+  // conversation history keeps them. The history file of the second
+  // compaction holds only the turns since the first one, with no copy of
+  // its notes.
+  it('keeps only the newest message of the user at each compaction of a conversation, and each history file holds only the turns since the compaction before', async () => {
     const video = 'Make a music video. Lyrics: roses are red, violets are blue. Use a slow beat.'
     const newLyrics = 'New lyrics: the sky is grey, the sea is wide.'
     const newestLyrics = 'Newest lyrics: the moon is low.'
+    const firstSummary = 'A music video with a slow beat.'
     await openSeeded('compaction-lyrics', [
       textSection('user', video),
       textSection('agent', 'A plan of the video.'),
@@ -1563,27 +1562,22 @@ describe('a compacted conversation', () => {
     const history = historyDir('compaction-lyrics')
     // The notes message of `request`: a text, as the notes keep no image.
     const notesOf = (request: HeldRequest) => String(requestMessages(request)[0]?.content)
-    const instructionOf = (request: HeldRequest) => String(requestMessages(request).at(-1)?.content)
-    // Message 1 in the notes, with the mark of the message `source`.
-    const marked = (source: number) => `### User message 1\n\n\`\`\`\nMake a music video. [Dez: user message ${source} replaced this part. The old words are in the saved text of compaction 1.] Use a slow beat.\n\`\`\``
     const count = (text: string, part: string) => text.split(part).length - 1
 
     await submit(browser, newLyrics)
     const firstCompaction = await takeRequest(setup, CHAT_PATH)
-    expect(instructionOf(firstCompaction)).toContain(`u1: "${video}"\nThe newest message of the user is u2`)
-    sendChatText(firstCompaction.reply, '## Requirements and decisions\nA music video with a slow beat.\n\n## User messages\nnewest replaces a part of u1:\nfrom: Lyrics: roses\nto: are blue.\n')
+    sendChatText(firstCompaction.reply, `## Summary\n${firstSummary}\n`)
 
-    // The next request has the mark in place of the old lyrics under the
-    // heading of message 1, and the new lyrics once, in the final message.
+    // The next request holds the new lyrics once, in the last message
+    // pair, and no word of the first message.
     const second = await takeRequest(setup, CHAT_PATH)
+    expect(requestMessages(second)).toStrictEqual([await notesMessage([newLyrics], 'A plan of the video.')])
     const firstNotes = notesOf(second)
-    expect(requestMessages(second)).toHaveLength(1)
-    expect(firstNotes).toContain(marked(2))
     expect(firstNotes).not.toContain('roses')
     expect(count(firstNotes, newLyrics)).toBe(1)
-    // The saved text keeps the old lyrics under the number of message 1.
-    const saved = await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')
-    expect(historyMessages(saved).startsWith(`## 1. User message 1\n\n${video}\n`)).toBe(true)
+    // The history keeps the first message, with the old lyrics.
+    const firstFile = await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')
+    expect(historyMessages(firstFile)).toBe(`## 1. User\n\n${video}\n\n## 2. Assistant\n\nA plan of the video.\n\n## 3. User\n\n${newLyrics}\n`)
     // The first count after a compaction is what it left, so the next
     // compaction is due only at a large count after it: one tool round at
     // a small count, then a large one.
@@ -1592,24 +1586,33 @@ describe('a compacted conversation', () => {
     await sendChatReply(third.reply, 'the video', { promptTokens: LARGE_TOKENS })
     await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
 
-    // The second compaction lists the earlier messages by their numbers.
     await submit(browser, newestLyrics)
     const secondCompaction = await takeRequest(setup, CHAT_PATH)
-    const listed = instructionOf(secondCompaction).split('\n').filter((line) => /^u\d+: "/.test(line)).map((line) => line.slice(0, line.indexOf(':')))
-    expect(listed).toStrictEqual(['u1', 'u2'])
-    expect(instructionOf(secondCompaction)).toContain('The newest message of the user is u3')
-    sendChatText(secondCompaction.reply, '## Requirements and decisions\nA music video with a slow beat.\n\n## User messages\nnewest replaces u2\n')
+    sendChatText(secondCompaction.reply, '## Summary\nA music video with a slow beat and the newest lyrics.\n')
 
-    // Message 2 leaves the notes, and the mark of message 1 names the
-    // newest message, with the saved text of the first compaction.
+    // The notes hold the newest lyrics once, after the reply right before
+    // them with its call left out, and neither the first nor the second
+    // message of the user.
     const last = await takeRequest(setup, CHAT_PATH)
+    expect(requestMessages(last)).toStrictEqual([await notesMessage([newestLyrics], replyText('the video'))])
     const lastNotes = notesOf(last)
-    expect(lastNotes).toContain(marked(3))
-    expect(lastNotes).not.toContain('### User message 2')
-    expect(lastNotes).not.toContain(newLyrics)
-    expect(lastNotes).toContain('Dez left out user message 2: ')
+    expect(['roses', newLyrics, 'model_list'].filter((text) => lastNotes.includes(text))).toStrictEqual([])
     expect(count(lastNotes, newestLyrics)).toBe(1)
+
+    // The second history file holds only the turns since the first
+    // compaction: the reply that ran at it as one message (its call with
+    // the result as text, then its text), and the newest message. It
+    // holds no copy of the notes of the first compaction, and so not the
+    // message that they quote. The first file stays as it is.
     expect(await filesIn(history)).toStrictEqual(['compaction-001.md', 'compaction-002.md'])
+    const secondFile = await fs.promises.readFile(path.join(history, 'compaction-002.md'), 'utf8')
+    const secondMessages = historyMessages(secondFile)
+    expect(secondFile.startsWith('# Conversation history 2\n')).toBe(true)
+    expect(secondMessages.startsWith('## 1. Assistant\n\n[Tool call: model_list {"filter":"video"}]\n')).toBe(true)
+    expect(secondMessages.slice(secondMessages.lastIndexOf('\n[End of tool result]\n')))
+      .toBe(`\n[End of tool result]\n${replyText('the video')}\n\n## 2. User\n\n${newestLyrics}\n`)
+    expect([COMPACTION_MESSAGE_INTRO, firstSummary, 'roses', newLyrics].filter((text) => secondFile.includes(text))).toStrictEqual([])
+    expect(await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')).toBe(firstFile)
     await sendChatReply(last.reply, 'the newest video')
     await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
   })
@@ -1736,7 +1739,7 @@ describe('a compacted conversation', () => {
     await waitForThread(browser, [answered, { role: 'user', text: 'Thanks.' }])
   })
 
-  it('saves the text before each compaction in the compaction history, which apps grep searches and apps write does not change', async () => {
+  it('saves the turns before each compaction in the conversation history, which apps grep searches and apps write does not change', async () => {
     await newTab(browser)
     await pickModel(browser, PROVIDER.name, PROVIDER.modelName)
     const question = 'Paint the fox teal, as in the plan of scene 7.'
@@ -1756,31 +1759,31 @@ describe('a compacted conversation', () => {
     const second = await takeRequest(setup, CHAT_PATH)
     expect(await filesIn(history)).toStrictEqual(['compaction-001.md'])
     const firstFile = await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')
-    const firstStart = `## 1. User message 1\n\n${question}\n\n## 2. Assistant\n\n[Tool call: model_list {"filter":"compact"}]\n${toolResult(firstCompaction, 'call_1')}`
+    const firstStart = `## 1. User\n\n${question}\n\n## 2. Assistant\n\n[Tool call: model_list {"filter":"compact"}]\n${toolResult(firstCompaction, 'call_1')}`
     expect(historyMessages(firstFile).slice(0, firstStart.length)).toBe(firstStart)
     expect(firstFile.startsWith('# Conversation history 1\n')).toBe(true)
     expect(firstFile.endsWith('\n[End of tool result]\n')).toBe(true)
     expect(firstFile).not.toContain(setup.app.home)
-    expect((await compactedSection()).block).toContain('/work/compaction-history/compaction-001.md')
+    expect((await compactedSection()).block).toContain('/work/conversation-history/compaction-001.md')
 
     // The reply searches the history, and tries to change it. A small
     // count after the compaction: the next compaction is due only at a
     // large one.
     sendToolCalls(second.reply, [
-      appsCall('call_grep', 'grep', { pattern: 'fox teal', path: '/work/compaction-history' }),
-      appsCall('call_write', 'write', { path: '/work/compaction-history/compaction-001.md', content: 'Nothing.\n' }),
+      appsCall('call_grep', 'grep', { pattern: 'fox teal', path: '/work/conversation-history' }),
+      appsCall('call_write', 'write', { path: '/work/conversation-history/compaction-001.md', content: 'Nothing.\n' }),
     ], { promptTokens: 20_000 })
     const third = await takeRequest(setup, CHAT_PATH)
     expect(toolResult(third, 'call_grep')).toBe([
-      '/work/compaction-history: 1 line in 1 of 1 file matches "fox teal" (paths after /work/), by path.',
+      '/work/conversation-history: 1 line in 1 of 1 file matches "fox teal" (paths after /work/), by path.',
       '',
-      'compaction-history/compaction-001.md',
+      'conversation-history/compaction-001.md',
       `${firstFile.split('\n').indexOf(question) + 1}: ${question}`,
     ].join('\n'))
-    expect(toolResult(third, 'call_write')).toContain('/work/compaction-history/compaction-001.md: /work/compaction-history/ holds the text of this conversation before each of its compactions')
+    expect(toolResult(third, 'call_write')).toContain('/work/conversation-history/compaction-001.md: /work/conversation-history/ holds the conversation history from before each compaction')
     expect(await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')).toBe(firstFile)
     // Dez logs the call that it refuses, and nothing else.
-    expect((await consoleErrors(browser)).map((error) => error.split('\n')[0].replace(/^The tool apps failed: ToolError: (\S+) .*$/, '$1'))).toStrictEqual(['/work/compaction-history/compaction-001.md:'])
+    expect((await consoleErrors(browser)).map((error) => error.split('\n')[0].replace(/^The tool apps failed: ToolError: (\S+) .*$/, '$1'))).toStrictEqual(['/work/conversation-history/compaction-001.md:'])
     await resetConsoleErrors(browser)
     sendToolCalls(third.reply, [openAiToolCall('call_2', 'model_list', { filter: 'teal' })], { promptTokens: LARGE_TOKENS })
 
@@ -1789,20 +1792,23 @@ describe('a compacted conversation', () => {
     const summary = 'The fox of scene 7 is teal.'
     sendChatText(secondCompaction.reply, `## Summary\n${summary}\n`, { promptTokens: LARGE_TOKENS })
 
-    // The second file starts with the notes of the first compaction, which
-    // name the first file, and holds the calls of the reply after them.
-    // The new notes name the second file.
+    // The second file holds only the turns since the first compaction:
+    // the calls of the reply after it, with their results as text. It
+    // holds no copy of the notes of the first compaction, and no message
+    // of the user: the question is in the first file. The new notes name
+    // the second file.
     const last = await takeRequest(setup, CHAT_PATH)
     expect(await filesIn(history)).toStrictEqual(['compaction-001.md', 'compaction-002.md'])
     const secondFile = await fs.promises.readFile(path.join(history, 'compaction-002.md'), 'utf8')
     const secondMessages = historyMessages(secondFile)
-    expect(secondMessages.startsWith(`## 1. Notes of the compaction before\n\n${COMPACTION_MESSAGE_INTRO}\n`)).toBe(true)
-    expect(secondMessages.split('\n## 2. Assistant\n')[0]).toContain('/work/compaction-history/compaction-001.md')
-    expect(secondMessages).toContain('[Tool call: apps {"command":"grep",')
+    expect(secondFile.startsWith('# Conversation history 2\n')).toBe(true)
+    expect(secondMessages.startsWith('## 1. Assistant\n\n[Tool call: apps {"command":"grep",')).toBe(true)
+    expect(secondMessages).not.toMatch(/^## \d+\. User$/m)
+    expect([COMPACTION_MESSAGE_INTRO, NOTES_SUMMARY].filter((text) => secondFile.includes(text))).toStrictEqual([])
     expect(secondMessages).toContain('[Tool call: apps {"command":"write",')
     expect(secondFile).not.toContain(setup.app.home)
     const { block, read } = await compactedSection()
-    expect([read.count, block.includes(summary), block.includes('/work/compaction-history/compaction-002.md')]).toStrictEqual([2, true, true])
+    expect([read.count, block.includes(summary), block.includes('/work/conversation-history/compaction-002.md')]).toStrictEqual([2, true, true])
     expect(await fs.promises.readFile(path.join(history, 'compaction-001.md'), 'utf8')).toBe(firstFile)
     await sendChatReply(last.reply, 'the teal fox')
     await waitForValue(browser, 'streaming', () => activeTabStreaming(browser), false)
@@ -1858,7 +1864,7 @@ describe('a compacted conversation', () => {
     expect(reply).toBe(replyText('the reader of the notes'))
     await submit(browser, 'And next?')
     const next = await takeRequest(setup, CHAT_PATH, openAiChatBody(PROVIDER, [
-      await notesMessage(['The task.', 'Go on.'], 'An earlier answer.'),
+      await notesMessage(['Go on.'], 'An earlier answer.'),
       { role: 'assistant', content: replyText('the reader of the notes') },
       { role: 'user', content: 'And next?' },
     ]))
