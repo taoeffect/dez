@@ -433,15 +433,24 @@ describe('compactConversation', () => {
       expect(saved.slice(saved.indexOf('\n## Stored files of the assets\n'))).toBe('\n## Stored files of the assets\n\n@a: fox.png\n@b: draft.png\n@c: scene.mp4\n')
     })
 
-    it('gives the next compaction the next number, and its file starts with the notes before, which name the file before', async () => {
+    it('gives the next compaction the next number, saves only new turns and their stored assets, and omits the prior compaction block', async () => {
       const files = fakeAppFiles()
+      const NEW_IMAGE = `${APP_DIR}/assets/images/wolf.png`
       const first = await compactConversation(compactionInput())
+      const withPostReply: Section = { ...first.sections[0], content: [textNode(`${sectionPlainText(first.sections[0])}\nAdded a longer cut.`)] }
 
-      const second = await compactConversation(later(first))
+      const second = await compactConversation(compactionInput({
+        sections: [withPostReply, user('u3', `And now? ${idImage(NEW_IMAGE, 'd')}`), reply('r2', '')],
+        replySectionId: 'r2',
+      }))
 
       const path = `${HISTORY_FOLDER}/compaction-002.md`
       const saved = text(files, path)
-      for (const part of ['## 1. Notes of the compaction before', 'The user wants a fox film.', '/work/conversation-history/compaction-001.md']) expect(saved).toContain(part)
+      expect(saved).toContain('## 1. Assistant\n\nAdded a longer cut.')
+      expect(saved).toContain('## 2. User\n\nAnd now? ![id=d](image)')
+      expect(saved).not.toContain('The user wants a fox film.')
+      expect(saved).not.toContain('/work/conversation-history/compaction-001.md')
+      expect(saved.slice(saved.indexOf('\n## Stored files of the assets\n'))).toBe('\n## Stored files of the assets\n\n@d: wolf.png\n')
       expect(second.history.map(({ file }) => file)).toStrictEqual([path])
       expect(notesOf(second)).toContain('/work/conversation-history/compaction-002.md')
       expect(notesOf(second)).not.toContain('compaction-001.md')

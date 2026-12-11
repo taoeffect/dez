@@ -202,11 +202,11 @@ export function sectionsToStreamMessages(sections: readonly Section[], requestMo
   return { messages, imagesLeftOut, imagesOverLimit: images.overLimit.size, newestUserMessage }
 }
 
-// The text of a message of the user as a request sends it with no image
-// part, before the path scrub: each media tag, font tag, and app tag in its
-// request form, as `messageTextPieces` gives them to a message with image
-// parts.
-function userTextForRequest(text: string): string {
+/** The text of a message of the user as a request sends it with no image
+ *  part, before the path scrub: each media tag, font tag, and app tag in its
+ *  request form, as `messageTextPieces` gives them to a message with image
+ *  parts. */
+export function userTextForRequest(text: string): string {
   return fontTagsForRequest(appTagsForRequest(mediaTagsForRequest(text)))
 }
 

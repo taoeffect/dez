@@ -25,16 +25,15 @@ export interface SavedHistory {
 }
 
 /** Saves the history of a compaction of the conversation `conversationId`:
- *  the text of `sections`, the sections that the compaction replaces, with
- *  the number of the message of each user section of `numbers`, and the
- *  list of the stored files of `found`, the assets of that text
+ *  the new sanitized turns of `sections` since the previous compaction, and
+ *  the list of the stored files of `found` introduced in those turns
  *  (`compactionHistoryFiles`, `historyAssetFiles`).
  *
  *  A failure fails no compaction: it is logged, the files that were saved
  *  are deleted, and it gives null, so that the notes name no file. A
  *  conversation whose id names no work folder (`conversationWorkFolder`)
  *  gets no history; a missing folder is made. */
-export async function saveCompactionHistory(conversationId: string, sections: readonly Section[], numbers: ReadonlyMap<number, number>, found: readonly FoundAsset[]): Promise<SavedHistory | null> {
+export async function saveCompactionHistory(conversationId: string, sections: readonly Section[], found: readonly FoundAsset[]): Promise<SavedHistory | null> {
   const work = conversationWorkFolder(conversationId)
   if (work === null) return null
   const folder = `${work}/${CONVERSATION_HISTORY_FOLDER}`
@@ -45,7 +44,7 @@ export async function saveCompactionHistory(conversationId: string, sections: re
     // The folders too: a file cannot take the name of a folder.
     const entries = await Promise.all([false, true].map((folders) => sbp('dez.native/listAppFiles', folder, 'app', { folders }) as Promise<AppFileEntry[]>))
     const number = nextHistoryNumber(entries.flat().map((entry) => entry.name))
-    const files = compactionHistoryFiles(sections, number, numbers, historyAssetFiles(found, appDir, cacheDir))
+    const files = compactionHistoryFiles(sections, number, historyAssetFiles(sections, found, appDir, cacheDir))
     // Only the user can open the folder; a save makes a missing folder
     // with the default mode.
     await sbp('dez.native/createFolder', folder, 'app')
