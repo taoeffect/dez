@@ -6,6 +6,7 @@ import { MEDIA_FOLDERS, type MediaTagData } from '../model/chat/mediaTags'
 import { newStoredFilePath } from '../model/chat/storedFilePaths'
 import { conversationWorkFolder } from '../model/tools/conversationWork'
 import { unreadableImageText } from '../model/tools/imageTool'
+import { withoutLocalPaths } from '../model/tools/localPaths'
 import {
   INPUT_CLIP_TOO_LARGE,
   outputNotStoredText,
@@ -86,13 +87,18 @@ export function inWorkFolder<T>(work: (folder: string) => Promise<T>): Promise<T
   })
 }
 
+// The start of the log of an input file of a tool whose size Dez cannot
+// read (`readableFileSize`).
+const INPUT_FILE_LOG_START = 'Failed to read an input file of a tool:'
+
 /** The size of the file at `path`; null for a file that Dez cannot read
- *  (it is gone, or the system does not let Dez read it). */
-async function readableFileSize(path: string): Promise<number | null> {
+ *  (it is gone, or the system does not let Dez read it). The log of an
+ *  error starts with `logStart`, and holds no local path. */
+export async function readableFileSize(path: string, logStart: string): Promise<number | null> {
   try {
     return await sbp('dez.controller/images/fileSize', path) as number | null
   } catch (error) {
-    console.error('Failed to read the size of an input file of a tool:', error)
+    console.error(`${logStart} Dez could not read the size of its file.`, withoutLocalPaths(rawErrorText(error)))
     return null
   }
 }
@@ -140,7 +146,7 @@ export async function conversationWorkForms(conversationId: string, toolName: st
  *  image's own file, which the run copies under `name`. Throws a
  *  `ToolError` for an image whose file Dez cannot read. */
 export async function imageInputAsIs({ id, name, path }: { id: string, name: string, path: string }): Promise<BundledToolInput> {
-  if (await readableFileSize(path) === null) throw new ToolError(unreadableImageText(id))
+  if (await readableFileSize(path, INPUT_FILE_LOG_START) === null) throw new ToolError(unreadableImageText(id))
   return { name, source: path }
 }
 
@@ -165,7 +171,7 @@ export async function fontInputFile({ id, name, path }: { id: string, name: stri
 export async function shippedFontSource(file: string): Promise<string | null> {
   try {
     const source = await sbp('dez.native/resourcePath', `${FONT_FOLDER}/${file}`) as string
-    if (await readableFileSize(source) !== null) return source
+    if (await readableFileSize(source, INPUT_FILE_LOG_START) !== null) return source
     console.error(`The font ${file} is not at ${source}, or Dez may not read it.`)
   } catch (error) {
     console.error(`Failed to find the resource folder of the font ${file}:`, error)
@@ -198,7 +204,7 @@ export async function copyInputClip({ name, clip }: { name: string, clip: Pick<M
       }
       return null
     }
-    const size = await readableFileSize(source.path)
+    const size = await readableFileSize(source.path, INPUT_FILE_LOG_START)
     if (size === null) throw new Error('The file of the clip is gone, or Dez may not read it.')
     if (source.linked && size > MAX_SAVED_CLIP_BYTES) throw new Error(INPUT_CLIP_TOO_LARGE)
     return { name, source: source.path }

@@ -8,7 +8,7 @@ import { untilAborted } from '../utils/abort'
 import { rawErrorText } from '../utils/errorText'
 import { fileExtensionOf } from '../utils/fileName'
 import { Turns } from '../utils/turns'
-import { copyInputClip, errorOutputEnd, inWorkFolder, runProgram } from './programRuns'
+import { copyInputClip, errorOutputEnd, inWorkFolder, readableFileSize, runProgram } from './programRuns'
 
 // The lengths of local clips for the view: `dez.controller/media/clipLength`
 // has the bundled ffprobe read the length of one clip, as `asset_info` does
@@ -48,17 +48,6 @@ const LOG_START = 'Failed to read the length of a clip:'
 const lengths = new Map<string, { size: number, seconds: number | null }>()
 
 const runs = new Turns(CLIP_LENGTH_RUNS_AT_ONCE)
-
-// The size of the file at `src`; null for a file that is gone, or that Dez
-// may not read.
-async function readableSize(src: string): Promise<number | null> {
-  try {
-    return await sbp('dez.controller/images/fileSize', src) as number | null
-  } catch (error) {
-    console.error(`${LOG_START} Dez could not read the size of its file.`, withoutLocalPaths(rawErrorText(error)))
-    return null
-  }
-}
 
 // One ffprobe run that reads the length of the clip whose file is `src`,
 // on its copy in a new work folder. Rust copies the file into the folder,
@@ -109,7 +98,7 @@ export default sbp('sbp/selectors/register', {
   // calls for one clip at one time make two runs: ask once for each `src`.
   async 'dez.controller/media/clipLength' ({ src }: { src: string }, { signal }: { signal: AbortSignal }): Promise<number | null> {
     signal.throwIfAborted()
-    const size = await readableSize(src)
+    const size = await readableFileSize(src, LOG_START)
     signal.throwIfAborted()
     if (size === null) return null
     const known = lengths.get(src)
