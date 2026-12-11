@@ -398,9 +398,9 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               messages and replies. The notes keep your newest message (with its assets) and the
               reply right before it word for word, so that an answer such as "yes, but…" still
               makes sense. Dez also saves the turns since the last compaction (or since the start of
-              the conversation), without thinking or local file paths, in
-              <code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> in the work folder of the
-              conversation (see the
+              the conversation), without thinking or local file paths, in the folder
+              <code>{{ CONVERSATION_HISTORY_FOLDER }}</code> of the work folder of the conversation
+              (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
               page), so that the model can search them later for the details that the notes leave
               out. The bottom bar shows "Compacting…" while the model writes the notes. A compacted
@@ -624,8 +624,8 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               reply right before it) name with <code>@</code> and its id, or an asset that a file
               of an app of the conversation or of its work folder names with <code>@</code> and its
               id, except in a file of the conversation history (see The work folder below). So to
-              keep an asset of an earlier reply, name it in your message with <code>@</code> and
-              its id. A dropped
+              keep an asset of an earlier reply, name it with <code>@</code> and its id in your
+              newest message: Dez does not count a mention in an earlier message of yours. A dropped
               asset leaves the conversation. Dez deletes the file of a dropped intermediate asset at
               once. The file of any other dropped asset stays until you click Delete Unreferenced
               Files, and then too while the conversation history names it, unless you uncheck Count
