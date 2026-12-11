@@ -161,9 +161,10 @@ onUnmounted(closePopup)
 </script>
 
 <template>
-  <!-- While the active tab has a job to show: an open one, or one that a
-       reply that runs got. The popup is next to the tag, out of any box
-       that cuts its content. -->
+  <!-- While the active tab has a job to show: a row of the batch (open,
+       ended, cancelled, or stopped), or an ended job of an earlier start of
+       Dez. The popup is next to the tag, out of any box that cuts its
+       content. -->
   <div v-if="hasJobs" ref="areaEl" class="jobs-area">
     <!-- `mousedown.prevent` (here and on each button of the popup) keeps the
          focus and the caret where they are. -->
