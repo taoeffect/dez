@@ -227,14 +227,14 @@ const heldJobsByTab = new Map<string, TabJobs>()
 
 // New jobs of the tab `tabId`. Each change of their open jobs goes into the
 // record of the conversation of the tab (`dez.model/openJobs/set`), with
-// the done count of the jobs tag, so that the next start of Dez finds them
-// (`dez.stream/restoreJobs`); a tab keeps its conversation id. The record
-// of a new job waits for a save of the file, which holds the running block
-// of the call that started it; a record that leaves out a job whose assets
-// a wait put into the reply waits for a save of the file, which holds them
-// (`TabJobs`). The rows of the jobs popup go into memory only
-// (`dez.model/jobRows/set`). A new job takes no id that a job start in the
-// conversation has (`conversationJobStartIds`).
+// the counts of the ended jobs of the jobs tag by outcome, so that the next
+// start of Dez finds them (`dez.stream/restoreJobs`); a tab keeps its
+// conversation id. The record of a new job waits for a save of the file,
+// which holds the running block of the call that started it; a record that
+// leaves out a job whose assets a wait put into the reply waits for a save
+// of the file, which holds them (`TabJobs`). The rows of the jobs popup go
+// into memory only (`dez.model/jobRows/set`). A new job takes no id that a
+// job start in the conversation has (`conversationJobStartIds`).
 function newTabJobs(tabId: string): TabJobs {
   const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
   return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs, ended, wroteAssets) => {
@@ -1531,13 +1531,14 @@ function pickedUpJobsText(count: number, resumed: number): string {
   return `${ran} ${goOn} Send a message to get ${count === 1 ? 'its result' : 'the results'}.`
 }
 
-// The open jobs of `tab` when Dez quit (`records`, with the stored counts
-// of the ended jobs of the jobs tag, which `record` holds), as jobs that
-// the tab holds, as the jobs of a cut reply: the next chat reply of the tab
-// takes them (`takeJobs`). A job of a provider asks the provider for its
-// result again (`resumeModelInvocation`), and any other job ends as failed
-// (`TabJobs.restore`). A toast of the tab tells the user, as a warning when
-// no job goes on.
+// The open jobs of `tab` when Dez quit (`records`: the `jobs` of `record`),
+// as jobs that the tab holds, as the jobs of a cut reply: the next chat
+// reply of the tab takes them (`takeJobs`). The jobs tag starts with the
+// counts of the ended jobs by outcome that `record` keeps (`doneJobs`,
+// `failedJobs`, `cancelledJobs`; `ENDED_JOB_FIELDS`). A job of a provider
+// asks the provider for its result again (`resumeModelInvocation`), and
+// any other job ends as failed (`TabJobs.restore`). A toast of the tab
+// tells the user, as a warning when no job goes on.
 function restoreTabJobs(tab: Tab, records: readonly StoredJob[], record: ConversationJobs): void {
   const tabJobs = newTabJobs(tab.id)
   const ended = Object.fromEntries(JOB_OUTCOMES.map((outcome) => [outcome, record[ENDED_JOB_FIELDS[outcome]] ?? 0])) as EndedJobCounts
