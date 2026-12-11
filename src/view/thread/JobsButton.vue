@@ -322,15 +322,22 @@ onUnmounted(closePopup)
   border-radius: 10px;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: inherit;
-  font-size: 12px;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   transition: border-color 0.15s;
+}
+
+/* The rules that set the width of the text of the tag, which its hidden
+   full text must share: `fitTag` compares the two widths, and with another
+   font the tag would take its short form at the wrong width. */
+.jobs-tag,
+.jobs-tag__full-text {
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .jobs-tag:hover,
@@ -427,18 +434,15 @@ onUnmounted(closePopup)
   box-shadow: inset 0 0 0 1.5px var(--color-brand);
 }
 
-/* The full text of the tag, hidden, for its width (`fitTag`). With the
-   font of the tag. To the left from the right end of the tag, so that it
-   never reaches past the end of the bar. */
+/* The full text of the tag, hidden, for its width (`fitTag`). To the left
+   from the right end of the tag, so that it never reaches past the end of
+   the bar. */
 .jobs-tag__full-text {
   position: absolute;
   top: 0;
   right: 0;
   visibility: hidden;
   pointer-events: none;
-  white-space: nowrap;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Over the right end of the bar, with the look of the money limit popup
