@@ -10,7 +10,7 @@ import { shownFontCards, storedFontTag } from './harness/fonts'
 import { shownImages, solidPng } from './harness/images'
 import { NOT_A_CLIP, WEBM_VIDEO, clipTag, problemCards, shownPlayers, silentWav, startClipServer, type ClipServer } from './harness/media'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { assetModelLabels, assetPartPoint, closeToasts, editorSelection, focusEditor, focusedArea, openSeededConversation, setCaret } from './harness/thread'
+import { assetModelLabels, assetPartPoint, closeToasts, editorSelection, focusEditor, focusedArea, openSeededConversation, openToastPlaces, setCaret } from './harness/thread'
 import { pressToolChip, toolPanelPictures } from './harness/toolChips'
 
 // The facts of an asset in its hover toolbar, driven through the real app:
@@ -154,16 +154,6 @@ describe('asset facts', () => {
       Reflect.deleteProperty(navigator.clipboard, 'writeText')
       Reflect.deleteProperty(window, '__e2eCopies')
     })
-  }
-
-  // The toasts that show (not those that close): the pocket of each, its
-  // variant, and its text.
-  async function shownToasts (): Promise<Array<{ pocket: string, variant: string, message: string }>> {
-    return browser.execute(() => Array.from(document.querySelectorAll('.toast-card:not(.toast-card--closing)'), (card) => ({
-      pocket: /toast-pocket--(\S+)/.exec(card.closest('.toast-pocket')?.className ?? '')?.[1] ?? '',
-      variant: ['default', 'success', 'warning', 'error'].find((variant) => card.classList.contains(`toast-card--${variant}`)) ?? '',
-      message: card.querySelector('.toast-message')?.textContent ?? '',
-    })))
   }
 
   beforeAll(async () => {
@@ -443,7 +433,7 @@ describe('asset facts', () => {
         copies.push(mention)
         await waitForValue(browser, `clipboard after a click on the id of the ${label}`, recordedCopies, copies)
         // The toast of the last copy is gone: one toast shows.
-        await waitForValue(browser, `toast after a click on the id of the ${label}`, shownToasts, [
+        await waitForValue(browser, `toast after a click on the id of the ${label}`, () => openToastPlaces(browser), [
           { pocket: 'bottom-left', variant: 'success', message: `Copied ${mention} to clipboard.` },
         ])
         expect(await focusedArea(browser)).toBe('editor')
@@ -456,8 +446,8 @@ describe('asset facts', () => {
       await pointerClickAt(browser, idPoint, 2)
       copies.push('@b', '@b')
       await waitForValue(browser, 'clipboard after two fast clicks', recordedCopies, copies)
-      expect(await shownToasts()).toStrictEqual([{ pocket: 'bottom-left', variant: 'success', message: 'Copied @b to clipboard.' }])
-      await waitForValue(browser, 'toasts after 3 seconds', shownToasts, [])
+      expect(await openToastPlaces(browser)).toStrictEqual([{ pocket: 'bottom-left', variant: 'success', message: 'Copied @b to clipboard.' }])
+      await waitForValue(browser, 'toasts after 3 seconds', () => openToastPlaces(browser), [])
       expect(Date.now() - clickedAt).toBeGreaterThanOrEqual(3000)
       expect(await focusedArea(browser)).toBe('editor')
       expect(await editorSelection(browser)).toStrictEqual(selection)

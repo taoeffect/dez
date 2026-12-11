@@ -744,6 +744,16 @@ export async function openToasts (browser: E2EBrowser, variant?: ToastVariant): 
   ), variant ? `.toast-card--${variant}` : '.toast-card')
 }
 
+/** The pocket (`bottom-left`, …), the variant, and the message of each open
+ *  (not closing) toast. */
+export async function openToastPlaces (browser: E2EBrowser): Promise<Array<{ pocket: string, variant: string, message: string }>> {
+  return browser.execute(() => Array.from(document.querySelectorAll('.toast-card:not(.toast-card--closing)'), (card) => ({
+    pocket: /toast-pocket--(\S+)/.exec(card.closest('.toast-pocket')?.className ?? '')?.[1] ?? '',
+    variant: ['default', 'success', 'warning', 'error'].find((variant) => card.classList.contains(`toast-card--${variant}`)) ?? '',
+    message: card.querySelector('.toast-message')?.textContent ?? '',
+  })))
+}
+
 /** Closes every open toast, and waits until no card is left (a card that
  *  closes stays in the DOM for its leave animation). A spec calls it so
  *  that a test sees only the toasts that it causes, and so that a toast of
