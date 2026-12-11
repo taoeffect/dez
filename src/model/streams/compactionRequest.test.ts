@@ -292,6 +292,17 @@ describe('readCompactionAnswer', () => {
     })
   })
 
+  // The instruction asks for verbatim quotes of the user in `> ` lines, as
+  // a text of the user can hold a line with the name of a part.
+  it('reads a quoted line with a part name as text of the summary', () => {
+    const text = '## Summary\nThe brief:\n> Assets:\n> **Summary**\n> ## Assets\n> - logo\n## Assets\n@a: keep - The fox.'
+
+    expect(readCompactionAnswer(text)).toStrictEqual({
+      summary: 'The brief:\n> Assets:\n> **Summary**\n> ## Assets\n> - logo',
+      assets: [asset('a', 'keep', 'The fox.')],
+    })
+  })
+
   it('reads an answer in a code fence as the answer inside it', () => {
     expect(readCompactionAnswer('```markdown\n## Summary\nDone.\n## Assets\n@a: keep - The cat.\n```\n')).toStrictEqual({
       summary: 'Done.',

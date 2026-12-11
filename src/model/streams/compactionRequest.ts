@@ -167,6 +167,12 @@ const HISTORY_NOTE = `Dez also saves the sanitized turns since the previous comp
 const NO_TOOLS_NOTE = 'You have no tools in this conversation, so you cannot read /work/ files later. '
   + 'Carry every rule, detail, and verbatim quote that later work still needs directly in ## Summary.'
 
+// The form of the verbatim quotes of the summary. A text of the user can
+// hold a line such as `Assets:`, which `answerHeading` reads as a heading:
+// the assets part would then lose the rest of the summary. A `> ` line is
+// never a heading of `HEADINGS`.
+const QUOTE_FORM = ' Start each line of quoted text with "> ".'
+
 /** The instruction of a compaction request: the text of its last user
  *  message. The answer has the layout that `readCompactionAnswer` reads.
  *  It holds no path of a stored file. */
@@ -175,8 +181,8 @@ export function compactionInstruction({ assetTable, apps, jobs, cost, tools }: C
     ? '- Relevant user rules and directives: all past user rules, preferences, corrections, and rejections that still apply. Keep short rules inline. If a long set of rules or a spec is saved in a /work/ file, name the file path and direct the next turn to read it (give headings, keywords, or line numbers if known).'
     : '- Relevant user rules and directives: all past user rules, preferences, corrections, and rejections that still apply.'
   const quotesItem = tools
-    ? '- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy) if it is not already saved in a /work/ file. If it is saved in a /work/ file, reference the file instead. If a large text was not saved to a file yet and future compactions will still need it, keep it or point to it and note to save it to /work/ once work resumes.'
-    : '- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy).'
+    ? `- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy) if it is not already saved in a /work/ file. If it is saved in a /work/ file, reference the file instead. If a large text was not saved to a file yet and future compactions will still need it, keep it or point to it and note to save it to /work/ once work resumes.${QUOTE_FORM}`
+    : `- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy).${QUOTE_FORM}`
   const pointersItem = tools
     ? `\n- Pointers to earlier work: brief reminders and good search keywords for past decisions, techniques, commands, or failed tries available in ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/.`
     : ''
