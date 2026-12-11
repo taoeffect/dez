@@ -691,15 +691,17 @@ describe('the message parts of the user', () => {
 
     expect(line.startsWith(start)).toBe(true)
     expect(line).not.toContain('\n')
-    expect(line).toMatch(/ The saved text of the conversation holds (it|them) whole\.$/)
+    expect(line).toMatch(/ The saved text of the conversation holds (it|them) whole, but for what an earlier compaction took out when Dez saved no text\.$/)
     expect(unsaved[unsaved.indexOf(FINAL_MESSAGE) - 1]).not.toContain('saved text')
     expect(numberedTexts(compactionNotesText(notesData(data))).map(({ number }) => number)).toStrictEqual(numbers)
   })
 
-  it('tells in the intro that the saved text holds every message whole only when Dez saved one', () => {
+  // A compaction before this one can have saved no text (an older Dez, a
+  // save that failed), so the sentence does not claim every message.
+  it('tells in the intro that the saved text holds the messages whole, but for what a compaction with no saved text took out, only when Dez saved one', () => {
     const intro = (history: readonly string[]) => partText(compactionNotesText(notesData({ ...userMessagesData(['Make a fox.', 'Go on.']), history })), USER_MESSAGES).split('\n\n')[0]
 
-    expect(intro(SAVED)).toContain('The saved text of the conversation holds every message whole')
+    expect(intro(SAVED)).toContain('The saved text of the conversation holds the messages whole, under the heading "User message <n>", but for what an earlier compaction took out when Dez saved no text.')
     expect(intro([])).not.toContain('saved text')
   })
 

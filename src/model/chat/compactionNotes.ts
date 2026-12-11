@@ -113,6 +113,9 @@ import type { Role } from './types'
 // - The left-out line lists the numbers of the messages before the final
 //   one that the notes do not quote: the ones that this compaction and
 //   the ones before it left out. With none, the notes have no such line.
+//   With a saved text, the line and the intro tell that the saved text
+//   holds the messages whole, but for what a compaction with no saved
+//   text took out (`SAVED_TEXT_EXCEPTION`).
 // - A kept message can hold marks of Dez (`markText`) in place of words
 //   that Dez took out at the request of the model: words that a newer
 //   message replaced, or words that the work no longer needs. Each mark
@@ -267,6 +270,16 @@ function finalLabel(number: number, afterReply: boolean): string {
   return `User message ${number}, the final message of the user${afterReply ? ', which came after that reply' : ''}:`
 }
 
+// What the saved text does not hold, for the two sentences that tell what
+// it holds (the intro of the user messages, the left-out line). A
+// compaction that saved no text (one of an older Dez, or one whose save
+// failed) left the messages that it left out, and the words that it cut,
+// in no file. Dez writes the two sentences only when this compaction
+// saved a text, so only an earlier one can be such a compaction. The
+// notes do not keep which compaction saved a text, so the sentences name
+// no message.
+const SAVED_TEXT_EXCEPTION = 'but for what an earlier compaction took out when Dez saved no text'
+
 // The line after the earlier messages that lists the numbers of the
 // messages that the notes left out (`CompactionNotes.leftOutMessages`).
 // The numbers are fixed until the next compaction, so the line can be in
@@ -282,7 +295,7 @@ function leftOutText(numbers: readonly number[], saved: boolean): string {
   }
   const [messages, its, it] = numbers.length === 1 ? ['message', 'its', 'it'] : ['messages', 'their', 'them']
   return `Dez left out user ${messages} ${seriesText(ranges, 'and')}: the work at hand no longer needed ${its} words, and the notes above tell what of ${it} still counts.`
-    + (saved ? ` The saved text of the conversation holds ${it} whole.` : '')
+    + (saved ? ` The saved text of the conversation holds ${it} whole, ${SAVED_TEXT_EXCEPTION}.` : '')
 }
 // The line of the count of the left-out middle messages of an older Dez
 // (`oldLeftOutCount`).
@@ -296,7 +309,7 @@ function userMessagesIntro(saved: boolean, marks: readonly NotesMark[]): string 
     'Dez gives each message of the user a number for good, from 1, in the order of the conversation. '
       + 'Here are the messages of the user whose words the work still needs, word for word, each under its number, and the final message last.',
   ]
-  if (saved) sentences.push('The saved text of the conversation holds every message whole, under the heading "User message <n>".')
+  if (saved) sentences.push(`The saved text of the conversation holds the messages whole, under the heading "User message <n>", ${SAVED_TEXT_EXCEPTION}.`)
   if (marks.length > 0) {
     sentences.push('Where Dez took words out of a message, a mark of Dez in square brackets stands in their place: '
       + '"[Dez: user message <n> replaced this part. …]" where a newer message gave new words for that part, '
