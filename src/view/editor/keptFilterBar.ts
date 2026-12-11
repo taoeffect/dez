@@ -169,8 +169,8 @@ function trackPercent(seconds: number, trackMax: number): string {
 }
 
 /** Draws the length slider of the clip kind of `filter`, or the note in its
- *  place while Dez reads the lengths or knows none; nothing for a kind
- *  with no length. */
+ *  place while Dez reads the lengths, has no clip of the kind, or knows no
+ *  length; nothing for a kind with no length. */
 function renderLength(bar: FilterBar, assets: readonly PanelAsset[], { filter, lengths }: KeptFilterState): void {
   const { kind } = filter
   bar.length.hidden = !kindHasLength(kind)

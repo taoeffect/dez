@@ -226,6 +226,10 @@ describe('the texts of the length slider', () => {
     expect(lengthNote({ maxSeconds: 0, readable: 2, pending: 0, unknown: 0 })).toBeNull()
   })
 
+  it('tells that no clip of the kind is left, in place of the slider', () => {
+    expect(lengthNote(lengthTrack([image('i1'), clip('video', 'v1', `${VIDEO}/v1.webm`)], 'audio', new Map()))).toBe('There is no kept clip of this type.')
+  })
+
   it('tells how many clips have an unknown length', () => {
     expect(unknownLengthsTip({ maxSeconds: 8, readable: 5, pending: 0, unknown: 0 })).toBeNull()
     expect(unknownLengthsTip({ maxSeconds: 8, readable: 5, pending: 0, unknown: 1 })).toBe('Dez does not know the length of 1 clip: the list shows it only while the slider sets no limit.')

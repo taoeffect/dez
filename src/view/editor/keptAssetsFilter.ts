@@ -205,10 +205,13 @@ export function lengthsToRead(assets: readonly PanelAsset[], kind: MediaTagKind,
 }
 
 /** The text that shows in place of the length slider of `track`: how far
- *  the reads of the lengths are, or that Dez knows no length. Null when
- *  the slider shows. */
+ *  the reads of the lengths are, that no kept clip of the kind is left, or
+ *  that Dez knows no length. Null when the slider shows. */
 export function lengthNote(track: LengthTrack): string | null {
   if (track.pending > 0) return `Reading the lengths of the clips: ${countText(track.readable - track.pending)} of ${countText(track.readable)}`
+  // Each clip counts in `readable` or in `unknown`. The type select keeps
+  // a kind whose last kept clip went (`kindOptions`).
+  if (track.readable === 0 && track.unknown === 0) return 'There is no kept clip of this type.'
   return track.maxSeconds === null ? 'Dez does not know the length of any of these clips.' : null
 }
 
