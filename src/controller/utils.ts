@@ -51,8 +51,11 @@ export default sbp('sbp/selectors/register', {
         const work = conversationWorkFolder(conversation)
         // The tab menu disables its item for an id that names no folder.
         if (work === null) return
-        folder = `${await sbp('dez.native/getAppDir') as string}/${work}`
+        const appDir = await sbp('dez.native/getAppDir') as string
         await sbp('dez.native/createFolder', work)
+        // Set only when the folder is there: the error toast tells the user
+        // to open by hand only a folder that Dez made.
+        folder = `${appDir}/${work}`
       } else if (app === undefined) {
         folder = await sbp('dez.native/getAppDir') as string
       } else {
@@ -76,7 +79,9 @@ export default sbp('sbp/selectors/register', {
         console.error('Failed to open the work folder of a conversation:', error)
         sbp('dez.ui/toast', 'app-global', {
           title: 'Could not open the work folder',
-          message: errorText(`The system did not make the work folder of the conversation, or did not open it in a file manager. The details tell why. Open it by hand.${place}`, rawErrorText(error)),
+          message: errorText(folder === null
+            ? 'Dez could not make the work folder of the conversation, so there is no folder to open. The details tell why. Fix that problem, then try again.'
+            : `The system did not open the work folder of the conversation in a file manager. Open it by hand.${place}`, rawErrorText(error)),
           variant: 'error',
         })
         return
