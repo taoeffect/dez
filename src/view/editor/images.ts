@@ -241,7 +241,7 @@ export function createImage(view: EditorView, { path, id, linked, model, earlier
   // earlier reply) and the actions (the magnifier, the trash).
   const info = overlayPill('info')
   if (id !== null) {
-    const badge = idBadge('image', id)
+    const badge = idBadge(view, 'image', id)
     addTooltip(view, imageTooltipKey, placeNow, badge, () => idTooltip('image', id))
     info.appendChild(badge)
   }

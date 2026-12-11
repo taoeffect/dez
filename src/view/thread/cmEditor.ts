@@ -2271,9 +2271,9 @@ export const dezTheme = EditorView.theme({
       animation: 'dez-role-pill-shimmer 2.4s linear infinite',
     },
     // The pills of the image toolbar (`.dez-image__overlay` below) drop
-    // into place from their top-right corners as they fade in, and the
-    // magnifier and the trash get a little smaller while pressed. A font
-    // card has the same toolbar.
+    // into place from their top-right corners as they fade in, and the id,
+    // the magnifier, and the trash get a little smaller while pressed (the
+    // id less: it is wider). A font card has the same toolbar.
     '.dez-image__overlay': {
       transform: `translateY(${editorSize(-4)}) scale(0.97)`,
       transformOrigin: 'top right',
@@ -2283,6 +2283,9 @@ export const dezTheme = EditorView.theme({
     },
     '.dez-image__zoom:active, .dez-image__trash:active': {
       transform: 'scale(0.92)',
+    },
+    '.dez-image__id:active': {
+      transform: 'scale(0.96)',
     },
     '.dez-image[data-flash]::after, .dez-media[data-flash] .media-player__card:not(:fullscreen)::after, .dez-font[data-flash] .dez-font__card::after': {
       animation: `dez-asset-flash ${ASSET_FLASH_MS}ms ease-in-out forwards`,
@@ -2519,7 +2522,14 @@ export const dezTheme = EditorView.theme({
   '.dez-image-missing > .dez-image__info:not(:empty) + .dez-image__actions': {
     marginLeft: editorSize(4),
   },
-  // The id reads as a label of the image: an image icon, then the id.
+  // The id reads as a label of the image: an image icon, then the id. It
+  // is a button that copies `@<id>` (`idBadge`, assetOverlay.ts). At rest
+  // it is a label with no fill; on hover it is a light raised face, with a
+  // bevel (a light edge at the top, a dark one at the bottom); pressed, the
+  // face sinks in (the bevel turns over). The bevel is an inset shadow, not
+  // a border, so no state changes the size. Its corners are those of the
+  // magnifier and the trash. The player's badge (`.media-player__id`,
+  // MediaPlayer.vue) has the same look: change both.
   '.dez-image__id': {
     position: 'relative',
     display: 'inline-flex',
@@ -2527,15 +2537,38 @@ export const dezTheme = EditorView.theme({
     gap: editorSize(5),
     boxSizing: 'border-box',
     height: editorSize(24),
+    margin: '0',
     padding: editorSize(0, 8, 0, 7),
+    border: 'none',
+    borderRadius: editorSize(6),
+    background: 'transparent',
+    color: 'inherit',
+    font: 'inherit',
+    // After `font`, which sets the weight back.
     fontWeight: '600',
     letterSpacing: '0.02em',
+    cursor: 'pointer',
+    transition: 'background-color 0.12s ease, box-shadow 0.12s ease, transform 0.08s ease',
   },
   '.dez-image__id svg': {
     display: 'block',
     width: editorSize(14),
     height: editorSize(14),
     opacity: '0.72',
+    transition: 'opacity 0.12s ease',
+  },
+  '.dez-image__id:hover': {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundImage: 'linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0))',
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.25)',
+  },
+  '.dez-image__id:hover svg': {
+    opacity: '1',
+  },
+  '.dez-image__id:active': {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundImage: 'none',
+    boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.08)',
   },
   // The facts (pixels, format, file size) are less strong than the id, with
   // digits of one width.
@@ -2594,7 +2627,8 @@ export const dezTheme = EditorView.theme({
     fontWeight: '500',
   },
   // The divider in the middle of the gap after each item of the info but
-  // its last.
+  // its last. The fill of the id under the pointer takes the place of its
+  // divider, which would stand right at its edge.
   '.dez-image__info > :not(:last-child)::after': {
     content: '""',
     position: 'absolute',
@@ -2603,6 +2637,10 @@ export const dezTheme = EditorView.theme({
     right: `calc(${editorSize(-1.5)} - 0.5px)`,
     width: '1px',
     background: 'var(--color-image-toolbar-border, rgba(255, 255, 255, 0.18))',
+    transition: 'opacity 0.12s ease',
+  },
+  '.dez-image__info > .dez-image__id:is(:hover, :active)::after': {
+    opacity: '0',
   },
   // The buttons: the magnifier and the trash, with no divider between
   // them. Their corners follow the pill's: its radius minus its padding.
@@ -3934,12 +3972,15 @@ export const dezTheme = EditorView.theme({
     display: 'block',
     overflowWrap: 'anywhere',
   },
+  // A mention (`image @a`) stays on one line: a break after its kind would
+  // leave `@a` alone at the start of the next line. Ids are short.
   '.dez-image-tooltip code': {
     padding: editorSize(0, 3),
     borderRadius: editorSize(3),
     background: 'rgba(127, 127, 127, 0.18)',
     fontFamily: MONO_FONT_FAMILY,
     fontSize: '0.95em',
+    whiteSpace: 'nowrap',
   },
   // Find highlights (src/view/editor/find.ts). Amber, so they differ from the
   // blue selection. They are text backgrounds, so they draw over the

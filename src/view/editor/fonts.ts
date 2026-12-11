@@ -204,7 +204,7 @@ function buildFontCard(view: EditorView, options: FontCardOptions): FontCard {
   // image's toolbar (`.dez-image__overlay-row` in `dezTheme`).
   const info = span('dez-image__overlay dez-image__info')
   if (id !== null) {
-    const badge = idBadge('font', id)
+    const badge = idBadge(view, 'font', id)
     addTooltip(view, tooltipKey, placeNow, badge, () => idTooltip('font', id))
     info.append(badge)
   }

@@ -5,6 +5,7 @@ import type { AssetExport } from '../../model/chat/assetExport'
 import type { AssetKind } from '../../model/chat/assetMentions'
 import { isMacPlatform } from '../../utils/platform'
 import { assetIcon } from '../assetIcons'
+import { copyAssetId } from '../assetIdCopy'
 import type { AssetPlace } from './drawnAssets'
 import { syncDomSelection } from './focus'
 import { hiddenAssetLines } from './hiddenAssets'
@@ -15,13 +16,13 @@ import { ROUND_STROKE, svgIcon } from './svgIcon'
 
 // The overlay of a drawn asset in the editor: the toolbar of an image
 // (images.ts) and of a font card (fonts.ts). Its items are two pills
-// (`.dez-image__overlay` in `dezTheme`): the info (the id badge, and the
-// facts of the asset) and the actions (buttons, with the trash of
-// `trashAsset`). Each item can have a tooltip of Dez (`addTooltip`), and a
-// context click on the asset pops up the asset menu (`addAssetMenu`). The
-// classes keep the `dez-image` names: the overlay was the overlay of an
-// image first, and the players use its tooltip classes too
-// (MediaPlayer.vue).
+// (`.dez-image__overlay` in `dezTheme`): the info (the id button, which
+// copies the mention of the asset, and the facts of the asset) and the
+// actions (buttons, with the trash of `trashAsset`). Each item can have a
+// tooltip of Dez (`addTooltip`), and a context click on the asset pops up
+// the asset menu (`addAssetMenu`). The classes keep the `dez-image` names:
+// the overlay was the overlay of an image first, and the players use its
+// tooltip classes too (MediaPlayer.vue).
 
 /** Tells the key of the asset whose text starts at `from` in `state`, for
  *  the tooltip of an overlay item (`AssetTooltip`); null when no asset of
@@ -199,15 +200,13 @@ const OVERLAY_NOUNS = { image: 'Image', font: 'Font' } as const satisfies Partia
 
 export type OverlayAssetKind = keyof typeof OVERLAY_NOUNS
 
-/** The badge with the id of an asset of `kind` (`.dez-image__id` in
- *  `dezTheme`): the symbol of its kind, then the id. Its text is only the
- *  id. */
-export function idBadge(kind: OverlayAssetKind, id: string): HTMLElement {
-  const badge = document.createElement('span')
-  badge.className = 'dez-image__id'
-  badge.setAttribute('role', 'img')
-  badge.setAttribute('aria-label', `${OVERLAY_NOUNS[kind]} id: ${id}`)
-  badge.append(assetIcon(kind), id)
+/** The id badge of an asset of `kind` (`.dez-image__id` in `dezTheme`):
+ *  the symbol of its kind, then the id. Its text is only the id. It is a
+ *  button of the overlay (`overlayButton`) that copies `@<id>`
+ *  (`copyAssetId`), as the player's badge is (MediaPlayer.vue). */
+export function idBadge(view: EditorView, kind: OverlayAssetKind, id: string): HTMLElement {
+  const badge = overlayButton(view, 'dez-image__id', `Copy ${kind} id: ${id}`, assetIcon(kind), () => void copyAssetId(id))
+  badge.append(id)
   return badge
 }
 
@@ -216,7 +215,9 @@ export function idBadge(kind: OverlayAssetKind, id: string): HTMLElement {
 export function idTooltip(kind: OverlayAssetKind, id: string): HTMLElement {
   const source = document.createElement('code')
   source.textContent = `${kind} @${id}`
-  return tooltipContent(`${OVERLAY_NOUNS[kind]} id: ${id}`, `Refer to this ${kind} in a message as `, source, '.')
+  const mention = document.createElement('code')
+  mention.textContent = `@${id}`
+  return tooltipContent(`${OVERLAY_NOUNS[kind]} id: ${id}`, `Refer to this ${kind} in a message as `, source, '. Click to copy ', mention, '.')
 }
 
 /** The trash's tooltip. A missing asset (its file is not found) has no

@@ -30,6 +30,7 @@ import { isPastedMediaPath, type MediaTagKind } from '../../model/chat/mediaTags
 import { playCopyTarget } from '../../model/chat/playCopies'
 import { assetFactsText } from '../assetFacts'
 import { ASSET_ICON_SHAPES } from '../assetIcons'
+import { copyAssetId } from '../assetIdCopy'
 import { MODEL_ICON_SHAPES, assetModelTexts } from '../assetModelLabel'
 import { EARLIER_REPLY_ICON_SHAPES, earlierReplyTexts } from '../earlierReplyLabel'
 import type { ModelFacts } from '../modelLabel'
@@ -916,18 +917,22 @@ function onContextMenu(event: MouseEvent): void {
          (`ImageWidget` in src/view/editor/images.ts). A model gets the id in
          the request form of the clip's tag (`mediaTagRequestText`), or in
          the result of the tool that made the clip, so a message can name the
-         clip by it. A tooltip belongs to the element before it. The symbol
-         of the kind is the one of the editor's chips (assetIcons.ts). -->
+         clip by it. The badge is a button that copies `@<id>`, as an
+         image's is (`idBadge`, assetOverlay.ts); the press keeps the
+         editor's caret and focus (`createPlayer`, src/view/editor/media.ts),
+         and it is out of the Tab order, as the image's. A tooltip belongs
+         to the element before it. The symbol of the kind is the one of the
+         editor's chips (assetIcons.ts). -->
     <span class="media-player__overlay">
-      <span class="media-player__id" role="img" :aria-label="`${kindName} id: ${id}`">
+      <button type="button" class="media-player__id" tabindex="-1" :aria-label="`Copy ${kind} id: ${id}`" @click="copyAssetId(id)">
         <svg class="media-player__icon" viewBox="0 0 16 16" aria-hidden="true">
           <component :is="tag" v-for="([tag, attributes], index) in ASSET_ICON_SHAPES[kind]" :key="index" v-bind="attributes" />
         </svg>
         <span class="media-player__id-text">{{ id }}</span>
-      </span>
+      </button>
       <media-tooltip class="media-player__tooltip media-player__tooltip--notice" boundary="viewport">
         <span class="media-player__tooltip-title">{{ kindName }} id: {{ id }}</span>
-        <span class="media-player__tooltip-text">Refer to this clip in a message as <code>{{ kind }} @{{ id }}</code>.</span>
+        <span class="media-player__tooltip-text">Refer to this clip in a message as <code>{{ kind }} @{{ id }}</code>. Click to copy <code>@{{ id }}</code>.</span>
       </media-tooltip>
       <span v-if="factsText" class="media-player__facts">{{ factsText }}</span>
       <template v-if="modelView">
@@ -1458,6 +1463,12 @@ function onContextMenu(event: MouseEvent): void {
   opacity: 1;
 }
 
+/* The id badge is a button that copies `@<id>`, with the look of an
+   image's (`.dez-image__id` in `dezTheme`, cmEditor.ts; change both): at
+   rest a label with no fill; on hover a light raised face with a bevel (a
+   light edge at the top, a dark one at the bottom); pressed, the face sinks
+   in. The bevel is an inset shadow, not a border, so no state changes the
+   size. */
 .media-player__id {
   display: inline-flex;
   align-items: center;
@@ -1466,9 +1477,30 @@ function onContextMenu(event: MouseEvent): void {
   min-width: 0;
   max-width: calc(var(--u) * 114);
   height: calc(var(--u) * 24);
+  margin: 0;
   padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 7);
+  border: none;
+  border-radius: calc(var(--u) * 6);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  /* After `font`, which sets the weight back. */
   font-weight: 600;
   letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease, transform 0.08s ease;
+}
+
+.media-player__id:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  background-image: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.media-player__id:active {
+  background-color: rgba(255, 255, 255, 0.1);
+  background-image: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .media-player__id > .media-player__icon,
@@ -1477,6 +1509,14 @@ function onContextMenu(event: MouseEvent): void {
   width: calc(var(--u) * 14);
   height: calc(var(--u) * 14);
   opacity: 0.72;
+}
+
+.media-player__id > .media-player__icon {
+  transition: opacity 0.12s ease;
+}
+
+.media-player__id:hover > .media-player__icon {
+  opacity: 1;
 }
 
 /* An id is one or two letters. A tag that a user wrote can have a long
@@ -1538,6 +1578,14 @@ function onContextMenu(event: MouseEvent): void {
   left: calc(var(--u) * -1.5 - 0.5px);
   width: 1px;
   background: var(--color-image-toolbar-border, rgba(255, 255, 255, 0.18));
+  transition: opacity 0.12s ease;
+}
+
+/* The fill of the id under the pointer takes the place of the divider
+   after it, which would stand right at its edge. The id's tooltip is
+   between the two. */
+.media-player__id:is(:hover, :active) + .media-player__tooltip + :is(.media-player__facts, .media-player__model, .media-player__earlier)::before {
+  opacity: 0;
 }
 
 /* A video.js tooltip is a popover in the top layer, so the card's
@@ -1645,13 +1693,14 @@ function onContextMenu(event: MouseEvent): void {
 }
 
 /* The code look of the image tooltips (`.dez-image-tooltip code` in
-   `dezTheme`). */
+   `dezTheme`), with a mention on one line. */
 .media-player__tooltip code {
   padding: 0 calc(var(--u) * 3);
   border-radius: calc(var(--u) * 3);
   background: rgba(127, 127, 127, 0.18);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   font-size: 0.95em;
+  white-space: nowrap;
 }
 
 /* The card of a clip that does not play: the icon, and the lines of its
@@ -1739,6 +1788,11 @@ function onContextMenu(event: MouseEvent): void {
 
   .media-player:hover > .media-player__overlay {
     transform: none;
+  }
+
+  /* The id gets a little smaller while pressed, as an image's does. */
+  .media-player__id:active {
+    transform: scale(0.96);
   }
 
   .media-player__save {

@@ -114,7 +114,7 @@ ThreadEditor (CodeMirror doc) syncs to the active tab's sections
 - `view/editor/replyLock.ts`: the lock of the conversation while its reply runs (read-only, and the checks of the paths that change files).
 - `view/editor/jobStartEdits.ts`: the job starts that a user edit took out of the doc (`goneJobStarts`).
 - `view/editor/costReset.ts`: Select All, then a delete, sets the cost numbers of the tab back to those of a new tab, as one undo step.
-- `view/editor/assetSelection.ts`, `view/assetFacts.ts`, `view/assetIcons.ts`: the selected look, the facts text, and the symbol of an asset.
+- `view/editor/assetSelection.ts`, `view/assetFacts.ts`, `view/assetIcons.ts`, `view/assetIdCopy.ts`: the selected look, the facts text, the symbol of an asset, and the copy of its `@id` (the id button of its overlay).
 - `view/assetModelLabel.ts`: the model label of an asset's overlay (name, tooltip, symbol). `view/earlierReplyLabel.ts`: the label of an asset that a job of an earlier reply made.
 - `controller/images.ts`: `dez.controller/images/*`: store, delete, read, and redraw images; file drops.
 - `controller/media.ts`, `clipSources.ts`: `dez.controller/media/*`: save, delete, read, and decode clips; the cleanup of old temp copies.

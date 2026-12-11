@@ -529,8 +529,8 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
             <h3>Ids</h3>
             <p>
               Each image, each clip, and each font has a short id: <code>a</code>, <code>b</code>,
-              and so on. Point at an image, a player, or a font card to see its id. A model gets
-              this id, and never the path
+              and so on. Point at an image, a player, or a font card to see its id. Click the id to
+              copy <code>@</code> and the id. A model gets this id, and never the path
               of the file. Write <code>@</code> and the id in a message to name the asset. A message
               can name its own assets and the assets of the messages before it. Dez shows a name as
               a small chip when an asset has that id; a name with no chip names no asset. Point at a

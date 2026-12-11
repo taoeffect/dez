@@ -4,12 +4,13 @@ import { toolBlockText } from '../../src/model/chat/toolBlocks'
 import type { ShownPicture } from '../../src/model/chat/shownPictures'
 import { earlierReplyTexts } from '../../src/view/earlierReplyLabel'
 import { startApp, type RunningApp } from './harness/app'
-import { consoleErrors, elementCenter, movePointer, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue } from './harness/dom'
+import { consoleErrors, elementCenter, movePointer, pointerClickAt, resetConsoleErrors, screenshotOnFailure, waitFor, waitForValue, type Point } from './harness/dom'
 import { appFilePath, mediaTempDir, seedAppState, writeTestFile } from './harness/fixtures'
+import { shownFontCards, storedFontTag } from './harness/fonts'
 import { shownImages, solidPng } from './harness/images'
 import { NOT_A_CLIP, WEBM_VIDEO, clipTag, problemCards, shownPlayers, silentWav, startClipServer, type ClipServer } from './harness/media'
 import { createSession, destroySession, type E2EBrowser } from './harness/session'
-import { assetModelLabels, assetPartPoint, openSeededConversation } from './harness/thread'
+import { assetModelLabels, assetPartPoint, closeToasts, editorSelection, focusEditor, focusedArea, openSeededConversation, setCaret } from './harness/thread'
 import { pressToolChip, toolPanelPictures } from './harness/toolChips'
 
 // The facts of an asset in its hover toolbar, driven through the real app:
@@ -21,7 +22,9 @@ import { pressToolChip, toolPanelPictures } from './harness/toolChips'
 // facts. After the facts, the toolbar names the model that made the asset,
 // and then tells when a job of an earlier reply made it. A picture that a
 // tool showed its model, in the panel of its chip, has a toolbar with its
-// facts and a magnifier only: it is no asset.
+// facts and a magnifier only: it is no asset. A click on the id badge
+// copies the mention of the asset (`@` and the id), and a toast at the
+// bottom left tells it.
 //
 // One app session serves the whole file.
 
@@ -30,6 +33,10 @@ const HOUR_MS = 60 * 60 * 1000
 const TONE = silentWav(2)
 const PNG = solidPng(40, 24, [40, 120, 220])
 const SHEET_PNG = solidPng(64, 16, [40, 90, 220])
+// Wider than the toolbar of an image, which then stays on the image.
+const WIDE_PNG = solidPng(240, 120, [200, 80, 60])
+const FONT_FILE = 'NotoSansHebrew-Regular.ttf'
+const FONT_NAME = 'Noto Sans Hebrew Regular'
 
 describe('asset facts', () => {
   let app: RunningApp
@@ -104,6 +111,59 @@ describe('asset facts', () => {
         text: tip.querySelector('.media-player__tooltip-text')?.textContent ?? '',
       })),
     ])
+  }
+
+  // The look of the id badge `id` of the first asset `asset` of the editor:
+  // whether it has a fill and a bevel (an inset shadow), its pointer, and
+  // its size.
+  async function idLook (asset: string, id: string): Promise<{ filled: boolean, bevel: boolean, cursor: string, width: number, height: number }> {
+    return browser.execute((wantedAsset: string, wantedId: string) => {
+      const badge = document.querySelector(`.cm-content ${wantedAsset} ${wantedId}`)
+      if (!badge) throw new Error(`idLook: no ${wantedId} in ${wantedAsset}`)
+      const style = getComputedStyle(badge)
+      const { width, height } = badge.getBoundingClientRect()
+      return { filled: style.backgroundColor !== 'rgba(0, 0, 0, 0)', bevel: style.boxShadow !== 'none', cursor: style.cursor, width, height }
+    }, asset, id)
+  }
+
+  // Whether the toolbar pill of the id badge `id` of the first asset
+  // `asset` shows, fully opaque and in its place.
+  async function idShown (asset: string, id: string): Promise<boolean> {
+    return browser.execute((wantedAsset: string, wantedId: string) => {
+      const pill = document.querySelector(`.cm-content ${wantedAsset} ${wantedId}`)?.closest('.dez-image__overlay, .media-player__overlay')
+      return pill != null && getComputedStyle(pill).opacity === '1' && getComputedStyle(pill).transform === 'none'
+    }, asset, id)
+  }
+
+  // WebDriver cannot read the system clipboard: the page's clipboard writes
+  // go into a list in its place, until `restoreClipboard`.
+  async function recordClipboard (): Promise<void> {
+    await browser.execute(() => {
+      const copies: string[] = []
+      Reflect.set(window, '__e2eCopies', copies)
+      Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => { copies.push(text) } })
+    })
+  }
+
+  async function recordedCopies (): Promise<string[]> {
+    return browser.execute(() => [...Reflect.get(window, '__e2eCopies') as string[]])
+  }
+
+  async function restoreClipboard (): Promise<void> {
+    await browser.execute(() => {
+      Reflect.deleteProperty(navigator.clipboard, 'writeText')
+      Reflect.deleteProperty(window, '__e2eCopies')
+    })
+  }
+
+  // The toasts that show (not those that close): the pocket of each, its
+  // variant, and its text.
+  async function shownToasts (): Promise<Array<{ pocket: string, variant: string, message: string }>> {
+    return browser.execute(() => Array.from(document.querySelectorAll('.toast-card:not(.toast-card--closing)'), (card) => ({
+      pocket: /toast-pocket--(\S+)/.exec(card.closest('.toast-pocket')?.className ?? '')?.[1] ?? '',
+      variant: ['default', 'success', 'warning', 'error'].find((variant) => card.classList.contains(`toast-card--${variant}`)) ?? '',
+      message: card.querySelector('.toast-message')?.textContent ?? '',
+    })))
   }
 
   beforeAll(async () => {
@@ -337,6 +397,73 @@ describe('asset facts', () => {
       [`dez-image__facts: 64 × 16 · PNG · ${SHEET_PNG.length} B`, 'dez-image__zoom'],
       [],
     ])
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  it('copies the mention of an image, a font, or a clip on a click on its id, and tells it in a toast at the bottom left for 3 seconds', async () => {
+    const expires = new Date(Date.now() + HOUR_MS).toISOString()
+    const image = await writeTestFile(appFilePath(app.home, 'assets', 'images', 'copy-id.png'), WIDE_PNG)
+    const clip = await writeTestFile(path.join(mediaTempDir(app.home), 'copy-id.wav'), TONE)
+    const font = await storedFontTag(app.home, 'c', FONT_FILE, 'copy-id.ttf', FONT_NAME)
+    await openSeededConversation(browser, app.home, 'asset-facts-copy-id', [
+      { role: 'user', text: `Assets:\n![id=a](${image})\n${font}` },
+      { role: 'agent', text: clipTag('audio', { id: 'b', type: 'audio/wav', src: clip, expires }) },
+      { role: 'user', text: 'Thanks' },
+    ])
+    await waitForValue(browser, 'shown images', async () => (await shownImages(browser)).map((shown) => shown.alt), ['copy-id.png'])
+    // A sample that comes in adds a magnifier to the toolbar of the card.
+    await waitForValue(browser, 'font cards', async () => (await shownFontCards(browser)).map((card) => ({ id: card.id, settled: card.state !== 'pending' })), [{ id: 'c', settled: true }])
+    await waitForValue(browser, 'players', async () => (await shownPlayers(browser)).map(({ id, available }) => ({ id, available })), [{ id: 'b', available: true }])
+    await focusEditor(browser)
+    await setCaret(browser, 3)
+    const selection = await editorSelection(browser)
+    await closeToasts(browser)
+    await recordClipboard()
+    try {
+      // [what, its asset, the part that the pointer goes on first, its id badge, its mention]
+      const assets: Array<[string, string, string, string, string]> = [
+        ['image', '.dez-image', '.dez-image__img', '.dez-image__id', '@a'],
+        ['font card', '.dez-font', '.dez-font__sample', '.dez-image__id', '@c'],
+        ['player', '.media-player', '.media-player__card', '.media-player__id', '@b'],
+      ]
+      const copies: string[] = []
+      let idPoint: Point = { x: 0, y: 0 }
+      for (const [label, asset, part, id, mention] of assets) {
+        await movePointer(browser, await assetPartPoint(browser, asset, 0, part))
+        await waitForValue(browser, `id of the ${label} shown`, () => idShown(asset, id), true)
+        const rest = await idLook(asset, id)
+        expect(rest).toMatchObject({ filled: false, bevel: false, cursor: 'pointer' })
+
+        // On hover the id is a light raised face, with no change of size.
+        idPoint = await assetPartPoint(browser, asset, 0, id)
+        await movePointer(browser, idPoint)
+        await waitForValue(browser, `hover look of the id of the ${label}`, () => idLook(asset, id), { ...rest, filled: true, bevel: true })
+
+        await pointerClickAt(browser, idPoint)
+        copies.push(mention)
+        await waitForValue(browser, `clipboard after a click on the id of the ${label}`, recordedCopies, copies)
+        // The toast of the last copy is gone: one toast shows.
+        await waitForValue(browser, `toast after a click on the id of the ${label}`, shownToasts, [
+          { pocket: 'bottom-left', variant: 'success', message: `Copied ${mention} to clipboard.` },
+        ])
+        expect(await focusedArea(browser)).toBe('editor')
+        expect(await editorSelection(browser)).toStrictEqual(selection)
+      }
+
+      // Two fast clicks copy twice and show one toast, which goes after 3
+      // seconds.
+      const clickedAt = Date.now()
+      await pointerClickAt(browser, idPoint, 2)
+      copies.push('@b', '@b')
+      await waitForValue(browser, 'clipboard after two fast clicks', recordedCopies, copies)
+      expect(await shownToasts()).toStrictEqual([{ pocket: 'bottom-left', variant: 'success', message: 'Copied @b to clipboard.' }])
+      await waitForValue(browser, 'toasts after 3 seconds', shownToasts, [])
+      expect(Date.now() - clickedAt).toBeGreaterThanOrEqual(3000)
+      expect(await focusedArea(browser)).toBe('editor')
+      expect(await editorSelection(browser)).toStrictEqual(selection)
+    } finally {
+      await restoreClipboard()
+    }
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })

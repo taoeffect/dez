@@ -634,7 +634,7 @@ describe('images', () => {
     const items: Array<[string, number, string, OverlayTooltip]> = [
       ['the id badge', 0, '.dez-image__id', {
         title: 'Image id: a',
-        text: 'Refer to this image in a message as image @a.',
+        text: 'Refer to this image in a message as image @a. Click to copy @a.',
       }],
       ['the trash', 0, '.dez-image__trash', trashTooltip],
       // The file is gone, so the trash can remove only the text.

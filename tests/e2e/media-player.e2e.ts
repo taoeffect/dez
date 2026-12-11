@@ -946,15 +946,15 @@ describe('media player', () => {
 
     // Only the badge of the player under the pointer shows. On a video it
     // is over the picture; an audio card has no room, so it is beside it.
-    const videoBadge: Badge = { label: 'Video id: a', opacity: '0', place: 'top right of the card' }
-    const audioBadge: Badge = { label: 'Audio id: b', opacity: '0', place: 'right of the card' }
+    const videoBadge: Badge = { label: 'Copy video id: a', opacity: '0', place: 'top right of the card' }
+    const audioBadge: Badge = { label: 'Copy audio id: b', opacity: '0', place: 'right of the card' }
     await movePointer(browser, OFF_PLAYERS)
     await waitForValue(browser, 'badges at rest', badges, [videoBadge, audioBadge])
     await movePointer(browser, await elementCenter(browser, '.media-player[data-kind="video"] .media-player__card'))
     await waitForValue(browser, 'badges with the pointer on the video', badges, [{ ...videoBadge, opacity: '1' }, audioBadge])
     await movePointer(browser, await elementCenter(browser, '.media-player[data-kind="video"] .media-player__id'))
     await waitForValue(browser, 'tooltip of the video badge', () => openPlayerTooltips(browser), [
-      'Video id: a Refer to this clip in a message as video @a.',
+      'Video id: a Refer to this clip in a message as video @a. Click to copy @a.',
     ])
 
     await movePointer(browser, await elementCenter(browser, '.media-player[data-kind="audio"] .media-player__card'))
@@ -963,7 +963,7 @@ describe('media player', () => {
     // there.
     await movePointer(browser, await elementCenter(browser, '.media-player[data-kind="audio"] .media-player__id'))
     await waitForValue(browser, 'tooltip of the audio badge', () => openPlayerTooltips(browser), [
-      'Audio id: b Refer to this clip in a message as audio @b.',
+      'Audio id: b Refer to this clip in a message as audio @b. Click to copy @b.',
     ])
     expect(await badges()).toStrictEqual([videoBadge, { ...audioBadge, opacity: '1' }])
 
