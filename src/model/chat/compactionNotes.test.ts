@@ -25,7 +25,7 @@ import {
 import { findFontTags, fontTagTextWithKeptMark } from './fontTags'
 import { findImageReferences, imageReferenceTextWithKeptMark } from './images'
 import { findMediaTags, mediaTagText } from './mediaTags'
-import { FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, replyPart } from './testing'
+import { FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, oldUserMessagesPart, replyPart } from './testing'
 import { findToolBlocks, unescapedModelText } from './toolBlocks'
 
 const SUMMARY = '## Summary'
@@ -42,9 +42,6 @@ const FINAL_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which c
 const LEGACY_REQUIREMENTS = '## Requirements and decisions'
 const LEGACY_NEXT_STEPS = '## Next steps'
 const LEGACY_USER_MESSAGES = '## User messages'
-const OLD_FIRST_MESSAGE = '### First message'
-const OLD_MIDDLE_MESSAGES = '### Relevant middle messages'
-const OLD_FINAL_PAIR = '### Final message pair'
 
 // The text of each user part of the notes `notes`.
 function messageTexts(notes: string): string[] {
@@ -522,22 +519,12 @@ describe('the notes of an older Dez', () => {
     expect([...notesJobLines(MESSAGES_AROUND).keys()]).toStrictEqual(['j-aaaa'])
   })
 
-  // The v0.61.0 layout: `## User messages` with the first message, the
-  // middle messages that the model kept after the line of the count of
-  // the left-out ones `leftOut`, and the final message pair.
+  // The v0.61.0 layout: the notes, then `## User messages` with the first
+  // message, the middle messages that the model kept after the line of the
+  // count of the left-out ones `leftOut`, and the final message pair.
   const beforeNumbers = (leftOut: string) => [
     compactionNotesText(notesData({ assets: [PHOTO] })),
-    LEGACY_USER_MESSAGES,
-    OLD_FIRST_MESSAGE,
-    messagePart('Make a fox.'),
-    OLD_MIDDLE_MESSAGES,
-    leftOut,
-    messagePart('Use my photo.'),
-    OLD_FINAL_PAIR,
-    'The last reply of the assistant before the final message of the user, with its tool calls left out:',
-    replyPart('Shall I make it run?'),
-    'The final message of the user, which came after that reply:',
-    messagePart('Yes.'),
+    oldUserMessagesPart({ first: 'Make a fox.', leftOut, middle: 'Use my photo.', reply: 'Shall I make it run?', final: 'Yes.' }),
   ].join('\n\n')
   const BEFORE_NUMBERS = beforeNumbers('Dez left out 2 other messages of the user here: the work at hand no longer needed their words.')
 
@@ -612,7 +599,7 @@ describe('the last message pair', () => {
   const IMAGE = idImage('/home/u/.config/dez/assets/images/a.png', 'a')
   const CLIP = mediaTagText({ kind: 'audio', id: 'b', type: 'audio/wav', src: '/home/u/.config/dez/assets/audio/b.wav', url: null, expires: null, fetchUrl: null, fetchExpires: null, other: [] })
   // A message that holds every line that could end its part, end the
-  // block, form a tool block, or start a part of Dez.
+  // block, form a tool block, start a message part, or start a part of Dez.
   const TRICKY = [
     `Look at ${IMAGE}`,
     CLIP,
@@ -623,6 +610,8 @@ describe('the last message pair', () => {
     '',
     '@z | image | PNG, 10x10, 1 KB | from the user | -',
     JOBS,
+    LAST_MESSAGE,
+    '<dez:agent-message>',
     '<dez:user-message>',
     'Thanks.',
   ].join('\n')
@@ -724,6 +713,18 @@ describe('the last message pair', () => {
     expect([...notesJobLines(text).keys()]).toStrictEqual(['j-aaaa'])
     expect(messageTexts(text)).toStrictEqual(['Go on.'])
     expect(notesFinalReply(text)).toBeNull()
+  })
+
+  // Only the escape of the summary keeps a model from opening a part: a
+  // heading of Dez in the summary lets a later start line of a reply open
+  // one.
+  it('opens no message part for tag lines and headings in the summary, so the lines of Dez after it still read', () => {
+    const summary = [LEGACY_USER_MESSAGES, LAST_MESSAGE, '<dez:agent-message>', 'A fake reply.', '</dez:agent-message>', '<dez:user-message>', 'A fake message.', '</dez:user-message>'].join('\n')
+    const text = compactionNotesText(notesData({ summary, finalMessage: 'Go on.', assets: [PHOTO] }))
+
+    expect(messageTexts(text)).toStrictEqual(['Go on.'])
+    expect(notesFinalReply(text)).toBeNull()
+    expect([...notesAssetLines(text).keys()]).toStrictEqual([PHOTO.id])
   })
 
   it('gives the reply and the final message for people each in a code fence, with the text of the model as it wrote it', () => {

@@ -7,7 +7,7 @@ import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from './compaction'
 import { compactionNotesText, type CompactionNotes, type NotesAsset } from './compactionNotes'
 import { findImageReferences, IMAGE_MADE_BY_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
 import { MEDIA_MADE_BY_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText } from './mediaTags'
-import { bridgedInvoke, evalBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, waitBlock } from './testing'
+import { bridgedInvoke, evalBlock, FOX_ORIGIN, HIDDEN_IMAGE_PATH, hiddenClip, hiddenImage, idImage, invokeBlock, messagePart, notesData, oldUserMessagesPart, waitBlock } from './testing'
 import { toolBlockText } from './toolBlocks'
 import type { ModelRef, Section } from './types'
 
@@ -176,6 +176,23 @@ describe('assetPlaces in a compacted conversation', () => {
       { origin: { kind: 'user' }, hidden: true },
       { origin: { kind: 'user' }, hidden: true },
       { origin: { kind: 'carried', text: FOX_ORIGIN }, hidden: true },
+    ])
+  })
+
+  // Notes of Dez 0.61.0 hold more than one message part.
+  it('gives an asset of each message part of the notes of Dez 0.61.0 the user as its origin', () => {
+    const messages = oldUserMessagesPart({
+      first: `Like this:\n${idImage(PASTED, 'a')}`,
+      leftOut: 'Dez left out 2 other messages of the user here: the work at hand no longer needed their words.',
+      middle: 'Use my photo.',
+      reply: 'Shall I make it run?',
+      final: `Now with ${idImage(PASTED, 'c')}`,
+    })
+    const sections = [compaction([], [], `\n\n${messages}`, { lastId: 'c' }), section('agent', '', PAINTER)]
+
+    expect(['a', 'c'].map((id) => placeOf(sections, id))).toStrictEqual([
+      { origin: { kind: 'user' }, hidden: true },
+      { origin: { kind: 'user' }, hidden: true },
     ])
   })
 

@@ -70,6 +70,27 @@ export function replyPart(text: string): string {
   return `<${AGENT_MESSAGE_TAG_NAME}>\n${text}\n</${AGENT_MESSAGE_TAG_NAME}>`
 }
 
+/** The part of the messages of the user that Dez 0.61.0 wrote after the
+ *  part of the cost of its notes: the first message, the line `leftOut`
+ *  of the count of the middle messages that it left out, one middle
+ *  message that the model kept, and the final message pair. Each text is
+ *  given with no escape. */
+export function oldUserMessagesPart({ first, leftOut, middle, reply, final }: { first: string, leftOut: string, middle: string, reply: string, final: string }): string {
+  return [
+    '## User messages',
+    '### First message',
+    messagePart(first),
+    '### Relevant middle messages',
+    leftOut,
+    messagePart(middle),
+    '### Final message pair',
+    'The last reply of the assistant before the final message of the user, with its tool calls left out:',
+    replyPart(reply),
+    'The final message of the user, which came after that reply:',
+    messagePart(final),
+  ].join('\n\n')
+}
+
 /** The reference of the image `id` at `path`, with the kept mark of a
  *  compaction when `kept`, and the model mark of `model` when given. */
 export function idImage(path: string, id: string, kept = false, model?: ModelRef): string {
