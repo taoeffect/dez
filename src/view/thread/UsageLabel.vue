@@ -213,10 +213,9 @@ useTabPopup({ area: areaEl, tabId: popupTabId, close: (byEscape) => closePopup(!
    the number of the whole conversation in parentheses after it
    (`.usage-label__total`, which has the look of its part). Each part and
    each total has its own tooltip. Their look tells whether
-   the model works (busy), and whether a reply was edited (the cost is
-   italic, and dimmer while idle). The colors are mixes of theme variables,
-   as `--color-accent` and `--color-muted` have less than 3:1 on the light
-   bar: each look of a part has 4.5:1 or more on `--color-tab-bar` in both
+   the model works (busy: the green of the Dez logo, `--color-brand`), and
+   whether a reply was edited (the cost is italic, and dimmer while idle).
+   Each look of a part has 4.5:1 or more on `--color-tab-bar` in both
    themes, and stays dimmer than the model name. */
 .usage-label {
   display: flex;
@@ -269,7 +268,7 @@ useTabPopup({ area: areaEl, tabId: popupTabId, close: (byEscape) => closePopup(!
 }
 
 .usage-label--busy .usage-label__part {
-  color: color-mix(in srgb, var(--color-accent) 60%, var(--color-text));
+  color: var(--color-brand);
   opacity: 1;
 }
 

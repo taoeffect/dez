@@ -64,17 +64,18 @@ onUnmounted(() => {
   /* The green of the Dez logo (`#68b030`), for the active tab (TabBar.vue),
      the AGENT pill, the shimmer of a running tool chip, the links and the
      prompt pills of the editor (dezTheme and dezHighlightStyle in
-     cmEditor.ts), and the progress wheel and the Running status of the
-     jobs (JobsButton.vue). The logo green has too little contrast for text
-     on the light background, so `--color-brand` is a shade of it that is
-     4.5:1 or more on the background of each theme: darker in the light
-     theme (at the hue of the logo's darker tones, so that it does not read
-     olive), and brighter in the dark one. `--color-brand-bright` is for
-     the parts that hold no resting text (the active tab fill, the glow
-     ring, the shimmer highlight, and the hover tint of a prompt pill): the
-     logo green itself in the light theme, where the dark shade gives only
-     a dull gray tint, and the same green as `--color-brand` in the dark
-     theme. */
+     cmEditor.ts), the progress wheel and the Running status of the jobs
+     (JobsButton.vue), and the token count and the cost of the bottom bar
+     while a reply runs (UsageLabel.vue). The logo green has too little
+     contrast for text on the light background, so `--color-brand` is a
+     shade of it that is 4.5:1 or more on the background and on the tab
+     bar of each theme: darker in the light theme (at the hue of the logo's
+     darker tones, so that it does not read olive), and brighter in the
+     dark one. `--color-brand-bright` is for the parts that hold no resting
+     text (the active tab fill, the glow ring, the shimmer highlight, and
+     the hover tint of a prompt pill): the logo green itself in the light
+     theme, where the dark shade gives only a dull gray tint, and the same
+     green as `--color-brand` in the dark theme. */
   --color-brand: #397613;
   --color-brand-bright: #68b030;
   /* Tab bar backgrounds (TabBar.vue): a tab whose reply streams (busy), a
