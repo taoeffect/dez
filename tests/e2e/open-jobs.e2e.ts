@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Key } from 'webdriverio'
 import { goneJobsQuestion } from '../../src/controller/goneJobs'
 import { JOBS_PANEL_SIZE_DEFAULT, JOBS_PANEL_SIZE_MIN } from '../../src/model/jobsPanelSize'
-import { jobCallLabel, jobCancelText, type JobInfo } from '../../src/model/tools/jobs'
+import { jobCallLabel, jobCancelText, NO_ENDED_JOBS, type JobInfo, type JobRow as StoreJobRow, type JobRows, type JobStatus } from '../../src/model/tools/jobs'
 import { jobInfo } from '../../src/model/tools/testing'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
 import { boxRect, dragHandle, elementAtIs } from './harness/boxResize'
@@ -695,11 +695,11 @@ describe('open jobs', () => {
   // matter here.
   it('shows only the counts of the jobs tag, with a dot each, when the bottom bar is too narrow for its words, so that Submit stays in view', async () => {
     const conversationId = await activeConversationId(browser)
-    const row = (number: number, status: string) => ({ id: `j-000${number}`, number, tool: 'js_eval', label: 'await work()', startedAt: 0, endedAt: status === 'running' ? null : 1000, status, read: status !== 'running', assets: [] })
+    const storeRow = (number: number, status: JobStatus): StoreJobRow => ({ id: `j-000${number}`, number, tool: 'js_eval', label: 'await work()', startedAt: 0, endedAt: status === 'running' ? null : 1000, status, read: status !== 'running', assets: [] })
     await sbpCall(browser, 'dez.model/jobRows/set', conversationId, {
-      rows: [row(1, 'finished'), row(2, 'failed'), row(3, 'cancelled'), row(4, 'running')],
+      rows: [storeRow(1, 'finished'), storeRow(2, 'failed'), storeRow(3, 'cancelled'), storeRow(4, 'running')],
       earlier: { done: 120, failed: 10, cancelled: 3 },
-    })
+    } satisfies JobRows)
     const full = '121 done · 11 failed · 4 cancelled · 1 running'
     await waitForValue(browser, 'the full form of the tag', tagText, full)
     const tagForm = () => browser.execute(() => {
@@ -720,7 +720,7 @@ describe('open jobs', () => {
     })
     await waitForValue(browser, 'the words again in the wide window', tagText, full)
     expect(await tagForm()).toMatchObject({ label: null, inView: true })
-    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, { rows: [], earlier: { done: 0, failed: 0, cancelled: 0 } })
+    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, { rows: [], earlier: NO_ENDED_JOBS } satisfies JobRows)
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
