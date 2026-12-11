@@ -563,10 +563,10 @@ class AssetPreview implements PluginValue {
     // The chip of an outside box counts by its element too: its
     // `pointerenter` shows the box before the first move on it, and the
     // place of the chip comes only with the next measure.
-    const onChip = (target: EventTarget | null): boolean => shown.chip.place === 'outside' && target instanceof Node && shown.chip.element.contains(target)
+    const isOnOutsideChip = (target: EventTarget | null): boolean => shown.chip.place === 'outside' && target instanceof Node && shown.chip.element.contains(target)
     const onPointerMove = (event: PointerEvent): void => {
       shown.menuOpen = false
-      if (box.contains(event.target as Node) || onChip(event.target) || this.inRegion(shown, event.clientX, event.clientY)) {
+      if (box.contains(event.target as Node) || isOnOutsideChip(event.target) || this.inRegion(shown, event.clientX, event.clientY)) {
         this.cancelHide(shown)
         return
       }

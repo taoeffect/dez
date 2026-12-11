@@ -1399,6 +1399,8 @@ export default sbp('sbp/selectors/register', {
       const kept = ended?.get(id)
       if (kept && kept.startedAt === startedAt && kept.endedAt === endedAt && kept.status === status) continue
       if (!ended) {
+        // The Map that the store gives back is the reactive one: a `set`
+        // on the Map that went in would tell no reader.
         store.endedJobTimes.set(conversationId, new Map())
         ended = store.endedJobTimes.get(conversationId) as Map<string, JobTimes>
       }

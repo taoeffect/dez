@@ -97,7 +97,8 @@ const WAITING_TOOLTIP = 'The job ended. A reply of this tab gets its result: the
 const RUNNING_TOOLTIP = 'The job runs in the background. A reply of this tab gets its result when it ends.'
 const READ_TOOLTIP = 'The job ended, and a reply of this tab got its result. The list keeps the job until the reply ends; after a stop, while a job is still open.'
 
-/** The words of the kind of `asset`, as in "An image that the job made". */
+/** The words of each kind of asset at the start of a chip tooltip, as in
+ *  "An image that the job made". */
 const KIND_WORDS = { image: 'An image', audio: 'An audio clip', video: 'A video clip' } as const
 
 /** The chip of `asset`. An asset with an id is in the reply, as `@id`; one

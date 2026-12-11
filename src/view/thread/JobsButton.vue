@@ -164,7 +164,7 @@ onUnmounted(closePopup)
             <div class="jobs-popup__line">
               <span class="jobs-popup__title">{{ row.title }}</span>
               <span class="jobs-popup__id">{{ row.id }}</span>
-              <span v-if="row.time" class="jobs-popup__time" :title="row.timeTooltip">{{ row.time }}</span>
+              <span class="jobs-popup__time" :title="row.timeTooltip">{{ row.time }}</span>
             </div>
             <!-- The tool, the model, and how the call begins, on one line
                  that ends in "…" when it does not fit. -->
@@ -302,9 +302,10 @@ onUnmounted(closePopup)
 }
 
 /* Over the right end of the bar, with the look of the money limit popup
-   (UsageLabel.vue). Its size is the user's (`popupStyle`); a tab can have
-   up to `MAX_OPEN_JOBS` jobs, so the list scrolls. The popup does not
-   clip, as the resize handles are outside its border (`PickerHandles`). */
+   (UsageLabel.vue). Its size is the user's (`popupStyle`); the list holds
+   the open jobs and the done ones of the batch, so it scrolls. The popup
+   does not clip, as the resize handles are outside its border
+   (`PickerHandles`). */
 .jobs-popup {
   position: absolute;
   bottom: 100%;

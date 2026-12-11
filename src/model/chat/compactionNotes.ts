@@ -887,7 +887,7 @@ export interface AssetLabels {
 }
 
 /** The labels of the notes for people (`compactionNotesForPeople`) and of
- *  the list of middle messages of a compaction instruction: each image,
+ *  the list of the earlier messages of a compaction instruction: each image,
  *  clip, and font as its kind and its id, `[image @a]`, `[video @b]`,
  *  `[audio @c]`, `[font @d]`. The requirements of the model and the reply
  *  part of the notes name the assets by `@id`, and with these labels a
@@ -904,7 +904,7 @@ export const ASSET_ID_LABELS: AssetLabels = {
  *  and its `]`, with the space before it, at the end of a text. What stays
  *  of the id can be the id of another asset (`@a` of `@ab`), and a reader
  *  cannot tell a whole id with no `]` from a cut one. So a text cut to a
- *  length drops such a label (`middleMessageStarts`, the History preview
+ *  length drops such a label (`earlierMessageStarts`, the History preview
  *  of a compacted conversation). */
 export const CUT_ID_LABEL_AT_END = new RegExp(`\\s*\\[(?:image|video|audio|font) @(?:${IMAGE_ID_SOURCE})?…$`)
 

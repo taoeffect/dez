@@ -636,7 +636,7 @@ export interface JobRow {
 /** The rows of the jobs popup of a conversation (`dez.model/jobRows/*`).
  *  In memory only, as an asset holds a local path. */
 export interface JobRows {
-  /** In the order of the starts. */
+  /** In the order of their numbers (`TabJobs.rows`). */
   rows: JobRow[]
   /** The done jobs of the batch of an earlier start of Dez, which have no
    *  row (`TabJobs.restore`). */

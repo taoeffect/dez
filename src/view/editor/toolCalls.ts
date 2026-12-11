@@ -187,11 +187,11 @@ export interface RenderedToolCall extends ToolBlock {
 }
 
 /** The job that a call itself started (`ownJobId`): the job of a
- *  `model_invoke`, `video`, `audio`, or `apps invoke` call, or of a
- *  `js_eval` call whose code ran past its wait. `status` and `durationMs`
- *  are those of its result in a `jobs_wait` block of the chip's section or
- *  of a later one (`findJobResults`): null while no block has one, and the
- *  time also for a result that does not tell it. */
+ *  `model_invoke`, `video`, or `apps invoke` call, or of a `js_eval` call
+ *  whose code ran past its wait. `status` and `durationMs` are those of its
+ *  result in a `jobs_wait` block of the chip's section or of a later one
+ *  (`findJobResults`): null while no block has one, and the time also for
+ *  a result that does not tell it. */
 export interface OwnJob {
   id: string
   status: JobResultStatus | null

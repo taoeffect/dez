@@ -18,7 +18,8 @@ export interface JobsPanelSize {
 export const JOBS_PANEL_SIZE_DEFAULT: Readonly<JobsPanelSize> = { width: 440, maxHeight: 480 }
 
 // The smallest size that a drag gives: the old fixed width, and the header,
-// the line of the jobs of an earlier start, the footer, and two rows.
+// two rows, and the footer (the line of the jobs of an earlier start, and
+// Cancel All).
 export const JOBS_PANEL_SIZE_MIN: Readonly<JobsPanelSize> = { width: 320, maxHeight: 260 }
 
 export function clampJobsPanelSize(size: JobsPanelSize): JobsPanelSize {
