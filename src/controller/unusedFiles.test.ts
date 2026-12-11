@@ -528,6 +528,23 @@ describe('dez.controller/unusedFiles/find', () => {
       expect(progress).toEqual([0, 1, 1])
     })
 
+    // On a file system that ignores case, Dez saves the history into a
+    // folder that the code of a run made as Compaction-History, and the
+    // listing gives that name.
+    it('reads a history folder whose name differs in case, by its name in the listing', async () => {
+      folders = {
+        'app:assets/images': [file('dropped.png', 20)],
+        'app:work:folders': [file('c1', 0)],
+        'app:work/c1:folders': [file('Compaction-History', 0)],
+        'app:work/c1/Compaction-History': [file('compaction-001.md', 1)],
+      }
+      tabConversations = ['c1']
+      fileTexts = { 'work/c1/Compaction-History/compaction-001.md': '@a: dropped.png' }
+
+      expect((await find()).unused).toStrictEqual({ kind: 'files', files: [], historyNamed: [{ root: 'app', path: 'assets/images/dropped.png', size: 20 }] })
+      expect(fileReads).toEqual(['work/c1/Compaction-History/compaction-001.md'])
+    })
+
     it('reads no history when the other texts name every old file, or when there is no old file', async () => {
       folders = { 'app:assets/images': [file('in-text.png', 1)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', ['compaction-001.md']) }
       tabConversations = ['c1']

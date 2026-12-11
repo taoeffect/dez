@@ -31,7 +31,7 @@ import {
 import { isHistoryFileName } from '../model/streams/compactionHistory'
 import { isAppName, isBuiltInApp } from '../model/tools/appManifest'
 import { APPS_MAX_ENTRIES, APPS_ROOT, appSize, pathIn } from '../model/tools/appsTool'
-import { COMPACTION_HISTORY_FOLDER, CONVERSATION_WORK_ROOT, conversationWorkFolder } from '../model/tools/conversationWork'
+import { CONVERSATION_WORK_ROOT, conversationWorkFolder, isInCompactionHistory } from '../model/tools/conversationWork'
 import { WORK_ROOT } from '../model/tools/workFolders'
 import { REPORT_ADVICE, errorText, explainedError, rawErrorText } from '../utils/errorText'
 import { fileNameOf } from '../utils/fileName'
@@ -113,6 +113,13 @@ async function heldConversationIds(): Promise<Set<string>> {
 // leaves out the links, and Dez goes through no link in a work folder
 // (`is_program_owned`, src-tauri/src/persistence.rs), so a link that code
 // put there does not stop the scan.
+//
+// A history folder is found by the one rule of its name
+// (`isInCompactionHistory`), which ignores case, and its path takes the
+// name of the listing. On a file system that ignores case (the default of
+// macOS), Dez saves the history into a `Compaction-History` folder that
+// code made, and the listing gives that name. On Linux, the scan reads
+// each such folder, so it keeps more files, never fewer.
 async function historyFiles(): Promise<string[]> {
   const ids = await heldConversationIds()
   const works = await sbp('dez.native/listAppFiles', CONVERSATION_WORK_ROOT, 'app', { folders: true }) as AppFileEntry[]
@@ -120,11 +127,12 @@ async function historyFiles(): Promise<string[]> {
   for (const { name } of works) {
     const work = ids.has(name) ? conversationWorkFolder(name) : null
     if (work === null) continue
-    const inWork = await sbp('dez.native/listAppFiles', work, 'app', { folders: true }) as AppFileEntry[]
-    if (!inWork.some((entry) => entry.name === COMPACTION_HISTORY_FOLDER)) continue
-    const folder = `${work}/${COMPACTION_HISTORY_FOLDER}`
-    for (const entry of await sbp('dez.native/listAppFiles', folder) as AppFileEntry[]) {
-      if (isHistoryFileName(entry.name)) paths.push(`${folder}/${entry.name}`)
+    for (const { name: folderName } of await sbp('dez.native/listAppFiles', work, 'app', { folders: true }) as AppFileEntry[]) {
+      if (!isInCompactionHistory(folderName)) continue
+      const folder = `${work}/${folderName}`
+      for (const entry of await sbp('dez.native/listAppFiles', folder) as AppFileEntry[]) {
+        if (isHistoryFileName(entry.name)) paths.push(`${folder}/${entry.name}`)
+      }
     }
   }
   return paths
