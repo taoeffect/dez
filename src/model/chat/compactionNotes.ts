@@ -160,7 +160,7 @@ import type { Role } from './types'
 //   and the cost also with nothing in them, so a reader never takes a
 //   line of a model for a line of Dez: a model can copy a heading of
 //   earlier notes into its answer. A reply part opens only after
-//   `## Last message` or legacy `## User messages` (`scanMessages`). The
+//   `## Last message` or the old `## User messages` (`scanMessages`). The
 //   part of the apps is there only with an app, so its reader takes it only
 //   after the part of assets, where no text of a model is.
 // - Saved conversations hold these lines, and later compactions and
@@ -176,8 +176,9 @@ const JOBS_HEADING = '## Jobs of the reply'
 const HISTORY_HEADING = '## Conversation history'
 const COST_HEADING = '## Cost'
 const LAST_MESSAGE_HEADING = '## Last message'
-// Legacy heading from released saved conversations (`scanMessages`, `oldLeftOutCount`).
-const LEGACY_USER_MESSAGES_HEADING = '## User messages'
+// The heading of the user parts in the notes of an older Dez
+// (`scanMessages`, `oldLeftOutCount`).
+const OLD_USER_MESSAGES_HEADING = '## User messages'
 const MESSAGE_START_LINE = `<${USER_MESSAGE_TAG_NAME}>`
 const MESSAGE_END_LINE = `</${USER_MESSAGE_TAG_NAME}>`
 const REPLY_START_LINE = `<${AGENT_MESSAGE_TAG_NAME}>`
@@ -214,8 +215,8 @@ function historyText(paths: readonly string[]): string {
 
 // The label lines of the last message pair.
 const REPLY_LABEL = 'The last reply of the assistant before the newest message of the user, with its tool calls left out:'
-const FINAL_MESSAGE_LABEL = 'The newest message of the user:'
-const FINAL_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which came after that reply:'
+const NEWEST_MESSAGE_LABEL = 'The newest message of the user:'
+const NEWEST_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which came after that reply:'
 
 // The line of the count of the left-out middle messages of an older Dez
 // (`oldLeftOutCount`).
@@ -445,8 +446,8 @@ function replyPartText(text: string): string {
 // of the user (when there is one), then the newest message of the user.
 function lastMessageText(finalMessage: string, finalReply: string | null): string {
   return finalReply === null
-    ? [FINAL_MESSAGE_LABEL, messagePartText(finalMessage)].join('\n\n')
-    : [REPLY_LABEL, replyPartText(finalReply), FINAL_MESSAGE_AFTER_REPLY_LABEL, messagePartText(finalMessage)].join('\n\n')
+    ? [NEWEST_MESSAGE_LABEL, messagePartText(finalMessage)].join('\n\n')
+    : [REPLY_LABEL, replyPartText(finalReply), NEWEST_MESSAGE_AFTER_REPLY_LABEL, messagePartText(finalMessage)].join('\n\n')
 }
 // `text`, a text of a model in the notes, with a closer line for the code
 // fence that it leaves open at its end.
@@ -474,7 +475,7 @@ export function compactionNotesText(notes: CompactionNotes): string {
 /** One message part of the notes. The offsets are in the notes. */
 export interface NotesMessage {
   /** `user` for a message of the user, `agent` for the reply of the
-   *  assistant in the final message pair. */
+   *  assistant in the last message pair. */
   role: Role
   /** The text of the message, with the escape of the part removed. */
   text: string
@@ -494,8 +495,8 @@ export interface NotesMessage {
 // part runs to the end of the notes.
 //
 // The start line of a reply opens a part only after `## Last message` (or
-// legacy `## User messages`) outside the parts. Model text in new notes
-// escapes `<dez:agent-message>`, and legacy notes written before that
+// the old `## User messages`) outside the parts. Model text in new notes
+// escapes `<dez:agent-message>`, and old notes written before that
 // escape never held `## User messages` in model prose (`readCompactionAnswer`
 // took it as a heading). So a bare start line in older model prose never
 // opens a part that would hide the lines of Dez after it.
@@ -523,7 +524,7 @@ function scanMessages(notes: string): { messages: NotesMessage[], lines: string[
     } else if (line === MESSAGE_START_LINE || (afterHeading && line === REPLY_START_LINE)) {
       inMessage[index] = true
       open = { role: line === MESSAGE_START_LINE ? 'user' : 'agent', from: offset }
-    } else if (line === LAST_MESSAGE_HEADING || line === LEGACY_USER_MESSAGES_HEADING) {
+    } else if (line === LAST_MESSAGE_HEADING || line === OLD_USER_MESSAGES_HEADING) {
       afterHeading = true
     }
     offset += line.length + 1
@@ -539,12 +540,12 @@ export function notesMessageParts(notes: string): NotesMessage[] {
 }
 
 /** The user parts of the notes `notes` (`CompactionBlock.notes`), in
- *  order. Of one or more, the last one is the final message. */
+ *  order. Of one or more, the last one is the newest message of the user. */
 export function notesMessages(notes: string): NotesMessage[] {
   return scanMessages(notes).messages.filter((message) => message.role === 'user')
 }
 
-/** The reply of the final message pair of the notes `notes`
+/** The reply of the last message pair of the notes `notes`
  *  (`CompactionNotes.finalReply`), with no escape: the reply part right
  *  before the last user part; null when there is none. Any other reply
  *  part (a hand edit) counts for nothing. */
@@ -559,7 +560,7 @@ export function notesFinalReply(notes: string): string | null {
  *  the part of the cost: Dez 0.61.0 wrote it right after that part, and a
  *  model that compacts such notes can copy the part into its summary. */
 export function oldLeftOutCount(notes: string): number {
-  for (const line of partLines(notes, LEGACY_USER_MESSAGES_HEADING, COST_HEADING)) {
+  for (const line of partLines(notes, OLD_USER_MESSAGES_HEADING, COST_HEADING)) {
     const match = OLD_LEFT_OUT_LINE.exec(line)
     if (match) return Number(match[1].replace(/,/g, ''))
   }

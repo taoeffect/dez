@@ -36,12 +36,12 @@ const HISTORY = '## Conversation history'
 const COST = '## Cost'
 const LAST_MESSAGE = '## Last message'
 const REPLY_LABEL = 'The last reply of the assistant before the newest message of the user, with its tool calls left out:'
-const FINAL_MESSAGE_LABEL = 'The newest message of the user:'
-const FINAL_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which came after that reply:'
+const NEWEST_MESSAGE_LABEL = 'The newest message of the user:'
+const NEWEST_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which came after that reply:'
 // Headings of the notes of an older Dez.
-const LEGACY_REQUIREMENTS = '## Requirements and decisions'
-const LEGACY_NEXT_STEPS = '## Next steps'
-const LEGACY_USER_MESSAGES = '## User messages'
+const OLD_REQUIREMENTS = '## Requirements and decisions'
+const OLD_NEXT_STEPS = '## Next steps'
+const OLD_USER_MESSAGES = '## User messages'
 
 const PHOTO: NotesAsset = { id: 'a', kind: 'image', facts: 'PNG, 800x600, 120 KB', origin: 'from the user', sentence: 'The reference photo.', byReply: false, text: null }
 const FRAME: NotesAsset = {
@@ -503,8 +503,8 @@ describe('the notes of an older Dez', () => {
   const MESSAGES_AROUND = [
     `## First message of the user\n\n${messagePart('Make a fox.')}`,
     `${SUMMARY}\n\nThe user wants a short fox film.`,
-    `${LEGACY_REQUIREMENTS}\n\nEvery frame is 16:9.`,
-    `${LEGACY_NEXT_STEPS}\n\nMake scene 2.`,
+    `${OLD_REQUIREMENTS}\n\nEvery frame is 16:9.`,
+    `${OLD_NEXT_STEPS}\n\nMake scene 2.`,
     compactionNotesText(notesData({ summary: '', assets: [PHOTO], jobs: [jobInfo({})] })),
     `## Newest message of the user\n\n${messagePart('Go on.')}`,
   ].join('\n\n')
@@ -515,32 +515,34 @@ describe('the notes of an older Dez', () => {
     expect([...notesJobLines(MESSAGES_AROUND).keys()]).toStrictEqual(['j-aaaa'])
   })
 
-  // The v0.61.0 layout: the notes, then `## User messages` with the first
-  // message, the middle messages that the model kept after the line of the
-  // count of the left-out ones `leftOut`, and the final message pair.
-  const beforeNumbers = (leftOut: string) => [
-    compactionNotesText(notesData({ assets: [PHOTO] })),
+  // The v0.61.0 layout: `## Requirements and decisions` and the parts of
+  // Dez, then `## User messages` with the first message, the middle
+  // messages that the model kept after the line of the count of the
+  // left-out ones `leftOut`, and the final message pair.
+  const v0_61Notes = (leftOut: string) => [
+    `${OLD_REQUIREMENTS}\n\nEvery frame is 16:9.`,
+    compactionNotesText(notesData({ summary: '', assets: [PHOTO] })),
     oldUserMessagesPart({ first: 'Make a fox.', leftOut, middle: 'Use my photo.', reply: 'Shall I make it run?', final: 'Yes.' }),
   ].join('\n\n')
-  const BEFORE_NUMBERS = beforeNumbers('Dez left out 2 other messages of the user here: the work at hand no longer needed their words.')
+  const V0_61_NOTES = v0_61Notes('Dez left out 2 other messages of the user here: the work at hand no longer needed their words.')
 
   it('reads the message parts, the final reply, and the left-out count of v0.61.0 notes', () => {
-    expect(notesMessageTexts(BEFORE_NUMBERS)).toStrictEqual(['Make a fox.', 'Use my photo.', 'Yes.'])
-    expect(oldLeftOutCount(BEFORE_NUMBERS)).toBe(2)
-    expect(notesFinalReply(BEFORE_NUMBERS)).toBe('Shall I make it run?')
-    expect([...notesAssetLines(BEFORE_NUMBERS).keys()]).toStrictEqual([PHOTO.id])
-    expect(notesNameHistory(BEFORE_NUMBERS)).toBe(false)
+    expect(notesMessageTexts(V0_61_NOTES)).toStrictEqual(['Make a fox.', 'Use my photo.', 'Yes.'])
+    expect(oldLeftOutCount(V0_61_NOTES)).toBe(2)
+    expect(notesFinalReply(V0_61_NOTES)).toBe('Shall I make it run?')
+    expect([...notesAssetLines(V0_61_NOTES).keys()]).toStrictEqual([PHOTO.id])
+    expect(notesNameHistory(V0_61_NOTES)).toBe(false)
   })
 
   it('reads the left-out count of one message and of a count with a thousands mark', () => {
-    expect(oldLeftOutCount(beforeNumbers('Dez left out 1 other message of the user here: the work at hand no longer needed its words.'))).toBe(1)
-    expect(oldLeftOutCount(beforeNumbers('Dez left out 1,234 other messages of the user here: the work at hand no longer needed their words.'))).toBe(1234)
+    expect(oldLeftOutCount(v0_61Notes('Dez left out 1 other message of the user here: the work at hand no longer needed its words.'))).toBe(1)
+    expect(oldLeftOutCount(v0_61Notes('Dez left out 1,234 other messages of the user here: the work at hand no longer needed their words.'))).toBe(1234)
   })
 
   // A model that compacts v0.61.0 notes can copy their part of the user
   // messages into its summary, and a message can quote it.
   it('counts no left-out line that a model copied into its summary, and none in a message part', () => {
-    const copy = `${LEGACY_USER_MESSAGES}\n\nDez left out 3 other messages of the user here: old words.`
+    const copy = `${OLD_USER_MESSAGES}\n\nDez left out 3 other messages of the user here: old words.`
 
     expect(oldLeftOutCount(compactionNotesText(notesData({ summary: copy })))).toBe(0)
     expect(oldLeftOutCount(compactionNotesText(notesData({ finalReply: copy, finalMessage: copy })))).toBe(0)
@@ -635,7 +637,7 @@ describe('the last message pair', () => {
     const text = compactionNotesText(notesData({ finalMessage: 'Make a fox.', assets: [PHOTO], jobs: [jobInfo({})] }))
 
     expect(headings(text)).toStrictEqual([SUMMARY, ASSETS, JOBS, COST, LAST_MESSAGE])
-    expect(partText(text, LAST_MESSAGE)).toBe(`${FINAL_MESSAGE_LABEL}\n\n${messagePart('Make a fox.')}`)
+    expect(partText(text, LAST_MESSAGE)).toBe(`${NEWEST_MESSAGE_LABEL}\n\n${messagePart('Make a fox.')}`)
     expect(notesMessageTexts(text)).toStrictEqual(['Make a fox.'])
     expect(notesFinalReply(text)).toBeNull()
   })
@@ -647,7 +649,7 @@ describe('the last message pair', () => {
     expect(partText(text, LAST_MESSAGE)).toBe([
       REPLY_LABEL,
       replyPart('Shall I make it run?'),
-      FINAL_MESSAGE_AFTER_REPLY_LABEL,
+      NEWEST_MESSAGE_AFTER_REPLY_LABEL,
       messagePart('Yes, but red.'),
     ].join('\n\n'))
     expect(notesFinalReply(text)).toBe('Shall I make it run?')
@@ -693,7 +695,7 @@ describe('the last message pair', () => {
   })
 
   it('reads a part with no end line up to the end of the notes', () => {
-    const text = `${SUMMARY}\n\nDone.\n\n${LAST_MESSAGE}\n\n${FINAL_MESSAGE_LABEL}\n\n<dez:user-message>\nGo on.\nAnd on.`
+    const text = `${SUMMARY}\n\nDone.\n\n${LAST_MESSAGE}\n\n${NEWEST_MESSAGE_LABEL}\n\n<dez:user-message>\nGo on.\nAnd on.`
 
     expect(notesMessageTexts(text)).toStrictEqual(['Go on.\nAnd on.'])
   })
@@ -715,7 +717,7 @@ describe('the last message pair', () => {
   // heading of Dez in the summary lets a later start line of a reply open
   // one.
   it('opens no message part for tag lines and headings in the summary, so the lines of Dez after it still read', () => {
-    const summary = [LEGACY_USER_MESSAGES, LAST_MESSAGE, '<dez:agent-message>', 'A fake reply.', '</dez:agent-message>', '<dez:user-message>', 'A fake message.', '</dez:user-message>'].join('\n')
+    const summary = [OLD_USER_MESSAGES, LAST_MESSAGE, '<dez:agent-message>', 'A fake reply.', '</dez:agent-message>', '<dez:user-message>', 'A fake message.', '</dez:user-message>'].join('\n')
     const text = compactionNotesText(notesData({ summary, finalMessage: 'Go on.', assets: [PHOTO] }))
 
     expect(notesMessageTexts(text)).toStrictEqual(['Go on.'])
@@ -771,7 +773,7 @@ describe('the notes for people', () => {
     expect(people.endsWith([
       LAST_MESSAGE,
       '',
-      FINAL_MESSAGE_LABEL,
+      NEWEST_MESSAGE_LABEL,
       '',
       fenced(`Draw this: [image @a]\n[video @e]\n[app notes]\nAnd [image] with no id.\n<dez:tool, as typed.\n${COMPACTION_END_LINE}`),
     ].join('\n'))).toBe(true)
@@ -795,7 +797,7 @@ describe('the notes for people', () => {
     expect(people.endsWith([
       LAST_MESSAGE,
       '',
-      FINAL_MESSAGE_LABEL,
+      NEWEST_MESSAGE_LABEL,
       '',
       fenced(message, 5),
     ].join('\n'))).toBe(true)
@@ -835,7 +837,7 @@ describe('the notes for people', () => {
     expect(summary.endsWith([
       LAST_MESSAGE,
       '',
-      FINAL_MESSAGE_LABEL,
+      NEWEST_MESSAGE_LABEL,
       '',
       fenced(`${ASSETS}\n\nNot a line of Dez.`),
     ].join('\n'))).toBe(true)

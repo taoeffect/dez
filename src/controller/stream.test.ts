@@ -252,11 +252,11 @@ function isCompactionRequest(input: ProviderStreamChatInput): boolean {
 const LARGE_USAGE = { inputTokens: 135_000, outputTokens: 10 }
 // What the provider counted for a compaction request.
 const COMPACTION_USAGE = { inputTokens: 136_000, outputTokens: 40 }
-const NOTES_REQUIREMENTS = 'The user wants a model.'
+const NOTES_SUMMARY = 'The user wants a model.'
 
-// Answers a compaction request with notes: `text`, by default the
-// requirements.
-async function notesAnswer(input: ProviderStreamChatInput, text = `## Summary\n${NOTES_REQUIREMENTS}\n`): Promise<ProviderStreamChatResult> {
+// Answers a compaction request with notes: `text`, by default a summary
+// of `NOTES_SUMMARY`.
+async function notesAnswer(input: ProviderStreamChatInput, text = `## Summary\n${NOTES_SUMMARY}\n`): Promise<ProviderStreamChatResult> {
   input.onSent?.()
   await input.onToken(text)
   return { requestId: input.requestId as string, usage: COMPACTION_USAGE, cost: 0.5 }
@@ -4589,7 +4589,7 @@ describe('dez.stream/start compaction', () => {
     // in them, and nothing of the rounds before.
     expect(sent[2].map((message) => message.role)).toStrictEqual(['user'])
     const next = JSON.stringify(sent[2])
-    expect(next).toContain(NOTES_REQUIREMENTS)
+    expect(next).toContain(NOTES_SUMMARY)
     expect(next).toContain('Hi')
     expect(next).not.toContain('Checking.')
 
@@ -4743,7 +4743,7 @@ describe('dez.stream/start compaction', () => {
     // The text of the notes, not its JSON: there, the line break before a
     // kept message is `\n`, and its "n" hides the word from `\b`.
     const next = (sent[1][0] as { content: string }).content
-    for (const kept of [NOTES_REQUIREMENTS, 'An earlier answer.', 'More']) expect(next).toContain(kept)
+    for (const kept of [NOTES_SUMMARY, 'An earlier answer.', 'More']) expect(next).toContain(kept)
     expect(next).not.toMatch(/\bHi\b/)
     expect(sectionCompactionBlock(activeTab().sections[0])?.count).toBe(1)
     expect(replyText()).toBe('None.')
@@ -4754,9 +4754,10 @@ describe('dez.stream/start compaction', () => {
     expect(toasts).toStrictEqual([])
   })
 
-  // Earlier user messages are not carried verbatim; only the newest user
-  // message and the reply right before it stay word for word.
-  it('keeps only the newest message of the user and the reply right before it, dropping earlier user messages into the summary', async () => {
+  // Dez keeps no earlier message of the user word for word: the rule of
+  // `u2` goes on only in the summary that the model wrote, and `u3`, which
+  // the summary does not name, leaves.
+  it('keeps a rule of an earlier message only where the summary of the model has it', async () => {
     sbp('dez.model/setActiveModel', model.providerId, model.modelId, model.modelName)
     sbp('dez.model/tabs/replaceSections', activeTab().id, [
       { id: 'u1', role: 'user', content: [text('Hi')] },
@@ -4769,7 +4770,7 @@ describe('dez.stream/start compaction', () => {
     ])
     sbp('dez.model/tabs/countRequestContext', activeTab().id, model, 140_000)
     replyRounds([
-      (input) => notesAnswer(input, `## Summary\n${NOTES_REQUIREMENTS}\nAlways answer in French.\n`),
+      (input) => notesAnswer(input, `## Summary\n${NOTES_SUMMARY}\nAlways answer in French.\n`),
       lastRound,
     ])
 
@@ -4780,7 +4781,7 @@ describe('dez.stream/start compaction', () => {
     expect(notesMessageTexts(notes)).toStrictEqual(['More'])
     expect(notesFinalReply(notes)).toBe('De rien.')
     const next = JSON.stringify(sent[1])
-    expect(next).toContain('Always answer in French.')
+    expect(next.match(/Always answer in French\./g)).toHaveLength(1)
     expect(next).toContain('De rien.')
     expect(next).not.toContain('Thanks!')
     expect(toasts).toStrictEqual([])

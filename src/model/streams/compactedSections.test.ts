@@ -221,18 +221,18 @@ describe('compactedSections', () => {
       user('u1', `Use this font:\n${fontTagText(FONT)}`),
       reply('r2', 'working'),
     ]
-    const dropped = compact(earlierSections, `${NOTES}\n## Assets\n@f: show - the title font`, 'r2')
-    const keptMessage = compact(newestSections, `${NOTES}\n## Assets\n@f: show - the title font`, 'r2')
+    const earlier = compact(earlierSections, `${NOTES}\n## Assets\n@f: show - the title font`, 'r2')
+    const newest = compact(newestSections, `${NOTES}\n## Assets\n@f: show - the title font`, 'r2')
 
-    expect(notesText(dropped)).toContain(`${fontTagTextWithKeptMark(FONT, true)}\n@f | `)
-    expect(dropped.pictures).toStrictEqual([])
-    expect(notesAssetLines(notesText(dropped)).get('f')).toMatchObject({ kind: 'font', origin: 'from the user', sentence: 'the title font' })
-    expect(messagesOf(keptMessage)).toStrictEqual([sectionPlainText(newestSections[2])])
-    expect(notesText(keptMessage)).not.toContain(fontTagTextWithKeptMark(FONT, true))
-    expect(notesAssetLines(notesText(keptMessage)).get('f')).toMatchObject({ kind: 'font', sentence: 'the title font' })
+    expect(notesText(earlier)).toContain(`${fontTagTextWithKeptMark(FONT, true)}\n@f | `)
+    expect(earlier.pictures).toStrictEqual([])
+    expect(notesAssetLines(notesText(earlier)).get('f')).toMatchObject({ kind: 'font', origin: 'from the user', sentence: 'the title font' })
+    expect(messagesOf(newest)).toStrictEqual([sectionPlainText(newestSections[2])])
+    expect(notesText(newest)).not.toContain(fontTagTextWithKeptMark(FONT, true))
+    expect(notesAssetLines(notesText(newest)).get('f')).toMatchObject({ kind: 'font', sentence: 'the title font' })
   })
 
-  it('keeps a made asset that the newest message names with @id, and drops an unmentioned one of an earlier message', () => {
+  it('keeps a made asset that the newest message names with @id, and drops one that only an earlier message names', () => {
     const sections = [
       user('u0', 'Make a fox'),
       reply('r1', `${idImage(made('fox'), 'a')}\n${idImage(made('hare'), 'b')}`),
@@ -435,7 +435,7 @@ describe('compactedSections', () => {
     expect(sent(headOf(result))).toStrictEqual({ images: [made('small')], pictures: [] })
   })
 
-  it('counts an image that a kept message names with @id only once against the budget', () => {
+  it('counts an image that the newest message names with @id only once against the budget', () => {
     const sections = [
       user('u0', 'Make a fox'),
       reply('r1', idImage(made('one'), 'a')),

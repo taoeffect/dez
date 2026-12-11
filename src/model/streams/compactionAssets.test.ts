@@ -101,10 +101,11 @@ describe('compactionScope', () => {
       user('u3', 'Make it 16:9.'),
       reply('r3', 'ok'),
       user('u4', 'Now make it run.'),
+      user('u5', ' \n'),
       reply('r', ''),
     ]
 
-    expect(sectionScope(sections, 'r')).toStrictEqual({ reply: 9, end: 10, final: 8 })
+    expect(sectionScope(sections, 'r')).toStrictEqual({ reply: 10, end: 11, final: 8 })
   })
 
   it('has the final message when the user wrote one message', () => {
@@ -405,7 +406,7 @@ describe('openJobInputs', () => {
 })
 
 describe('keptTexts', () => {
-  it('gives the final message, the reply right before it, and each user section after the replaced ones', () => {
+  it('gives the final message and each user section after the replaced ones', () => {
     const sections = [...COMPACTED, reply('later', 'More.'), user('u3', 'Then use @b again.')]
 
     expect(keptTexts(sections, compactionScope(sections, 'r'))).toStrictEqual([

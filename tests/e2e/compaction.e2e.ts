@@ -1572,9 +1572,9 @@ describe('a compacted conversation', () => {
     ].join('\n\n'))
 
     // Under the heading of the last message, the summary chip shows the
-    // reply before the newest message, each in a code fence, and no
-    // earlier message. The assets chip shows the screenshot and no
-    // render.
+    // reply before the newest message, and that message, each in a code
+    // fence, and no earlier message. The assets chip shows the screenshot
+    // and no render.
     await scrollEditorToTop(browser)
     await pressToolChip(browser, 1)
     await waitForValue(browser, 'summary panel', async () => (await chipNotes('summary')) !== null, true)
@@ -1664,7 +1664,7 @@ describe('a compacted conversation', () => {
   // An older Dez wrote the reply after a compaction as a section of its
   // own, after the section of the block. Such a conversation sends as it
   // is, and its next compaction writes one section, with that reply in the
-  // final message pair.
+  // last message pair.
   it('sends and compacts a conversation whose reply after the notes is a section of its own', async () => {
     await openCompacted('compacted-own-reply', [
       compactionSection(compactionBlockText(PLAIN_DATA, 'Notes of the work.')),
