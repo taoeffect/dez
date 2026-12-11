@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { appTagText } from '../chat/appTags'
 import { markText } from '../chat/compactionNotes'
 import { idImage } from '../chat/testing'
@@ -31,6 +31,19 @@ function cutPart(target: AnswerBlock['target'], from: string | null, to: string 
   return { kind: 'cut', source: null, target, part: true, from, to }
 }
 
+// The problems of the cuts of a test (`MessageCuts.problems`), in order:
+// `quoted` adds them.
+let problems: string[] = []
+// The problems that start with `start`.
+const problemsStarting = (start: string) => problems.filter((text) => text.startsWith(start))
+// The problems of the blocks that Dez refused, in order.
+const refusals = () => problemsStarting('Dez refused a block')
+const refusal = (reason: string) => `Dez refused a block of a compaction answer: ${reason}. The notes keep the words.`
+
+beforeEach(() => {
+  problems = []
+})
+
 // The number and the text of each message that the notes quote, for the
 // conversation whose messages of the user are `texts` (each with a reply
 // after it, the last one the final message), with the blocks `blocks`
@@ -38,6 +51,7 @@ function cutPart(target: AnswerBlock['target'], from: string | null, to: string 
 function quoted(texts: readonly string[], blocks: AnswerBlock[], lines: AnswerMessage[] = [], history: number | null = HISTORY): [number, string][] {
   const sections = texts.flatMap((text, index) => [user(`u${index + 1}`, text), reply(index === texts.length - 1 ? 'r' : `r${index + 1}`, 'ok')])
   const cuts = messageCuts(compactionScope(sections, 'r'), { requirements: '', messages: lines, blocks, assets: [] }, history)
+  problems.push(...cuts.problems)
   return cuts.quoted.map(({ number, text }) => [number, text])
 }
 
@@ -49,21 +63,6 @@ const VIDEO = 'Make a music video. Lyrics: roses are red, violets are blue. Use 
 const NEW_LYRICS = 'Use these lyrics: the sky is grey.'
 const RENDER = 'Now render it.'
 
-let consoleError: MockInstance<typeof console.error>
-// The texts that Dez logged, by their start.
-const logged = (start: string) => consoleError.mock.calls.map(([text]) => String(text)).filter((text) => text.startsWith(start))
-// The logs of the blocks that Dez refused, in order.
-const refusals = () => logged('Dez refused a block')
-const refusal = (reason: string) => `Dez refused a block of a compaction answer: ${reason}. The notes keep the words.`
-
-beforeEach(() => {
-  consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-})
-
-afterEach(() => {
-  consoleError.mockRestore()
-})
-
 describe('messageCuts', () => {
   it('quotes every message when the answer has no line and no block', () => {
     expect(quoted([VIDEO, NEW_LYRICS, RENDER], [])).toStrictEqual([[1, VIDEO], [2, NEW_LYRICS], [3, RENDER]])
@@ -72,7 +71,7 @@ describe('messageCuts', () => {
   it('quotes nothing in a conversation with no message of the user, and only the final message in one with one message', () => {
     const noMessage = messageCuts(compactionScope([reply('r', 'Going on.')], 'r'), { requirements: '', messages: [], blocks: [], assets: [] }, HISTORY)
 
-    expect(noMessage).toStrictEqual({ quoted: [] })
+    expect(noMessage).toStrictEqual({ quoted: [], problems: [] })
     expect(quoted([RENDER], [], [drop(1)])).toStrictEqual([[1, RENDER]])
   })
 
@@ -240,11 +239,11 @@ describe('messageCuts of marks', () => {
     expect(quoted(texts, blocks, [keep(2)])).toStrictEqual([[1, `Start. ${mark(3)} End.`], [2, 'Old words.'], [3, 'New words.'], [4, RENDER]])
   })
 
-  it('keeps a source and a message that a mark names, also with a drop line, and logs the drop line', () => {
+  it('keeps a source and a message that a mark names, also with a drop line, and tells of the drop line', () => {
     const texts = [`Lyrics: ${mark(2, 1)} Slow beat.`, 'New lyrics.', 'A fast beat.', RENDER]
 
     expect(quoted(texts, [replacePart(3, 1, 'Slow beat.')], [drop(2), drop(3)])).toStrictEqual([[1, `Lyrics: ${mark(2, 1)} ${mark(3)}`], [2, 'New lyrics.'], [3, 'A fast beat.'], [4, RENDER]])
-    expect(logged('A compaction answer dropped')).toHaveLength(2)
+    expect(problemsStarting('A compaction answer dropped')).toHaveLength(2)
   })
 
   it('takes a message that a newer one replaced whole out, and the marks that named it name the newer message', () => {

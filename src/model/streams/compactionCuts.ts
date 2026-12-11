@@ -1,7 +1,7 @@
 import { regExpSource } from '../../utils/regExpSource'
 import { sameItems } from '../../utils/sameItems'
 import { assetTextPieces } from '../chat/assetMentions'
-import { markCounts, markText, readMarks, type NotesMark } from '../chat/compactionNotes'
+import { countingMarks, markText, type NotesMark } from '../chat/compactionNotes'
 import type { LinkedPathRule } from '../chat/images'
 import type { CompactionScope, KeptMessage } from './compactionAssets'
 import type { AnswerBlock, CompactionAnswer } from './compactionRequest'
@@ -41,7 +41,8 @@ import type { AnswerBlock, CompactionAnswer } from './compactionRequest'
 //   names it, and the marks that named it name the newer one. A message
 //   that only marks named, and no mark names now, leaves: newer messages
 //   replaced all the words that it gave.
-// All pure.
+// All pure: the result tells what Dez did not follow of the answer
+// (`MessageCuts.problems`), and the caller logs it.
 
 /** The result of `messageCuts`. */
 export interface MessageCuts {
@@ -50,6 +51,10 @@ export interface MessageCuts {
    *  text, and the final message. `section`, `from`, and `to` still tell
    *  the place of the whole message in its section. */
   quoted: KeptMessage[]
+  /** What Dez did not follow of the answer: one text for each refused
+   *  block, and one for each `drop` line that it read as `keep`. No text
+   *  holds words of the user. The caller logs them. */
+  problems: string[]
 }
 
 // A block of the answer with its names read: the number of its source (0
@@ -69,16 +74,21 @@ interface ResolvedBlock {
  *  Dez saved none (or for a caller that needs only which messages stay). */
 export function messageCuts(scope: CompactionScope, answer: CompactionAnswer, historyNumber: number | null): MessageCuts {
   const final = scope.final
-  if (final === null) return { quoted: [] }
+  if (final === null) return { quoted: [], problems: [] }
   const messages = new Map([...scope.earlier, final].map((message) => [message.number, message]))
   const known = new Set(messages.keys())
+  const problems: string[] = []
+  // Tells why Dez refused a block: the reason only, with no text of the user.
+  const refuse = (reason: string) => {
+    problems.push(`Dez refused a block of a compaction answer: ${reason}. The notes keep the words.`)
+  }
   const sources = new Set<number>()
   const blocks: ResolvedBlock[] = []
   for (const block of answer.blocks) {
-    // The source of a block stays, refused or not.
     const source = block.source === 'final' ? final.number : block.source
+    // The source of a block stays, refused or not.
     if (source !== null && known.has(source)) sources.add(source)
-    const resolved = resolvedBlock(block, final.number, known)
+    const resolved = resolvedBlock(block, source, final.number, known)
     if (typeof resolved === 'string') refuse(resolved)
     else blocks.push(resolved)
   }
@@ -134,7 +144,7 @@ export function messageCuts(scope: CompactionScope, answer: CompactionAnswer, hi
     }
     const named = staying.some((holder) => countingMarks(texts.get(holder)!, holder, known).some((mark) => mark.source === number))
     if (sources.has(number) || line === 'keep' || named) {
-      if (line === 'drop') console.error('A compaction answer dropped a user message that gives the new words of a block, or that a mark names. Dez keeps it.')
+      if (line === 'drop') problems.push('A compaction answer dropped a user message that gives the new words of a block, or that a mark names. Dez keeps it.')
       staying.push(number)
       continue
     }
@@ -143,13 +153,14 @@ export function messageCuts(scope: CompactionScope, answer: CompactionAnswer, hi
   }
   return {
     quoted: [...staying, final.number].map((number) => ({ ...messages.get(number)!, text: texts.get(number)! })),
+    problems,
   }
 }
 
-// `block` with its names read (`ResolvedBlock`), with `final` for the
-// number of the final message; a string that tells why Dez refuses it.
-function resolvedBlock(block: AnswerBlock, final: number, known: ReadonlySet<number>): ResolvedBlock | string {
-  const source = block.source === 'final' ? final : block.source
+// `block`, whose source is the message `source` (null for a cut), with
+// its names read (`ResolvedBlock`), with `final` for the number of the
+// final message; a string that tells why Dez refuses it.
+function resolvedBlock(block: AnswerBlock, source: number | null, final: number, known: ReadonlySet<number>): ResolvedBlock | string {
   const target = block.target === 'final' ? final : block.target
   if (block.kind === 'replace' && (source === null || !known.has(source))) return 'its source names no message of the conversation'
   if (!known.has(target)) return 'its target names no message of the conversation'
@@ -157,17 +168,6 @@ function resolvedBlock(block: AnswerBlock, final: number, known: ReadonlySet<num
   if (source !== null && source <= target) return 'its source is not newer than its target'
   if (block.from === null && (block.part || block.kind === 'cut')) return 'it names a part with no from line'
   return { kind: block.kind, source: source ?? 0, target, from: block.from, to: block.to }
-}
-
-// Logs why Dez refused a block: the reason only, with no text of the user.
-function refuse(reason: string): void {
-  console.error(`Dez refused a block of a compaction answer: ${reason}. The notes keep the words.`)
-}
-
-// The marks of Dez in `text`, the text of the message `holder`, that count
-// (`markCounts`).
-function countingMarks(text: string, holder: number, known: ReadonlySet<number>): NotesMark[] {
-  return readMarks(text).filter((mark) => markCounts(mark, holder, known))
 }
 
 // Why the part `range` of `block` cannot take the marks `marks` of its

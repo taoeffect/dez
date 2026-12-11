@@ -370,6 +370,12 @@ export function markCounts(mark: NotesMark, holder: number, known: ReadonlySet<n
   return mark.source === null || (mark.source > holder && known.has(mark.source))
 }
 
+/** The marks of Dez in `text`, the text of the message `holder`, that count
+ *  (`markCounts`). */
+export function countingMarks(text: string, holder: number, known: ReadonlySet<number>): NotesMark[] {
+  return readMarks(text).filter((mark) => markCounts(mark, holder, known))
+}
+
 /** `text` with `[…]` in place of each mark of Dez, for a short text for
  *  people (the preview of a History row). */
 export function withShortMarks(text: string): string {
@@ -616,7 +622,7 @@ function replyPartText(text: string): string {
 // the final message, with the reply before it.
 function userMessagesText({ earlierMessages, leftOutMessages, finalReply, history }: CompactionNotes, final: NotesUserMessage): string {
   const known = new Set([...earlierMessages, final].map((message) => message.number))
-  const marks = [...earlierMessages, final].flatMap(({ number, text }) => readMarks(text).filter((mark) => markCounts(mark, number, known)))
+  const marks = [...earlierMessages, final].flatMap(({ number, text }) => countingMarks(text, number, known))
   const parts = [userMessagesIntro(history.length > 0, marks)]
   for (const { number, text } of earlierMessages) parts.push(`### User message ${number}\n\n${messagePartText(text)}`)
   if (leftOutMessages.length > 0) parts.push(leftOutText(leftOutMessages, history.length > 0))

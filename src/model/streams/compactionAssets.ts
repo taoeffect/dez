@@ -386,7 +386,8 @@ export interface AssetChoice {
  *  whole text, with no cut: a mention in the words that a block cuts keeps
  *  its asset at this compaction, and the next one reads the cut text.
  *  Which messages the notes quote does not depend on the saved text, so
- *  no history number is needed here. */
+ *  no history number is needed here. `compactedSections` cuts the same
+ *  messages again, and logs the problems of the answer. */
 export function keptTexts(sections: readonly Section[], scope: CompactionScope, answer: CompactionAnswer): string[] {
   const quoted = new Set(messageCuts(scope, answer, null).quoted.map((message) => message.number))
   return [

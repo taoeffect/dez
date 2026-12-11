@@ -183,7 +183,11 @@ function linkedPathsOf(text: string, rule: LinkedPathRule): string[] {
 export function compactedSections(input: CompactedSectionsInput): CompactedSections {
   const { sections, model, choices, answer, clipPictures, imageBytes } = input
   const scope = compactionScope(sections, input.replySectionId)
-  const messages = messageCuts(scope, answer, input.historyNumber).quoted
+  const cuts = messageCuts(scope, answer, input.historyNumber)
+  // `keptTexts` reads the same cuts before, with no log: each problem of
+  // the answer is logged one time, here.
+  for (const problem of cuts.problems) console.error(problem)
+  const messages = cuts.quoted
   const noteId = input.newId()
   const oldBlock = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
   // The numbers of the messages before the final one that the notes leave
