@@ -1,4 +1,5 @@
 import { compactionMessageEnd, isCarriedUserAssets, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
+import { notesMessageParts, notesNameHistory } from '../chat/compactionNotes'
 import { sectionIsEmpty, sectionPlainText } from '../chat/content'
 import { tempMediaFile } from '../chat/mediaFiles'
 import { withoutStoredFilePaths } from '../chat/storedFilePaths'
@@ -22,11 +23,24 @@ import { agentSectionMessages, userTextForRequest } from './messages'
 // A file holds the turns as a request with no tools and no image parts sends
 // them (`agentSectionMessages`, `userTextForRequest`, messages.ts): no
 // thinking, each tool call with its result as text, and no path of a stored
-// or a linked file (`withoutStoredFilePaths`). When the conversation was
-// compacted before, the old compaction block at the start of `sections[0]` is
-// skipped so earlier notes are not dumped again; any reply text after that
-// block is kept. Each message is under a heading with its place and its role
-// (`## 1. User`, `## 2. Assistant`), so a search finds where it starts.
+// or a linked file (`withoutStoredFilePaths`). Each message is under a
+// heading with its place and its role (`## 1. User`, `## 2. Assistant`), so
+// a search finds where it starts.
+//
+// When the conversation was compacted before, `sections[0]` starts with the
+// block of that compaction. The text of a reply after the block is always
+// kept. The block is left out when its notes name a history file
+// (`notesNameHistory`, chat/compactionNotes.ts): that file holds the turns
+// that the block replaced, the last message pair of its notes too, and
+// lists the files of their assets. Notes that name no file (notes of Dez
+// 0.61.0, which saved no history, or a save that failed) are all that is
+// left of those turns, and the next compaction keeps only the newest
+// message of the user. So the file then starts with the message parts of
+// those notes (`notesMessageParts`): the messages that they keep word for
+// word, the reply of the final message pair with no tool call. The header
+// tells which messages these are, and the list of the stored files takes
+// the assets of the block. The summary and the lines of Dez of the notes go
+// into no file: the model reads them when it writes the new notes.
 //
 // The `apps` tool reads and searches a file of at most
 // `APPS_MAX_FILE_BYTES`, and one `read` call shows at most
@@ -36,13 +50,13 @@ import { agentSectionMessages, userTextForRequest } from './messages'
 //
 // After the messages, a part lists the stored file of each image, clip, and
 // font introduced in those turns, by its file name (`historyAssetFiles`):
-// assets inside an omitted compaction block were already listed in an earlier
-// history file. The text holds no path, and after a compaction drops an asset,
-// no text of the conversation names its file. The two cleanups of Settings
-// read the list, and keep such a file while the user counts the history as
-// references (chat/unusedFiles.ts). A name holds nothing of the user, as Dez
-// names each stored file and temp copy with `crypto.randomUUID()`. A linked
-// file is never in the list: no cleanup deletes one.
+// an earlier history file lists the assets of a block that is left out. The
+// text holds no path, and after a compaction drops an asset, no text of the
+// conversation names its file. The two cleanups of Settings read the list,
+// and keep such a file while the user counts the history as references
+// (chat/unusedFiles.ts). A name holds nothing of the user, as Dez names each
+// stored file and temp copy with `crypto.randomUUID()`. A linked file is
+// never in the list: no cleanup deletes one.
 //
 // All pure: controller/compactionHistory.ts lists the folder and writes
 // the files.
@@ -82,16 +96,19 @@ const LINE_NUMBER_ROOM = 10
 const HISTORY_LIMITS: HistoryLimits = { fileBytes: HISTORY_FILE_MAX_BYTES, lineCharacters: READ_MAX_CHARACTERS - LINE_NUMBER_ROOM }
 
 /** The stored files of the assets `found` from the turns of `sections` saved
- *  in a history file (excluding assets inside the omitted compaction block of
- *  `sections[0]`), in the order of the text: for each asset whose source is a
- *  stored file (`storedFilePath`, in the app folder `appDir`) or a temp copy
- *  of a clip (`tempMediaFile`, in the cache folder `cacheDir`), the name of
- *  that file. A linked file, a clip of a URL, and an asset with no source give
- *  nothing. */
+ *  in a history file, in the order of the text: for each asset whose source
+ *  is a stored file (`storedFilePath`, in the app folder `appDir`) or a temp
+ *  copy of a clip (`tempMediaFile`, in the cache folder `cacheDir`), the name
+ *  of that file. A linked file, a clip of a URL, and an asset with no source
+ *  give nothing. The assets of the compaction block of `sections[0]` count
+ *  only when no earlier history file lists them: when the notes of the block
+ *  name no history file (see the top comment). */
 export function historyAssetFiles(sections: readonly Section[], found: Iterable<FoundAsset>, appDir: string, cacheDir: string): HistoryAssetFile[] {
   const block = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
+  // The end of the text of section 0 whose assets an earlier file lists.
+  const listedEnd = block !== null && notesNameHistory(block.notes) ? block.textFrom : 0
   const ordered = [...found]
-    .filter((asset) => !(asset.section === 0 && block !== null && foundAssetFrom(asset) < block.textFrom))
+    .filter((asset) => !(asset.section === 0 && foundAssetFrom(asset) < listedEnd))
     .sort((a, b) => a.section - b.section || foundAssetFrom(a) - foundAssetFrom(b))
   return ordered.flatMap((asset) => {
     const source = foundAssetSource(asset)
@@ -120,24 +137,24 @@ const ZERO_CHARACTER = '\u0000'
  *  the stored files of their assets (`historyAssetFiles`). One file when the
  *  text is within `limits.fileBytes`, else parts of at most that size. */
 export function compactionHistoryFiles(sections: readonly Section[], number: number, assetFiles: readonly HistoryAssetFile[], limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
+  const { messages: texts, fromNotes } = historyMessages(sections)
   // The header of a part names the count of parts, which only the split
   // gives. Its room is that of the largest count, so that each part stays
   // within the limit.
   const most = Number.MAX_SAFE_INTEGER
-  const budget = limits.fileBytes - linesSize(historyHeader(number, { index: most, count: most }, limits.lineCharacters))
+  const budget = limits.fileBytes - linesSize(historyHeader(number, { index: most, count: most }, limits.lineCharacters, fromNotes))
   // The list goes into the parts as one more message, so that a long list
   // goes on in the next part under its heading again.
-  const texts = historyMessages(sections)
   if (assetFiles.length > 0) texts.push({ heading: `## ${ASSET_FILES_HEADING}`, text: assetFiles.map(({ id, file }) => `@${id}: ${file}`).join('\n') })
   const messages = texts.map((message) => messageLines(message, limits.lineCharacters, budget))
-  const header = historyHeader(number, null, limits.lineCharacters)
+  const header = historyHeader(number, null, limits.lineCharacters, fromNotes)
   if (linesSize(header) + messages.reduce((sum, message) => sum + message.bytes, 0) <= limits.fileBytes) {
     return [{ name: historyFileName(number), text: fileText(header, messages.flatMap((message) => ['', message.heading, '', ...message.lines])) }]
   }
   const parts = partLines(messages, budget)
   return parts.map((lines, index) => ({
     name: historyFileName(number, index + 1),
-    text: fileText(historyHeader(number, { index: index + 1, count: parts.length }, limits.lineCharacters), lines),
+    text: fileText(historyHeader(number, { index: index + 1, count: parts.length }, limits.lineCharacters, fromNotes), lines),
   }))
 }
 
@@ -151,14 +168,17 @@ const NO_MODEL = { providerId: '', modelId: '' } as const
 // The new messages of `sections` since the previous compaction, as a request
 // with no tools and no image parts sends them, each under its sequential
 // heading (`## <place>. User` or `## <place>. Assistant`). When `sections[0]`
-// starts with a compaction block, the block is skipped while any reply text
-// after it is kept (`sectionTextParts`), and any legacy carried-assets section
-// before `compactionMessageEnd` is skipped. The model of a request changes
-// only its thinking replays (`roundThinking`, messages.ts), which a file
-// leaves out, so the request names no model.
-function historyMessages(sections: readonly Section[]): HistoryMessage[] {
+// starts with a compaction block, the reply text after it is kept
+// (`sectionTextParts`), and any legacy carried-assets section before
+// `compactionMessageEnd` is skipped. The block is skipped too, but for the
+// message parts of notes that name no history file: they come first, and
+// `fromNotes` is their count (see the top comment). The model of a request
+// changes only its thinking replays (`roundThinking`, messages.ts), which a
+// file leaves out, so the request names no model.
+function historyMessages(sections: readonly Section[]): { messages: HistoryMessage[], fromNotes: number } {
   const compactionEnd = compactionMessageEnd(sections)
   const messages: { role: 'user' | 'agent', content: string }[] = []
+  let fromNotes = 0
   const addAgent = (section: Section, text?: string) => {
     for (const message of agentSectionMessages(section, NO_MODEL, false, null, text)) {
       if (message.role === 'agent' && typeof message.content === 'string') messages.push({ role: 'agent', content: message.content })
@@ -167,7 +187,16 @@ function historyMessages(sections: readonly Section[]): HistoryMessage[] {
   sections.forEach((section, index) => {
     if (sectionIsEmpty(section)) return
     if (index === 0 && compactionEnd > 0) {
-      addAgent(section, sectionTextParts(section, 0).text)
+      const { block, text } = sectionTextParts(section, 0)
+      if (block !== null && !notesNameHistory(block.notes)) {
+        // Each part as the notes send it in a request with no image part
+        // (`addCompactionNotes`, messages.ts), with no code fence.
+        for (const part of notesMessageParts(block.notes)) {
+          messages.push({ role: part.role, content: withoutStoredFilePaths(part.role === 'user' ? userTextForRequest(part.text) : part.text) })
+        }
+        fromNotes = messages.length
+      }
+      addAgent(section, text)
       return
     }
     if (section.role === 'agent') {
@@ -178,17 +207,21 @@ function historyMessages(sections: readonly Section[]): HistoryMessage[] {
     if (index < compactionEnd && isCarriedUserAssets(text)) return
     messages.push({ role: 'user', content: withoutStoredFilePaths(userTextForRequest(text)) })
   })
-  return messages.map((message, index) => ({
-    heading: `## ${index + 1}. ${ROLE_HEADINGS[message.role]}`,
-    text: message.content.replaceAll(ZERO_CHARACTER, '\uFFFD'),
-  }))
+  return {
+    messages: messages.map((message, index) => ({
+      heading: `## ${index + 1}. ${ROLE_HEADINGS[message.role]}`,
+      text: message.content.replaceAll(ZERO_CHARACTER, '\uFFFD'),
+    })),
+    fromNotes,
+  }
 }
 
 // The header of history `number`, as lines: what the file is, and how to
 // read it. `part` is the place of the file in the parts of its text; null
-// for a text in one file. The text is the same in every file but for the
-// numbers.
-function historyHeader(number: number, part: { index: number, count: number } | null, lineCharacters: number): string[] {
+// for a text in one file. `fromNotes` is the count of the messages that
+// come from the notes of the compaction before (`historyMessages`); 0 for
+// none. The text is the same in every file but for the numbers.
+function historyHeader(number: number, part: { index: number, count: number } | null, lineCharacters: number, fromNotes: number): string[] {
   const lines = [
     `# Conversation history ${number}`,
     '',
@@ -196,6 +229,10 @@ function historyHeader(number: number, part: { index: number, count: number } | 
       + 'each message of the user, and each reply of the assistant with its tool calls and their results as text. It holds no thinking, no image data, and no local file paths.',
     'Each message starts with a heading: "## <place>. User" or "## <place>. Assistant", where <place> is the place of the message in this file. '
       + 'The pattern "^## \\d+\\. (User|Assistant)" finds them.',
+    ...(fromNotes === 0
+      ? []
+      : [`Each message up to place ${countText(fromNotes)} is from the notes of the previous compaction: those notes kept it word for word (a reply of the assistant with no tool calls). `
+        + 'That compaction saved no history file, so no file holds the other turns that it replaced.']),
     `Earlier turns are in the files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers.`,
     'An @id, an image reference, or a tag in this text can name an image, a clip, or a font that the conversation no longer has, or an app that is gone now. '
       + 'A name in this folder keeps no asset in the conversation.',

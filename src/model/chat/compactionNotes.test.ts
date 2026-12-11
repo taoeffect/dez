@@ -15,6 +15,7 @@ import {
   notesFinalReply,
   notesJobLines,
   notesMessages,
+  notesNameHistory,
   oldLeftOutCount,
   type NotesApp,
   type NotesAsset,
@@ -320,6 +321,24 @@ describe('notesAppLines', () => {
   })
 })
 
+describe('notesNameHistory', () => {
+  const FILE = '/work/conversation-history/compaction-002.md'
+
+  it('is true only for notes with the part of the conversation history', () => {
+    expect(notesNameHistory(compactionNotesText(notesData({ history: [FILE] })))).toBe(true)
+    expect(notesNameHistory(compactionNotesText(notesData({})))).toBe(false)
+  })
+
+  // A model can copy the part of earlier notes into its summary, and a
+  // message can quote it.
+  it('counts no copy of the part in the summary of a model, and none in a message part', () => {
+    const copy = `${HISTORY}\n\nDez saved the sanitized turns since the previous compaction in ${FILE}.`
+
+    expect(notesNameHistory(compactionNotesText(notesData({ summary: copy })))).toBe(false)
+    expect(notesNameHistory(compactionNotesText(notesData({ finalReply: copy, finalMessage: copy })))).toBe(false)
+  })
+})
+
 describe('notesJobLines', () => {
   it('reads back the number, the tool, the status, the result, and the label of each job', () => {
     const jobs = [
@@ -526,6 +545,7 @@ describe('the notes of an older Dez', () => {
     expect(oldLeftOutCount(BEFORE_NUMBERS)).toBe(2)
     expect(notesFinalReply(BEFORE_NUMBERS)).toBe('Shall I make it run?')
     expect([...notesAssetLines(BEFORE_NUMBERS).keys()]).toStrictEqual([PHOTO.id])
+    expect(notesNameHistory(BEFORE_NUMBERS)).toBe(false)
   })
 
   it('gives each message part of that layout in a code fence for people', () => {

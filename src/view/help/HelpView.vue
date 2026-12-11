@@ -791,7 +791,10 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               (<code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
               <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
               on: each message of yours and each reply since the last compaction, with its tool
-              calls and their results as text, without repeating earlier compaction notes. Each
+              calls and their results as text, without repeating earlier compaction notes. When the
+              compaction before saved no file (Dez could not save it, or an older Dez made it), the
+              file starts with the messages that its notes kept word for word, and its list has the
+              assets that those notes kept too. Each
               file holds no thinking and no path of the files of your assets: at its end, it lists
               the id of each asset introduced in those turns with the name of its stored file, a
               name that Dez made. A text of more than {{ HISTORY_FILE_SIZE }} goes into several

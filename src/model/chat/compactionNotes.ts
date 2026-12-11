@@ -138,8 +138,10 @@ import type { Role } from './types'
 //   compaction (streams/compactionHistory.ts): the sanitized turns since
 //   the previous compaction, where a model finds details that the notes
 //   leave out. Notes with no such file (a save that failed, a conversation
-//   with no work folder, notes of an older Dez) have no such part. No
-//   reader reads it.
+//   with no work folder, notes of an older Dez) have no such part. The
+//   next compaction reads only whether the part is there
+//   (`notesNameHistory`): with no part, no file holds the message parts of
+//   these notes, so its history file takes them.
 // - The assets, the apps, and the jobs are tables (notesTable.ts): a
 //   value that every row has, or that a run of rows has, leaves the rows
 //   for one line that tells it, when that makes the text shorter. The
@@ -638,6 +640,15 @@ export function notesAppLines(notes: string): Map<string, NotesApp> {
     found.set(name, { name, kind: kind as ListedAppKind, description: unescapedModelText(description) })
   }
   return found
+}
+
+/** Whether the notes `notes` (`CompactionBlock.notes`) name a file of the
+ *  conversation history: the compaction that wrote them saved the turns
+ *  that it replaced, so a file holds the messages of these notes. The part
+ *  counts only after the part of the assets, where no text of a model is:
+ *  a model can copy the heading into its summary. */
+export function notesNameHistory(notes: string): boolean {
+  return partLines(notes, HISTORY_HEADING, ASSETS_HEADING).length > 0
 }
 
 /** The labels of `withAssetLabels`. A missing one is the label of its

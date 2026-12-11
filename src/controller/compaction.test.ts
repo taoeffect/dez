@@ -469,6 +469,28 @@ describe('compactConversation', () => {
       expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure)
     })
 
+    // No file holds what such notes keep word for word, and the second
+    // compaction keeps only the newest message of the user.
+    it('saves the last message pair and lists the assets of notes that name no history file in the next history', async () => {
+      const files = fakeAppFiles()
+      const save = native.saveAppFile
+      native.saveAppFile = async (file, content) => {
+        if (file.path.startsWith(`${HISTORY_FOLDER}/`)) throw new Error('No space left on device (os error 28)')
+        await save(file, content)
+      }
+      const first = await compactConversation(compactionInput())
+      native.saveAppFile = save
+
+      const second = await compactConversation(later(first))
+
+      const saved = text(files, HISTORY_FILE)
+      expect(saved).toContain('\n## 1. Assistant\n\nA draft:\n@b\n@c\n\n## 2. User\n\nMake it longer.\n\n## 3. User\n\nAnd now?\n')
+      expect(saved).toContain('Each message up to place 2 is from the notes of the previous compaction')
+      expect(saved.slice(saved.indexOf('\n## Stored files of the assets\n')).trim().split('\n').slice(2).sort()).toStrictEqual(['@a: fox.png', '@b: draft.png', '@c: scene.mp4'])
+      expect(saved).not.toContain(APP_DIR)
+      expect(notesOf(second)).toContain('/work/conversation-history/compaction-001.md')
+    })
+
     it('is deleted when the compaction fails after the save', async () => {
       const failure = new Error('The cost cannot be read.')
       // The cost is read for the instruction, and again for the notes,

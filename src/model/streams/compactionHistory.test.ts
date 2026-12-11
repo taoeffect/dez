@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { CARRIED_USER_ASSETS_LABEL, compactionBlockText } from '../chat/compaction'
+import { compactionNotesText, type NotesAsset } from '../chat/compactionNotes'
 import { fontTagText } from '../chat/fontTags'
 import { mediaTagText } from '../chat/mediaTags'
-import { idImage } from '../chat/testing'
+import { idImage, messagePart, notesData, replyPart } from '../chat/testing'
 import { toolBlockText } from '../chat/toolBlocks'
 import type { Section } from '../chat/types'
 import { READ_MAX_CHARACTERS } from '../tools/appsTool'
@@ -71,7 +72,8 @@ describe('compactionHistoryFiles', () => {
     expect(files[0].text).not.toContain('/home/u')
   })
 
-  // Earlier compaction notes are already saved in earlier history files.
+  // The summary of a model goes into no history file: the model reads it
+  // when it writes the new notes.
   it('skips the compaction block of an earlier compaction while keeping the reply text after it', () => {
     const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, 'Notes.')
     const sections = [reply('c', `${block}\nTyped after it.`), user('u1', 'Make it red.')]
@@ -250,6 +252,99 @@ describe('compactionHistoryFiles', () => {
     })
   })
 
+  // No file holds the messages that such notes keep word for word, and the
+  // next compaction keeps only the newest message of the user.
+  describe('a compaction block whose notes name no history file', () => {
+    const HISTORY_LINE = (count: number) => `Each message up to place ${count} is from the notes of the previous compaction`
+    const blockOf = (notes: string) => compactionBlockText({ count: 1, lastId: 'a', pictures: [] }, notes)
+    const afterBlock = (notes: string) => [reply('c', `${blockOf(notes)}\nPart two is done.`), user('u1', 'Now part three.')]
+    const NEW_TURNS = ['## 1. Assistant', '', 'Part two is done.', '', '## 2. User', '', 'Now part three.', '']
+
+    // The v0.61.0 layout: the first message, the middle messages that the
+    // model kept, and the final message pair. That Dez saved no history.
+    it('starts the file with the messages that notes of Dez 0.61.0 keep, before the reply after the block, and the header tells which they are', () => {
+      const notes = [
+        compactionNotesText(notesData({ summary: 'The fox film has three parts.' })),
+        '## User messages',
+        '### First message',
+        messagePart(`THE BRIEF: a film about a fox like ![id=a](${IMAGE}), in three parts.`),
+        '### Relevant middle messages',
+        'Dez left out 2 other messages of the user here: the work at hand no longer needed their words.',
+        messagePart('Each part is 10 seconds long.'),
+        '### Final message pair',
+        'The last reply of the assistant before the final message of the user, with its tool calls left out:',
+        replyPart('Part one is done.'),
+        'The final message of the user, which came after that reply:',
+        messagePart('Now part two.'),
+      ].join('\n\n')
+
+      const [file] = compactionHistoryFiles(afterBlock(notes), 1, [])
+
+      expect(body(file.text)).toBe([
+        '',
+        '## 1. User',
+        '',
+        'THE BRIEF: a film about a fox like ![id=a](image), in three parts.',
+        '',
+        '## 2. User',
+        '',
+        'Each part is 10 seconds long.',
+        '',
+        '## 3. Assistant',
+        '',
+        'Part one is done.',
+        '',
+        '## 4. User',
+        '',
+        'Now part two.',
+        '',
+        '## 5. Assistant',
+        '',
+        'Part two is done.',
+        '',
+        '## 6. User',
+        '',
+        'Now part three.',
+        '',
+      ].join('\n'))
+      expect(file.text).toContain(HISTORY_LINE(4))
+      expect(file.text).not.toContain('The fox film has three parts.')
+      expect(file.text).not.toContain('Dez left out')
+      expect(file.text).not.toContain('/home/u')
+    })
+
+    it('takes the last message pair of notes whose history Dez could not save', () => {
+      const notes = compactionNotesText(notesData({ finalReply: 'Part one is done.', finalMessage: 'Now part two.' }))
+
+      const [file] = compactionHistoryFiles(afterBlock(notes), 2, [])
+
+      expect(body(file.text)).toBe(['', '## 1. Assistant', '', 'Part one is done.', '', '## 2. User', '', 'Now part two.', '', '## 3. Assistant', '', 'Part two is done.', '', '## 4. User', '', 'Now part three.', ''].join('\n'))
+      expect(file.text).toContain(HISTORY_LINE(2))
+    })
+
+    it('takes no message of notes that name a history file: that file holds them', () => {
+      const notes = compactionNotesText(notesData({ finalReply: 'Part one is done.', finalMessage: 'Now part two.', history: ['/work/conversation-history/compaction-001.md'] }))
+
+      const [file] = compactionHistoryFiles(afterBlock(notes), 2, [])
+
+      expect(body(file.text)).toBe(['', ...NEW_TURNS].join('\n'))
+      expect(file.text).not.toContain('from the notes of the previous compaction')
+    })
+
+    it('keeps each part within the size, each with the line of the header', () => {
+      const notes = compactionNotesText(notesData({ finalReply: 'ü'.repeat(900), finalMessage: 'Go on.' }))
+      const limits = { fileBytes: 4096, lineCharacters: 300 }
+
+      const files = compactionHistoryFiles([reply('c', `${blockOf(notes)}\n${'é'.repeat(2_000)}`)], 2, [], limits)
+
+      expect(files.length).toBeGreaterThan(1)
+      files.forEach(({ text }) => {
+        expect(utf8Size(text)).toBeLessThanOrEqual(limits.fileBytes)
+        expect(text).toContain(HISTORY_LINE(2))
+      })
+    })
+  })
+
   describe('the stored files of the assets', () => {
     const LIST_HEADING = '## Stored files of the assets'
 
@@ -298,23 +393,41 @@ describe('historyAssetFiles', () => {
     ])
   })
 
-  it('excludes assets inside the omitted compaction block of section 0 while keeping post-block and later-turn assets', () => {
-    const block = compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, [
-      idImage(`${APP}/assets/images/old.png`, 'a'),
-      mediaTagText({ ...clip, kind: 'video', id: 'b', type: 'video/mp4', src: `${APP}/assets/generated/video/old.mp4` }),
-      fontTagText({ id: 'c', type: 'font/ttf', src: `${APP}/assets/fonts/old.ttf`, name: 'Old', other: [] }),
-    ].join('\n'))
-    const sections = [
-      // Asset `d` starts right at `block.textFrom`, in the post-block reply.
-      reply('c', `${block}\n${idImage(`${APP}/assets/generated/images/post.png`, 'd')}`),
-      user('u1', idImage(`${APP}/assets/images/later.png`, 'e')),
-      reply('a1', mediaTagText({ ...clip, kind: 'audio', id: 'f', type: 'audio/mpeg', src: `${CACHE}/media/later.mp3` })),
-    ]
+  // The block of the conversation after one compaction, whose notes keep
+  // three assets and name the history files `history`.
+  const kept = (id: string, kind: NotesAsset['kind'], text: string): NotesAsset => ({ id, kind, facts: '-', origin: 'from the user', sentence: '', byReply: false, text })
+  const blockOf = (history: string[]) => compactionBlockText({ count: 1, lastId: 'c', pictures: [] }, compactionNotesText(notesData({
+    assets: [
+      kept('a', 'image', idImage(`${APP}/assets/images/old.png`, 'a')),
+      kept('b', 'video', mediaTagText({ ...clip, kind: 'video', id: 'b', type: 'video/mp4', src: `${APP}/assets/generated/video/old.mp4` })),
+      kept('c', 'font', fontTagText({ id: 'c', type: 'font/ttf', src: `${APP}/assets/fonts/old.ttf`, name: 'Old', other: [] })),
+    ],
+    history,
+  })))
+  const afterBlock = (block: string) => [
+    // Asset `d` starts right at `block.textFrom`, in the post-block reply.
+    reply('c', `${block}\n${idImage(`${APP}/assets/generated/images/post.png`, 'd')}`),
+    user('u1', idImage(`${APP}/assets/images/later.png`, 'e')),
+    reply('a1', mediaTagText({ ...clip, kind: 'audio', id: 'f', type: 'audio/mpeg', src: `${CACHE}/media/later.mp3` })),
+  ]
+  const NEW_FILES = [{ id: 'd', file: 'post.png' }, { id: 'e', file: 'later.png' }, { id: 'f', file: 'later.mp3' }]
+
+  // The history file that the notes name lists them.
+  it('lists no asset of a compaction block whose notes name a history file, and the assets of the reply after it and of the later turns', () => {
+    const sections = afterBlock(blockOf(['/work/conversation-history/compaction-001.md']))
+
+    expect(historyAssetFiles(sections, conversationAssets(sections).found.values(), APP, CACHE)).toStrictEqual(NEW_FILES)
+  })
+
+  // No earlier file lists them (notes of Dez 0.61.0, or a save that failed).
+  it('lists the assets of a compaction block whose notes name no history file first', () => {
+    const sections = afterBlock(blockOf([]))
 
     expect(historyAssetFiles(sections, conversationAssets(sections).found.values(), APP, CACHE)).toStrictEqual([
-      { id: 'd', file: 'post.png' },
-      { id: 'e', file: 'later.png' },
-      { id: 'f', file: 'later.mp3' },
+      { id: 'a', file: 'old.png' },
+      { id: 'b', file: 'old.mp4' },
+      { id: 'c', file: 'old.ttf' },
+      ...NEW_FILES,
     ])
   })
 })
