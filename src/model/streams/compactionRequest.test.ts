@@ -22,6 +22,7 @@ import {
 } from './compactionRequest'
 import { NO_PICTURE_BUDGET, type PictureBudget } from './pictureBudget'
 import { model, reply, user } from './testing'
+
 const LIMITS: PictureBudget = { tokens: 50_000, bytes: 20_000_000, pictures: 20 }
 // What a compaction leaves of LIMITS: half of each (`compactedPictureLimits`).
 const LEAVES: PictureBudget = { tokens: 25_000, bytes: 10_000_000, pictures: 10 }
@@ -336,6 +337,7 @@ describe('readCompactionAnswer', () => {
       assets: [asset('a', 'keep'), asset('b', 'drop')],
     })
   })
+
   it.each([
     '- @a: keep - The cat.',
     '1. @a: keep - The cat.',

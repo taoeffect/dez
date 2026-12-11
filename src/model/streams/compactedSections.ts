@@ -67,6 +67,7 @@ import { budgetAfter, contextImageCost, type PictureBudget } from './pictureBudg
 // 2. The `show` assets get what the images of step 1 leave of those
 //    limits, in the order of the answer's lines. One that does not fit is
 //    kept as text, and a smaller one after it can still fit.
+
 /** What `compactedSections` needs. */
 export interface CompactedSectionsInput {
   /** The sections of the tab. */

@@ -136,6 +136,7 @@ describe('compactionNotesText', () => {
     expect(partText(one, HISTORY)).toContain('apps read')
     expect([...notesJobLines(one).values()]).toStrictEqual([jobLine(job)])
   })
+
   it('keeps the reference of an image with no id in the assets part', () => {
     const path = '/home/u/.config/dez/assets/generated/images/old.png'
     const text = compactionNotesText(notesData({ unnamed: [imageReferenceTextWithKeptMark({ path, metadata: [] }, true)] }))
@@ -228,6 +229,7 @@ describe('notesAssetLines', () => {
     // Also with no asset: a line of a model never gives an origin.
     expect([...notesAssetLines(compactionNotesText(notesData({ summary }))).keys()]).toStrictEqual([])
   })
+
   it('takes the last of two lines with one id', () => {
     const text = compactionNotesText(notesData({ assets: [PHOTO, { ...PHOTO, sentence: 'The second photo.' }] }))
 
@@ -802,6 +804,7 @@ describe('the notes for people', () => {
       fenced(message, 5),
     ].join('\n'))).toBe(true)
   })
+
   it('gives the notes in place of the block of a compaction section, with the text after the block, and any other text, in the form of the caller', () => {
     const block = compactionBlockText({ count: 1, lastId: 'd', pictures: [] }, text)
     const section = `${block}\nTyped after it.`

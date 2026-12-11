@@ -19,6 +19,7 @@ import type { PictureBudget } from './pictureBudget'
 // word for word by itself. This module tells when a compaction is due,
 // writes the instruction, and reads the answer. All pure;
 // controller/compaction.ts sends the request.
+
 /** Why a compaction is due: the context size, or the images and the
  *  pictures of the context by count, by bytes, or by tokens. */
 export type CompactionReason = 'tokens' | 'images' | 'bytes' | 'pictureTokens'

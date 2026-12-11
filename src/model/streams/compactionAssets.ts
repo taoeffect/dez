@@ -114,6 +114,7 @@ export function compactionScope(sections: readonly Section[], replySectionId: st
     finalReply: notesFinalReply(block.notes),
   }
 }
+
 // The text of the reply right before the user section `index`
 // (`finalReplyText`): the first section before it that is not empty, when
 // that is an agent section; null for none.

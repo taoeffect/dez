@@ -179,6 +179,7 @@ const LAST_MESSAGE_HEADING = '## Last message'
 // The heading of the user parts in the notes of an older Dez
 // (`scanMessages`, `oldLeftOutCount`).
 const OLD_USER_MESSAGES_HEADING = '## User messages'
+
 const MESSAGE_START_LINE = `<${USER_MESSAGE_TAG_NAME}>`
 const MESSAGE_END_LINE = `</${USER_MESSAGE_TAG_NAME}>`
 const REPLY_START_LINE = `<${AGENT_MESSAGE_TAG_NAME}>`
@@ -221,6 +222,7 @@ const NEWEST_MESSAGE_AFTER_REPLY_LABEL = 'The newest message of the user, which 
 // The line of the count of the left-out middle messages of an older Dez
 // (`oldLeftOutCount`).
 const OLD_LEFT_OUT_LINE = /^Dez left out ([\d,]+) other messages? of the user here:/
+
 // The value of the asset column that marks an asset that the reply that
 // ran at the compaction made (`NotesAssetLine.byReply`); `-` for any other.
 const BY_REPLY = 'this reply'
@@ -449,6 +451,7 @@ function lastMessageText(finalMessage: string, finalReply: string | null): strin
     ? [NEWEST_MESSAGE_LABEL, messagePartText(finalMessage)].join('\n\n')
     : [REPLY_LABEL, replyPartText(finalReply), NEWEST_MESSAGE_AFTER_REPLY_LABEL, messagePartText(finalMessage)].join('\n\n')
 }
+
 // `text`, a text of a model in the notes, with a closer line for the code
 // fence that it leaves open at its end.
 function closedFences(text: string): string {
@@ -672,7 +675,7 @@ export interface AssetLabels {
  *  can tie a kept message to them. An image reference with no id is
  *  `[image]`. The tab title, the History preview, and the search of other
  *  sections keep the short labels: there an id is only noise. */
-export const ASSET_ID_LABELS: AssetLabels = {
+const ASSET_ID_LABELS: AssetLabels = {
   image: (id) => (id === null ? IMAGE_LABEL : `[image @${id}]`),
   clip: (kind, id) => `[${kind} @${id}]`,
   font: (tag) => `[font @${tag.id}]`,
