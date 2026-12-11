@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { ActiveModel, ModelRef, Section, SectionThinking, Tab, ThinkingReplay } from '../model/chat/types'
 import { appTagText } from '../model/chat/appTags'
 import { compactionTagText, sectionCompactionBlock, sectionTextParts } from '../model/chat/compaction'
-import { compactionNotesText, notesFinalReply, notesMessages } from '../model/chat/compactionNotes'
+import { compactionNotesText, notesFinalReply } from '../model/chat/compactionNotes'
 import { sectionVisibleText } from '../model/chat/content'
 import type { ContextSize } from '../model/chat/contextSize'
 import type { DrawnImage, DrawnMediaType, ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
 import { findMediaTags } from '../model/chat/mediaTags'
 import { moneyProblem } from '../model/chat/moneyLimit'
-import { HIDDEN_IMAGE_PATH, hiddenImage, notesData } from '../model/chat/testing'
+import { HIDDEN_IMAGE_PATH, hiddenImage, notesData, notesMessageTexts } from '../model/chat/testing'
 import { agentTextForRequest, findToolBlocks } from '../model/chat/toolBlocks'
 import type { AppStatePayload, ConversationData, ConversationJobs, StoredJob } from '../model/persistence/types'
 import { missingImageProblem, TooManyImagesError, type InputImageRules } from '../model/providers/clipImages'
@@ -4749,7 +4749,7 @@ describe('dez.stream/start compaction', () => {
     expect(replyText()).toBe('None.')
     expect(sectionTexts().slice(1)).toStrictEqual([{ role: 'user', text: '' }])
     const notes = sectionCompactionBlock(activeTab().sections[0])!.notes
-    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['More'])
+    expect(notesMessageTexts(notes)).toStrictEqual(['More'])
     expect(notesFinalReply(notes)).toBe('An earlier answer.')
     expect(toasts).toStrictEqual([])
   })
@@ -4777,7 +4777,7 @@ describe('dez.stream/start compaction', () => {
 
     expect(requests.map(isCompactionRequest)).toStrictEqual([true, false])
     const notes = sectionCompactionBlock(activeTab().sections[0])!.notes
-    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['More'])
+    expect(notesMessageTexts(notes)).toStrictEqual(['More'])
     expect(notesFinalReply(notes)).toBe('De rien.')
     const next = JSON.stringify(sent[1])
     expect(next).toContain('Always answer in French.')

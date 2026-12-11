@@ -1,21 +1,22 @@
-// Unit tests only: the texts of hidden assets (hiddenAssets.ts) and of the
+// Tests only: the texts of hidden assets (hiddenAssets.ts) and of the
 // tool blocks that own them (the block of a call that started a job, and
 // the block of a `js_eval` call whose code did), which the model tests and
 // the editor tests share; the reference of an image with an id; a
 // compaction block, the data of its notes, a message part and a reply part
-// of its notes, and an origin of its notes; the start of a JPEG file with
-// no picture data, which the model tests and the controller tests share;
-// the start of a font file, which the model tests and the editor tests
-// share; a font file with names, which the model, the editor, and the
-// controller tests share; and the preview of a font, which the model tests
-// and the controller tests share.
+// of its notes, and an origin of its notes; the texts of the message parts
+// of notes, which the model, the controller, and the E2E tests share; the
+// start of a JPEG file with no picture data, which the model tests and the
+// controller tests share; the start of a font file, which the model tests
+// and the editor tests share; a font file with names, which the model, the
+// editor, and the controller tests share; and the preview of a font, which
+// the model tests and the controller tests share.
 import type { PromptInput } from '../streams/mediaRequest'
 import { jobStartedText } from '../tools/jobs'
 import { invocationInputsText } from '../tools/modelInvoke'
 import { imageModelMark } from './assetModels'
 import type { BridgedCall } from './bridgedCalls'
 import { AGENT_MESSAGE_TAG_NAME, compactionBlockText, USER_MESSAGE_TAG_NAME } from './compaction'
-import type { CompactionNotes } from './compactionNotes'
+import { notesMessages, type CompactionNotes } from './compactionNotes'
 import type { FontPreview, FontPreviewLine } from './fontPreviews'
 import { IMAGE_HIDDEN_KEY, IMAGE_TOOL_KEY, imageMarkdown, imageReferenceTextWithKeptMark } from './images'
 import { MEDIA_HIDDEN_ATTRIBUTE, MEDIA_TOOL_ATTRIBUTE, mediaTagText, type MediaTagKind } from './mediaTags'
@@ -68,6 +69,11 @@ export function messagePart(text: string): string {
  *  with no escape. */
 export function replyPart(text: string): string {
   return `<${AGENT_MESSAGE_TAG_NAME}>\n${text}\n</${AGENT_MESSAGE_TAG_NAME}>`
+}
+
+/** The text of each user part of the notes `notes`. */
+export function notesMessageTexts(notes: string): string[] {
+  return notesMessages(notes).map(({ text }) => text)
 }
 
 /** The part of the messages of the user that Dez 0.61.0 wrote after the

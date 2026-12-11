@@ -4,9 +4,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Key } from 'webdriverio'
 import { appTagLabel } from '../../src/model/chat/appTags'
 import { CARRIED_USER_ASSETS_LABEL, COMPACTION_END_LINE, COMPACTION_MESSAGE_INTRO, COMPACTION_USER_MESSAGE_LABEL, compactionBlockText, compactionTagText, readCompactionBlock, type CompactionBlock } from '../../src/model/chat/compaction'
-import { compactionNotesText, messageFence, notesFinalReply, notesMessageParts, notesMessages } from '../../src/model/chat/compactionNotes'
+import { compactionNotesText, messageFence, notesFinalReply, notesMessageParts } from '../../src/model/chat/compactionNotes'
 import { newMediaIds } from '../../src/model/chat/mediaIds'
 import type { ShownPicture } from '../../src/model/chat/shownPictures'
+import { notesMessageTexts } from '../../src/model/chat/testing'
 import type { ConversationData, SectionData } from '../../src/model/persistence/types'
 import { compactionInstruction } from '../../src/model/streams/compactionRequest'
 import { shortDuration } from '../../src/utils/durationText'
@@ -366,15 +367,15 @@ describe('a compacted conversation', () => {
   // The one message of a request right after a compaction that sends no
   // image: the notes of the compaction block of the tab, with each message
   // part as its text in a code fence. The reply text after the block does
-  // not change it. `messages` are the texts of the user parts: the newest
+  // not change it. `message` is the text of the one user part: the newest
   // message of the user, which the notes keep word for word. `reply` is
   // the text of the reply part: the reply right before that message, as
   // the user saw it; null for notes with no reply part. `files` are the
   // paths of the images that the notes keep as assets: a request sends
   // such an image as its text only, with `image` in place of its path.
-  async function notesMessage (messages: string[], reply: string | null = null, files: string[] = []): Promise<Record<string, unknown>> {
+  async function notesMessage (message: string, reply: string | null = null, files: string[] = []): Promise<Record<string, unknown>> {
     const notes = (await compactedSection()).read.notes.trim()
-    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(messages)
+    expect(notesMessageTexts(notes)).toStrictEqual([message])
     expect(notesFinalReply(notes)).toBe(reply)
     // A code fence takes the place of the start line and the end line of
     // a part.
@@ -1105,7 +1106,7 @@ describe('a compacted conversation', () => {
     // from them, in the same section after the block: the call is gone.
     // The question is in the notes: no section of the user is left.
     const second = await takeRequest(setup, CHAT_PATH)
-    expect(JSON.parse(second.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage([question])]))
+    expect(JSON.parse(second.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(question)]))
     const [firstSection, ...rest] = await threadSections(browser)
     const { block, read, reply } = await compactedSection()
     expect(read.count).toBe(1)
@@ -1177,7 +1178,7 @@ describe('a compacted conversation', () => {
     // message of the user and the reply before it in them. The first
     // message of the user is not in them.
     const request = await takeRequest(setup, CHAT_PATH)
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], thread[1].text)]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage('Go on.', thread[1].text)]))
     expect(String(requestMessages(request)[0]?.content)).not.toContain(thread[0].text)
     await sendChatReply(request.reply, 'the reader of the notes')
     const { block, read } = await compactedSection()
@@ -1274,7 +1275,7 @@ describe('a compacted conversation', () => {
 
     const request = await takeRequest(setup, CHAT_PATH)
     // The notes quote the reply before "Go on." with a label for its app.
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], `The board of the foxes:\n${appTagLabel(board.name)}`)]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage('Go on.', `The board of the foxes:\n${appTagLabel(board.name)}`)]))
     await sendChatReply(request.reply, 'the reader of the notes')
     const { block, read } = await compactedSection()
     await waitForThread(browser, [{ role: 'agent', text: `${block}\n${replyText('the reader of the notes')}` }, { role: 'user', text: '' }])
@@ -1331,7 +1332,7 @@ describe('a compacted conversation', () => {
     const request = await takeRequest(setup, CHAT_PATH)
     // The new message and the reply before it are in the notes now. The
     // first message of the old layout left with the earlier turns.
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Now a wolf.'], thread[2].text)]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage('Now a wolf.', thread[2].text)]))
     expect(String(requestMessages(request)[0]?.content)).not.toContain(thread[1].text)
     await sendChatReply(request.reply, 'the wolf')
 
@@ -1377,7 +1378,7 @@ describe('a compacted conversation', () => {
     const { block, read } = await compactedSection()
     expect(read).toMatchObject({ count: 1, dropped: 1 })
     expect([keptFile, goneFile].filter((file) => block.includes(file))).toStrictEqual([keptFile])
-    expect(notesMessages(read.notes).map(({ text }) => text)).toStrictEqual(['Now a wolf.'])
+    expect(notesMessageTexts(read.notes)).toStrictEqual(['Now a wolf.'])
     expect(block).toContain(`\n![id=c|kept=compaction](${photo})\n@c `)
     // The reply scrolled the editor to its end, and the editor draws no
     // chip far out of view.
@@ -1436,7 +1437,7 @@ describe('a compacted conversation', () => {
     expect(notes.read.linked).toStrictEqual([linked])
     expect(notesMessageParts(notes.read.notes.trim()).map((part) => [part.role, part.text])).toStrictEqual([['agent', 'An earlier answer.'], ['user', 'Go on.']])
     expect([`![id=a|kept=compaction](${linked})`, `![id=b|kept=compaction](${photo})`].filter((reference) => !notes.block.includes(reference))).toStrictEqual([])
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], 'An earlier answer.', [linked, photo])]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage('Go on.', 'An earlier answer.', [linked, photo])]))
     expect(String(requestMessages(request)[0]?.content)).not.toContain('Film')
     expect(request.body).not.toContain(linkedDir)
     expect(request.body).not.toContain(setup.app.home)
@@ -1490,7 +1491,7 @@ describe('a compacted conversation', () => {
     // with the image right after its reference, in the code fence of the
     // newest message.
     const request = await takeRequest(setup, CHAT_PATH)
-    const notes = String((await notesMessage([`${seeded} for the film.`], 'An earlier answer.', [photo])).content)
+    const notes = String((await notesMessage(`${seeded} for the film.`, 'An earlier answer.', [photo])).content)
     const reference = '![id=a](image)'
     const imageAt = notes.indexOf(reference) + reference.length
     expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [{
@@ -1545,7 +1546,7 @@ describe('a compacted conversation', () => {
     const request = await takeRequest(setup, CHAT_PATH)
     const { block, read } = await compactedSection()
     expect(notesMessageParts(read.notes.trim()).map((part) => [part.role, part.text])).toStrictEqual([['agent', 'Fine.'], ['user', 'Now the end part.']])
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Now the end part.'], 'Fine.', [shot])]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage('Now the end part.', 'Fine.', [shot])]))
     const earlier = ['Make a short film in three parts.', 'A plan.', instruction, 'A render of the middle part.']
     const sent = String(requestMessages(request)[0]?.content)
     expect(earlier.filter((text) => sent.includes(text))).toStrictEqual([])
@@ -1614,7 +1615,7 @@ describe('a compacted conversation', () => {
     // The next request holds the new lyrics once, in the last message
     // pair, and no word of the first message.
     const second = await takeRequest(setup, CHAT_PATH)
-    expect(requestMessages(second)).toStrictEqual([await notesMessage([newLyrics], 'A plan of the video.')])
+    expect(requestMessages(second)).toStrictEqual([await notesMessage(newLyrics, 'A plan of the video.')])
     const firstNotes = notesOf(second)
     expect(firstNotes).not.toContain('roses')
     expect(count(firstNotes, newLyrics)).toBe(1)
@@ -1637,7 +1638,7 @@ describe('a compacted conversation', () => {
     // them with its call left out, and neither the first nor the second
     // message of the user.
     const last = await takeRequest(setup, CHAT_PATH)
-    expect(requestMessages(last)).toStrictEqual([await notesMessage([newestLyrics], replyText('the video'))])
+    expect(requestMessages(last)).toStrictEqual([await notesMessage(newestLyrics, replyText('the video'))])
     const lastNotes = notesOf(last)
     expect(['roses', newLyrics, 'model_list'].filter((text) => lastNotes.includes(text))).toStrictEqual([])
     expect(count(lastNotes, newestLyrics)).toBe(1)
@@ -1683,7 +1684,7 @@ describe('a compacted conversation', () => {
     sendChatText(compaction.reply, NOTES_ANSWER)
 
     const request = await takeRequest(setup, CHAT_PATH)
-    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage(['Go on.'], 'The reply after the notes.')]))
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [await notesMessage('Go on.', 'The reply after the notes.')]))
     await sendChatReply(request.reply, 'the new layout')
     const { block, read } = await compactedSection()
     expect(read.count).toBe(2)
@@ -1711,7 +1712,7 @@ describe('a compacted conversation', () => {
     // The reply goes on after the block, with no thinking yet: the pill
     // shows the spinner.
     const second = await takeRequest(setup, chatPath)
-    expect(requestMessages(second)).toStrictEqual([await notesMessage([question])])
+    expect(requestMessages(second)).toStrictEqual([await notesMessage(question)])
     await waitForValue(browser, 'pills after the first compaction', pillRoles, [{ index: 0, role: 'agent' }])
     expect((await pillThinking(browser, 0))?.slot).toBe('spinner')
     expect(await pillStreams(0)).toBe(true)
@@ -1734,7 +1735,7 @@ describe('a compacted conversation', () => {
     // The chip of the call comes after the two chips of the compaction.
     const third = await takeRequest(setup, chatPath)
     expect(requestMessages(third)).toStrictEqual([
-      await notesMessage([question]),
+      await notesMessage(question),
       { role: 'assistant', content: '', tool_calls: [secondCall], reasoning_content: plan },
       { role: 'tool', tool_call_id: 'call_2', content: toolResult(third, 'call_2') },
     ])
@@ -1762,7 +1763,7 @@ describe('a compacted conversation', () => {
     // The new block takes the place of the old one and of the rounds after
     // it. The thinking of those rounds goes with them.
     const last = await takeRequest(setup, chatPath)
-    expect(requestMessages(last)).toStrictEqual([await notesMessage([question])])
+    expect(requestMessages(last)).toStrictEqual([await notesMessage(question)])
     const { block, read, reply } = await compactedSection()
     expect([read.count, block.includes(secondSummary), reply]).toStrictEqual([2, true, ''])
     expect(await pillRoles()).toStrictEqual([{ index: 0, role: 'agent' }])
@@ -1907,7 +1908,7 @@ describe('a compacted conversation', () => {
     expect(reply).toBe(replyText('the reader of the notes'))
     await submit(browser, 'And next?')
     const next = await takeRequest(setup, CHAT_PATH, openAiChatBody(PROVIDER, [
-      await notesMessage(['Go on.'], 'An earlier answer.'),
+      await notesMessage('Go on.', 'An earlier answer.'),
       { role: 'assistant', content: replyText('the reader of the notes') },
       { role: 'user', content: 'And next?' },
     ]))

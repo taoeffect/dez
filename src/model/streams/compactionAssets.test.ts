@@ -67,11 +67,6 @@ function sectionScope(sections: readonly Section[], replySectionId: string): { r
   return { reply, end, final: final === null ? null : final.section }
 }
 
-// An answer with no asset line.
-function answerWith(): CompactionAnswer {
-  return { summary: 'The fox runs.', assets: [] }
-}
-
 // A linked image of the user: it counts in the notes only with the
 // `linked` list of the tag.
 const LINKED = '/home/u/Pictures/run.png'
@@ -460,7 +455,7 @@ describe('assetDecisions', () => {
   const NO_GUARDS: Guards = { keptTexts: [] }
 
   function answer(assets: AnswerAsset[], notes: Partial<CompactionAnswer> = {}): CompactionAnswer {
-    return { ...answerWith(), assets, ...notes }
+    return { summary: 'The fox runs.', assets, ...notes }
   }
 
   // The decision for `asset` alone when the answer gives it `given`.

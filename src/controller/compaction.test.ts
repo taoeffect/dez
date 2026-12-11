@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { namedApps } from '../model/chat/appNames'
 import { appTagText } from '../model/chat/appTags'
 import { sectionCompactionBlock, sectionTextParts } from '../model/chat/compaction'
-import { notesAppLines, notesAssetLines, notesFinalReply, notesJobLines, notesMessages } from '../model/chat/compactionNotes'
+import { notesAppLines, notesAssetLines, notesFinalReply, notesJobLines } from '../model/chat/compactionNotes'
 import { sectionPlainText, textNode } from '../model/chat/content'
 import { withRequestCost, type ConversationCost } from '../model/chat/conversationCost'
 import { fontTagText, type StoredFontFacts } from '../model/chat/fontTags'
 import type { ImageDrawing, ImageSize } from '../model/chat/imageDrawing'
 import { findMediaTags, isKeptClip, mediaTagText } from '../model/chat/mediaTags'
 import { SHOWN_PICTURE_FOLDER } from '../model/chat/shownPictures'
-import { idImage, invokeBlock, jpegHeader } from '../model/chat/testing'
+import { idImage, invokeBlock, jpegHeader, notesMessageTexts } from '../model/chat/testing'
 import type { Section } from '../model/chat/types'
 import type { ChatUsage } from '../model/providers/chatUsage'
 import type { ProviderStreamChatInput, ProviderStreamChatResult } from '../model/providers/streamTypes'
@@ -212,7 +212,7 @@ describe('compactConversation', () => {
     expect(notesOf(compaction)).toContain('Make the film longer.')
     expect([...notesAssetLines(notesOf(compaction)).keys()]).toStrictEqual(['a', 'b', 'c'])
     const notes = sectionCompactionBlock(compaction.sections[0])!.notes
-    expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual([sectionPlainText(SECTIONS[2])])
+    expect(notesMessageTexts(notes)).toStrictEqual([sectionPlainText(SECTIONS[2])])
     expect(notesFinalReply(notes)).toBe('A draft:\n@b\n@c')
     // The reply starts new on the line after the block.
     expect(sectionTextParts(compaction.sections[0], 0).text).toBe('')
@@ -520,7 +520,7 @@ describe('compactConversation', () => {
       const compaction = await compactConversation(compactionInput({ sections }))
 
       const notes = sectionCompactionBlock(compaction.sections[0])!.notes
-      expect(notesMessages(notes).map(({ text }) => text)).toStrictEqual(['Now add music.'])
+      expect(notesMessageTexts(notes)).toStrictEqual(['Now add music.'])
       expect(notesFinalReply(notes)).toBe('Good.')
       expect(notes).not.toContain('Thanks')
       expect(notesAssetLines(notes).get('a')?.origin).toBe('from the user')

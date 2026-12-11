@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { assetPlaces } from '../chat/assetOrigins'
 import { blockLinkedRule, sectionCompactionBlock, sectionTextParts } from '../chat/compaction'
-import { notesAssetLines, notesFinalReply, notesMessages } from '../chat/compactionNotes'
+import { notesAssetLines, notesFinalReply } from '../chat/compactionNotes'
 import { sectionPlainText, textNode } from '../chat/content'
 import { fontTagText, fontTagTextWithKeptMark, type FontTagData } from '../chat/fontTags'
 import { findKeptAssets } from '../chat/hiddenAssets'
 import { findImageReferences, imageMarkdown, imageReferenceTextWithKeptMark, isKeptImage } from '../chat/images'
 import { findMediaTags, isKeptClip, mediaTagText, mediaTagTextWithKeptMark } from '../chat/mediaTags'
 import type { ShownPicture } from '../chat/shownPictures'
-import { compactionBlock, idImage, messagePart } from '../chat/testing'
+import { compactionBlock, idImage, messagePart, notesMessageTexts } from '../chat/testing'
 import type { ModelRef, Section } from '../chat/types'
 import { compactedSections, type CompactedSections, type CompactedSectionsInput } from './compactedSections'
 import { assetDecisions, compactionAssets, compactionScope, keptTexts } from './compactionAssets'
@@ -96,7 +96,7 @@ function hidden(sections: Section[]): string[] {
 
 const notesText = (result: CompactedSections) => sectionCompactionBlock(result.sections[0])?.notes ?? ''
 /** The texts of the message parts of the notes of `result`. */
-const messagesOf = (result: CompactedSections) => notesMessages(notesText(result)).map((message) => message.text)
+const messagesOf = (result: CompactedSections) => notesMessageTexts(notesText(result))
 /** The compaction section of `result`, which a request sends alone. */
 const headOf = (result: CompactedSections) => result.sections.slice(0, 1)
 /** The compaction section of `result` after the reply that ran it wrote
