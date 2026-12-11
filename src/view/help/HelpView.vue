@@ -316,7 +316,8 @@ function onOverlayClick(event: MouseEvent) {
               clips are already in the reply is not open. Click the label to see the jobs of the
               reply: the tool and the model of each one, how its call begins, its status, and its
               time. A job that ended stays in the list and in the done count until the reply ends,
-              also after a reply got its result; a stop hands the list on to the next reply. A
+              also after a reply got its result; a stop hands the list on to the next reply only
+              while a job of it is open. A
               cancelled job leaves the list, and does not count. The images and clips of a job show
               as chips: rest the pointer on a chip to see the image or play the clip. A chip shows
               the <code>@</code> name of its asset when the reply holds the asset. For a request to
@@ -835,7 +836,7 @@ function onOverlayClick(event: MouseEvent) {
                 a box, Count compaction history as references, which is checked: while it is
                 checked, Dez keeps a file that the compaction history of a conversation names (see
                 The work folder above). The question tells the count and the size of the files
-                that each state of the box deletes. It never deletes an
+                that each state of the box deletes. Delete Unreferenced Files never deletes an
                 app: Delete Unreferenced Apps does that (see the
                 <button type="button" class="help-link" @click="page = 'apps'">Apps</button>
                 page).

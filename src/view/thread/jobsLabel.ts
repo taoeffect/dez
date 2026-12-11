@@ -95,7 +95,7 @@ const ENDED_STATUS_WORDS: Readonly<Record<JobResultStatus, string>> = {
 
 const WAITING_TOOLTIP = 'The job ended. A reply of this tab gets its result: the reply that runs now, or the next one.'
 const RUNNING_TOOLTIP = 'The job runs in the background. A reply of this tab gets its result when it ends.'
-const READ_TOOLTIP = 'The job ended, and a reply of this tab got its result. The list keeps the job until that reply ends.'
+const READ_TOOLTIP = 'The job ended, and a reply of this tab got its result. The list keeps the job until the reply ends; after a stop, while a job is still open.'
 
 /** The words of the kind of `asset`, as in "An image that the job made". */
 const KIND_WORDS = { image: 'An image', audio: 'An audio clip', video: 'A video clip' } as const
