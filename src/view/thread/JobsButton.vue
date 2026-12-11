@@ -304,7 +304,12 @@ onUnmounted(closePopup)
 </template>
 
 <style scoped>
+/* `--jobs-gray`: the gray of the cancelled jobs, the separators of the tag,
+   and the call of a row. Its percentage keeps a contrast of 4.5:1 on the
+   background in both themes (the muted color of the theme has less on the
+   light background), so it is set in this one place. */
 .jobs-area {
+  --jobs-gray: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
   position: relative;
   display: flex;
   flex-shrink: 0;
@@ -382,20 +387,19 @@ onUnmounted(closePopup)
   stroke: var(--color-muted);
 }
 
-/* The words of the failed jobs are red; those of the cancelled jobs a gray
-   that keeps a contrast of 4.5:1 on the tag in both themes (the muted color
-   of the theme has less on the light tag). The done and the running jobs
+/* The words of the failed jobs are red; those of the cancelled jobs, and
+   the separators, are gray (`--jobs-gray`). The done and the running jobs
    keep the color of the text. */
 .jobs-tag__count--failed {
   color: var(--color-error);
 }
 
 .jobs-tag__count--cancelled {
-  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+  color: var(--jobs-gray);
 }
 
 .jobs-tag__separator {
-  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+  color: var(--jobs-gray);
 }
 
 /* The short form (`short`): `● 2  ● 1  ○ 2`. Each dot has the color of the
@@ -541,7 +545,7 @@ onUnmounted(closePopup)
 /* The call is quiet by its color, not by an opacity of the label: the "…"
    of a cut call takes the color of the whole line. */
 .jobs-popup__call {
-  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+  color: var(--jobs-gray);
 }
 
 .jobs-popup__tool,
@@ -602,7 +606,7 @@ onUnmounted(closePopup)
 
 /* The gray of the cancelled jobs of the tag. */
 .jobs-popup__status--cancelled {
-  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+  color: var(--jobs-gray);
   opacity: 1;
 }
 
