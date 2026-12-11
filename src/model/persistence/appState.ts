@@ -22,7 +22,7 @@ import { JOBS_PANEL_SIZE_DEFAULT, clampJobsPanelSize, type JobsPanelSize } from 
 import { currentShortcutPlatform, parseShortcutOverrides } from '../shortcuts'
 import { normalizeOutputs } from '../modelOutputs'
 import { MEDIA_KINDS, type MediaKind } from '../providers/types'
-import { ENDED_JOB_FIELDS, MAX_OPEN_JOBS, type EndedJobField } from '../tools/jobs'
+import { ENDED_JOB_FIELDS, JOB_COMMAND_KINDS, MAX_OPEN_JOBS, type EndedJobField } from '../tools/jobs'
 import { cloneJsonObject, isJsonObject, type JsonObject } from '../../utils/json'
 
 const themeSchema = z.enum(['light', 'dark', 'system'])
@@ -126,7 +126,7 @@ const storedJobSchema = z.object({
   cost: z.number().nonnegative().nullable().optional().catch(undefined),
   providerJob: providerJobSchema.optional().catch(undefined),
   request: jobRequestSchema.optional().catch(undefined),
-  command: z.object({ kind: z.enum(['code', 'command line', 'arguments']), text: z.string() }).optional().catch(undefined),
+  command: z.object({ kind: z.enum(JOB_COMMAND_KINDS), text: z.string() }).optional().catch(undefined),
 })
 
 // The counts of the ended jobs of `ConversationJobs`: a bad count drops

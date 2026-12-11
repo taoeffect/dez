@@ -645,6 +645,10 @@ export interface JobRequest {
   parameters: ParameterValues
 }
 
+/** The kinds of `JobCommand`: the type and the check of a saved command
+ *  (`storedJobSchema`, persistence/appState.ts) read this one list. */
+export const JOB_COMMAND_KINDS = ['code', 'command line', 'arguments'] as const
+
 /** The whole text of the call of a job that runs code or a program, as
  *  the details dialog of its row in the jobs popup shows it
  *  (`JobRow.command`): the code of a `js_eval` call, the command line of
@@ -655,7 +659,7 @@ export interface JobRequest {
  *  folder. The kind is also the noun of the texts of the dialog, as in
  *  "Show the code". */
 export interface JobCommand {
-  kind: 'code' | 'command line' | 'arguments'
+  kind: typeof JOB_COMMAND_KINDS[number]
   text: string
 }
 
