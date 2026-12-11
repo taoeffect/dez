@@ -21,7 +21,9 @@ export interface JobsWheelSegment {
    *  sum of the parts before it. */
   start: number
   /** Its share of all the jobs of the batch, but at least
-   *  `LEAST_WHEEL_PART`. */
+   *  `LEAST_WHEEL_PART`. The largest part of the wheel, which can be the
+   *  running jobs, gets less than its share: it gives up the room that the
+   *  small parts take (`wheelSegments`). */
   fraction: number
 }
 
