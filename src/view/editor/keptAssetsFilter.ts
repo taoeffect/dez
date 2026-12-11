@@ -72,16 +72,18 @@ export interface LengthTrack {
 /** A thumb of the length slider: the shortest or the longest length. */
 export type LengthThumb = 'min' | 'max'
 
-const KIND_ORDER: readonly AssetKind[] = ['image', 'audio', 'video', 'font']
-
 const KIND_NAMES: Readonly<Record<AssetKind, string>> = { image: 'Images', audio: 'Audio', video: 'Video', font: 'Fonts' }
+
+// The kinds in the order of the type select: the key order of `KIND_NAMES`,
+// whose `Record` type makes it hold every kind.
+const KIND_ORDER = Object.keys(KIND_NAMES) as AssetKind[]
 
 /** Whether a filter of `filter` is set. */
 export function isFiltering(filter: KeptAssetsFilter): boolean {
   return filter.kind !== null || filter.model !== null || findQuery(filter.text) !== '' || filter.minSeconds !== null || filter.maxSeconds !== null
 }
 
-export function keptAssetKind(asset: PanelAsset): AssetKind {
+function keptAssetKind(asset: PanelAsset): AssetKind {
   return asset.kind === 'clip' ? asset.tag.kind : asset.kind
 }
 
