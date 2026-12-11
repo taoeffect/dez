@@ -81,7 +81,8 @@ export function compactionApp(name: string, listed: ListedApp | null, carried: N
  *  the most files and bytes of one compaction. A compaction runs while the
  *  user waits for a reply, and the texts are in the webview as a whole. A
  *  source file is small: a larger file is data, or code of a library,
- *  which names no asset. */
+ *  which names no asset. The system prompt tells a model the limit of one
+ *  file (`systemPrompt.md`). */
 export const MENTION_FILE_BYTES = 256 * 1024
 export const MENTION_MAX_FILES = 200
 export const MENTION_MAX_BYTES = 4 * 1024 * 1024

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MENTION_FILE_BYTES } from '../streams/compactionApps'
 import { APP_READ_ASSET, APP_RUN_FRAME_SIZE, APP_SAVE_ASSET } from '../tools/appBridge'
 import { APPS_INVOKE, APPS_SHOW, APPS_TOOL, APPS_VIRTUAL_ROOT } from '../tools/appsTool'
 import { SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE, UI_OWN_SCRIPT_TAG } from '../tools/appTemplates'
@@ -6,6 +7,7 @@ import { CONVERSATION_HISTORY_VIRTUAL_FOLDER, historyFileName, WORK_VIRTUAL_ROOT
 import { JS_EVAL_TOOL } from '../tools/jsEval'
 import { TOOL_DEFINITIONS } from '../tools/registry'
 import type { ToolDefinition } from '../tools/types'
+import { byteSizeText } from '../../utils/byteSize'
 import { ExplainedError } from '../../utils/errorText'
 import { BUILT_IN_SYSTEM_PROMPT, buildSystemPrompt, systemPromptErrorText, systemPromptProblem } from './index'
 
@@ -56,6 +58,7 @@ describe('the built-in template', () => {
       `\`${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/\``,
       `\`${historyFileName(1)}\``,
       `\`${historyFileName(2)}\``,
+      `it skips a file over ${byteSizeText(MENTION_FILE_BYTES)}`,
     ]) expect(BUILT_IN_SYSTEM_PROMPT).toContain(text)
 
     const subcommands = APPS_TOOL.subcommands.map(({ name }) => name)
