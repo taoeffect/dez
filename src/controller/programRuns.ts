@@ -87,9 +87,10 @@ export function inWorkFolder<T>(work: (folder: string) => Promise<T>): Promise<T
   })
 }
 
-// The start of the log of an input file of a tool whose size Dez cannot
-// read (`readableFileSize`).
-const INPUT_FILE_LOG_START = 'Failed to read an input file of a tool:'
+// The start of the log of an input of a program whose file size Dez cannot
+// read (`readableFileSize`). Not only tools run programs: the font previews,
+// the clip lengths, and the play copies do too.
+const INPUT_FILE_LOG_START = 'Failed to read an input of a program:'
 
 /** The size of the file at `path`; null for a file that Dez cannot read
  *  (it is gone, or the system does not let Dez read it). The log of an
