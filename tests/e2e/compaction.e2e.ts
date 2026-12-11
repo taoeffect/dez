@@ -77,10 +77,12 @@ import { hiddenAssetNotes, hiddenPart, panelField, panelFieldWordPoint, pressToo
 //   message of the user and the reply right before it, which the summary
 //   chip shows, each in a code fence, and the tab keeps its title. The
 //   next request holds the notes with the two, each in a code fence. An
-//   earlier message of the user leaves the notes: its text is in the
-//   conversation history, and its image stays an asset of the notes,
-//   which a request sends as its text only. No text of a request holds a
-//   path. The compaction request asks nothing about the messages.
+//   image of the newest message goes there as pixels, and the summary
+//   chip names it by its id. An earlier message of the user leaves the
+//   notes: its text is in the conversation history, and its image stays
+//   an asset of the notes, which a request sends as its text only. No
+//   text of a request holds a path. The compaction request asks nothing
+//   about the messages.
 // - A compaction request that fails two times ends the reply with an
 //   error toast, and a stop ends it with none. Both keep the
 //   conversation.
@@ -1465,6 +1467,46 @@ describe('a compacted conversation', () => {
     expect(shown).not.toContain('Film')
     await pressToolChip(browser, 0)
     await waitForValue(browser, 'images in the assets panel', () => shownImages(browser), [LINKED_USER_IMAGE, MESSAGE_IMAGE])
+  })
+
+  // The newest message of the user holds an image: the notes keep it in
+  // the message part with no kept mark, so the next request sends its
+  // pixels, and the summary chip shows the label of its id.
+  it('sends the image of the newest message of the user as pixels in the notes, and the summary chip names it by its id', async () => {
+    const photo = await writeTestFile(appFilePath(setup.app.home, 'assets', 'images', 'compaction-newest-shot.png'), SHOT_PNG)
+    const seeded = `Use ![id=a](${photo})`
+    await openSeeded('compaction-newest-image', [
+      textSection('user', 'The task.'),
+      textSection('agent', 'An earlier answer.'),
+      textSection('user', seeded),
+    ], PROVIDER, { context: { tokens: LARGE_TOKENS, estimate: 0 } })
+
+    // The typed text goes after the image of the message.
+    await submit(browser, ' for the film.')
+    const compaction = await takeRequest(setup, CHAT_PATH)
+    sendChatText(compaction.reply, '## Summary\nThe film.\n')
+
+    // One user message: the text of the notes as `notesMessage` gives it,
+    // with the image right after its reference, in the code fence of the
+    // newest message.
+    const request = await takeRequest(setup, CHAT_PATH)
+    const notes = String((await notesMessage([`${seeded} for the film.`], 'An earlier answer.', [photo])).content)
+    const reference = '![id=a](image)'
+    const imageAt = notes.indexOf(reference) + reference.length
+    expect(JSON.parse(request.body)).toStrictEqual(openAiChatBody(PROVIDER, [{
+      role: 'user',
+      content: [{ type: 'text', text: notes.slice(0, imageAt) }, imagePart(SHOT_PNG), { type: 'text', text: notes.slice(imageAt) }],
+    }]))
+    await sendChatReply(request.reply, 'the film')
+    const { block } = await compactedSection()
+    await waitForThread(browser, [{ role: 'agent', text: `${block}\n${replyText('the film')}` }, { role: 'user', text: '' }])
+
+    // The summary chip shows the label of the image in place of its
+    // reference, in the code fence of the newest message.
+    await scrollEditorToTop(browser)
+    await pressToolChip(browser, 1)
+    await waitForValue(browser, 'summary panel', async () => (await chipNotes('summary')) !== null, true)
+    expect(await chipNotes('summary')).toContain('```\nUse [image @a] for the film.\n```')
   })
 
   // A middle message of the user holds an instruction and a screenshot,
