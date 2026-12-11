@@ -84,13 +84,11 @@ export function compactionScope(sections: readonly Section[], replySectionId: st
   const messagesEnd = reply ?? sections.length
   const end = reply === null ? sections.length : reply + 1
   const carriedEnd = compactionMessageEnd(sections)
-  const isMessage = (section: Section, index: number) => index < messagesEnd
-    && section.role === 'user'
-    && !sectionIsEmpty(section)
-    && !(index < carriedEnd && isCarriedUserAssets(sectionPlainText(section)))
   for (let index = messagesEnd - 1; index >= 0; index--) {
-    if (!isMessage(sections[index], index)) continue
-    const text = sectionPlainText(sections[index])
+    const section = sections[index]
+    if (section.role !== 'user' || sectionIsEmpty(section)) continue
+    const text = sectionPlainText(section)
+    if (index < carriedEnd && isCarriedUserAssets(text)) continue
     return {
       reply,
       end,
@@ -101,14 +99,19 @@ export function compactionScope(sections: readonly Section[], replySectionId: st
   // With no user section before the reply, carry forward the last message
   // pair of the compaction block before (if any).
   const block = sections.length > 0 ? sectionCompactionBlock(sections[0]) : null
-  const lastPart = block === null ? null : notesMessages(block.notes).at(-1) ?? null
+  const lastPart = block === null ? undefined : notesMessages(block.notes).at(-1)
+  if (block === null || lastPart === undefined) return { reply, end, final: null, finalReply: null }
   return {
     reply,
     end,
-    final: lastPart === null
-      ? null
-      : { section: 0, text: lastPart.text, from: block!.notesFrom + lastPart.from, to: block!.notesFrom + lastPart.to, rule: blockLinkedRule(block!) },
-    finalReply: lastPart === null || block === null ? null : notesFinalReply(block.notes),
+    final: {
+      section: 0,
+      text: lastPart.text,
+      from: block.notesFrom + lastPart.from,
+      to: block.notesFrom + lastPart.to,
+      rule: blockLinkedRule(block),
+    },
+    finalReply: notesFinalReply(block.notes),
   }
 }
 // The text of the reply right before the user section `index`
