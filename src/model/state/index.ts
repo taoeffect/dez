@@ -57,7 +57,7 @@ import { cloneJsonObject } from '../../utils/json'
 import { estimatedRequestTokens } from '../streams/contextEstimate'
 import { imageOptionsOf, sectionsToStreamMessages } from '../streams/messages'
 import { BUILT_IN_SYSTEM_PROMPT, buildSystemPrompt, systemPromptProblem, systemPromptTemplate } from '../systemPrompt'
-import { hasJobResult, NO_ENDED_JOBS, type EndedJobCounts, type EndedJobOutcome, type JobRows, type JobTimes } from '../tools/jobs'
+import { ENDED_JOB_FIELDS, hasJobResult, JOB_OUTCOMES, NO_ENDED_JOBS, type EndedJobCounts, type JobRows, type JobTimes } from '../tools/jobs'
 import { TOOL_DEFINITIONS } from '../tools/registry'
 import type { StreamedToolCall } from '../tools/types'
 import {
@@ -576,13 +576,6 @@ interface OpenJobsChange {
   mediaReply?: StoredMediaReply | null
   holdUntilSaved?: boolean
 }
-
-// The field of `ConversationJobs` that keeps the count of each outcome.
-const ENDED_JOB_FIELDS: ReadonlyArray<[EndedJobOutcome, 'doneJobs' | 'failedJobs' | 'cancelledJobs']> = [
-  ['done', 'doneJobs'],
-  ['failed', 'failedJobs'],
-  ['cancelled', 'cancelledJobs'],
-]
 
 // Whether `change` gives the record `current` a job that it did not have: a
 // job of a tool, or the provider's job of a media reply.
@@ -1373,7 +1366,8 @@ export default sbp('sbp/selectors/register', {
       else delete next.jobs
       const ended = change.jobs.length > 0 ? change.ended ?? NO_ENDED_JOBS : NO_ENDED_JOBS
       // A count that stays keeps its place, so that the bytes stay too.
-      for (const [outcome, field] of ENDED_JOB_FIELDS) {
+      for (const outcome of JOB_OUTCOMES) {
+        const field = ENDED_JOB_FIELDS[outcome]
         if (ended[outcome] > 0) next[field] = ended[outcome]
         else delete next[field]
       }

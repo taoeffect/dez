@@ -22,7 +22,7 @@ import { JOBS_PANEL_SIZE_DEFAULT, clampJobsPanelSize, type JobsPanelSize } from 
 import { currentShortcutPlatform, parseShortcutOverrides } from '../shortcuts'
 import { normalizeOutputs } from '../modelOutputs'
 import { MEDIA_KINDS, type MediaKind } from '../providers/types'
-import { MAX_OPEN_JOBS } from '../tools/jobs'
+import { ENDED_JOB_FIELDS, MAX_OPEN_JOBS, type EndedJobField } from '../tools/jobs'
 import { cloneJsonObject, isJsonObject, type JsonObject } from '../../utils/json'
 
 const themeSchema = z.enum(['light', 'dark', 'system'])
@@ -133,12 +133,11 @@ const storedJobSchema = z.object({
 // only itself, as the fields of a job do; the jobs tag then counts from the
 // records. An older Dez wrote only `doneJobs`, which counted the failed jobs
 // too: they read as done.
-const ENDED_JOB_FIELDS = ['doneJobs', 'failedJobs', 'cancelledJobs'] as const
 const endedJobsSchema = z.number().int().positive().optional().catch(undefined)
 
-function endedJobFields(record: Record<string, unknown>): Pick<ConversationJobs, typeof ENDED_JOB_FIELDS[number]> {
-  const fields: Pick<ConversationJobs, typeof ENDED_JOB_FIELDS[number]> = {}
-  for (const field of ENDED_JOB_FIELDS) {
+function endedJobFields(record: Record<string, unknown>): Pick<ConversationJobs, EndedJobField> {
+  const fields: Pick<ConversationJobs, EndedJobField> = {}
+  for (const field of Object.values(ENDED_JOB_FIELDS)) {
     const count = endedJobsSchema.parse(record[field])
     if (count !== undefined) fields[field] = count
   }

@@ -61,6 +61,7 @@ import {
   type SettingsSnapshot,
 } from '../model/state'
 import { buildSystemPrompt, systemPromptTemplate } from '../model/systemPrompt'
+import { ENDED_JOB_FIELDS, JOB_OUTCOMES, type EndedJobCounts } from '../model/tools/jobs'
 import { TOOL_DEFINITIONS } from '../model/tools/registry'
 import { ToolError, type ToolDefinition, type ToolRunResult } from '../model/tools/types'
 import {
@@ -1537,9 +1538,9 @@ function pickedUpJobsText(count: number, resumed: number): string {
 // result again (`resumeModelInvocation`), and any other job ends as failed
 // (`TabJobs.restore`). A toast of the tab tells the user, as a warning when
 // no job goes on.
-function restoreTabJobs(tab: Tab, records: readonly StoredJob[], { doneJobs = 0, failedJobs = 0, cancelledJobs = 0 }: ConversationJobs): void {
+function restoreTabJobs(tab: Tab, records: readonly StoredJob[], record: ConversationJobs): void {
   const tabJobs = newTabJobs(tab.id)
-  const ended = { done: doneJobs, failed: failedJobs, cancelled: cancelledJobs }
+  const ended = Object.fromEntries(JOB_OUTCOMES.map((outcome) => [outcome, record[ENDED_JOB_FIELDS[outcome]] ?? 0])) as EndedJobCounts
   const resumed = tabJobs.restore(records, ({ providerJob, timeoutMs }) => resumeModelInvocation(providerJob, timeoutMs), ended)
   heldJobsByTab.set(tab.id, tabJobs)
   const lost = resumed === 0

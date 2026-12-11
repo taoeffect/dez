@@ -8,6 +8,7 @@ import { moneyLimitText, type TabMoney } from '../chat/moneyLimit'
 import { tagEscape } from '../chat/tagEscape'
 import type { ToolBlockData } from '../chat/toolBlocks'
 import type { ModelRef } from '../chat/types'
+import type { ConversationJobs } from '../persistence/types'
 import type { ParameterValues } from '../providers/modelParameters'
 import { usdText } from '../providers/modelPrices'
 import { argumentWords } from './arguments'
@@ -50,13 +51,23 @@ export function hasJobResult(status: JobStatus): status is JobResultStatus {
   return (JOB_RESULT_STATUSES as readonly JobStatus[]).includes(status)
 }
 
+/** The outcomes of an ended job, in the order of the jobs tag. */
+export const JOB_OUTCOMES = ['done', 'failed', 'cancelled'] as const
+
 /** What an ended job came to, as the jobs tag of the bottom bar counts and
  *  shows it: `done` (finished), `failed` (failed or timed out), or
  *  `cancelled` (a cancel or a stop ended it first, so it has no result). */
-export type EndedJobOutcome = 'done' | 'failed' | 'cancelled'
+export type EndedJobOutcome = typeof JOB_OUTCOMES[number]
 
-/** The outcomes in the order of the jobs tag. */
-export const JOB_OUTCOMES: readonly EndedJobOutcome[] = ['done', 'failed', 'cancelled']
+/** The field of `ConversationJobs` (app_state.json) that keeps the count
+ *  of the ended jobs of each outcome. */
+export const ENDED_JOB_FIELDS = {
+  done: 'doneJobs',
+  failed: 'failedJobs',
+  cancelled: 'cancelledJobs',
+} as const satisfies Record<EndedJobOutcome, keyof ConversationJobs>
+
+export type EndedJobField = typeof ENDED_JOB_FIELDS[EndedJobOutcome]
 
 const OUTCOME_OF_STATUS: Readonly<Record<Exclude<JobStatus, 'running'>, EndedJobOutcome>> = {
   finished: 'done',
