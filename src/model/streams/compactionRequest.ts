@@ -181,7 +181,7 @@ export function compactionInstruction({ assetTable, apps, jobs, cost, tools }: C
     ? '- Relevant user rules and directives: all past user rules, preferences, corrections, and rejections that still apply. Keep short rules inline. If a long set of rules or a spec is saved in a /work/ file, name the file path and direct the next turn to read it (give headings, keywords, or line numbers if known).'
     : '- Relevant user rules and directives: all past user rules, preferences, corrections, and rejections that still apply.'
   const quotesItem = tools
-    ? `- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy) if it is not already saved in a /work/ file. If it is saved in a /work/ file, reference the file instead. If a large text was not saved to a file yet and future compactions will still need it, keep it or point to it and note to save it to /work/ once work resumes.${QUOTE_FORM}`
+    ? `- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy) if it is not already saved in a /work/ file. If it is saved in a /work/ file, reference the file instead. If a large text was not saved to a file yet and later work will still need it, keep it, or give the words to search for in ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/, and note to save it to /work/ once work resumes.${QUOTE_FORM}`
     : `- Verbatim quotes worth preserving: exact user text still needed for upcoming tasks (such as lyrics, scripts, or exact copy).${QUOTE_FORM}`
   const pointersItem = tools
     ? `\n- Pointers to earlier work: brief reminders and good search keywords for past decisions, techniques, commands, or failed tries available in ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/.`
@@ -199,7 +199,7 @@ Write what the next turn needs to continue without the earlier messages:
 - Goal: what we are working on.
 ${rulesItem}
 ${quotesItem}${pointersItem}
-- Next steps: concrete steps toward the goal, exact values or settings needed next (names, numbers, prompts, commands), and the job ids of any open jobs it waits for.
+- Next steps: concrete steps toward the goal, exact values or settings needed next (names, numbers, prompts, commands), and the job ids of the open jobs that the work waits for.
 - Rejected or replaced assets: refer to a rejected or replaced asset by what it was, never by its @id (see Assets).
 
 ## Assets
