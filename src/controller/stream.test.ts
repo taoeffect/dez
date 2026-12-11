@@ -4739,10 +4739,12 @@ describe('dez.stream/start compaction', () => {
     ])
     // Only the last message pair stays word for word in the notes: the
     // newest message of the user and the reply right before it.
-    expect(sent[1].map((message) => message.role)).toStrictEqual(['user'])
-    const next = JSON.stringify(sent[1])
+    expect(sent[1]).toStrictEqual([{ role: 'user', content: expect.any(String) }])
+    // The text of the notes, not its JSON: there, the line break before a
+    // kept message is `\n`, and its "n" hides the word from `\b`.
+    const next = (sent[1][0] as { content: string }).content
     for (const kept of [NOTES_REQUIREMENTS, 'An earlier answer.', 'More']) expect(next).toContain(kept)
-    expect(next).not.toContain('"Hi"')
+    expect(next).not.toMatch(/\bHi\b/)
     expect(sectionCompactionBlock(activeTab().sections[0])?.count).toBe(1)
     expect(replyText()).toBe('None.')
     expect(sectionTexts().slice(1)).toStrictEqual([{ role: 'user', text: '' }])

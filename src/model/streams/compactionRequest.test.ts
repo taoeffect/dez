@@ -186,19 +186,21 @@ describe('compactionInstruction', () => {
     expect(instruction({ tools: false })).not.toContain('asset_view')
   })
 
-  // Only a request with the Dez tools can read the history or `/work/` files later.
-  it('tells of the conversation history and /work/ files only in a request that offers the Dez tools', () => {
+  // Only a request with the Dez tools can read the history or a `/work/`
+  // file later, or save a text there. The text of a request with no tools
+  // names `/work/` too: it tells that the model cannot read a file there.
+  it('tells of the conversation history and of the texts saved in /work/ files only in a request that offers the Dez tools', () => {
     const withTools = instruction({ tools: true })
     const withoutTools = instruction({ tools: false })
+    const forTools = ['/work/conversation-history/', 'apps grep', 'apps read', 'saved in a /work/ file', 'save it to /work/', 'Call no tool in this answer']
+    const forNoTools = 'no tools in this conversation'
 
-    expect(withTools).toContain('/work/conversation-history/')
-    expect(withTools).toContain('apps grep')
-    expect(withTools).toContain('apps read')
-    expect(withTools).toContain('Call no tool in this answer')
-    expect(withoutTools).not.toContain('conversation-history')
-    expect(withoutTools).not.toContain('apps grep')
-    expect(withoutTools).toContain('no tools in this conversation')
+    expect(forTools.filter((text) => !withTools.includes(text))).toStrictEqual([])
+    expect(forTools.filter((text) => withoutTools.includes(text))).toStrictEqual([])
+    expect(withoutTools).toContain(forNoTools)
+    expect(withTools).not.toContain(forNoTools)
   })
+
   it('holds no path of a stored file from the asset table', () => {
     const assetTable = [
       'The images and the clips of the conversation (id | kind | facts).',
@@ -212,8 +214,12 @@ describe('compactionInstruction', () => {
     expect(text).toContain('![id=a](image)')
   })
 
-  it('asks for the two headings that readCompactionAnswer reads, in the order of its parts', () => {
-    const headings = instruction().split('\n').filter((line) => line.startsWith('## '))
+  // The items under `## Summary` differ between the two texts.
+  it.each<[string, boolean]>([
+    ['with', true],
+    ['with no', false],
+  ])('asks for the two headings that readCompactionAnswer reads, in the order of its parts, in a request %s Dez tools', (_name, tools) => {
+    const headings = instruction({ tools }).split('\n').filter((line) => line.startsWith('## '))
     const answer = readCompactionAnswer(headings.map((heading, index) => `${heading}\n@a: keep - Part ${index + 1}.`).join('\n'))
 
     expect(headings).toStrictEqual(['## Summary', '## Assets'])

@@ -1490,10 +1490,11 @@ describe('a compacted conversation', () => {
 
     await submit(browser, 'Now the end part.')
     const compaction = await takeRequest(setup, CHAT_PATH)
-    // The form of a line of the old request ("u2: keep|drop") is gone.
     const asked = String(requestMessages(compaction).at(-1)?.content)
     expect(asked.startsWith(INSTRUCTION_START)).toBe(true)
-    expect(asked.split('\n').filter((line) => /^u\d+: /.test(line))).toStrictEqual([])
+    // The instruction lists no message of the user: Dez keeps the newest one
+    // by itself.
+    expect(['Make a short film in three parts.', instruction, 'Now the end part.'].filter((text) => asked.includes(text))).toStrictEqual([])
     sendChatText(compaction.reply, '## Summary\nThe film has three parts.\n\n## Assets\n@b: drop - The user rejected the renders.\n')
 
     // The next request quotes the reply right before the newest message
