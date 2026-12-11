@@ -133,8 +133,9 @@ const HANDLE_MENTION = mentionRegExp(HANDLE_SOURCE)
 // ids that stand for the handles, in the order of the handles. A handle
 // of no asset stays, and goes into `unknown`. A whole handle with no `@`
 // goes into `values`, by its id: the id is no mention, so `withHandles`
-// cannot find it again.
-function withHandleIds(text: string, ids: readonly string[], unknown: Set<string>, values: Map<string, string>): string {
+// cannot find it again. Each other text goes into `plain` as it comes out:
+// a plain `d` of the same call looks the same as the id of `&1`.
+function withHandleIds(text: string, ids: readonly string[], unknown: Set<string>, values: Map<string, string>, plain: Set<string>): string {
   const idOf = (handle: string): string | undefined => {
     const id = ids[Number(handle.slice(1)) - 1]
     if (id === undefined) unknown.add(handle)
@@ -148,10 +149,12 @@ function withHandleIds(text: string, ids: readonly string[], unknown: Set<string
     if (at === '') values.set(id, handle)
     return `${at}${id}`
   }
-  return text.replace(HANDLE_MENTION, (match, before: string, handle: string) => {
+  const mapped = text.replace(HANDLE_MENTION, (match, before: string, handle: string) => {
     const id = idOf(handle)
     return id === undefined ? match : `${before}@${id}`
   })
+  plain.add(mapped)
+  return mapped
 }
 
 // The error of a call that names handles of no asset (`unknown`) of a run
@@ -249,7 +252,8 @@ export interface BridgedToolCall {
  *  that the code gets, which tells the model how to fix its code.
  *  `handleValues` are the ids that the arguments of the call got for a
  *  handle that was a whole value with no `@` (`&1` → `d`), each with its
- *  handle; absent when the call gave none. */
+ *  handle; absent when the call gave none. An id that the call also gave
+ *  as a plain string is not there: no reader can tell the two apart. */
 export type BridgedCallCheck =
   | { ok: true, call: BridgedToolCall, handleValues?: ReadonlyMap<string, string> }
   | { ok: false, error: string }
@@ -310,11 +314,16 @@ export function bridgedToolCall(line: Pick<JsEvalCallLine, 'selector' | 'argumen
   }
   const unknownHandles = new Set<string>()
   const handleValues = new Map<string, string>()
-  const forCall = (text: string) => withHandleIds(forModel(text), handleIds, unknownHandles, handleValues)
+  const plainTexts = new Set<string>()
+  const forCall = (text: string) => withHandleIds(forModel(text), handleIds, unknownHandles, handleValues, plainTexts)
   const values = mapJsonStrings(given, forCall) as Record<string, unknown>
-  const call = (checked: BridgedToolCall): BridgedCallCheck => (unknownHandles.size > 0
-    ? refused(unknownHandlesText(unknownHandles, handleIds.length))
-    : { ok: true, call: checked, ...(handleValues.size > 0 && { handleValues }) })
+  // After every map of the strings of the call: the `parameters` text of
+  // the form of a call of the model is mapped later (`parametersForModel`).
+  const call = (checked: BridgedToolCall): BridgedCallCheck => {
+    if (unknownHandles.size > 0) return refused(unknownHandlesText(unknownHandles, handleIds.length))
+    for (const id of handleValues.keys()) if (plainTexts.has(id)) handleValues.delete(id)
+    return { ok: true, call: checked, ...(handleValues.size > 0 && { handleValues }) }
+  }
 
   if (subcommand === undefined) {
     const parameters: unknown = (given as Record<string, unknown>).parameters

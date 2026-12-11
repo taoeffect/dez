@@ -291,7 +291,10 @@ export class ScriptRunBridge {
   // `arguments` command keeps the strings of the call apart, so there each
   // string that is such an id gets the handle back, as the bridge mapped
   // the strings one by one. Only the ids of this call: a string of another
-  // call can have the letters of an id and no handle (`"key": "d"`).
+  // call can have the letters of an id and no handle (`"key": "d"`). An id
+  // that the call also gave as a plain string is not among them, as no
+  // string tells which of the two was the handle: there the command keeps
+  // the bare id.
   private callJobs(handleValues: ReadonlyMap<string, string> | undefined): ToolJobs {
     const { jobs } = this.tools
     const handles = this.handleById

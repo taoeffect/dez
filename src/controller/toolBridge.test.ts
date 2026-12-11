@@ -278,7 +278,7 @@ describe('ScriptRunBridge', () => {
     expect((await bridge.end()).jobs).toStrictEqual([started[1]])
   })
 
-  it('names a handle that the code gave as a whole value in the arguments of a job, and keeps the letters of its id in a value of a call that gave no such handle', async () => {
+  it('names a handle that the code gave as a whole value in the arguments of a job, and keeps the letters of its id in a value that is no such handle', async () => {
     const { jobs: tabJobs, shown } = jobsWithRows()
     const run = heldWork()
     tabJobs.start('js_eval', run.work, LONG)
@@ -296,13 +296,24 @@ describe('ScriptRunBridge', () => {
     const wholeHandle = { name: 'notes', inputs: '&1' }
     // The id that stands for &1 is b; this `key` is no handle.
     const mention = { name: 'notes', inputs: '@&1', parameters: { key: 'b' } }
+    // A call with both: no string tells which `b` was the handle, so both
+    // show as the id. In both forms of a call.
+    const both = { name: 'notes', inputs: '&1', parameters: { mode: 'b' } }
+    const bothAsIds = { name: 'notes', inputs: 'b', parameters: { mode: 'b' } }
 
     bridge.call(callLine(1, 'dez.tools/image/flip', { image: 'a', direction: 'horizontal' }), write)
     bridge.call(callLine(2, 'dez.tools/apps/invoke', wholeHandle), write)
     bridge.call(callLine(3, 'dez.tools/apps/invoke', mention), write)
-    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    bridge.call(callLine(4, 'dez.tools/apps/invoke', both), write)
+    bridge.call(callLine(5, 'dez.tools/apps', { command: 'invoke', parameters: JSON.stringify(both) }), write)
+    await vi.waitFor(() => expect(answers).toHaveLength(5))
 
-    expect(shown().rows.slice(1).map(({ command }) => command)).toStrictEqual([invokeCommand(wholeHandle), invokeCommand(mention)])
+    expect(shown().rows.slice(1).map(({ command }) => command)).toStrictEqual([
+      invokeCommand(wholeHandle),
+      invokeCommand(mention),
+      invokeCommand(bothAsIds),
+      invokeCommand(bothAsIds),
+    ])
     await bridge.end()
   })
 
