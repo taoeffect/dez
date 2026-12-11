@@ -10,7 +10,7 @@ import type { SettingsSnapshot, TabActivity, TabSummary } from '../model/state'
 import type { ModelCache } from '../model/persistence/types'
 import type { ModelDisplayNames } from '../model/providers/types'
 import type { Shortcut } from '../model/shortcuts'
-import type { JobRows, JobTimes } from '../model/tools/jobs'
+import { NO_ENDED_JOBS, type JobRows, type JobTimes } from '../model/tools/jobs'
 
 /** The cost of the active tab's conversation (undefined before its first
  *  counted request), whether the user changed the text of a reply, and the
@@ -118,7 +118,7 @@ export function useModelState(): ViewModelState {
     activeTabMoneyLimit: computed(() => sbp('dez.model/tabs/moneyLimit', sbp('dez.model/tabs/activeId')) as MoneyLimit | undefined),
     // The rows of the jobs popup of the active tab's conversation
     // (`JobRows`): the jobs tag of the bottom bar, and its popup.
-    activeTabJobs: computed(() => sbp('dez.model/jobRows/get', sbp('dez.model/tabs/activeConversationId')) as JobRows | null ?? { rows: [], earlierDone: 0 }),
+    activeTabJobs: computed(() => sbp('dez.model/jobRows/get', sbp('dez.model/tabs/activeConversationId')) as JobRows | null ?? { rows: [], earlier: NO_ENDED_JOBS }),
     // The times of the jobs of the active tab's conversation, also of the
     // ended ones whose rows are gone: the chips of the calls that started
     // them.

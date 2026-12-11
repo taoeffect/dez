@@ -1,51 +1,125 @@
 import type { ModelDisplayNames } from '../../model/providers/types'
-import { ENDED_JOB_CANCEL_TEXT, RUNNING_JOB_CANCEL_TEXT, type JobResultStatus, type JobRow, type JobRowAsset } from '../../model/tools/jobs'
+import { ENDED_JOB_CANCEL_TEXT, hasJobResult, JOB_OUTCOMES, jobOutcome, RUNNING_JOB_CANCEL_TEXT, type EndedJobCounts, type EndedJobOutcome, type JobRow, type JobRowAsset, type JobStatus } from '../../model/tools/jobs'
 import { countOf, countText } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
 
-/** The texts of the jobs tag of the bottom bar (`JobsButton.vue`), and the
- *  numbers of its progress wheel. */
-export interface JobsTagTexts {
-  /** `3 running`, `2 done · 3 running`, or `5 done`. */
+/** One part of the text of the jobs tag, as in `2 failed`. Its kind is
+ *  also its word. */
+export interface JobsTagPart {
+  kind: EndedJobOutcome | 'running'
+  /** The count alone, as in `2`: the short form of the tag. */
+  count: string
   text: string
+}
+
+/** One part of the progress wheel of the jobs tag: the ended jobs of one
+ *  outcome. */
+export interface JobsWheelSegment {
+  outcome: EndedJobOutcome
+  /** Where the part starts, from 0 to 1, clockwise from 12 o'clock: the
+   *  sum of the parts before it. */
+  start: number
+  /** Its share of all the jobs of the batch, but at least
+   *  `LEAST_WHEEL_PART`. */
+  fraction: number
+}
+
+/** The least share of the wheel that a part fills: about 14°, which shows
+ *  at the 10 px of the wheel. A part of 1 job of 40 jobs would be a line
+ *  of less than 1 px. */
+export const LEAST_WHEEL_PART = 0.04
+
+/** The texts of the jobs tag of the bottom bar (`JobsButton.vue`), and the
+ *  parts of its progress wheel. */
+export interface JobsTagTexts {
+  /** `3 running`, `2 done · 1 failed · 3 running`, or `5 done`: the parts
+   *  joined. */
+  text: string
+  /** In the order done, failed, cancelled, running, with no part of 0
+   *  jobs. */
+  parts: JobsTagPart[]
   tooltip: string
   /** A job runs: the wheel is a ring, with a hole in its center. */
   running: boolean
-  /** The filled part of the wheel, from 0 to 1: the done jobs, of the done
-   *  and the running ones. */
-  doneFraction: number
+  /** In the order done, failed, cancelled, with no part of 0 jobs; the
+   *  rest of the wheel is the running jobs. */
+  segments: JobsWheelSegment[]
 }
 
-/** The jobs tag of a tab with the rows `rows` of its jobs popup, and
- *  `earlierDone` done jobs of an earlier start of Dez, which have no row
- *  (`JobRows`). Each ended job is done: its result waits for a reply, or a
- *  reply got it. */
-export function jobsTagTexts(rows: readonly JobRow[], earlierDone: number): JobsTagTexts {
-  const running = rows.filter((row) => row.status === 'running').length
-  const waiting = rows.filter((row) => row.status !== 'running' && !row.read).length
-  const done = rows.length - running + earlierDone
-  const total = done + running
-  const counts = [done > 0 && `${countText(done)} done`, running > 0 && `${countText(running)} running`].filter(Boolean)
-  const parts = [
+// The parts of the ended jobs `ended`, as in `2 done`, in the order of the
+// tag, with no part of 0 jobs.
+function endedParts(ended: EndedJobCounts): JobsTagPart[] {
+  return JOB_OUTCOMES.filter((outcome) => ended[outcome] > 0).map((outcome) => tagPart(outcome, ended[outcome]))
+}
+
+function tagPart(kind: JobsTagPart['kind'], jobs: number): JobsTagPart {
+  const count = countText(jobs)
+  return { kind, count, text: `${count} ${kind}` }
+}
+
+// The parts of the wheel for the ended jobs `ended` of `total` jobs. A part
+// smaller than `LEAST_WHEEL_PART` gets that share; the largest part, which
+// can be the running jobs (the rest of the wheel), gives up the room.
+function wheelSegments(ended: EndedJobCounts, total: number): JobsWheelSegment[] {
+  const shares = JOB_OUTCOMES.filter((outcome) => ended[outcome] > 0).map((outcome) => ({ outcome, fraction: ended[outcome] / total }))
+  const raise = shares.reduce((sum, { fraction }) => sum + Math.max(0, LEAST_WHEEL_PART - fraction), 0)
+  const runningShare = 1 - shares.reduce((sum, { fraction }) => sum + fraction, 0)
+  // Null when the running jobs are the largest part.
+  const largest = shares.reduce<typeof shares[number] | null>((most, share) => share.fraction > (most?.fraction ?? runningShare) ? share : most, null)
+  let start = 0
+  return shares.map((share) => {
+    const fraction = share === largest ? share.fraction - raise : Math.max(share.fraction, LEAST_WHEEL_PART)
+    const segment = { outcome: share.outcome, start, fraction }
+    start += fraction
+    return segment
+  })
+}
+
+/** The jobs tag of a tab with the rows `rows` of its jobs popup, and the
+ *  `earlier` ended jobs of an earlier start of Dez, which have no row
+ *  (`JobRows`). Each ended job counts by its outcome (`jobOutcome`); a job
+ *  is open while it runs, or while its result waits for a reply. */
+export function jobsTagTexts(rows: readonly JobRow[], earlier: EndedJobCounts): JobsTagTexts {
+  const ended: Record<EndedJobOutcome, number> = { ...earlier }
+  let running = 0
+  let waiting = 0
+  for (const row of rows) {
+    if (row.status === 'running') {
+      running++
+      continue
+    }
+    ended[jobOutcome(row.status)]++
+    if (hasJobResult(row.status) && !row.read) waiting++
+  }
+  const total = JOB_OUTCOMES.reduce((sum, outcome) => sum + ended[outcome], running)
+  const parts = [...endedParts(ended), ...(running > 0 ? [tagPart('running', running)] : [])]
+  const others = endedParts({ ...ended, done: 0 }).map(({ text }) => `, ${text}`).join('')
+  const openParts = [
     running > 0 && `${running} running`,
     waiting > 0 && `${waiting} waiting for a reply`,
   ].filter(Boolean)
-  const open = parts.length > 0
-    ? `Open jobs of this tab: ${parts.join(', ')}.\nClick to see them, or to cancel them.`
+  const open = openParts.length > 0
+    ? `Open jobs of this tab: ${openParts.join(', ')}.\nClick to see them, or to cancel them.`
     : 'No job is open: a reply got each result.\nClick to see the jobs.'
   return {
-    text: counts.join(' · '),
-    tooltip: `${countText(done)} of ${countOf(total, 'job')} done.\n${open}`,
+    text: parts.map(({ text }) => text).join(' · '),
+    parts,
+    tooltip: `${countText(ended.done)} of ${countOf(total, 'job')} done${others}.\n${open}`,
     running: running > 0,
-    doneFraction: done / total,
+    segments: wheelSegments(ended, total),
   }
 }
 
-/** The line under the rows for the done jobs of an earlier start of Dez,
- *  which have no row; null for none. */
-export function earlierDoneText(earlierDone: number): string | null {
-  return earlierDone > 0 ? `${countOf(earlierDone, 'other job')} ended before Dez started.` : null
+/** The line under the rows for the ended jobs of an earlier start of Dez,
+ *  which have no row, with their outcomes unless all are done; null for
+ *  none. */
+export function earlierJobsText(earlier: EndedJobCounts): string | null {
+  const total = JOB_OUTCOMES.reduce((sum, outcome) => sum + earlier[outcome], 0)
+  if (total === 0) return null
+  const ended = `${countOf(total, 'other job')} ended before Dez started`
+  if (earlier.done === total) return `${ended}.`
+  return `${ended}: ${endedParts(earlier).map(({ text }) => text).join(', ')}.`
 }
 
 /** What a chip of a row shows of one asset of its job. */
@@ -69,33 +143,41 @@ export interface JobRowTexts {
   model: { name: string, tooltip: string } | null
   /** How the call begins (`JobRow.label`); blank for none. */
   label: string
-  state: 'running' | JobResultStatus
+  state: JobStatus
   /** A reply got the result: the row is quiet, and has no cancel. */
   read: boolean
   status: string
   statusTooltip: string
-  /** Failed or timed out: the status has the error look. */
-  error: boolean
+  /** The outcome of an ended job, which gives the status its look. */
+  outcome: EndedJobOutcome | 'running'
   /** The time since the start of a job that runs, which the popup counts
    *  on, or the time that an ended job ran. */
   time: string
   timeTooltip: string
   assets: JobChipTexts[]
-  /** Null for a row with no cancel (`read`). */
+  /** Null for a row with no cancel: a read row, or a job that a cancel or
+   *  a stop ended. */
   cancel: { label: string, tooltip: string } | null
   /** Null for a job with no request to show (`JobRow.request`). */
   details: { label: string, tooltip: string } | null
 }
 
-const ENDED_STATUS_WORDS: Readonly<Record<JobResultStatus, string>> = {
+const ENDED_STATUS_WORDS: Readonly<Record<Exclude<JobStatus, 'running'>, string>> = {
   finished: 'Finished',
   failed: 'Failed',
   'timed out': 'Timed out',
+  cancelled: 'Cancelled',
+  stopped: 'Stopped',
 }
 
 const WAITING_TOOLTIP = 'The job ended. A reply of this tab gets its result: the reply that runs now, or the next one.'
 const RUNNING_TOOLTIP = 'The job runs in the background. A reply of this tab gets its result when it ends.'
 const READ_TOOLTIP = 'The job ended, and a reply of this tab got its result. The list keeps the job until the reply ends; after a stop, while a job is still open.'
+// The status tooltips of the jobs that ended with no result.
+const NO_RESULT_TOOLTIPS: Readonly<Record<'cancelled' | 'stopped', string>> = {
+  cancelled: 'A cancel ended the job, or took its result. No reply gets a result of it.',
+  stopped: 'Dez stopped the job, as the run of the code that started it ended. No reply gets a result of it.',
+}
 
 /** The words of each kind of asset at the start of a chip tooltip, as in
  *  "An image that the job made". */
@@ -111,17 +193,22 @@ function chipTexts(asset: JobRowAsset): JobChipTexts {
   return { asset, kind, text: kind, tooltip: `${KIND_WORDS[kind]} that the job made. The reply does not hold it yet. Point to it to see it.` }
 }
 
+// The status of `row`, and its tooltip.
+function rowStatus(row: JobRow): { status: string, statusTooltip: string } {
+  if (row.status === 'running') return { status: 'Running', statusTooltip: RUNNING_TOOLTIP }
+  if (!hasJobResult(row.status)) return { status: ENDED_STATUS_WORDS[row.status], statusTooltip: NO_RESULT_TOOLTIPS[row.status] }
+  return {
+    status: `${ENDED_STATUS_WORDS[row.status]} · ${row.read ? 'a reply got its result' : 'waits for a reply'}`,
+    statusTooltip: row.read ? READ_TOOLTIP : WAITING_TOOLTIP,
+  }
+}
+
 /** The row of `row` at the time `nowMs`, with the model names `names`. */
 export function jobRowTexts(row: JobRow, nowMs: number, names: ModelDisplayNames): JobRowTexts {
   const facts = row.model ? modelFacts(row.model, names) : null
   const title = `Job ${row.number}`
   const running = row.status === 'running'
-  let status = 'Running'
-  let statusTooltip = RUNNING_TOOLTIP
-  if (row.status !== 'running') {
-    status = `${ENDED_STATUS_WORDS[row.status]} · ${row.read ? 'a reply got its result' : 'waits for a reply'}`
-    statusTooltip = row.read ? READ_TOOLTIP : WAITING_TOOLTIP
-  }
+  const open = running || (hasJobResult(row.status) && !row.read)
   return {
     id: row.id,
     title,
@@ -130,13 +217,12 @@ export function jobRowTexts(row: JobRow, nowMs: number, names: ModelDisplayNames
     label: row.label,
     state: row.status,
     read: row.read,
-    status,
-    statusTooltip,
-    error: row.status === 'failed' || row.status === 'timed out',
+    ...rowStatus(row),
+    outcome: row.status === 'running' ? 'running' : jobOutcome(row.status),
     time: row.endedAt === null ? liveDuration(nowMs - row.startedAt) : shortDuration(row.endedAt - row.startedAt),
     timeTooltip: row.endedAt === null ? `Running for ${longLiveDuration(nowMs - row.startedAt)}` : `Ran for ${longDuration(row.endedAt - row.startedAt)}`,
     assets: row.assets.map(chipTexts),
-    cancel: !row.read
+    cancel: open
       ? { label: `Cancel ${title.toLowerCase()}`, tooltip: `Cancel ${title.toLowerCase()}. ${running ? RUNNING_JOB_CANCEL_TEXT : ENDED_JOB_CANCEL_TEXT}` }
       : null,
     details: row.request

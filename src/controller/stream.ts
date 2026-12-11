@@ -236,8 +236,8 @@ const heldJobsByTab = new Map<string, TabJobs>()
 // conversation has (`conversationJobStartIds`).
 function newTabJobs(tabId: string): TabJobs {
   const conversationId = (sbp('dez.model/tab', tabId) as Tab | null)?.conversationId
-  return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs, doneJobs, wroteAssets) => {
-    if (conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs, doneJobs, holdUntilSaved: wroteAssets })
+  return new TabJobs((usd) => countRequestCost(tabId, usd), (jobs, ended, wroteAssets) => {
+    if (conversationId !== undefined) sbp('dez.model/openJobs/set', conversationId, { jobs, ended, holdUntilSaved: wroteAssets })
   }, (rows) => {
     if (conversationId !== undefined) sbp('dez.model/jobRows/set', conversationId, rows)
   }, () => conversationJobStartIds((sbp('dez.model/tab', tabId) as Tab | null)?.sections ?? []))
@@ -1530,16 +1530,17 @@ function pickedUpJobsText(count: number, resumed: number): string {
   return `${ran} ${goOn} Send a message to get ${count === 1 ? 'its result' : 'the results'}.`
 }
 
-// The open jobs of `tab` when Dez quit (`records`, with the stored done
-// count of the jobs tag, `doneJobs`), as jobs that the tab holds, as the
-// jobs of a cut reply: the next chat reply of the tab takes them
-// (`takeJobs`). A job of a provider asks the provider for its result again
-// (`resumeModelInvocation`), and any other job ends as failed
+// The open jobs of `tab` when Dez quit (`records`, with the stored counts
+// of the ended jobs of the jobs tag, which `record` holds), as jobs that
+// the tab holds, as the jobs of a cut reply: the next chat reply of the tab
+// takes them (`takeJobs`). A job of a provider asks the provider for its
+// result again (`resumeModelInvocation`), and any other job ends as failed
 // (`TabJobs.restore`). A toast of the tab tells the user, as a warning when
 // no job goes on.
-function restoreTabJobs(tab: Tab, records: readonly StoredJob[], doneJobs: number | undefined): void {
+function restoreTabJobs(tab: Tab, records: readonly StoredJob[], { doneJobs = 0, failedJobs = 0, cancelledJobs = 0 }: ConversationJobs): void {
   const tabJobs = newTabJobs(tab.id)
-  const resumed = tabJobs.restore(records, ({ providerJob, timeoutMs }) => resumeModelInvocation(providerJob, timeoutMs), doneJobs)
+  const ended = { done: doneJobs, failed: failedJobs, cancelled: cancelledJobs }
+  const resumed = tabJobs.restore(records, ({ providerJob, timeoutMs }) => resumeModelInvocation(providerJob, timeoutMs), ended)
   heldJobsByTab.set(tab.id, tabJobs)
   const lost = resumed === 0
   sbp('dez.ui/toast', 'app-global', {
@@ -1716,7 +1717,7 @@ export default sbp('sbp/selectors/register', {
       if (restored.has(tab.conversationId)) continue
       restored.add(tab.conversationId)
       const record = sbp('dez.model/openJobs/get', tab.conversationId) as ConversationJobs | null
-      if (record?.jobs) restoreTabJobs(tab, record.jobs, record.doneJobs)
+      if (record?.jobs) restoreTabJobs(tab, record.jobs, record)
       if (record?.mediaReply) resumeMediaReply(tab, record.mediaReply)
     }
   },

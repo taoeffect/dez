@@ -298,16 +298,20 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               clips, speech, transcriptions) at one time, from all tabs together, unless the
               settings of a custom provider set another number: the others wait for their turn. A
               stop does not end the jobs of a reply: the next reply of the tab can wait for them and
-              get their results. While a tab has jobs, the bottom bar shows how many jobs are done
-              and how many still run, for example <code>3 done · 2 running</code>, with a wheel that
-              fills as the jobs end. The wheel has a hole in its center while a job runs. An open job
-              runs, or it ended and its result waits for a reply of the tab. A job whose images or
-              clips are already in the reply is not open. Click the label to see the jobs of the
-              reply: the tool and the model of each one, how its call begins, its status, and its
-              time. A job that ended stays in the list and in the done count until the reply ends,
-              also after a reply got its result; a stop hands the list on to the next reply only
-              while a job of it is open. A
-              cancelled job leaves the list, and does not count. The images and clips of a job show
+              get their results. While a tab has jobs, the bottom bar shows how many jobs are done,
+              failed, cancelled, and still running, for example
+              <code>3 done · 1 failed · 2 running</code>: the failed jobs show in red, and the
+              cancelled jobs in gray. When the bar is too narrow for the words, it shows only the
+              counts, each after a dot of its color (a ring for the running jobs); rest the pointer
+              on it to read the words. A wheel fills as the jobs end, with a part in the color of
+              each outcome. The wheel has a hole in its center while a job runs. An open job runs,
+              or it ended and its result waits for a reply of the tab. A job whose images or clips
+              are already in the reply is not open. Click the label to see the jobs of the reply:
+              the tool and the model of each one, how its call begins, its status, and its time. A
+              job that ended stays in the list and in its count until the reply ends, also after a
+              reply got its result; a stop hands the list on to the next reply only while a job of
+              it is open. A cancelled job stays in the list too, as cancelled, with no result. The
+              images and clips of a job show
               as chips: rest the pointer on a chip to see the image or play the clip. A chip shows
               the <code>@</code> name of its asset when the reply holds the asset. For a request to
               a model, the details button shows its prompt and its parameters. Drag the top edge,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import sbp from "@sbp/sbp";
 import { useKeyboardShortcuts } from "../composables/useKeyboardShortcuts";
 import { useModelState } from "../modelState";
@@ -33,13 +33,39 @@ function refuseFileDrag(event: DragEvent) {
   if (event.type === "dragover") event.dataTransfer.dropEffect = "none";
 }
 
+// How many pixels the right end of the bottom bar (the jobs tag, Submit,
+// the incognito mask, and Help) can still grow before the bar is too
+// narrow for its content, as the column of the usage label goes down to
+// nothing first (`.bottom-bar`); below 0 when the bar is too narrow
+// already. The jobs tag takes its short form by it (JobsButton.vue).
+const barEl = ref<HTMLElement | null>(null);
+const barEndEl = ref<HTMLElement | null>(null);
+const barRoom = ref(Infinity);
+
+function measureBarRoom() {
+  const bar = barEl.value;
+  const start = bar?.firstElementChild;
+  if (!bar || !start || !barEndEl.value) return;
+  const style = getComputedStyle(bar);
+  const inside = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  barRoom.value = inside - 2 * parseFloat(style.columnGap) - start.getBoundingClientRect().width - barEndEl.value.getBoundingClientRect().width;
+}
+
+// The bar, the model picker at its start, and its end.
+const barObserver = new ResizeObserver(measureBarRoom);
+
 onMounted(() => {
   window.addEventListener("dragover", refuseFileDrag);
   window.addEventListener("drop", refuseFileDrag);
+  const start = barEl.value?.firstElementChild;
+  if (barEl.value && start && barEndEl.value) {
+    for (const element of [barEl.value, start, barEndEl.value]) barObserver.observe(element);
+  }
 });
 onUnmounted(() => {
   window.removeEventListener("dragover", refuseFileDrag);
   window.removeEventListener("drop", refuseFileDrag);
+  barObserver.disconnect();
 });
 </script>
 
@@ -74,11 +100,11 @@ onUnmounted(() => {
     <main class="main-content">
       <ThreadEditor />
     </main>
-    <footer class="bottom-bar">
+    <footer ref="barEl" class="bottom-bar">
       <ModelSelector />
       <UsageLabel />
-      <div class="bottom-bar-end">
-        <JobsButton />
+      <div ref="barEndEl" class="bottom-bar-end">
+        <JobsButton :bar-room="barRoom" />
         <SubmitButton />
         <IncognitoButton v-if="settings.incognitoOption" />
         <!-- `mousedown.prevent` keeps the focus and the caret where they are. -->
@@ -178,7 +204,8 @@ onUnmounted(() => {
    column is never narrower than its content, so a long model name does not
    wrap: it pushes the label to the right. Only the column of the label can
    get narrower than its content (`minmax(0, auto)`): in a bar with too
-   little room the label hides its parts, and Submit stays in view. */
+   little room the label hides its parts, then the jobs tag takes its short
+   form (`barRoom`), and Submit stays in view. */
 .bottom-bar {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);

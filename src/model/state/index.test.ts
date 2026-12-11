@@ -30,7 +30,7 @@ import { appendThinkingToTabSection, appendTokenToTabSection, finalizeStreamSect
 import { BUILT_IN_SYSTEM_PROMPT } from '../systemPrompt'
 import { modelFamily } from '../providers/modelFamilies'
 import { TOOL_DEFINITIONS } from '../tools/registry'
-import type { JobRow, JobRows, JobTimes } from '../tools/jobs'
+import { NO_ENDED_JOBS, type EndedJobCounts, type JobRow, type JobRows, type JobTimes } from '../tools/jobs'
 
 // Conversation ids that the stub disk load below was asked for. Reset in
 // beforeEach.
@@ -627,7 +627,7 @@ describe('the open jobs of a conversation', () => {
     providerJob: { providerId: 'venice', modelId: 'film', kind: 'video', jobId: 'q-1', resume: { queue_id: 'q-1' } },
   }
   const get = (conversationId: string) => sbp('dez.model/openJobs/get', conversationId) as ConversationJobs | null
-  const set = (conversationId: string, change: { jobs?: StoredJob[], doneJobs?: number, mediaReply?: StoredMediaReply | null }) => sbp('dez.model/openJobs/set', conversationId, change)
+  const set = (conversationId: string, change: { jobs?: StoredJob[], ended?: EndedJobCounts, mediaReply?: StoredMediaReply | null }) => sbp('dez.model/openJobs/set', conversationId, change)
 
   it('sets each part on its own, deletes the record with its last part, and saves only a change', async () => {
     set('c', { jobs: [job] })
@@ -646,17 +646,28 @@ describe('the open jobs of a conversation', () => {
     await vi.waitFor(() => expect(savedAppStates.at(-1)?.openJobs).toStrictEqual({}))
   })
 
-  it('keeps the done count with the jobs, leaves it out at 0, and deletes it with the jobs', () => {
-    set('c', { jobs: [job], doneJobs: 2 })
-    expect(get('c')).toStrictEqual({ jobs: [job], doneJobs: 2 })
-    set('c', { jobs: [job], doneJobs: 0 })
+  it('keeps the counts of the ended jobs with the jobs, leaves out each at 0, and deletes them with the jobs', () => {
+    set('c', { jobs: [job], ended: { done: 2, failed: 1, cancelled: 3 } })
+    expect(get('c')).toStrictEqual({ jobs: [job], doneJobs: 2, failedJobs: 1, cancelledJobs: 3 })
+    set('c', { jobs: [job], ended: { done: 0, failed: 1, cancelled: 0 } })
+    expect(get('c')).toStrictEqual({ jobs: [job], failedJobs: 1 })
+    set('c', { jobs: [job], ended: NO_ENDED_JOBS })
     expect(get('c')).toStrictEqual({ jobs: [job] })
 
-    set('c', { jobs: [job], doneJobs: 3 })
+    set('c', { jobs: [job], ended: { done: 3, failed: 0, cancelled: 1 } })
     set('c', { mediaReply })
-    expect(get('c')).toStrictEqual({ jobs: [job], doneJobs: 3, mediaReply })
-    set('c', { jobs: [], doneJobs: 3 })
+    expect(get('c')).toStrictEqual({ jobs: [job], doneJobs: 3, cancelledJobs: 1, mediaReply })
+    set('c', { jobs: [], ended: { done: 3, failed: 0, cancelled: 1 } })
     expect(get('c')).toStrictEqual({ mediaReply })
+  })
+
+  // A job that reports its state often sets the same counts again.
+  it('saves no change when the counts of the ended jobs stay', async () => {
+    set('c', { jobs: [job], ended: { done: 1, failed: 1, cancelled: 1 } })
+    await vi.waitFor(() => expect(savedAppStates.at(-1)?.openJobs).toStrictEqual({ c: { jobs: [job], doneJobs: 1, failedJobs: 1, cancelledJobs: 1 } }))
+    const saves = savedAppStates.length
+    set('c', { jobs: [{ ...job }], ended: { done: 1, failed: 1, cancelled: 1 } })
+    expect(savedAppStates).toHaveLength(saves)
   })
 
   it('gives a copy that the caller can change', () => {
@@ -752,21 +763,21 @@ describe('the rows of the jobs popup of a conversation', () => {
   const get = (conversationId: string) => sbp('dez.model/jobRows/get', conversationId) as JobRows | null
   const set = (conversationId: string, rows: JobRows) => sbp('dez.model/jobRows/set', conversationId, rows)
 
-  it('sets the rows, gives a copy, and deletes the entry with no row and no earlier done job', () => {
-    set('c', { rows: [row], earlierDone: 0 })
+  it('sets the rows, gives a copy, and deletes the entry with no row and no earlier ended job', () => {
+    set('c', { rows: [row], earlier: NO_ENDED_JOBS })
     get('c')?.rows.push({ ...row, id: 'j-other' })
-    expect(get('c')).toStrictEqual({ rows: [row], earlierDone: 0 })
+    expect(get('c')).toStrictEqual({ rows: [row], earlier: NO_ENDED_JOBS })
 
-    set('c', { rows: [], earlierDone: 2 })
-    expect(get('c')).toStrictEqual({ rows: [], earlierDone: 2 })
-    set('c', { rows: [], earlierDone: 0 })
+    set('c', { rows: [], earlier: { done: 0, failed: 0, cancelled: 2 } })
+    expect(get('c')).toStrictEqual({ rows: [], earlier: { done: 0, failed: 0, cancelled: 2 } })
+    set('c', { rows: [], earlier: NO_ENDED_JOBS })
     expect(get('c')).toBeNull()
   })
 
   // A row holds the local path of an asset.
   it('keeps the rows in memory only: no app state holds them', async () => {
     const tab = tabWithText('typed')
-    set(tab.conversationId, { rows: [row], earlierDone: 1 })
+    set(tab.conversationId, { rows: [row], earlier: { done: 1, failed: 0, cancelled: 0 } })
     await sbp('dez.model/appState/save')
     expect(JSON.stringify(savedAppStates.at(-1))).not.toContain(row.id)
 
@@ -776,15 +787,17 @@ describe('the rows of the jobs popup of a conversation', () => {
   })
 
   // The chip of a call keeps the time and the status of its job after the
-  // batch of the jobs popup ends; a job that left the rows while it ran
-  // (a cancel) has no time to keep.
-  it('keeps the times of the ended jobs after their rows go, and gives the times of the rows', () => {
+  // batch of the jobs popup ends; a job that a cancel or a stop ended has
+  // no status for a chip (`JobTimes`).
+  it('keeps the times of the ended jobs after their rows go, and gives the times of the rows, with none of a cancelled or a stopped job', () => {
     const times = (conversationId: string) => [...(sbp('dez.model/jobTimes/get', conversationId) as Map<string, JobTimes>)]
     const running: JobRow = { ...row, id: 'j-runs', endedAt: null, status: 'running', assets: [] }
-    set('c', { rows: [{ ...row, status: 'failed' }, running], earlierDone: 0 })
+    const cancelled: JobRow = { ...row, id: 'j-cncl', status: 'cancelled', read: false, assets: [] }
+    const stopped: JobRow = { ...row, id: 'j-stop', status: 'stopped', read: false, assets: [] }
+    set('c', { rows: [{ ...row, status: 'failed' }, cancelled, running, stopped], earlier: NO_ENDED_JOBS })
     expect(times('c')).toStrictEqual([['j-abcd', { startedAt: 1000, endedAt: 2000, status: 'failed' }], ['j-runs', { startedAt: 1000, endedAt: null, status: 'running' }]])
 
-    set('c', { rows: [], earlierDone: 0 })
+    set('c', { rows: [], earlier: NO_ENDED_JOBS })
     expect(times('c')).toStrictEqual([['j-abcd', { startedAt: 1000, endedAt: 2000, status: 'failed' }]])
     expect(times('other')).toStrictEqual([])
   })

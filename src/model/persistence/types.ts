@@ -199,14 +199,16 @@ export interface StoredMediaReply {
 }
 
 /** What runs for one conversation and can go on after a restart of Dez:
- *  its open jobs, and the job of its media reply. `doneJobs`: the jobs of
- *  the batch of the jobs tag that ended with a result, and whose results a
- *  reader took, so `jobs` holds them no more (`TabJobs`,
- *  controller/jobs.ts); the ended jobs of `jobs` are the other done jobs.
- *  Present only with `jobs`, and only above 0. */
+ *  its open jobs, and the job of its media reply. `doneJobs`, `failedJobs`,
+ *  and `cancelledJobs`: the ended jobs of the batch of the jobs tag that
+ *  `jobs` holds no more, by outcome (`jobOutcome`, model/tools/jobs.ts;
+ *  `TabJobs`, controller/jobs.ts); the ended jobs of `jobs` are the other
+ *  ended jobs. Each is present only with `jobs`, and only above 0. */
 export interface ConversationJobs {
   jobs?: StoredJob[]
   doneJobs?: number
+  failedJobs?: number
+  cancelledJobs?: number
   mediaReply?: StoredMediaReply
 }
 

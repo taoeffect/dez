@@ -6,7 +6,7 @@ import { jobCallLabel, jobCancelText, type JobInfo } from '../../src/model/tools
 import { jobInfo } from '../../src/model/tools/testing'
 import { CANCEL_ALL_JOBS_QUESTION } from '../../src/view/thread/jobsLabel'
 import { boxRect, dragHandle, elementAtIs } from './harness/boxResize'
-import { consoleErrors, elementCenter, exists, movePointer, pointerClick, pointerClickAt, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue } from './harness/dom'
+import { consoleErrors, elementCenter, exists, movePointer, pointerClick, pointerClickAt, promptButtons, promptMessage, resetConsoleErrors, screenshotOnFailure, typeKeys, waitFor, waitForValue, withSmallerWindow } from './harness/dom'
 import { appFilePath, filesIn, readAppState, readModelCache, workDir, writeTestFile } from './harness/fixtures'
 import { solidPng } from './harness/images'
 import { startedJob, waitCall } from './harness/jobs'
@@ -26,14 +26,16 @@ import { panelJobResults, pressToolChip, toolChips } from './harness/toolChips'
 //
 // - A Stop of the reply (the Stop button, or Escape) hands its jobs on to
 //   the next reply of the tab. While the active tab has jobs, the jobs tag
-//   of the bottom bar shows how many jobs of the batch are done and how
-//   many run, with a wheel that fills as they end, and its popup lists
-//   them, each open one with a cancel. The tag and the open popup follow
-//   each `job_cancel` of the model of that next reply. One cancel of the
-//   user asks nothing; Cancel All asks first. A panel over the popup gets
-//   Escape first.
+//   of the bottom bar shows how many jobs of the batch are done, failed,
+//   cancelled, and running, the failed ones in red and the cancelled ones
+//   in gray, with a wheel that fills with a part of each color as they
+//   end. Its popup lists them, each open one with a cancel. The tag and the
+//   open popup follow each `job_cancel` of the model of that next reply.
+//   One cancel of the user asks nothing; Cancel All asks first. A panel
+//   over the popup gets Escape first.
 // - A job whose result a reply got stays in the popup, quiet and with no
-//   cancel, until the reply ends; then the tag goes.
+//   cancel, until the reply ends; then the tag goes. So does a job that a
+//   cancel ended, as cancelled.
 // - The assets of a job are `@id` chips in its row. The image of a job of
 //   the code of a `js_eval` run has a chip with no id until the result of
 //   the run goes into the reply. A rest of the pointer on a chip shows the
@@ -124,16 +126,43 @@ describe('open jobs', () => {
   const tagTooltip = (): Promise<string | null> => browser.execute(() => document.querySelector('.jobs-tag')?.getAttribute('title') ?? null)
 
   // The progress wheel of the jobs tag: whether it is a ring with a hole
-  // (a job runs), and its filled part, to two decimals; null while the tag
-  // does not show. The dash of the arc comes from its style: the value
-  // that its transition goes to.
-  const tagWheel = (): Promise<{ hole: boolean, filled: number } | null> => browser.execute(() => {
+  // (a job runs), and the outcome and the share of each of its parts, to
+  // two decimals; null while the tag does not show. The dash of a part
+  // comes from its style: the value that its transition goes to.
+  const tagWheel = (): Promise<{ hole: boolean, parts: Array<[string, number]> } | null> => browser.execute(() => {
     const wheel = document.querySelector('.jobs-tag__wheel')
     if (!wheel) return null
-    const arc = wheel.querySelector<SVGCircleElement>('.jobs-tag__arc')
-    if (!arc) return { hole: false, filled: wheel.querySelector('.jobs-tag__disc') ? 1 : 0 }
-    const [dash, length] = arc.style.strokeDasharray.split(/[\s,]+/).map((value) => parseFloat(value))
-    return { hole: true, filled: Math.round(dash / length * 100) / 100 }
+    return {
+      hole: wheel.querySelector('.jobs-tag__track') !== null,
+      parts: Array.from(wheel.querySelectorAll<SVGCircleElement>('.jobs-tag__segment'), (part): [string, number] => {
+        const [dash, length] = part.style.strokeDasharray.split(/[\s,]+/).map((value) => parseFloat(value))
+        return [part.dataset.outcome ?? '', Math.round(dash / length * 100) / 100]
+      }),
+    }
+  })
+
+  // The colors of the jobs tag, by the name of the theme color that each
+  // one is (`other` for none): of each part of its text, and of each part
+  // of its wheel. `gray` is the gray of the cancelled jobs.
+  const tagColors = (): Promise<{ text: Array<[string, string]>, wheel: Array<[string, string]> }> => browser.execute(() => {
+    const tag = document.querySelector<HTMLElement>('.jobs-tag')!
+    const probe = tag.appendChild(document.createElement('span'))
+    const names = Object.entries({
+      text: 'var(--color-text)',
+      error: 'var(--color-error)',
+      brand: 'var(--color-brand)',
+      muted: 'var(--color-muted)',
+      gray: 'color-mix(in srgb, var(--color-text) 60%, var(--color-bg))',
+    }).map(([name, color]) => {
+      probe.style.color = color
+      return [getComputedStyle(probe).color, name]
+    })
+    probe.remove()
+    const nameOf = (color: string) => names.find(([value]) => value === color)?.[1] ?? 'other'
+    return {
+      text: Array.from(tag.querySelectorAll<HTMLElement>('[class^="jobs-tag__count--"]'), (part): [string, string] => [part.className.replace('jobs-tag__count--', ''), nameOf(getComputedStyle(part).color)]),
+      wheel: Array.from(tag.querySelectorAll<SVGElement>('.jobs-tag__segment'), (part): [string, string] => [part.dataset.outcome ?? '', nameOf(getComputedStyle(part).stroke)]),
+    }
   })
 
   // The rows of the jobs popup, in order; null while it is closed.
@@ -253,9 +282,13 @@ describe('open jobs', () => {
       { id: 'call_done', code: DONE_CODE },
       { id: 'call_fail', code: FAIL_CODE },
     ])
-    // Two of the three jobs end soon after the start: they are done.
-    await waitForValue(browser, 'the jobs tag once two jobs ended', tagText, '2 done · 1 running')
-    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.67 })
+    // Two of the three jobs end soon after the start: one done, one failed.
+    await waitForValue(browser, 'the jobs tag once two jobs ended', tagText, '1 done · 1 failed · 1 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, parts: [['done', 0.33], ['failed', 0.33]] })
+    expect(await tagColors()).toStrictEqual({
+      text: [['done', 'text'], ['failed', 'error'], ['running', 'text']],
+      wheel: [['done', 'brand'], ['failed', 'error']],
+    })
     await pointerClick(browser, '.jobs-tag')
     const longRow = row(jobIds, 0, LONG_CODE, 'running', 'Running')
     const failedRow = row(jobIds, 2, FAIL_CODE, 'failed', 'Failed · waits for a reply')
@@ -267,11 +300,17 @@ describe('open jobs', () => {
     // The two jobs that ended deleted their run folders.
     const program = await runningProgram(browser, workRoot)
 
+    // The cancelled job stays, as cancelled, with no cancel.
     await pointerClick(browser, `.jobs-popup__job[data-job-id="${jobIds[1]}"] .jobs-popup__cancel`)
-    await waitForValue(browser, 'the rows after one cancel', jobRows, [longRow, failedRow])
-    // The cancelled job leaves the batch: it is not done.
-    expect(await tagText()).toBe('1 done · 1 running')
-    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.5 })
+    const cancelledRow = row(jobIds, 1, DONE_CODE, 'cancelled', 'Cancelled')
+    await waitForValue(browser, 'the rows after one cancel', jobRows, [longRow, cancelledRow, failedRow])
+    expect((await rowMarks())?.[1]).toStrictEqual({ read: false, cancel: false, chips: [] })
+    expect(await tagText()).toBe('1 failed · 1 cancelled · 1 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, parts: [['failed', 0.33], ['cancelled', 0.33]] })
+    expect(await tagColors()).toStrictEqual({
+      text: [['failed', 'error'], ['cancelled', 'gray'], ['running', 'text']],
+      wheel: [['failed', 'error'], ['cancelled', 'muted']],
+    })
     expect(await promptMessage(browser)).toBeNull()
 
     // Settings, History, and Help, which a key opens over the popup, take
@@ -286,14 +325,14 @@ describe('open jobs', () => {
       await waitFor(browser, overlay)
       await browser.keys([Key.Escape])
       await waitForValue(browser, `${overlay} after Escape`, () => exists(browser, overlay), false)
-      expect(await jobRows()).toStrictEqual([longRow, failedRow])
+      expect(await jobRows()).toStrictEqual([longRow, cancelledRow, failedRow])
     }
     await browser.execute(() => document.querySelector<HTMLElement>('.jobs-popup__cancel-all')?.focus())
     await browser.keys([Key.Escape])
     await waitForValue(browser, 'the popup after Escape', jobRows, null)
     expect(await focusedArea(browser)).toBe('editor')
     await pointerClick(browser, '.jobs-tag')
-    await waitForValue(browser, 'the popup open again', jobRows, [longRow, failedRow])
+    await waitForValue(browser, 'the popup open again', jobRows, [longRow, cancelledRow, failedRow])
 
     // Keep Jobs leaves the jobs, and the popup open under the question.
     await pointerClick(browser, '.jobs-popup__cancel-all')
@@ -301,7 +340,7 @@ describe('open jobs', () => {
     expect(await promptButtons(browser)).toStrictEqual(['Keep Jobs', 'Cancel Jobs'])
     await pointerClick(browser, '.confirm-btn--cancel')
     await waitForValue(browser, 'no question after Keep Jobs', () => promptMessage(browser), null)
-    expect(await jobRows()).toStrictEqual([longRow, failedRow])
+    expect(await jobRows()).toStrictEqual([longRow, cancelledRow, failedRow])
 
     await pointerClick(browser, '.jobs-popup__cancel-all')
     await waitForValue(browser, 'the question of Cancel All again', () => promptMessage(browser), CANCEL_ALL_JOBS_QUESTION)
@@ -315,7 +354,8 @@ describe('open jobs', () => {
 
   // The case of the user: Escape stops a reply, and the model of the reply
   // to the next message cancels the jobs that it no longer needs. A named
-  // job that ended keeps its result, and stays done.
+  // job that ended keeps its result, and stays done; a cancelled job stays
+  // in the popup, as cancelled.
   it('updates the jobs tag and its open popup at each job_cancel of the reply that took over the jobs of a reply stopped with Escape', async () => {
     const jobIds = await stoppedReplyWithJobs('Run three.', [
       { id: 'call_a', code: LONG_CODE, more: LONG_LIMIT },
@@ -328,7 +368,7 @@ describe('open jobs', () => {
     const namedJob = (id: string, number: number, code: string, status: JobInfo['status']): JobInfo =>
       jobInfo({ id, tool: 'js_eval', status, call: { number, label: jobCallLabel(code) } })
     await waitForValue(browser, 'the jobs tag once one job ended', tagText, '1 done · 2 running')
-    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.33 })
+    expect(await tagWheel()).toStrictEqual({ hole: true, parts: [['done', 0.33]] })
     await waitForValue(browser, 'run folders of the jobs that run', async () => (await filesIn(workRoot)).length, 2)
 
     await submit(browser, 'Only keep the second one.')
@@ -341,18 +381,19 @@ describe('open jobs', () => {
     sendToolCalls(third.reply, [openAiToolCall('call_cancel_a', 'job_cancel', { jobs: `${a} ${done}` })])
     const fourth = await chatRequest()
     expect(toolResult(fourth, 'call_cancel_a')).toBe(jobCancelText([namedJob(a, 1, LONG_CODE, 'cancelled'), namedJob(done, 3, DONE_CODE, 'finished')], [a], 1))
-    await waitForValue(browser, 'the rows after the first job_cancel', jobRows, [bRow, doneRow])
-    expect(await tagText()).toBe('1 done · 1 running')
-    expect(await tagWheel()).toStrictEqual({ hole: true, filled: 0.5 })
-    expect(await tagTooltip()).toBe('1 of 2 jobs done.\nOpen jobs of this tab: 1 running, 1 waiting for a reply.\nClick to see them, or to cancel them.')
+    const aCancelled = row(jobIds, 0, LONG_CODE, 'cancelled', 'Cancelled')
+    await waitForValue(browser, 'the rows after the first job_cancel', jobRows, [aCancelled, bRow, doneRow])
+    expect(await tagText()).toBe('1 done · 1 cancelled · 1 running')
+    expect(await tagWheel()).toStrictEqual({ hole: true, parts: [['done', 0.33], ['cancelled', 0.33]] })
+    expect(await tagTooltip()).toBe('1 of 3 jobs done, 1 cancelled.\nOpen jobs of this tab: 1 running, 1 waiting for a reply.\nClick to see them, or to cancel them.')
     await waitForValue(browser, 'run folders after the first job_cancel', async () => (await filesIn(workRoot)).length, 1)
 
     sendToolCalls(fourth.reply, [openAiToolCall('call_cancel_b', 'job_cancel', { jobs: b })])
     const fifth = await chatRequest()
     expect(toolResult(fifth, 'call_cancel_b')).toBe(jobCancelText([namedJob(b, 2, LONG_CODE, 'cancelled')], [b], 0))
-    await waitForValue(browser, 'the rows after the second job_cancel', jobRows, [doneRow])
-    expect(await tagText()).toBe('1 done')
-    expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
+    await waitForValue(browser, 'the rows after the second job_cancel', jobRows, [aCancelled, row(jobIds, 1, LONG_CODE, 'cancelled', 'Cancelled'), doneRow])
+    expect(await tagText()).toBe('1 done · 2 cancelled')
+    expect(await tagWheel()).toStrictEqual({ hole: false, parts: [['done', 0.33], ['cancelled', 0.67]] })
     await waitForValue(browser, 'run folders after the second job_cancel', () => filesIn(workRoot), [])
 
     // A reply that ends on its own ends its jobs: the tag goes, and the
@@ -402,7 +443,7 @@ describe('open jobs', () => {
     const second = goneJobsQuestion([{ number: 2, tool: 'js_eval' }])
     await waitForValue(browser, 'the question of job 2', () => promptMessage(browser), second.message)
     await pointerClick(browser, '.confirm-btn--confirm')
-    await waitForValue(browser, 'the jobs tag after Cancel Job', tagText, '1 running')
+    await waitForValue(browser, 'the jobs tag after Cancel Job', tagText, '1 cancelled · 1 running')
     await waitForValue(browser, 'run folders after Cancel Job', async () => (await filesIn(workRoot)).length, 1)
 
     // An edit that takes out no start asks nothing.
@@ -418,15 +459,15 @@ describe('open jobs', () => {
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
-  it('keeps each job of a reply in the popup until the reply ends: a job whose result a reply got stays, quiet and with no cancel, and the tag shows a full disc while no job runs', async () => {
+  it('keeps each job of a reply in the popup until the reply ends: a job whose result a reply got stays, quiet and with no cancel, and the tag shows a pie while no job runs', async () => {
     await submit(browser, 'Run two.')
     const first = await chatRequest()
     sendToolCalls(first.reply, [evalCall('call_done', DONE_CODE), evalCall('call_fail', FAIL_CODE)])
     const second = await chatRequest()
     const jobIds = [startedJob(second, 'call_done'), startedJob(second, 'call_fail')]
-    // With no job that runs, the wheel is a full disc.
-    await waitForValue(browser, 'the jobs tag once both jobs ended', tagText, '2 done')
-    expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
+    // With no job that runs, the wheel is a pie, with no hole.
+    await waitForValue(browser, 'the jobs tag once both jobs ended', tagText, '1 done · 1 failed')
+    expect(await tagWheel()).toStrictEqual({ hole: false, parts: [['done', 0.5], ['failed', 0.5]] })
     await pointerClick(browser, '.jobs-tag')
     const failedRow = row(jobIds, 1, FAIL_CODE, 'failed', 'Failed · waits for a reply')
     await waitForValue(browser, 'the rows of the ended jobs', jobRows, [row(jobIds, 0, DONE_CODE, 'finished', 'Finished · waits for a reply'), failedRow])
@@ -438,9 +479,9 @@ describe('open jobs', () => {
     const readRow = row(jobIds, 0, DONE_CODE, 'finished', `Finished · ${READ_STATUS}`)
     await waitForValue(browser, 'the rows after the wait', jobRows, [readRow, failedRow])
     expect(await rowMarks()).toStrictEqual([{ read: true, cancel: false, chips: [] }, { read: false, cancel: true, chips: [] }])
-    expect(await tagText()).toBe('2 done')
-    expect(await tagWheel()).toStrictEqual({ hole: false, filled: 1 })
-    expect(await tagTooltip()).toBe('2 of 2 jobs done.\nOpen jobs of this tab: 1 waiting for a reply.\nClick to see them, or to cancel them.')
+    expect(await tagText()).toBe('1 done · 1 failed')
+    expect(await tagWheel()).toStrictEqual({ hole: false, parts: [['done', 0.5], ['failed', 0.5]] })
+    expect(await tagTooltip()).toBe('1 of 2 jobs done, 1 failed.\nOpen jobs of this tab: 1 waiting for a reply.\nClick to see them, or to cancel them.')
 
     // The last result leaves no open job: the rows stay, with no Cancel
     // All, until the reply ends. Then the tag goes, and the popup with it.
@@ -449,8 +490,8 @@ describe('open jobs', () => {
     await waitForValue(browser, 'the rows after the last wait', jobRows, [readRow, row(jobIds, 1, FAIL_CODE, 'failed', `Failed · ${READ_STATUS}`)])
     expect((await rowMarks())?.map(({ cancel }) => cancel)).toStrictEqual([false, false])
     expect(await exists(browser, '.jobs-popup__cancel-all')).toBe(false)
-    expect(await tagText()).toBe('2 done')
-    expect(await tagTooltip()).toBe('2 of 2 jobs done.\nNo job is open: a reply got each result.\nClick to see the jobs.')
+    expect(await tagText()).toBe('1 done · 1 failed')
+    expect(await tagTooltip()).toBe('1 of 2 jobs done, 1 failed.\nNo job is open: a reply got each result.\nClick to see the jobs.')
     await expectReplyEnd(setup, CALLER, fourth)
     await waitForValue(browser, 'the jobs tag after the reply end', tagText, null)
     expect(await jobRows()).toBeNull()
@@ -645,6 +686,42 @@ describe('open jobs', () => {
     await waitFor(browser, '.jobs-popup')
     expect(await size()).toStrictEqual(kept)
     expect(await popup()).toMatchObject({ width: kept.width, height: kept.maxHeight })
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
+  // At the least width of the window (600 px, tauri.conf.json), the words
+  // of four parts do not fit next to the model picker: the tag shows the
+  // counts alone, each after a dot, and the end of the bar stays in the
+  // window. The rows go straight into the store, as only their counts
+  // matter here.
+  it('shows only the counts of the jobs tag, with a dot each, when the bottom bar is too narrow for its words, so that Submit stays in view', async () => {
+    const conversationId = await activeConversationId(browser)
+    const row = (number: number, status: string) => ({ id: `j-000${number}`, number, tool: 'js_eval', label: 'await work()', startedAt: 0, endedAt: status === 'running' ? null : 1000, status, read: status !== 'running', assets: [] })
+    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, {
+      rows: [row(1, 'finished'), row(2, 'failed'), row(3, 'cancelled'), row(4, 'running')],
+      earlier: { done: 120, failed: 10, cancelled: 3 },
+    })
+    const full = '121 done · 11 failed · 4 cancelled · 1 running'
+    await waitForValue(browser, 'the full form of the tag', tagText, full)
+    const tagForm = () => browser.execute(() => {
+      const tag = document.querySelector<HTMLElement>('.jobs-tag')!
+      const bar = document.querySelector<HTMLElement>('.bottom-bar')!
+      return {
+        counts: Array.from(tag.querySelectorAll('[class^="jobs-tag__count--"]'), (part) => [part.className.replace('jobs-tag__count--', ''), part.textContent, part.querySelector('.jobs-tag__dot') !== null]),
+        label: tag.getAttribute('aria-label'),
+        inView: bar.scrollWidth <= bar.clientWidth && document.querySelector('.submit-button')!.getBoundingClientRect().right <= window.innerWidth,
+      }
+    })
+    await withSmallerWindow(browser, ({ height }) => ({ width: 600, height }), async () => {
+      await waitForValue(browser, 'the short form of the tag', tagForm, {
+        counts: [['done', '121', true], ['failed', '11', true], ['cancelled', '4', true], ['running', '1', true]],
+        label: full,
+        inView: true,
+      })
+    })
+    await waitForValue(browser, 'the words again in the wide window', tagText, full)
+    expect(await tagForm()).toMatchObject({ label: null, inView: true })
+    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, { rows: [], earlier: { done: 0, failed: 0, cancelled: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })

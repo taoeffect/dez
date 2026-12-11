@@ -57,7 +57,7 @@ import { cloneJsonObject } from '../../utils/json'
 import { estimatedRequestTokens } from '../streams/contextEstimate'
 import { imageOptionsOf, sectionsToStreamMessages } from '../streams/messages'
 import { BUILT_IN_SYSTEM_PROMPT, buildSystemPrompt, systemPromptProblem, systemPromptTemplate } from '../systemPrompt'
-import type { JobRows, JobTimes } from '../tools/jobs'
+import { hasJobResult, NO_ENDED_JOBS, type EndedJobCounts, type EndedJobOutcome, type JobRows, type JobTimes } from '../tools/jobs'
 import { TOOL_DEFINITIONS } from '../tools/registry'
 import type { StreamedToolCall } from '../tools/types'
 import {
@@ -564,17 +564,25 @@ async function writeConversationFile(tabId: string): Promise<boolean> {
 }
 
 // A change of the record of the open jobs of a conversation
-// (`dez.model/openJobs/set`). `doneJobs` goes with `jobs`
-// (`ConversationJobs.doneJobs`); absent: 0. `holdUntilSaved`: the
-// conversation file holds a part of the change only after its next save
-// (`holdJobRecordUntilSaved`): a job leaves the record when a wait put its
-// assets into the reply (see `TabJobs`, controller/jobs.ts).
+// (`dez.model/openJobs/set`). `ended` goes with `jobs`
+// (`ConversationJobs.doneJobs`, `failedJobs`, `cancelledJobs`); absent:
+// none. `holdUntilSaved`: the conversation file holds a part of the change
+// only after its next save (`holdJobRecordUntilSaved`): a job leaves the
+// record when a wait put its assets into the reply (see `TabJobs`,
+// controller/jobs.ts).
 interface OpenJobsChange {
   jobs?: StoredJob[]
-  doneJobs?: number
+  ended?: EndedJobCounts
   mediaReply?: StoredMediaReply | null
   holdUntilSaved?: boolean
 }
+
+// The field of `ConversationJobs` that keeps the count of each outcome.
+const ENDED_JOB_FIELDS: ReadonlyArray<[EndedJobOutcome, 'doneJobs' | 'failedJobs' | 'cancelledJobs']> = [
+  ['done', 'doneJobs'],
+  ['failed', 'failedJobs'],
+  ['cancelled', 'cancelledJobs'],
+]
 
 // Whether `change` gives the record `current` a job that it did not have: a
 // job of a tool, or the provider's job of a media reply.
@@ -1346,15 +1354,15 @@ export default sbp('sbp/selectors/register', {
 
   // Sets the jobs or the media reply of a conversation (each part that
   // `change` has); an empty list or null deletes the part, and a
-  // conversation with no part left has no record. The done count goes with
-  // the jobs, and is left out at 0, so that a record with none keeps its
-  // bytes. The app state saves at once, as no code runs at a quit, but only
-  // when the record changed: a job that reports its state often changes no
-  // record. A record with a new job reaches the app state only after the
-  // conversation file holds what started it, the call of a tool or the
-  // section of a media reply, and a change with `holdUntilSaved` only after
-  // the next save of the file (`holdJobRecordUntilSaved`); the record in
-  // memory changes at once.
+  // conversation with no part left has no record. The counts of the ended
+  // jobs go with the jobs, each left out at 0, so that a record with none
+  // keeps its bytes. The app state saves at once, as no code runs at a
+  // quit, but only when the record changed: a job that reports its state
+  // often changes no record. A record with a new job reaches the app state
+  // only after the conversation file holds what started it, the call of a
+  // tool or the section of a media reply, and a change with
+  // `holdUntilSaved` only after the next save of the file
+  // (`holdJobRecordUntilSaved`); the record in memory changes at once.
   'dez.model/openJobs/set' (conversationId: string, change: OpenJobsChange): void {
     const tabStore = useTabStore()
     const openJobs = tabStore.openJobs
@@ -1363,8 +1371,12 @@ export default sbp('sbp/selectors/register', {
     if (change.jobs) {
       if (change.jobs.length > 0) next.jobs = change.jobs
       else delete next.jobs
-      if (change.jobs.length > 0 && change.doneJobs) next.doneJobs = change.doneJobs
-      else delete next.doneJobs
+      const ended = change.jobs.length > 0 ? change.ended ?? NO_ENDED_JOBS : NO_ENDED_JOBS
+      // A count that stays keeps its place, so that the bytes stay too.
+      for (const [outcome, field] of ENDED_JOB_FIELDS) {
+        if (ended[outcome] > 0) next[field] = ended[outcome]
+        else delete next[field]
+      }
     }
     if (change.mediaReply === null) delete next.mediaReply
     else if (change.mediaReply) next.mediaReply = change.mediaReply
@@ -1385,17 +1397,18 @@ export default sbp('sbp/selectors/register', {
   },
 
   // Sets the rows of the jobs popup of a conversation (`TabJobs`,
-  // controller/jobs.ts). No rows and no earlier done jobs delete the entry.
+  // controller/jobs.ts). No rows and no earlier ended jobs delete the entry.
   // `TabJobs` tells the rows at each change of its record, which often
   // leaves them as they were: only a change sets them, so the popup draws
   // again only then. They live in memory only: no app state holds them.
   // The times of their ended jobs stay after the rows go
-  // (`dez.model/jobTimes/get`).
+  // (`dez.model/jobTimes/get`); a job that a cancel or a stop ended has
+  // none (`JobTimes`).
   'dez.model/jobRows/set' (conversationId: string, rows: JobRows): void {
     const store = useTabStore()
     let ended = store.endedJobTimes.get(conversationId)
     for (const { id, startedAt, endedAt, status } of rows.rows) {
-      if (endedAt === null) continue
+      if (endedAt === null || !hasJobResult(status)) continue
       const kept = ended?.get(id)
       if (kept && kept.startedAt === startedAt && kept.endedAt === endedAt && kept.status === status) continue
       if (!ended) {
@@ -1407,7 +1420,7 @@ export default sbp('sbp/selectors/register', {
       ended.set(id, { startedAt, endedAt, status })
     }
     const jobRows = store.jobRows
-    if (rows.rows.length === 0 && rows.earlierDone === 0) {
+    if (rows.rows.length === 0 && Object.values(rows.earlier).every((count) => count === 0)) {
       jobRows.delete(conversationId)
       return
     }
@@ -1423,7 +1436,9 @@ export default sbp('sbp/selectors/register', {
     const store = useTabStore()
     const times = new Map<string, JobTimes>()
     for (const [id, { startedAt, endedAt, status }] of store.endedJobTimes.get(conversationId) ?? []) times.set(id, { startedAt, endedAt, status })
-    for (const { id, startedAt, endedAt, status } of store.jobRows.get(conversationId)?.rows ?? []) times.set(id, { startedAt, endedAt, status })
+    for (const { id, startedAt, endedAt, status } of store.jobRows.get(conversationId)?.rows ?? []) {
+      if (status === 'running' || hasJobResult(status)) times.set(id, { startedAt, endedAt, status })
+    }
     return times
   },
 

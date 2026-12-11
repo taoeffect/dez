@@ -29,7 +29,7 @@ import { STOPPED_TOOL_RESULT, stoppedToolResult } from '../model/streams/toolRou
 import { showResultText } from '../model/tools/appShow'
 import { systemPromptErrorText } from '../model/systemPrompt'
 import { PICTURE_ROUND_FULL_NOTE, pictureBudgetLeftText } from '../model/tools/assetView'
-import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, startedJobId, type JobRows } from '../model/tools/jobs'
+import { JOB_LOST_AT_QUIT_TEXT, jobsWaitText, jobTimedOutText, NO_ENDED_JOBS, startedJobId, type JobRows } from '../model/tools/jobs'
 import { INVOCATION_READS_INPUTS, invocationFailedText } from '../model/tools/modelInvoke'
 import { NO_MODELS_TEXT } from '../model/tools/modelList'
 import { TOOL_DEFINITIONS, unknownToolText } from '../model/tools/registry'
@@ -3928,7 +3928,7 @@ describe('dez.stream/start jobs', () => {
     await settled()
     jobs[0].end({ media: [png], clips: [] })
     await stream
-    expect(duringReply).toMatchObject({ rows: [{ status: 'finished', read: true, request: { prompt: PROMPT, parameters: {} }, assets: [{ kind: 'image', path: fox, id: 'a' }] }], earlierDone: 0 })
+    expect(duringReply).toMatchObject({ rows: [{ status: 'finished', read: true, request: { prompt: PROMPT, parameters: {} }, assets: [{ kind: 'image', path: fox, id: 'a' }] }], earlier: NO_ENDED_JOBS })
     expect(jobRows()).toBeNull()
 
     await nextReply('a2')
@@ -4211,7 +4211,7 @@ describe('dez.stream/start jobs', () => {
 
     expect(seen).toHaveLength(2)
     expect(seen[0].record?.jobs?.map(({ id }) => id)).toStrictEqual([second])
-    expect(seen[0].record?.doneJobs).toBeUndefined()
+    expect([seen[0].record?.doneJobs, seen[0].record?.cancelledJobs]).toStrictEqual([undefined, 1])
     expect(seen[0].aborted).toStrictEqual([true, false])
     expect(seen[1]).toStrictEqual({ record: null, aborted: [true, true] })
     expect(callResult('c3', 'a2')).toContain(`Cancelled 1 job: ${first} (job 1).`)

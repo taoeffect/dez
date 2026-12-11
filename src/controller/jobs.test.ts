@@ -1,7 +1,7 @@
 import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
-import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, type AwaitedJob, type JobRequest, type JobRows } from '../model/tools/jobs'
+import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, NO_ENDED_JOBS, type AwaitedJob, type EndedJobCounts, type JobRequest, type JobRows } from '../model/tools/jobs'
 import { jobInfo } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
 import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type JobAssetWriter, type MadeAsset } from './jobs'
@@ -884,7 +884,7 @@ describe('TabJobs', () => {
     // job.
     it('keeps an ended job whose image a wait put into the reply, with its files and its result, out of the record', async () => {
       const records: Array<[string[], boolean]> = []
-      jobs = new TabJobs(() => {}, (open, _doneJobs, wroteAssets) => records.push([open.map((job) => job.id), wroteAssets]))
+      jobs = new TabJobs(() => {}, (open, _ended, wroteAssets) => records.push([open.map((job) => job.id), wroteAssets]))
       const drawn = heldWork()
       const told = heldWork()
       const last = heldWork()
@@ -1351,40 +1351,41 @@ describe('TabJobs', () => {
 
     // The batch of the jobs tag (`TabJobs.batch`): every job that was open
     // since no job was. Each step gives the numbers of the open jobs, and
-    // the done jobs that left them.
-    describe('the done jobs of the batch', () => {
-      let changes: Array<[number[], number]>
+    // the ended jobs that left them, by outcome.
+    describe('the ended jobs of the batch', () => {
+      let changes: Array<[number[], EndedJobCounts]>
+      const ended = (counts: Partial<EndedJobCounts>): EndedJobCounts => ({ ...NO_ENDED_JOBS, ...counts })
 
       beforeEach(() => {
         changes = []
-        jobs = new TabJobs(() => {}, (open, doneJobs) => changes.push([open.map((job) => job.number), doneJobs]))
+        jobs = new TabJobs(() => {}, (open, endedJobs) => changes.push([open.map((job) => job.number), endedJobs]))
       })
 
-      it('keeps a job whose result a reader took as done, takes out a job that a cancel ended, and ends when no job is open', async () => {
+      it('keeps a job whose result a reader took as done, a job that a cancel ended as cancelled, and ends when no job is open', async () => {
         const works = [heldWork(), heldWork(), heldWork(), heldWork()]
         const ids = works.slice(0, 3).map((held) => jobs.start('model_invoke', held.work, LONG).id)
         works[0].finish()
         works[1].finish()
         await settled()
         // The records hold the ended jobs.
-        expect(changes.at(-1)).toStrictEqual([[1, 2, 3], 0])
+        expect(changes.at(-1)).toStrictEqual([[1, 2, 3], NO_ENDED_JOBS])
 
         await jobs.wait(running(), { ids: [ids[0]] })
-        expect(changes.at(-1)).toStrictEqual([[2, 3], 1])
+        expect(changes.at(-1)).toStrictEqual([[2, 3], ended({ done: 1 })])
         // A cancel of the user drops the result of the second job.
         jobs.cancelOpen([ids[1]])
-        expect(changes.at(-1)).toStrictEqual([[3], 1])
+        expect(changes.at(-1)).toStrictEqual([[3], ended({ done: 1, cancelled: 1 })])
         const fourth = jobs.start('video', works[3].work, LONG).id
-        expect(changes.at(-1)).toStrictEqual([[3, 4], 1])
+        expect(changes.at(-1)).toStrictEqual([[3, 4], ended({ done: 1, cancelled: 1 })])
         jobs.cancel([fourth])
-        expect(changes.at(-1)).toStrictEqual([[3], 1])
+        expect(changes.at(-1)).toStrictEqual([[3], ended({ done: 1, cancelled: 2 })])
 
         works[2].finish()
         await settled()
         await jobs.wait(running())
-        expect(changes.at(-1)).toStrictEqual([[], 0])
+        expect(changes.at(-1)).toStrictEqual([[], NO_ENDED_JOBS])
         jobs.start('video', heldWork().work, LONG)
-        expect(changes.at(-1)).toStrictEqual([[5], 0])
+        expect(changes.at(-1)).toStrictEqual([[5], NO_ENDED_JOBS])
       })
 
       it('counts a job whose image a wait put into the reply as done', async () => {
@@ -1395,14 +1396,14 @@ describe('TabJobs', () => {
         const wait = jobs.wait(running(), { all: true, write: assetWriter().write })
         drawn.finish({ assets: [image] })
         await settled()
-        expect(changes.at(-1)).toStrictEqual([[2], 1])
+        expect(changes.at(-1)).toStrictEqual([[2], ended({ done: 1 })])
 
         last.finish()
         await wait
-        expect(changes.at(-1)).toStrictEqual([[], 0])
+        expect(changes.at(-1)).toStrictEqual([[], NO_ENDED_JOBS])
       })
 
-      it('keeps the batch when a job times out while a job of its code runs', async () => {
+      it('keeps the batch when a job times out while a job of its code runs, and counts the stopped job as cancelled', async () => {
         const read = heldWork()
         const { id: readId } = jobs.start('model_invoke', read.work, LONG)
         const run = heldWork()
@@ -1411,45 +1412,45 @@ describe('TabJobs', () => {
         read.finish()
         await settled()
         await jobs.wait(running(), { ids: [readId] })
-        expect(changes.at(-1)).toStrictEqual([[2, 3], 1])
+        expect(changes.at(-1)).toStrictEqual([[2, 3], ended({ done: 1 })])
 
         // The time limit stops the job of the code: the job that timed out
         // is open with its result there, so the batch goes on.
         await vi.advanceTimersByTimeAsync(1000)
-        expect(changes.at(-1)).toStrictEqual([[2], 1])
+        expect(changes.at(-1)).toStrictEqual([[2], ended({ done: 1, cancelled: 1 })])
         expect(changes.some(([open]) => open.length === 0)).toBe(false)
       })
 
-      it('goes on with the done count of a restore', async () => {
+      it('goes on with the ended jobs of a restore', async () => {
         const held = heldWork()
         jobs.restore([
           { id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB },
           { id: 'j-bbbb', number: 5, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs },
-        ], () => held.work, 3)
-        // The jobs show at once. The job that could not go on failed: it is
-        // done, and its record holds it.
-        expect(changes).toStrictEqual([[[4, 5], 3]])
+        ], () => held.work, ended({ done: 3, cancelled: 1 }))
+        // The jobs show at once. The job that could not go on failed, and
+        // its record holds it.
+        expect(changes).toStrictEqual([[[4, 5], ended({ done: 3, cancelled: 1 })]])
         await settled()
-        expect(changes).toStrictEqual([[[4, 5], 3], [[4, 5], 3]])
+        expect(changes).toStrictEqual([[[4, 5], ended({ done: 3, cancelled: 1 })], [[4, 5], ended({ done: 3, cancelled: 1 })]])
 
         await jobs.wait(running(), { ids: ['j-bbbb'] })
-        expect(changes.at(-1)).toStrictEqual([[4], 4])
+        expect(changes.at(-1)).toStrictEqual([[4], ended({ done: 3, failed: 1, cancelled: 1 })])
         held.finish()
         await settled()
         await jobs.wait(running())
-        expect(changes.at(-1)).toStrictEqual([[], 0])
+        expect(changes.at(-1)).toStrictEqual([[], NO_ENDED_JOBS])
       })
     })
 
-    // The rows of the jobs popup (`onRows`): the jobs of the batch that run,
-    // or that ended with a result. Each step gives the number, the status,
-    // the read state, and the ids of the assets of each row.
+    // The rows of the jobs popup (`onRows`): every job of the batch, also
+    // one that a cancel or a stop ended. Each step gives the number, the
+    // status, the read state, and the ids of the assets of each row.
     describe('the rows of the jobs popup', () => {
       let shown: JobRows
       const rows = () => shown.rows.map(({ number, status, read, assets }) => [number, status, read, assets.map(({ id }) => id)])
 
       beforeEach(() => {
-        shown = { rows: [], earlierDone: 0 }
+        shown = { rows: [], earlier: NO_ENDED_JOBS }
         jobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
       })
 
@@ -1471,7 +1472,7 @@ describe('TabJobs', () => {
         expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'failed', true, []]])
 
         jobs.release()
-        expect(shown).toStrictEqual({ rows: [], earlierDone: 0 })
+        expect(shown).toStrictEqual({ rows: [], earlier: NO_ENDED_JOBS })
       })
 
       it('ends the batch at a stop of all the jobs, also while a reply holds them', async () => {
@@ -1484,10 +1485,10 @@ describe('TabJobs', () => {
         jobs.start('video', heldWork().work, LONG)
 
         jobs.stopAll()
-        expect(shown).toStrictEqual({ rows: [], earlierDone: 0 })
+        expect(shown).toStrictEqual({ rows: [], earlier: NO_ENDED_JOBS })
       })
 
-      it('keeps the rows of a reply that hands on open jobs until the next reply hands them on, and takes out a job that a cancel ended', async () => {
+      it('keeps the rows of a reply that hands on open jobs until the next reply hands them on, and keeps a job that a cancel ended as cancelled', async () => {
         jobs.take('a1')
         const works = [heldWork(), heldWork(), heldWork()]
         const ids = works.map((held) => jobs.start('model_invoke', held.work, LONG).id)
@@ -1498,12 +1499,13 @@ describe('TabJobs', () => {
         jobs.release()
         expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'finished', false, []], [3, 'running', false, []]])
 
-        // A cancel of the user drops the result of the second job.
+        // A cancel of the user drops the result of the second job; the job
+        // stays, with no result to cancel.
         jobs.cancelOpen([ids[1]])
-        expect(rows()).toStrictEqual([[1, 'finished', true, []], [3, 'running', false, []]])
+        expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'cancelled', false, []], [3, 'running', false, []]])
         jobs.take('a2')
         jobs.cancelOpen([ids[2]])
-        expect(rows()).toStrictEqual([[1, 'finished', true, []]])
+        expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'cancelled', false, []], [3, 'cancelled', false, []]])
         jobs.release()
         expect(rows()).toStrictEqual([])
       })
@@ -1552,12 +1554,13 @@ describe('TabJobs', () => {
         run.keepAsset(image)
 
         jobs.cancelOpen([runId])
-        expect(rows()).toStrictEqual([[2, 'finished', true, []]])
+        expect(rows()).toStrictEqual([[1, 'cancelled', false, []], [2, 'finished', true, []]])
       })
 
-      it('shows the restored jobs at once, with their requests, and the done jobs of the earlier start', () => {
-        jobs.restore([{ id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB, request: REQUEST }], () => heldWork().work, 3)
-        expect([rows(), shown.earlierDone, shown.rows[0].request]).toStrictEqual([[[4, 'running', false, []]], 3, REQUEST])
+      it('shows the restored jobs at once, with their requests, and the ended jobs of the earlier start', () => {
+        const earlier = { done: 3, failed: 1, cancelled: 0 }
+        jobs.restore([{ id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB, request: REQUEST }], () => heldWork().work, earlier)
+        expect([rows(), shown.earlier, shown.rows[0].request]).toStrictEqual([[[4, 'running', false, []]], earlier, REQUEST])
       })
     })
   })

@@ -477,15 +477,22 @@ describe('open jobs in app state', () => {
     expect(parseOpenJobs({ conversation: { jobs: [job], mediaReply: { ...mediaReply, sectionIndex: -1 } } })).toStrictEqual({ conversation: { jobs: [job] } })
   })
 
-  it('keeps the done count of the jobs, and drops only the count when it is bad, 0, or has no job', () => {
-    expect(parseOpenJobs({ conversation: { jobs: [job], doneJobs: 3 } })).toStrictEqual({ conversation: { jobs: [job], doneJobs: 3 } })
+  it('keeps the counts of the ended jobs, and drops only a count that is bad, 0, or has no job', () => {
+    expect(parseOpenJobs({ conversation: { jobs: [job], doneJobs: 3, failedJobs: 1, cancelledJobs: 2 } }))
+      .toStrictEqual({ conversation: { jobs: [job], doneJobs: 3, failedJobs: 1, cancelledJobs: 2 } })
     expect(parseOpenJobs({
-      negative: { jobs: [job], doneJobs: -1 },
-      fraction: { jobs: [job], doneJobs: 1.5 },
-      text: { jobs: [job], doneJobs: '3' },
-      zero: { jobs: [job], doneJobs: 0 },
-      noJobs: { doneJobs: 3, mediaReply },
-    })).toStrictEqual({ negative: { jobs: [job] }, fraction: { jobs: [job] }, text: { jobs: [job] }, zero: { jobs: [job] }, noJobs: { mediaReply } })
+      negative: { jobs: [job], doneJobs: -1, failedJobs: 2 },
+      fraction: { jobs: [job], failedJobs: 1.5, cancelledJobs: 1 },
+      text: { jobs: [job], cancelledJobs: '3', doneJobs: 1 },
+      zero: { jobs: [job], doneJobs: 0, failedJobs: 0, cancelledJobs: 0 },
+      noJobs: { doneJobs: 3, failedJobs: 1, cancelledJobs: 1, mediaReply },
+    })).toStrictEqual({
+      negative: { jobs: [job], failedJobs: 2 },
+      fraction: { jobs: [job], cancelledJobs: 1 },
+      text: { jobs: [job], doneJobs: 1 },
+      zero: { jobs: [job] },
+      noJobs: { mediaReply },
+    })
     expect(consoleError).not.toHaveBeenCalled()
   })
 

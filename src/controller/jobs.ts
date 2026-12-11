@@ -4,7 +4,7 @@ import { isSavedMediaPath, type MediaTagData } from '../model/chat/mediaTags'
 import type { StoredJob, StoredProviderJob } from '../model/persistence/types'
 import type { ModelRef } from '../model/chat/types'
 import type { GeneratedClip } from '../model/providers/types'
-import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobTimedOutText, MAX_OPEN_JOBS, newJobId, type AwaitedJob, type JobCall, type JobInfo, type JobRequest, type JobResultStatus, type JobRow, type JobRowAsset, type JobRows, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
+import { hasJobResult, JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, jobOutcome, jobTimedOutText, MAX_OPEN_JOBS, newJobId, NO_ENDED_JOBS, type AwaitedJob, type EndedJobCounts, type EndedJobOutcome, type JobCall, type JobInfo, type JobRequest, type JobResultStatus, type JobRow, type JobRowAsset, type JobRows, type JobStatus, type WrittenJobAsset } from '../model/tools/jobs'
 import { unexpectedToolErrorText } from '../model/tools/registry'
 import { ToolError } from '../model/tools/types'
 import type { ToolRunContext } from './tools'
@@ -453,26 +453,27 @@ export class TabJobs implements ToolJobs {
   private changesHeld = 0
 
   // The batch of the jobs tag: every numbered job that was open since the
-  // batch last ended (`changed`). A job of it that ended with a result is
-  // done, also after a reader took the result; a job that a cancel or a
-  // stop ended has no result, so it is neither done nor open. The batch
-  // ends when no job is open and no reply holds the jobs, or at `stopAll`:
-  // so the reply that runs keeps the rows of the jobs that it read until
-  // its end (`onRows`).
+  // batch last ended (`changed`). An ended job of it stays in it with its
+  // outcome (`jobOutcome`): a job with a result also after a reader took
+  // the result, and a job that a cancel or a stop ended, which is never
+  // open again. The batch ends when no job is open and no reply holds the
+  // jobs, or at `stopAll`: so the reply that runs keeps the rows of the
+  // jobs that it read until its end (`onRows`).
   private readonly batch = new Set<NumberedJob>()
-  // The done jobs of the batch of an earlier start of Dez that no record
+  // The ended jobs of the batch of an earlier start of Dez that no record
   // held at the quit (`restore`): they count until the batch ends.
-  private restoredDone = 0
+  private restoredEnded: EndedJobCounts = NO_ENDED_JOBS
 
   /** `onCost` gets the price of each job that sent a paid request
    *  (`JobInfo.cost`) once, at the end of the job: the last price that its
    *  work reported before that end. `onChange` gets the open jobs as
    *  records (`StoredJob`) at each change of them: the caller stores them,
-   *  so that the next start of Dez finds them (`restore`). `doneJobs`: the
-   *  done jobs of the batch (`batch`) that the records leave out, as a
-   *  reader took their results, or as a wait put their assets into the
-   *  reply (`inReply`); the records of the ended jobs are the other done
-   *  jobs. `wroteAssets`: the change leaves out a job whose assets a wait
+   *  so that the next start of Dez finds them (`restore`). `ended`: the
+   *  ended jobs of the batch (`batch`) that the records leave out, by
+   *  outcome: a reader took their results, a wait put their assets into
+   *  the reply (`inReply`), or a cancel or a stop ended them; the records
+   *  of the ended jobs are the other ended jobs, all done or failed.
+   *  `wroteAssets`: the change leaves out a job whose assets a wait
    *  put into the reply just now (`inReply`), and the conversation file
    *  holds them only after its next save, so the stored record keeps the
    *  job until then. `onRows` gets the rows of the jobs popup after each
@@ -483,7 +484,7 @@ export class TabJobs implements ToolJobs {
    *  a new job (`dez.model/jobTimes/get`). */
   constructor(
     private readonly onCost: (usd: number | null) => void = () => {},
-    private readonly onChange: (jobs: StoredJob[], doneJobs: number, wroteAssets: boolean) => void = () => {},
+    private readonly onChange: (jobs: StoredJob[], ended: EndedJobCounts, wroteAssets: boolean) => void = () => {},
     private readonly onRows: (rows: JobRows) => void = () => {},
     private readonly startedIds: () => ReadonlySet<string> = () => new Set(),
   ) {}
@@ -494,22 +495,22 @@ export class TabJobs implements ToolJobs {
   // (`inReply`). A job with no number is in no view, so in no record
   // (`Job.number`). The record holds the price only of a job that runs and
   // waits for a provider: an ended job counted its price (`end`), and the
-  // work of any other job is lost at a quit. It also gives the done jobs of
-  // the batch that left the open list, ends the batch when its time came
+  // work of any other job is lost at a quit. It also gives the ended jobs
+  // of the batch that left the open list, ends the batch when its time came
   // (`batch`), and gives `onRows` the rows. `wroteAssets`: see `onChange`.
   private changed(wroteAssets = false): void {
     if (this.changesHeld > 0) return
     const open = [...this.jobs.values()].filter((job): job is NumberedJob => isNumbered(job) && (job.status === 'running' || (this.unread.includes(job) && !inReply(job))))
     if (open.length === 0 && (this.lease === null || this.stopped)) {
       this.batch.clear()
-      this.restoredDone = 0
+      this.restoredEnded = NO_ENDED_JOBS
     }
     for (const job of open) this.batch.add(job)
-    // Each open job is in the batch, so the done jobs that left the list
+    // Each open job is in the batch, so the ended jobs that left the list
     // are those of the batch less those of the list.
-    let doneJobs = this.restoredDone
-    for (const job of this.batch) if (hasJobResult(job.status)) doneJobs++
-    for (const job of open) if (hasJobResult(job.status)) doneJobs--
+    const ended: Record<EndedJobOutcome, number> = { ...this.restoredEnded }
+    for (const job of this.batch) if (job.status !== 'running') ended[jobOutcome(job.status)]++
+    for (const job of open) if (job.status !== 'running') ended[jobOutcome(job.status)]--
     this.onChange(open.map((job) => ({
       id: job.id,
       number: job.number,
@@ -524,30 +525,27 @@ export class TabJobs implements ToolJobs {
       ...(job.status === 'running' && job.providerJob && job.cost !== undefined && { cost: job.cost }),
       ...(job.providerJob && { providerJob: job.providerJob }),
       ...(job.request && { request: job.request }),
-    })), doneJobs, wroteAssets)
-    this.onRows({ rows: this.rows(), earlierDone: this.restoredDone })
+    })), ended, wroteAssets)
+    this.onRows({ rows: this.rows(), earlier: this.restoredEnded })
   }
 
-  // The jobs of the batch that run or that ended with a result, in the
-  // order of their numbers, as the rows of the jobs popup show them.
+  // The jobs of the batch, in the order of their numbers, as the rows of
+  // the jobs popup show them. A job that a cancel or a stop ended has no
+  // assets (`end`, `discard`).
   private rows(): JobRow[] {
-    return [...this.batch].sort((a, b) => a.number - b.number).flatMap((job) => {
-      const { status } = job
-      if (status !== 'running' && !hasJobResult(status)) return []
-      return [{
-        id: job.id,
-        number: job.number,
-        tool: job.tool,
-        label: job.label,
-        ...(job.model && { model: job.model }),
-        ...(job.request && { request: job.request }),
-        startedAt: job.startedAt,
-        endedAt: job.endedAt,
-        status,
-        read: job.delivered || inReply(job),
-        assets: status === 'running' ? [] : this.rowAssets(job),
-      }]
-    })
+    return [...this.batch].sort((a, b) => a.number - b.number).map((job) => ({
+      id: job.id,
+      number: job.number,
+      tool: job.tool,
+      label: job.label,
+      ...(job.model && { model: job.model }),
+      ...(job.request && { request: job.request }),
+      startedAt: job.startedAt,
+      endedAt: job.endedAt,
+      status: job.status,
+      read: job.delivered || inReply(job),
+      assets: job.status === 'running' ? [] : this.rowAssets(job),
+    }))
   }
 
   // The assets of the ended job `job` for its row, each with its id in the
@@ -596,11 +594,11 @@ export class TabJobs implements ToolJobs {
    *  price (`heldCost`) and counts it at its end, except a job that counted
    *  it before the quit (its record has no `cost`): it counts nothing. Any
    *  other job ends as failed, with `JOB_LOST_AT_QUIT_TEXT`, counts
-   *  nothing, and its time counts from the restore. `doneJobs` is the
-   *  stored count of `onChange`: the batch goes on with those done jobs.
-   *  Gives how many jobs of a provider resumed. */
-  restore(records: readonly StoredJob[], resume: (record: StoredJob & Required<Pick<StoredJob, 'providerJob'>>) => JobWork, doneJobs = 0): number {
-    this.restoredDone = doneJobs
+   *  nothing, and its time counts from the restore. `ended` is the stored
+   *  count of `onChange`: the batch goes on with those ended jobs. Gives
+   *  how many jobs of a provider resumed. */
+  restore(records: readonly StoredJob[], resume: (record: StoredJob & Required<Pick<StoredJob, 'providerJob'>>) => JobWork, ended: EndedJobCounts = NO_ENDED_JOBS): number {
+    this.restoredEnded = ended
     let resumed = 0
     for (const record of records) {
       this.lastNumber = Math.max(this.lastNumber, record.number)

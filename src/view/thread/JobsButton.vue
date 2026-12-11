@@ -9,24 +9,59 @@ import PickerHandles from '../model-selector/PickerHandles.vue'
 import { usePickerResize } from '../model-selector/pickerResize'
 import { useModelState } from '../modelState'
 import { showJobRequest } from './jobRequestDialog'
-import { CANCEL_ALL_JOBS_QUESTION, earlierDoneText, jobRequestTexts, jobRowTexts, jobsTagTexts, type JobChipTexts } from './jobsLabel'
+import { CANCEL_ALL_JOBS_QUESTION, earlierJobsText, jobRequestTexts, jobRowTexts, jobsTagTexts, type JobChipTexts, type JobsWheelSegment } from './jobsLabel'
+
+// `barRoom`: how many pixels the right end of the bottom bar can still
+// grow (AppLayout.vue); below 0 when the bar is too narrow already.
+const props = withDefaults(defineProps<{ barRoom?: number }>(), { barRoom: Infinity })
 
 const { activeTabId, activeTabJobs, modelDisplayNames, settings } = useModelState()
 
 // The jobs of the batch of the tag (`JobRows`): the open ones, and the
-// ones that a reply got, until the reply ends.
+// ended ones, until the reply ends.
 const jobRows = computed(() => activeTabJobs.value.rows)
-const earlierDone = computed(() => activeTabJobs.value.earlierDone)
-const hasJobs = computed(() => jobRows.value.length > 0 || earlierDone.value > 0)
-const tag = computed(() => jobsTagTexts(jobRows.value, earlierDone.value))
-const earlierText = computed(() => earlierDoneText(earlierDone.value))
+const earlierJobs = computed(() => activeTabJobs.value.earlier)
+const earlierText = computed(() => earlierJobsText(earlierJobs.value))
+const hasJobs = computed(() => jobRows.value.length > 0 || earlierText.value !== null)
+const tag = computed(() => jobsTagTexts(jobRows.value, earlierJobs.value))
 
-// The ring of the progress wheel, in the 10 × 10 box of its SVG: with its
-// stroke of 2.5, it fills the box, and its hole is 5 wide. The arc is one
-// dash of the ring's stroke, as long as the done part of the ring.
-const WHEEL_RADIUS = 3.75
-const WHEEL_LENGTH = 2 * Math.PI * WHEEL_RADIUS
-const arcDash = computed(() => `${tag.value.doneFraction * WHEEL_LENGTH} ${WHEEL_LENGTH}`)
+// The progress wheel, in the 10 × 10 box of its SVG. While a job runs, it
+// is a ring: with a stroke of 2.5, it fills the box, and its hole is 5
+// wide. With no job that runs, it is a pie: a stroke of 5 reaches from the
+// center to the edge. Each part of the ended jobs is one dash of the
+// stroke, as long as its share, after the parts before it
+// (`JobsWheelSegment`). The length of each circle is 1 (`pathLength`), so
+// a dash keeps its angle when the ring changes to the pie.
+const RING = { radius: 3.75, width: 2.5 }
+const PIE = { radius: 2.5, width: 5 }
+const wheel = computed(() => tag.value.running ? RING : PIE)
+
+function segmentStyle({ start, fraction }: JobsWheelSegment): Record<string, string> {
+  return { strokeDasharray: `${fraction} 1`, strokeDashoffset: `${-start}` }
+}
+
+// The short form of the tag: each count after a dot of the color of its
+// part, with no words; the label of the button and its tooltip tell them.
+// The tag takes it only when its full form would push the right end of
+// the bottom bar out of the window (a narrow window, a long model name):
+// the full form needs more room than the shown form by the width of its
+// text minus the width of the shown text. A hidden copy of the full text
+// gives that width (`.jobs-tag__full-text`).
+const short = ref(false)
+const textEl = ref<HTMLElement | null>(null)
+const fullTextEl = ref<HTMLElement | null>(null)
+
+function fitTag(): void {
+  if (!textEl.value || !fullTextEl.value) return
+  const growth = fullTextEl.value.getBoundingClientRect().width - textEl.value.getBoundingClientRect().width
+  // Half a pixel for the rounding of the widths.
+  short.value = props.barRoom < growth - 0.5
+}
+
+// After the DOM update, so the widths are those of the new text. A new
+// form changes the width of the end of the bar, and so its room: then
+// the same choice comes again.
+watch([() => props.barRoom, () => tag.value.text, textEl], fitTag, { flush: 'post' })
 
 // The popup of the jobs. It cancels the jobs of the tab that was active
 // when it opened (`popupTabId`, null while it is closed), and closes when
@@ -129,35 +164,53 @@ onUnmounted(closePopup)
     <button
       type="button"
       class="jobs-tag"
+      :class="{ 'jobs-tag--short': short }"
       :title="tag.tooltip"
+      :aria-label="short ? tag.text : undefined"
       aria-haspopup="dialog"
       :aria-expanded="popupTabId !== null"
       @mousedown.prevent
       @click="togglePopup"
     >
-      <!-- The progress wheel. The done jobs fill it clockwise from 12
-           o'clock: a ring with a hole while a job runs, a disc when none
-           runs. -->
+      <!-- The progress wheel. The parts of the ended jobs (done, failed,
+           cancelled) fill it clockwise from 12 o'clock: a ring over a faint
+           track while a job runs, a pie when none runs. -->
       <svg class="jobs-tag__wheel" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-        <template v-if="tag.running">
-          <circle class="jobs-tag__track" cx="5" cy="5" :r="WHEEL_RADIUS" />
-          <circle class="jobs-tag__arc" cx="5" cy="5" :r="WHEEL_RADIUS" transform="rotate(-90 5 5)" :style="{ strokeDasharray: arcDash }" />
-        </template>
-        <circle v-else class="jobs-tag__disc" cx="5" cy="5" r="5" />
+        <circle v-if="tag.running" class="jobs-tag__track" cx="5" cy="5" :r="RING.radius" :stroke-width="RING.width" />
+        <circle
+          v-for="segment in tag.segments"
+          :key="segment.outcome"
+          class="jobs-tag__segment"
+          :data-outcome="segment.outcome"
+          cx="5"
+          cy="5"
+          :r="wheel.radius"
+          :stroke-width="wheel.width"
+          pathLength="1"
+          transform="rotate(-90 5 5)"
+          :style="segmentStyle(segment)"
+        />
       </svg>
-      <span>{{ tag.text }}</span>
+      <!-- One box for every part, as the tag puts a gap between its
+           children; the separators are text, so the text of the tag reads
+           as `1 done · 1 failed`. -->
+      <span ref="textEl" class="jobs-tag__text"><template v-for="(part, index) in tag.parts" :key="part.kind"><span v-if="index > 0 && !short" class="jobs-tag__separator"> · </span><span :class="`jobs-tag__count--${part.kind}`"><span v-if="short" class="jobs-tag__dot" aria-hidden="true" />{{ short ? part.count : part.text }}</span></template></span>
     </button>
+    <span ref="fullTextEl" class="jobs-tag__full-text" aria-hidden="true">{{ tag.text }}</span>
     <div v-if="popupTabId" ref="popupEl" class="jobs-popup" :style="popupStyle" role="dialog" aria-label="Jobs">
       <div class="jobs-popup__header">Jobs</div>
       <ul class="jobs-popup__list">
-        <!-- A row that a reply got (`data-read`) is quiet: it has no cancel,
-             and only its chips keep the full color. -->
+        <!-- A row that a reply got (`data-read`), and a row of a job that
+             a cancel or a stop ended (`data-outcome="cancelled"`), are
+             quiet: they have no cancel, and only the chips keep the full
+             color. -->
         <li
           v-for="row in rows"
           :key="row.id"
           class="jobs-popup__job"
           :data-job-id="row.id"
           :data-state="row.state"
+          :data-outcome="row.outcome"
           :data-read="row.read ? '' : undefined"
         >
           <div class="jobs-popup__facts">
@@ -191,7 +244,7 @@ onUnmounted(closePopup)
             </div>
             <div
               class="jobs-popup__status"
-              :class="{ 'jobs-popup__status--running': row.state === 'running', 'jobs-popup__status--error': row.error }"
+              :class="{ 'jobs-popup__status--running': row.outcome === 'running', 'jobs-popup__status--error': row.outcome === 'failed', 'jobs-popup__status--cancelled': row.outcome === 'cancelled' }"
               :title="row.statusTooltip"
             >{{ row.status }}</div>
           </div>
@@ -280,30 +333,108 @@ onUnmounted(closePopup)
   flex-shrink: 0;
 }
 
-/* The wheel is in the green of the Dez logo (`--color-brand`, App.vue).
-   The track is a faint green, so the wheel shows with no job done. */
+/* Each part of the wheel has the color of its words in the text: done in
+   the green of the Dez logo (`--color-brand`, App.vue), failed in red,
+   cancelled in gray. The track is a faint green, so the ring shows with
+   no job ended. The ends of the parts are square, so that the parts meet
+   with no overlap. */
 .jobs-tag__track,
-.jobs-tag__arc {
+.jobs-tag__segment {
   fill: none;
-  stroke-width: 2.5;
 }
 
 .jobs-tag__track {
   stroke: color-mix(in srgb, var(--color-brand) 25%, transparent);
 }
 
-.jobs-tag__arc {
-  stroke: var(--color-brand);
-  transition: stroke-dasharray 0.3s;
+/* The parts move and grow as the jobs end. The size of the circle changes
+   too, from the ring to the pie, so its hole closes. */
+.jobs-tag__segment {
+  stroke-linecap: butt;
+  transition: stroke-dasharray 0.3s, stroke-dashoffset 0.3s, r 0.3s, stroke-width 0.3s;
 }
 
-.jobs-tag__disc {
-  fill: var(--color-brand);
+.jobs-tag__segment[data-outcome='done'] {
+  stroke: var(--color-brand);
+}
+
+.jobs-tag__segment[data-outcome='failed'] {
+  stroke: var(--color-error);
+}
+
+.jobs-tag__segment[data-outcome='cancelled'] {
+  stroke: var(--color-muted);
+}
+
+/* The words of the failed jobs are red; those of the cancelled jobs a gray
+   that keeps a contrast of 4.5:1 on the tag in both themes (the muted color
+   of the theme has less on the light tag). The done and the running jobs
+   keep the color of the text. */
+.jobs-tag__count--failed {
+  color: var(--color-error);
+}
+
+.jobs-tag__count--cancelled {
+  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+}
+
+.jobs-tag__separator {
+  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+}
+
+/* The short form (`short`): `● 2  ● 1  ○ 2`. Each dot has the color of the
+   part of the wheel, and the running jobs have a ring, as their part of
+   the wheel is still open. */
+.jobs-tag--short .jobs-tag__text {
+  display: inline-flex;
+  gap: 7px;
+}
+
+.jobs-tag--short .jobs-tag__text > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.jobs-tag__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.jobs-tag__count--done .jobs-tag__dot {
+  background: var(--color-brand);
+}
+
+.jobs-tag__count--failed .jobs-tag__dot {
+  background: var(--color-error);
+}
+
+.jobs-tag__count--cancelled .jobs-tag__dot {
+  background: var(--color-muted);
+}
+
+.jobs-tag__count--running .jobs-tag__dot {
+  box-shadow: inset 0 0 0 1.5px var(--color-brand);
+}
+
+/* The full text of the tag, hidden, for its width (`fitTag`). With the
+   font of the tag. To the left from the right end of the tag, so that it
+   never reaches past the end of the bar. */
+.jobs-tag__full-text {
+  position: absolute;
+  top: 0;
+  right: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Over the right end of the bar, with the look of the money limit popup
    (UsageLabel.vue). Its size is the user's (`popupStyle`); the list holds
-   the open jobs and the done ones of the batch, so it scrolls. The popup
+   the open jobs and the ended ones of the batch, so it scrolls. The popup
    does not clip, as the resize handles are outside its border
    (`PickerHandles`). */
 .jobs-popup {
@@ -423,22 +554,35 @@ onUnmounted(closePopup)
   opacity: 1;
 }
 
-/* A row that a reply got is quiet, at one opacity: the parts that are
-   quiet in an open row too do not take a second one, so that the small
-   text stays readable. Its chips keep the full color, as the assets are
-   what the user comes back for. */
+/* The gray of the cancelled jobs of the tag. */
+.jobs-popup__status--cancelled {
+  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+  opacity: 1;
+}
+
+/* A row that a reply got, and a row of a job that a cancel or a stop
+   ended, are quiet, at one opacity: the parts that are quiet in an open
+   row too do not take a second one, so that the small text stays
+   readable. The chips of a read row keep the full color, as the assets
+   are what the user comes back for. The status of a cancelled row keeps
+   its gray, which is quiet already. */
 .jobs-popup__job[data-read] .jobs-popup__line,
 .jobs-popup__job[data-read] .jobs-popup__call,
-.jobs-popup__job[data-read] .jobs-popup__status {
+.jobs-popup__job[data-read] .jobs-popup__status,
+.jobs-popup__job[data-outcome='cancelled'] .jobs-popup__line,
+.jobs-popup__job[data-outcome='cancelled'] .jobs-popup__call {
   opacity: 0.6;
 }
 
 .jobs-popup__job[data-read] .jobs-popup__id,
-.jobs-popup__job[data-read] .jobs-popup__time {
+.jobs-popup__job[data-read] .jobs-popup__time,
+.jobs-popup__job[data-outcome='cancelled'] .jobs-popup__id,
+.jobs-popup__job[data-outcome='cancelled'] .jobs-popup__time {
   opacity: 1;
 }
 
-.jobs-popup__job[data-read] .jobs-popup__call {
+.jobs-popup__job[data-read] .jobs-popup__call,
+.jobs-popup__job[data-outcome='cancelled'] .jobs-popup__call {
   color: var(--color-text);
 }
 

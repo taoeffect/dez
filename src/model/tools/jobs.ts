@@ -50,6 +50,33 @@ export function hasJobResult(status: JobStatus): status is JobResultStatus {
   return (JOB_RESULT_STATUSES as readonly JobStatus[]).includes(status)
 }
 
+/** What an ended job came to, as the jobs tag of the bottom bar counts and
+ *  shows it: `done` (finished), `failed` (failed or timed out), or
+ *  `cancelled` (a cancel or a stop ended it first, so it has no result). */
+export type EndedJobOutcome = 'done' | 'failed' | 'cancelled'
+
+/** The outcomes in the order of the jobs tag. */
+export const JOB_OUTCOMES: readonly EndedJobOutcome[] = ['done', 'failed', 'cancelled']
+
+const OUTCOME_OF_STATUS: Readonly<Record<Exclude<JobStatus, 'running'>, EndedJobOutcome>> = {
+  finished: 'done',
+  failed: 'failed',
+  'timed out': 'failed',
+  cancelled: 'cancelled',
+  stopped: 'cancelled',
+}
+
+/** The outcome of a job that ended with `status`: the one rule of the
+ *  classes, which `TabJobs` counts and the jobs tag shows. */
+export function jobOutcome(status: Exclude<JobStatus, 'running'>): EndedJobOutcome {
+  return OUTCOME_OF_STATUS[status]
+}
+
+/** How many ended jobs have each outcome. */
+export type EndedJobCounts = Readonly<Record<EndedJobOutcome, number>>
+
+export const NO_ENDED_JOBS: EndedJobCounts = { done: 0, failed: 0, cancelled: 0 }
+
 /** What a cancel of the user (`dez.stream/cancelJobs`) does to a job that
  *  runs, and to an ended job whose result waits, one sentence each. The
  *  questions and the tooltips of a cancel use them. */
@@ -608,8 +635,8 @@ export interface JobRequest {
 }
 
 /** One job of the batch of the jobs tag (`TabJobs`, controller/jobs.ts),
- *  as a row of the jobs popup shows it: a job that runs, or one that ended
- *  with a result. */
+ *  as a row of the jobs popup shows it: a job that runs, that ended with a
+ *  result, or that a cancel or a stop ended. */
 export interface JobRow {
   id: string
   number: number
@@ -624,12 +651,12 @@ export interface JobRow {
   startedAt: number
   /** Null while the job runs. */
   endedAt: number | null
-  status: 'running' | JobResultStatus
+  status: JobStatus
   /** A reply took the result, or a wait of the model put the assets into
    *  the reply: the job is no longer open. */
   read: boolean
-  /** The assets of an ended job whose files are still there; none while
-   *  the job runs. */
+  /** The assets of a job that ended with a result whose files are still
+   *  there; none while the job runs, and none for a job with no result. */
   assets: JobRowAsset[]
 }
 
@@ -638,14 +665,15 @@ export interface JobRow {
 export interface JobRows {
   /** In the order of their numbers (`TabJobs.rows`). */
   rows: JobRow[]
-  /** The done jobs of the batch of an earlier start of Dez, which have no
+  /** The ended jobs of the batch of an earlier start of Dez, which have no
    *  row (`TabJobs.restore`). */
-  earlierDone: number
+  earlier: EndedJobCounts
 }
 
 /** The times and the status of a job, which the chip of the call that
- *  started it shows (`dez.model/jobTimes/get`). */
-export type JobTimes = Pick<JobRow, 'startedAt' | 'endedAt' | 'status'>
+ *  started it shows (`dez.model/jobTimes/get`). A job that a cancel or a
+ *  stop ended has none: the chip has no word for it. */
+export type JobTimes = Pick<JobRow, 'startedAt' | 'endedAt'> & { status: 'running' | JobResultStatus }
 
 /** The result of a `jobs_list` call for a reply with no job. */
 export const NO_JOBS_TEXT = 'This reply has started no job.'

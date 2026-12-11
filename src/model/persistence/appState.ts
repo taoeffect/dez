@@ -128,9 +128,21 @@ const storedJobSchema = z.object({
   request: jobRequestSchema.optional().catch(undefined),
 })
 
-// `ConversationJobs.doneJobs`: a bad count drops only itself, as the
-// fields of a job do; the jobs tag then counts from the records.
-const doneJobsSchema = z.number().int().positive().optional().catch(undefined)
+// The counts of the ended jobs of `ConversationJobs`: a bad count drops
+// only itself, as the fields of a job do; the jobs tag then counts from the
+// records. An older Dez wrote only `doneJobs`, which counted the failed jobs
+// too: they read as done.
+const ENDED_JOB_FIELDS = ['doneJobs', 'failedJobs', 'cancelledJobs'] as const
+const endedJobsSchema = z.number().int().positive().optional().catch(undefined)
+
+function endedJobFields(record: Record<string, unknown>): Pick<ConversationJobs, typeof ENDED_JOB_FIELDS[number]> {
+  const fields: Pick<ConversationJobs, typeof ENDED_JOB_FIELDS[number]> = {}
+  for (const field of ENDED_JOB_FIELDS) {
+    const count = endedJobsSchema.parse(record[field])
+    if (count !== undefined) fields[field] = count
+  }
+  return fields
+}
 
 const mediaReplySchema = z.object({
   sectionIndex: z.number().int().nonnegative(),
@@ -279,16 +291,15 @@ function storedMediaReply(value: unknown, conversationId: string): StoredMediaRe
 
 // The open jobs of each conversation (`AppStatePayload.openJobs`). Each
 // conversation and each job on its own; a conversation with nothing left
-// gets no key, and a done count with no job is dropped.
+// gets no key, and a count of ended jobs with no job is dropped.
 function openJobs(value: unknown): Record<string, ConversationJobs> {
   if (!isRecord(value)) return {}
   const entries: Array<[string, ConversationJobs]> = []
   for (const [conversationId, record] of Object.entries(value)) {
     if (!isRecord(record)) continue
     const jobs = storedJobs(record.jobs, conversationId)
-    const doneJobs = jobs.length > 0 ? doneJobsSchema.parse(record.doneJobs) : undefined
     const mediaReply = storedMediaReply(record.mediaReply, conversationId)
-    if (jobs.length > 0 || mediaReply) entries.push([conversationId, { ...(jobs.length > 0 && { jobs }), ...(doneJobs !== undefined && { doneJobs }), ...(mediaReply && { mediaReply }) }])
+    if (jobs.length > 0 || mediaReply) entries.push([conversationId, { ...(jobs.length > 0 && { jobs, ...endedJobFields(record) }), ...(mediaReply && { mediaReply }) }])
   }
   // `fromEntries`, so that a `__proto__` key is a plain key.
   return Object.fromEntries(entries)
