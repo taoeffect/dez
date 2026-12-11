@@ -30,7 +30,7 @@ import {
 } from '../model/chat/unusedFiles'
 import { isAppName, isBuiltInApp } from '../model/tools/appManifest'
 import { APPS_MAX_ENTRIES, APPS_ROOT, appSize, pathIn } from '../model/tools/appsTool'
-import { CONVERSATION_WORK_ROOT, conversationWorkFolder, isHistoryFileName, isInCompactionHistory } from '../model/tools/conversationWork'
+import { CONVERSATION_WORK_ROOT, conversationWorkFolder, isHistoryFileName, isInConversationHistory } from '../model/tools/conversationWork'
 import { WORK_ROOT } from '../model/tools/workFolders'
 import { REPORT_ADVICE, errorText, explainedError, rawErrorText } from '../utils/errorText'
 import { fileNameOf } from '../utils/fileName'
@@ -104,7 +104,7 @@ async function heldConversationIds(): Promise<Set<string>> {
   return new Set([...await sbp('dez.persistence/conversationIds') as string[], ...sbp('dez.model/heldConversationIds') as string[]])
 }
 
-// The files of the compaction histories (model/streams/
+// The files of the conversation histories (model/streams/
 // compactionHistory.ts) of the conversations that keep their work folder
 // (`heldConversationIds`), as paths in the app folder: the files directly
 // in a history folder, with the name form of a history file. The path to
@@ -114,9 +114,9 @@ async function heldConversationIds(): Promise<Set<string>> {
 // put there does not stop the scan.
 //
 // A history folder is found by the one rule of its name
-// (`isInCompactionHistory`), which ignores case, and its path takes the
+// (`isInConversationHistory`), which ignores case, and its path takes the
 // name of the listing. On a file system that ignores case (the default of
-// macOS), Dez saves the history into a `Compaction-History` folder that
+// macOS), Dez saves the history into a `Conversation-History` folder that
 // code made, and the listing gives that name. On Linux, the scan reads
 // each such folder, so it keeps more files, never fewer.
 async function historyFiles(): Promise<string[]> {
@@ -127,7 +127,7 @@ async function historyFiles(): Promise<string[]> {
     const work = ids.has(name) ? conversationWorkFolder(name) : null
     if (work === null) continue
     for (const { name: folderName } of await sbp('dez.native/listAppFiles', work, 'app', { folders: true }) as AppFileEntry[]) {
-      if (!isInCompactionHistory(folderName)) continue
+      if (!isInConversationHistory(folderName)) continue
       const folder = `${work}/${folderName}`
       for (const entry of await sbp('dez.native/listAppFiles', folder) as AppFileEntry[]) {
         if (isHistoryFileName(entry.name)) paths.push(`${folder}/${entry.name}`)
@@ -212,7 +212,7 @@ export default sbp('sbp/selectors/register', {
   // work of a reply that runs (a job result, a picture copy of a tool
   // round) names, the cache entries that nothing uses, and the work folders
   // of the conversations that are gone; for `apps`, the apps that no such
-  // text names. Of these, the ones that a compaction history names go into
+  // text names. Of these, the ones that a conversation history names go into
   // `historyNamed`, the others into `files` (`cleanupChoice`). `onProgress`
   // gets the part of the scan that is done, from 0 to 1: the conversation
   // files and the history files are the slow part, so it counts them.
@@ -292,7 +292,7 @@ export default sbp('sbp/selectors/register', {
 
   // Deletes what the user chose of a scan (`dez.controller/unusedFiles/
   // find`): with `countHistory`, only what no text names, else also what
-  // only a compaction history names (`cleanupChoice`); and tells what it
+  // only a conversation history names (`cleanupChoice`); and tells what it
   // did. Only a file of the kind of the scan goes (`deleteCleanupFile`), so
   // a cleanup of the files never deletes an app. The user answered a
   // prompt since the scan, and a reply can write text or start work in

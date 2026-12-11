@@ -52,7 +52,7 @@ import { SHOWN_PICTURE_FOLDER, shownPictureFile } from './shownPictures'
 // files: a run of an app gets copies of its inputs, or their bytes, and
 // never a path of a stored file, so Dez writes no such path into an app.
 //
-// The compaction history of a conversation (model/streams/
+// The conversation history of a conversation (model/streams/
 // compactionHistory.ts) is a text place of the two cleanups only by the
 // choice of the user, in the prompt of each cleanup: its files hold the
 // text that a compaction took out, with the names of the stored files of
@@ -109,14 +109,14 @@ export interface UnusedFiles {
   /** What the scan looked for: `files` and `historyNamed` hold only things
    *  of this kind. */
   kind: CleanupKind
-  /** What no text names, the compaction histories too. */
+  /** What no text names, the conversation histories too. */
   files: StoredFile[]
-  /** What only a compaction history names. */
+  /** What only a conversation history names. */
   historyNamed: StoredFile[]
 }
 
 /** What a delete takes of the scan `unused`: with `countHistory` (the
- *  user counts the compaction history as references) only what no text
+ *  user counts the conversation history as references) only what no text
  *  names, else also what only a history names. `bytes` is the total size
  *  of `files`. */
 export function cleanupChoice(unused: UnusedFiles, countHistory: boolean): { files: StoredFile[], bytes: number } {

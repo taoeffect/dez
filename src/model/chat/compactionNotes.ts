@@ -3,7 +3,7 @@ import { seriesText } from '../../utils/seriesText'
 import { usdText } from '../providers/modelPrices'
 import { APP_KINDS, APP_NAME_SOURCE, UNKNOWN_APP_KIND, type ListedAppKind } from '../tools/appManifest'
 import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
+import { CONVERSATION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { ASSET_KIND_NAME_SOURCE, ASSET_KIND_NAMES, assetKindWithArticle, jobResultLegend, jobResultState, type JobInfo, type JobResultState, type JobStatus } from '../tools/jobs'
 import type { AssetKind } from './assetMentions'
 import { labelAppTags } from './appTags'
@@ -54,7 +54,7 @@ import type { Role } from './types'
 //
 //   ## Saved text of the conversation
 //
-//   Dez saved the conversation that these notes take the place of in /work/compaction-history/compaction-002.md, …
+//   Dez saved the conversation that these notes take the place of in /work/conversation-history/compaction-002.md, …
 //
 //   ## Cost
 //
@@ -178,7 +178,7 @@ import type { Role } from './types'
 //   description of an app whose manifest it cannot read. An app is no
 //   asset: the part holds no id and no file path. Notes with no app have
 //   no such part.
-// - The part of the saved text names the files of the compaction history
+// - The part of the saved text names the files of the conversation history
 //   that Dez wrote at this compaction (streams/compactionHistory.ts): the
 //   conversation that the notes take the place of, where a model finds
 //   the details that the notes leave out. The next compaction saves these
@@ -259,7 +259,7 @@ const NO_NOTES_JOBS_TEXT = 'None: no job of a reply ran at this compaction.'
 function historyText(paths: readonly string[]): string {
   const files = paths.length === 1 ? paths[0] : `the ${countOf(paths.length, 'file')} ${seriesText(paths, 'and')}`
   return `Dez saved the conversation that these notes take the place of in ${files}, as the model read it: each message, and each tool call with its result, as text. `
-    + `The files of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the conversation before the earlier compactions. `
+    + `The files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the conversation before the earlier compactions. `
     + 'These files hold the details that these notes leave out: apps grep searches them, and apps read reads them.'
 }
 
@@ -316,7 +316,7 @@ function userMessagesIntro(saved: boolean, marks: readonly NotesMark[]): string 
       + 'and "[Dez: cut words that the work no longer needs. …]" where the work no longer needed them.')
   }
   if (marks.some((mark) => mark.compaction !== null)) {
-    sentences.push(`"The saved text of compaction <n>" is the file compaction-<n>.md of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2), or the parts of that file.`)
+    sentences.push(`"The saved text of compaction <n>" is the file compaction-<n>.md of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2), or the parts of that file.`)
   }
   return sentences.join(' ')
 }
@@ -555,8 +555,8 @@ export interface CompactionNotes {
   /** The ids of the inputs of each open job of `jobs`, by job id
    *  (`openJobInputs`, streams/compactionAssets.ts). */
   jobInputs: ReadonlyMap<string, readonly string[]>
-  /** The files of the compaction history that Dez saved at this
-   *  compaction, as a model names them (`/work/compaction-history/…`), in
+  /** The files of the conversation history that Dez saved at this
+   *  compaction, as a model names them (`/work/conversation-history/…`), in
    *  the order of their parts; none when Dez saved none. */
   history: readonly string[]
   /** The cost of the conversation with the compaction request. */

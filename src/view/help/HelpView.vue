@@ -24,7 +24,7 @@ import { APP_RUN_FRAME_SIZE } from '../../model/tools/appBridge'
 import { BUILT_IN_APP_PREFIX, MANIFEST_FILE } from '../../model/tools/appManifest'
 import { APP_RUN_DEFAULT_SECONDS, APP_RUN_MAX_DECODED_BYTES, APP_RUN_MAX_FRAMES, APP_RUN_MAX_OUTPUT_BYTES, APP_RUN_MAX_OUTPUT_FILES, APP_RUN_MAX_TOOL_CALLS, APPS_MAX_BYTES, APPS_MAX_ENTRIES, APPS_ROOT, APPS_VIRTUAL_ROOT, FRAMES_MAX_FPS, FRAMES_MAX_SIDE, FRAMES_MIN_FPS, LIBS_VIRTUAL_ROOT, SHIPPED_LIBRARIES } from '../../model/tools/appsTool'
 import { SCRIPT_MAIN_FILE, UI_INDEX_FILE } from '../../model/tools/appTemplates'
-import { COMPACTION_HISTORY_FOLDER, COMPACTION_HISTORY_VIRTUAL_FOLDER, CONVERSATION_WORK_ROOT, historyFileName, WORK_VIRTUAL_ROOT } from '../../model/tools/conversationWork'
+import { CONVERSATION_HISTORY_FOLDER, CONVERSATION_HISTORY_VIRTUAL_FOLDER, CONVERSATION_WORK_ROOT, historyFileName, WORK_VIRTUAL_ROOT } from '../../model/tools/conversationWork'
 import { JS_EVAL_CALL_WAIT_MS, JS_EVAL_DEFAULT_SECONDS, JS_EVAL_MAX_SECONDS, JS_EVAL_MAX_TOOL_CALLS, JS_EVAL_OUTPUT_BYTES } from '../../model/tools/jsEval'
 import { MAX_SAVED_WORK_FILES } from '../../model/tools/videoTool'
 import { WORK_FOLDER_LIFETIME_MS, WORK_ROOT } from '../../model/tools/workFolders'
@@ -96,7 +96,7 @@ const FIRST_DATA_FILE = nextDataFileName(DATA_FILE_EXTENSIONS[0], [], [])
 const MAX_SAVED_WORK_FILES_TEXT = countText(MAX_SAVED_WORK_FILES)
 const MAX_FONT_FILE_SIZE = byteSizeText(MAX_FONT_FILE_BYTES)
 
-// The compaction history of the Assets page: the names of its first two
+// The conversation history of the Assets page: the names of its first two
 // files, and the most bytes of one file, past which a text goes into parts
 // (model/streams/compactionHistory.ts).
 const HISTORY_FILES = [historyFileName(1), historyFileName(2)] as const
@@ -626,14 +626,14 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               of earlier replies that the work does not use. Dez never drops an asset of yours, an
               asset that a job still uses, an asset that the notes name, or an asset that a file of
               an app of the conversation or of its work folder names with <code>@</code> and its
-              id, but for a file of the compaction history (see The work folder below). An asset
+              id, but for a file of the conversation history (see The work folder below). An asset
               that a message
               of yours names stays too, when the notes keep that message. So to keep an asset
               of an earlier reply, name it in your message with <code>@</code> and its id. A dropped
               asset leaves the conversation. Dez deletes the file of a dropped intermediate asset at
               once. The file of any other dropped asset stays until you click Delete Unreferenced
-              Files, and then too while the compaction history names it, unless you uncheck Count
-              compaction history as references in the question.
+              Files, and then too while the conversation history names it, unless you uncheck Count
+              conversation history as references in the question.
             </p>
 
             <h3>Where the files are</h3>
@@ -778,10 +778,10 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               conversation that is gone, for example when you deleted the file of a conversation
               yourself. Nothing limits how much a work folder holds.
             </p>
-            <!-- The compaction history: src/model/streams/compactionHistory.ts
+            <!-- The conversation history: src/model/streams/compactionHistory.ts
                  (the text, the names, and the list of the stored files),
                  src/controller/compactionHistory.ts (the save),
-                 `isCompactionHistoryPath` (src/model/tools/conversationWork.ts:
+                 `isConversationHistoryPath` (src/model/tools/conversationWork.ts:
                  the Dez tools that write files refuse it), `workMentionFolder`
                  (src/model/streams/compactionApps.ts: the mention scan of a
                  compaction leaves it out), and src/controller/unusedFiles.ts
@@ -791,8 +791,8 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               At each compaction (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
               page), Dez saves the text that the notes take the place of into the folder
-              <code>{{ COMPACTION_HISTORY_FOLDER }}</code> of the work folder
-              (<code>{{ COMPACTION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
+              <code>{{ CONVERSATION_HISTORY_FOLDER }}</code> of the work folder
+              (<code>{{ CONVERSATION_HISTORY_VIRTUAL_FOLDER }}/</code> for a model), as
               <code>{{ HISTORY_FILES[0] }}</code>, then <code>{{ HISTORY_FILES[1] }}</code>, and so
               on: each message of yours, and each reply with its tool calls and their results as
               text, as the model read them. It holds no thinking, and no path of the files of your
@@ -805,7 +805,7 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               work folder. A file of the history keeps no asset in the conversation: the next
               compaction can drop an asset that only the history names. But Delete Unreferenced
               Files and Delete Unreferenced Apps keep the files and the apps that the history names,
-              unless you uncheck Count compaction history as references in their question.
+              unless you uncheck Count conversation history as references in their question.
             </p>
 
             <h3>Copy or link</h3>
@@ -840,8 +840,8 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
                 of fonts that no conversation uses or that this version of Dez does not use (see the
                 <button type="button" class="help-link" @click="page = 'fonts'">Fonts</button>
                 page), and the run folders and downloads that Dez did not finish. The question has
-                a box, Count compaction history as references, which is checked: while it is
-                checked, Dez keeps a file that the compaction history of a conversation names (see
+                a box, Count conversation history as references, which is checked: while it is
+                checked, Dez keeps a file that a conversation history names (see
                 The work folder above). The question tells the count and the size of the files
                 that each state of the box deletes. Delete Unreferenced Files never deletes an
                 app: Delete Unreferenced Apps does that (see the
@@ -963,7 +963,7 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
               of the conversation (see the
               <button type="button" class="help-link" @click="page = 'assets'">Assets</button> page)
               in <code>{{ WORK_VIRTUAL_ROOT }}/</code>, where its file subcommands only read the
-              compaction history.
+              conversation history.
             </p>
             <p>
               There are two kinds of app. A UI app is a web page
@@ -1248,8 +1248,8 @@ const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
                 the <code>apps</code> tool with its name. Dez keeps an app that changed in the last
                 {{ APP_LIMITS.unusedMinutes }} minutes, and an app with more than
                 {{ APP_LIMITS.entries }} files and folders. The question has a box, Count
-                compaction history as references, which is checked: while it is checked, Dez keeps
-                an app that the compaction history of a conversation names (see The work folder on
+                conversation history as references, which is checked: while it is checked, Dez keeps
+                an app that a conversation history names (see The work folder on
                 the
                 <button type="button" class="help-link" @click="page = 'assets'">Assets</button>
                 page). Delete Unreferenced Files never deletes an app.

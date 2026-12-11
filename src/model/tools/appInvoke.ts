@@ -28,7 +28,7 @@ import {
 } from './appsTool'
 import { SCRIPT_MAIN_FILE, UI_CLIENT_SCRIPT_TAG, UI_INDEX_FILE } from './appTemplates'
 import { assetIdWords } from './arguments'
-import { COMPACTION_HISTORY_HOLDS, isCompactionHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
+import { CONVERSATION_HISTORY_HOLDS, isConversationHistoryPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { FRAMES_FOLDER_ENDING, isFramesFolderName, sequenceText, type FrameSequence } from './frameSequences'
 import { callDecode, DECODED_TOO_LARGE_TEXT, decodedInputFacts, decodeFailedText, type DecodedClip, type InputDecode } from './inputDecode'
 import { ASSET_NAMES, assetKindWithArticle, jobCallLabel, jobTimedOutText, jobTimeoutMs, type JobAssetKind, type JobCommand } from './jobs'
@@ -354,7 +354,7 @@ export type ScriptRun =
  *  call, for a word that is no id, an input parameter with no id or one
  *  with more than one id where it takes one, an id that names no clip of
  *  the kinds that its parameter takes, the same clip in two input
- *  parameters, and a `save_to` in the compaction history: the code of the
+ *  parameters, and a `save_to` in the conversation history: the code of the
  *  app writes that file, so Dez checks the path before the run, as the
  *  other Dez tools that write files refuse the history. The app itself
  *  checks its parameters. */
@@ -381,8 +381,8 @@ export function aliasInvokeCall(alias: AppAlias, args: ToolArguments, sections: 
       inputs.push(input)
     }
   }
-  if (typeof args.save_to === 'string' && isCompactionHistoryPath(args.save_to)) {
-    throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(args.save_to, 300))}: ${COMPACTION_HISTORY_HOLDS}, and this subcommand saves no file there. `
+  if (typeof args.save_to === 'string' && isConversationHistoryPath(args.save_to)) {
+    throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(args.save_to, 300))}: ${CONVERSATION_HISTORY_HOLDS}, and this subcommand saves no file there. `
       + `Give a path in another folder of ${WORK_VIRTUAL_ROOT}/, or leave out \`save_to\`. ${notDone}`)
   }
   const inputParameters = new Set(alias.inputs.map((input) => input.parameter))

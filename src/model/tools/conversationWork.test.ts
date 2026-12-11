@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { historyFileName, isHistoryFileName, nextHistoryNumber } from './conversationWork'
+import { historyFileName, isConversationHistoryPath, isHistoryFileName, isInConversationHistory, nextHistoryNumber } from './conversationWork'
 
 describe('history file names', () => {
   it('names a file and a part of one, with at least 3 digits', () => {
@@ -19,5 +19,17 @@ describe('history file names', () => {
   it('tells the name of a history file and of a part from any other name', () => {
     expect(['compaction-001.md', 'compaction-012-part-2.md', 'compaction-1000.md'].every(isHistoryFileName)).toBe(true)
     expect(['notes.md', 'compaction-009.md.bak', 'compaction-x.md', 'Compaction-001.md', 'compaction-001-part-.md'].some(isHistoryFileName)).toBe(false)
+  })
+})
+
+describe('conversation history paths', () => {
+  it('matches the conversation-history folder and its paths in any letter case', () => {
+    expect(['conversation-history', 'conversation-history/compaction-001.md', 'Conversation-History', 'CONVERSATION-HISTORY/notes.md'].every(isInConversationHistory)).toBe(true)
+    expect(['conversation-history-old', 'conversation-history-old/a.md', 'notes/conversation-history', 'compaction-history'].some(isInConversationHistory)).toBe(false)
+  })
+
+  it('matches only virtual paths under /work/conversation-history', () => {
+    expect(['/work/conversation-history', '/work/conversation-history/compaction-001.md', '/work/Conversation-History/a.md'].every(isConversationHistoryPath)).toBe(true)
+    expect(['/work/conversation-history-old', '/work/notes/conversation-history', '/apps/conversation-history', '/work/compaction-history'].some(isConversationHistoryPath)).toBe(false)
   })
 })

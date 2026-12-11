@@ -3,7 +3,7 @@ import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
 
 // The apps that a text names: the one rule for "this text uses the app".
 // Delete Unreferenced Apps keeps an app that a text names
-// (controller/unusedFiles.ts), the compaction history too while the user
+// (controller/unusedFiles.ts), the conversation history too while the user
 // counts it as references, and a compaction keeps the names of the apps
 // of the text that it replaces (controller/compactionApps.ts).
 //

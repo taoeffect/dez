@@ -3,17 +3,17 @@ import type { Section } from '../model/chat/types'
 import { compactionHistoryFiles, historyAssetFiles } from '../model/streams/compactionHistory'
 import type { FoundAsset } from '../model/streams/mediaRequest'
 import type { AppsPath } from '../model/tools/appsTool'
-import { COMPACTION_HISTORY_FOLDER, COMPACTION_HISTORY_VIRTUAL_FOLDER, conversationWorkFolder, nextHistoryNumber } from '../model/tools/conversationWork'
+import { CONVERSATION_HISTORY_FOLDER, CONVERSATION_HISTORY_VIRTUAL_FOLDER, conversationWorkFolder, nextHistoryNumber } from '../model/tools/conversationWork'
 import type { AppFileEntry } from './nativeTypes'
 
-// The files of the compaction history (model/streams/compactionHistory.ts)
+// The files of the conversation history (model/streams/compactionHistory.ts)
 // in the work folder of a conversation: their save at a compaction, and
 // their delete when the tab does not take the result of that compaction.
 // The cleanups of Settings read them (controller/unusedFiles.ts). It
 // registers no selector.
 
-/** A file of the compaction history: its path from the app root, and its
- *  path as a model names it (`/work/compaction-history/compaction-001.md`). */
+/** A file of the conversation history: its path from the app root, and its
+ *  path as a model names it (`/work/conversation-history/compaction-001.md`). */
 export type HistoryPath = Pick<AppsPath, 'file' | 'virtual'>
 
 /** The saved history of a compaction: its number (`historyFileName`),
@@ -37,7 +37,7 @@ export interface SavedHistory {
 export async function saveCompactionHistory(conversationId: string, sections: readonly Section[], numbers: ReadonlyMap<number, number>, found: readonly FoundAsset[]): Promise<SavedHistory | null> {
   const work = conversationWorkFolder(conversationId)
   if (work === null) return null
-  const folder = `${work}/${COMPACTION_HISTORY_FOLDER}`
+  const folder = `${work}/${CONVERSATION_HISTORY_FOLDER}`
   const written: HistoryPath[] = []
   try {
     const appDir = await sbp('dez.native/getAppDir') as string
@@ -52,13 +52,13 @@ export async function saveCompactionHistory(conversationId: string, sections: re
     for (const { name, text } of files) {
       // Kept before the save: a save that fails can leave a part of its
       // file.
-      const path = { file: `${folder}/${name}`, virtual: `${COMPACTION_HISTORY_VIRTUAL_FOLDER}/${name}` }
+      const path = { file: `${folder}/${name}`, virtual: `${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/${name}` }
       written.push(path)
       await sbp('dez.native/saveAppFile', path.file, text, 'app')
     }
     return { number, files: written }
   } catch (error) {
-    console.error('Failed to save the compaction history of a conversation:', error)
+    console.error('Failed to save the conversation history:', error)
     await discardCompactionHistory(written)
     return null
   }
@@ -71,7 +71,7 @@ export async function discardCompactionHistory(paths: readonly HistoryPath[]): P
     try {
       await sbp('dez.native/deleteAppFile', file, 'app')
     } catch (error) {
-      console.error('Failed to delete a file of the compaction history:', error)
+      console.error('Failed to delete a file of the conversation history:', error)
     }
   }))
 }

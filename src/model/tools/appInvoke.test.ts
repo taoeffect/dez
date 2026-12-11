@@ -197,16 +197,16 @@ describe('aliasInvokeCall', () => {
   })
 
   // The code of the app writes the file of `save_to`, so Dez refuses one in
-  // the compaction history before the run, as the other Dez tools that
+  // the conversation history before the run, as the other Dez tools that
   // write files do.
-  it('refuses a save_to in the compaction history, and takes one whose name only starts like it', () => {
+  it('refuses a save_to in the conversation history, and takes one whose name only starts like it', () => {
     // The default macOS file system ignores case: the same folder there.
-    for (const saveTo of ['/work/compaction-history/sync.json', '/work/compaction-history', '/work/Compaction-History/sync.json']) {
+    for (const saveTo of ['/work/conversation-history/sync.json', '/work/conversation-history', '/work/Conversation-History/sync.json']) {
       const refused = refusal(() => aliasCall('video', 'sync', { edit: '@c', song: '@b', save_to: saveTo }))
-      expect(refused).toBe(`\`save_to\` is "${saveTo}": /work/compaction-history/ holds the text of this conversation before each of its compactions, and this subcommand saves no file there. `
+      expect(refused).toBe(`\`save_to\` is "${saveTo}": /work/conversation-history/ holds the conversation history from before each compaction, and this subcommand saves no file there. `
         + 'Give a path in another folder of /work/, or leave out `save_to`. Dez did not run dez-sync.')
     }
-    expect(aliasCall('audio', 'beats', { clips: '@b', save_to: '/work/compaction-history-old.json' }).parameters).toStrictEqual({ save_to: '/work/compaction-history-old.json' })
+    expect(aliasCall('audio', 'beats', { clips: '@b', save_to: '/work/conversation-history-old.json' }).parameters).toStrictEqual({ save_to: '/work/conversation-history-old.json' })
   })
 })
 

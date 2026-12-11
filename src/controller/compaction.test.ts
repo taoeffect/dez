@@ -51,9 +51,9 @@ const USAGE: ChatUsage = { inputTokens: 900, outputTokens: 50 }
 // The frame sheet that ffmpeg makes of the clip `c`.
 const SHEET_JPEG = jpegHeader(968, 364)
 const SHEET_FILE = new RegExp(`^${SHOWN_PICTURE_FOLDER}/${FILE_ID.source}\\.jpg$`)
-// The folder of the compaction history of the conversation of the tests,
+// The folder of the conversation history of the conversation of the tests,
 // and the file of its first compaction.
-const HISTORY_FOLDER = 'work/conversation/compaction-history'
+const HISTORY_FOLDER = 'work/conversation/conversation-history'
 const HISTORY_FILE = `${HISTORY_FOLDER}/compaction-001.md`
 
 // The stub chat API: each request, and what the provider does with one (it
@@ -396,7 +396,7 @@ describe('compactConversation', () => {
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('/work'), failure)
     })
 
-    it('keeps no asset that only a file of its compaction history names', async () => {
+    it('keeps no asset that only a file of its conversation history names', async () => {
       fakeAppFiles({ [HISTORY_FILE]: 'Cut @b at 2 s.' })
       streamChat = answers(`${NOTES}\n\n## Assets\n@b: drop - An old draft.\n@c: drop - The first film.`)
 
@@ -407,7 +407,7 @@ describe('compactConversation', () => {
     })
   })
 
-  describe('the compaction history', () => {
+  describe('the conversation history', () => {
     const text = (files: Map<string, Uint8Array | null>, path: string) => new TextDecoder().decode(files.get(path) ?? undefined)
 
     it('saves the conversation that the compaction replaces in the work folder, and the notes name the file', async () => {
@@ -419,8 +419,8 @@ describe('compactConversation', () => {
       for (const message of ['# Conversation history 1', 'Make it longer.', 'I look at the film first.']) expect(saved).toContain(message)
       // No path of a stored file, as in a request.
       expect(saved).not.toContain(APP_DIR)
-      expect(compaction.history).toStrictEqual([{ file: HISTORY_FILE, virtual: '/work/compaction-history/compaction-001.md' }])
-      expect(notesOf(compaction)).toContain('/work/compaction-history/compaction-001.md')
+      expect(compaction.history).toStrictEqual([{ file: HISTORY_FILE, virtual: '/work/conversation-history/compaction-001.md' }])
+      expect(notesOf(compaction)).toContain('/work/conversation-history/compaction-001.md')
     })
 
     // The cleanups of Settings read the list: the text holds no path.
@@ -441,9 +441,9 @@ describe('compactConversation', () => {
 
       const path = `${HISTORY_FOLDER}/compaction-002.md`
       const saved = text(files, path)
-      for (const part of ['## 1. Notes of the compaction before', 'The user wants a fox film.', '/work/compaction-history/compaction-001.md']) expect(saved).toContain(part)
+      for (const part of ['## 1. Notes of the compaction before', 'The user wants a fox film.', '/work/conversation-history/compaction-001.md']) expect(saved).toContain(part)
       expect(second.history.map(({ file }) => file)).toStrictEqual([path])
-      expect(notesOf(second)).toContain('/work/compaction-history/compaction-002.md')
+      expect(notesOf(second)).toContain('/work/conversation-history/compaction-002.md')
       expect(notesOf(second)).not.toContain('compaction-001.md')
     })
 
@@ -454,7 +454,7 @@ describe('compactConversation', () => {
       const compaction = await compactConversation(compactionInput())
 
       expect(compaction.history).toStrictEqual([])
-      expect(notesOf(compaction)).not.toContain('/work/compaction-history')
+      expect(notesOf(compaction)).not.toContain('/work/conversation-history')
       expect(native.deletedFiles.filter(({ folder }) => !folder)).toStrictEqual([{ root: 'app', path: HISTORY_FILE, folder: false }])
       expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure)
     })

@@ -508,10 +508,10 @@ describe('ffmpegCall', () => {
     ['/work/home/frames', 'holds the name "home"'],
     ['/work/frames/f1.png', 'looks like the name of a file'],
     ['/work/out.MP4', 'looks like the name of a file'],
-    ['/work/compaction-history', 'holds the text of this conversation before each of its compactions, and this subcommand saves no file there.'],
-    ['/work/compaction-history/frames/', 'holds the text of this conversation before each of its compactions, and this subcommand saves no file there.'],
+    ['/work/conversation-history', 'holds the conversation history from before each compaction, and this subcommand saves no file there.'],
+    ['/work/conversation-history/frames/', 'holds the conversation history from before each compaction, and this subcommand saves no file there.'],
     // The default macOS file system ignores case: the same folder there.
-    ['/work/Compaction-History/frames', 'holds the text of this conversation before each of its compactions, and this subcommand saves no file there.'],
+    ['/work/Conversation-History/frames', 'holds the conversation history from before each compaction, and this subcommand saves no file there.'],
   ])('refuses the save_to %j', (saveTo, cause) => {
     const message = refusal(() => ffmpegCall({ arguments: '-i @c -vf fps=1 f%04d.png', save_to: saveTo }, videoContext(CONVERSATION)))
 
@@ -791,20 +791,20 @@ describe('savedOutputFiles', () => {
 
   // A file named like the history, moved into /work, would take the path
   // of the folder: every later compaction would then fail to make it.
-  it('does not save a file into /work with the name of the compaction history, in any case, and saves one with that name in another folder', () => {
+  it('does not save a file into /work with the name of the conversation history, in any case, and saves one with that name in another folder', () => {
     const files = [
-      { name: 'compaction-history', size: 900 },
-      { name: 'Compaction-History', size: 900 },
-      { name: 'compaction-history.mp4', size: 900 },
+      { name: 'conversation-history', size: 900 },
+      { name: 'Conversation-History', size: 900 },
+      { name: 'conversation-history.mp4', size: 900 },
     ]
     const { names, notKept } = savedOutputFiles(files, new Set(), workFolder('/work'))
 
-    expect(names).toStrictEqual(['compaction-history.mp4'])
+    expect(names).toStrictEqual(['conversation-history.mp4'])
     expect(notKept).toStrictEqual([
-      'compaction-history (/work/compaction-history/ holds the text of this conversation before each of its compactions)',
-      'Compaction-History (/work/compaction-history/ holds the text of this conversation before each of its compactions)',
+      'conversation-history (/work/conversation-history/ holds the conversation history from before each compaction)',
+      'Conversation-History (/work/conversation-history/ holds the conversation history from before each compaction)',
     ])
-    expect(savedOutputFiles(files, new Set(), workFolder('/work/frames')).names).toStrictEqual(['compaction-history', 'Compaction-History', 'compaction-history.mp4'])
+    expect(savedOutputFiles(files, new Set(), workFolder('/work/frames')).names).toStrictEqual(['conversation-history', 'Conversation-History', 'conversation-history.mp4'])
   })
 })
 

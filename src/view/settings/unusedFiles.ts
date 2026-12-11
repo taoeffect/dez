@@ -7,7 +7,7 @@ import type { ToastData } from '../toast/selectors'
 // The cleanup row of Settings › General › Storage, "Unreferenced files
 // and apps", with one button for each kind: the scan with its progress,
 // the prompt with the count and the size, the delete, and the toast that
-// tells the result. The prompt has a checkbox that counts the compaction
+// tells the result. The prompt has a checkbox that counts the conversation
 // history as references: the user sees the count and the size of each
 // choice. The file work is in `dez.controller/unusedFiles/*`.
 
@@ -26,7 +26,7 @@ export const CLEANUP_BUTTONS: Readonly<Record<CleanupKind, string>> = {
 }
 
 /** The label of the checkbox of each prompt of a cleanup. */
-export const COUNT_HISTORY_LABEL = 'Count compaction history as references'
+export const COUNT_HISTORY_LABEL = 'Count conversation history as references'
 
 // `1 file`, `12 files`.
 function counted(count: number, noun: string): string {
@@ -44,7 +44,7 @@ function unreferenced(kind: CleanupKind, files: UnusedFiles['files']): string {
  *  for the choice of the checkbox (`countHistory`): the count and the size
  *  of what Yes deletes. The question of the apps names each app, as an app
  *  is the work of a model for the user and not a copy of a file. When the
- *  compaction history names every candidate and the box is checked, Yes
+ *  conversation history names every candidate and the box is checked, Yes
  *  deletes nothing: the text tells that, and how to delete them. */
 export function deleteQuestion(unused: UnusedFiles, countHistory: boolean): string {
   const { files, bytes } = cleanupChoice(unused, countHistory)
@@ -52,7 +52,7 @@ export function deleteQuestion(unused: UnusedFiles, countHistory: boolean): stri
     const all = cleanupChoice(unused, false)
     const one = all.files.length === 1
     const them = one ? 'it' : 'them'
-    return `The compaction history names ${one ? 'the' : 'each of the'} ${unreferenced(unused.kind, all.files)}, which ${one ? 'takes' : 'take'} ${byteSizeText(all.bytes)}. Dez keeps ${them} while the box is checked: uncheck the box to delete ${them}.`
+    return `The conversation history names ${one ? 'the' : 'each of the'} ${unreferenced(unused.kind, all.files)}, which ${one ? 'takes' : 'take'} ${byteSizeText(all.bytes)}. Dez keeps ${them} while the box is checked: uncheck the box to delete ${them}.`
   }
   const what = unreferenced(unused.kind, files)
   const size = `This frees ${byteSizeText(bytes)}, and it cannot be undone.`

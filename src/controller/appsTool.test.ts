@@ -605,13 +605,13 @@ describe('apps grep', () => {
     expect(native.readFiles).toStrictEqual([{ root: 'resource', path: 'libs/three/three.module.js' }])
   })
 
-  it('searches the compaction history of /work', async () => {
-    fakeAppFiles({ [`${CONVERSATION_WORK_FOLDER}/compaction-history/compaction-001.md`]: '## 1. User\nMake the scene darker.\n' })
+  it('searches the conversation history of /work', async () => {
+    fakeAppFiles({ [`${CONVERSATION_WORK_FOLDER}/conversation-history/compaction-001.md`]: '## 1. User\nMake the scene darker.\n' })
 
-    expect((await apps('grep', { pattern: 'scene', path: '/work/compaction-history' })).content).toBe([
-      '/work/compaction-history: 1 line in 1 of 1 file matches "scene" (paths after /work/), by path.',
+    expect((await apps('grep', { pattern: 'scene', path: '/work/conversation-history' })).content).toBe([
+      '/work/conversation-history: 1 line in 1 of 1 file matches "scene" (paths after /work/), by path.',
       '',
-      'compaction-history/compaction-001.md',
+      'conversation-history/compaction-001.md',
       '2: Make the scene darker.',
     ].join('\n'))
   })
@@ -849,21 +849,21 @@ describe('/libs and /work', () => {
     expect(pathsIn(files, CONVERSATION_WORK_FOLDER)).toStrictEqual([`${CONVERSATION_WORK_FOLDER}/`])
   })
 
-  it('reads the compaction history, and changes no file of it', async () => {
-    const history = `${CONVERSATION_WORK_FOLDER}/compaction-history`
+  it('reads the conversation history, and changes no file of it', async () => {
+    const history = `${CONVERSATION_WORK_FOLDER}/conversation-history`
     const files = fakeAppFiles({ [`${history}/compaction-001.md`]: '## 1. User\nHi\n' })
 
-    expect((await apps('read', { path: '/work/compaction-history/compaction-001.md' })).content).toContain('2: Hi')
+    expect((await apps('read', { path: '/work/conversation-history/compaction-001.md' })).content).toContain('2: Hi')
     for (const [command, parameters] of [
-      ['write', { path: '/work/compaction-history/compaction-001.md', content: 'x' }],
-      ['edit', { path: '/work/compaction-history/compaction-001.md', edits: [{ old_string: 'Hi', new_string: 'Yo' }] }],
-      ['rm', { paths: ['/work/compaction-history'] }],
-      ['mv', { moves: [{ from: '/work/compaction-history/compaction-001.md', to: '/work/a.md' }] }],
-      ['mkdir', { path: '/work/compaction-history/more' }],
+      ['write', { path: '/work/conversation-history/compaction-001.md', content: 'x' }],
+      ['edit', { path: '/work/conversation-history/compaction-001.md', edits: [{ old_string: 'Hi', new_string: 'Yo' }] }],
+      ['rm', { paths: ['/work/conversation-history'] }],
+      ['mv', { moves: [{ from: '/work/conversation-history/compaction-001.md', to: '/work/a.md' }] }],
+      ['mkdir', { path: '/work/conversation-history/more' }],
     ] as const) {
       const result = await apps(command, parameters)
       expect(result.isError, command).toBe(true)
-      expect(result.content, command).toContain('/work/compaction-history/ holds the text of this conversation before each of its compactions')
+      expect(result.content, command).toContain('/work/conversation-history/ holds the conversation history from before each compaction')
     }
     expect(pathsIn(files, CONVERSATION_WORK_FOLDER)).toStrictEqual([`${CONVERSATION_WORK_FOLDER}/`, `${history}/`, `${history}/compaction-001.md`])
     expect(textAt(files, `${history}/compaction-001.md`)).toBe('## 1. User\nHi\n')

@@ -124,7 +124,7 @@ export interface Compaction extends CompactedSections {
    *  its input tokens are the size of the conversation that the compaction
    *  replaces. */
   usage: ChatUsage | undefined
-  /** The files of the compaction history that Dez saved for this
+  /** The files of the conversation history that Dez saved for this
    *  compaction (`saveCompactionHistory`); none when it saved none. */
   history: HistoryPath[]
 }

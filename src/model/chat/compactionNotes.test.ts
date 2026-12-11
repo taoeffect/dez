@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
+import { CONVERSATION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { jobResultState, type JobInfo } from '../tools/jobs'
 import { jobInfo } from '../tools/testing'
 import { COMPACTION_END_LINE, compactionBlockText, readCompactionBlock } from './compaction'
@@ -45,7 +45,7 @@ const FINAL_MESSAGE = '### Final message'
 const FINAL_PAIR = '### Final message pair'
 // The history file of a compaction, which turns on the sentences of the
 // saved text.
-const SAVED = ['/work/compaction-history/compaction-001.md']
+const SAVED = ['/work/conversation-history/compaction-001.md']
 // Headings of the notes of an older Dez.
 const SUMMARY = '## Summary'
 const NEXT_STEPS = '## Next steps'
@@ -153,14 +153,14 @@ describe('compactionNotesText', () => {
     expect(headings(compactionNotesText(notesData({ requirements: '' })))).toStrictEqual([ASSETS, JOBS, COST])
   })
 
-  it('names the files of the compaction history after the jobs and before the cost, and the job reader still reads the jobs', () => {
+  it('names the files of the conversation history after the jobs and before the cost, and the job reader still reads the jobs', () => {
     const job = jobInfo({ status: 'finished' })
-    const one = compactionNotesText(notesData({ jobs: [job], history: ['/work/compaction-history/compaction-002.md'] }))
-    const parts = compactionNotesText(notesData({ history: ['/work/compaction-history/compaction-003-part-1.md', '/work/compaction-history/compaction-003-part-2.md'] }))
+    const one = compactionNotesText(notesData({ jobs: [job], history: ['/work/conversation-history/compaction-002.md'] }))
+    const parts = compactionNotesText(notesData({ history: ['/work/conversation-history/compaction-003-part-1.md', '/work/conversation-history/compaction-003-part-2.md'] }))
 
     expect(headings(one)).toStrictEqual([REQUIREMENTS, ASSETS, JOBS, HISTORY, COST])
-    expect(partText(one, HISTORY)).toContain(' in /work/compaction-history/compaction-002.md, ')
-    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/compaction-history/compaction-003-part-1.md and /work/compaction-history/compaction-003-part-2.md, ')
+    expect(partText(one, HISTORY)).toContain(' in /work/conversation-history/compaction-002.md, ')
+    expect(partText(parts, HISTORY)).toContain(' in the 2 files /work/conversation-history/compaction-003-part-1.md and /work/conversation-history/compaction-003-part-2.md, ')
     expect([...notesJobLines(one).values()]).toStrictEqual([jobLine(job)])
   })
 
@@ -764,7 +764,7 @@ describe('the marks of Dez', () => {
     return partText(text, USER_MESSAGES).split('\n\n')[0]
   }
   const MARK_SENTENCE = '"[Dez: user message <n> replaced this part. …]"'
-  const FILE_SENTENCE = `"The saved text of compaction <n>" is the file compaction-<n>.md of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2)`
+  const FILE_SENTENCE = `"The saved text of compaction <n>" is the file compaction-<n>.md of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2)`
 
   it.each<[string, string, boolean, boolean]>([
     ['no mark', 'Old lyrics.', false, false],

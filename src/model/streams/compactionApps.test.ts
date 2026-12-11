@@ -135,17 +135,17 @@ describe('mentionFiles', () => {
     expect(taken.at(-1)).toBe('apps/notes/d.js')
   })
 
-  it('leaves out the compaction history of the work folder, in any letter case', () => {
+  it('leaves out the conversation history of the work folder, in any letter case', () => {
     const tree = folderTree({
       'plan.txt': 10,
-      'compaction-history': null,
-      'compaction-history/compaction-001.md': 10,
-      'compaction-history-notes.txt': 10,
-      'Compaction-History': null,
-      'Compaction-History/compaction-002.md': 10,
+      'conversation-history': null,
+      'conversation-history/compaction-001.md': 10,
+      'conversation-history-notes.txt': 10,
+      'Conversation-History': null,
+      'Conversation-History/compaction-002.md': 10,
     })
 
-    expect(files([workMentionFolder('work/c1', tree)])).toStrictEqual(['work/c1/compaction-history-notes.txt', 'work/c1/plan.txt'])
+    expect(files([workMentionFolder('work/c1', tree)])).toStrictEqual(['work/c1/conversation-history-notes.txt', 'work/c1/plan.txt'])
   })
 })
 

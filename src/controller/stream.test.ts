@@ -4901,7 +4901,7 @@ describe('dez.stream/start compaction', () => {
     ['the tab loses the section of the reply', async (tabId: string) => { sbp('dez.model/tabs/replaceSections', tabId, [{ id: 'u1', role: 'user', content: [text('Hi')] }]) }],
   ])('deletes the history files of a compaction that the tab does not take, when %s while Dez saves them', async (_case, change) => {
     const tabId = activeTab().id
-    const history = `work/${activeTab().conversationId}/compaction-history/compaction-001.md`
+    const history = `work/${activeTab().conversationId}/conversation-history/compaction-001.md`
     native.saveAppFile = async (file) => { if (file.path === history) await change(tabId) }
     replyRounds([largeRound, notesAnswer])
 

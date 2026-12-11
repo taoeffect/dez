@@ -21,14 +21,14 @@ import { foundAssetSource } from './mediaRequest'
 // The file of any other dropped asset stays: the user saw that asset in
 // the conversation, and can still have a use for its file. Delete
 // Unreferenced Files finds it, and keeps it while the list of the
-// compaction history names it and the user counts the history as
+// conversation history names it and the user counts the history as
 // references (compactionHistory.ts).
 //
 // This list is only what the compaction itself tells. Another text (a
 // second conversation, a saved prompt) can still name one of the files, so
 // the delete checks every text first
 // (`dez.controller/unusedFiles/deleteUnnamed`). It does not read the
-// compaction history, whose list names the intermediate files too: they
+// conversation history, whose list names the intermediate files too: they
 // were of use only to the calls that made them.
 
 /** The files of a compaction that no text of its conversation names any

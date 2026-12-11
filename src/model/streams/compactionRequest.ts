@@ -6,7 +6,7 @@ import { IMAGE_ID_SOURCE } from '../chat/images'
 import { withoutStoredFilePaths } from '../chat/storedFilePaths'
 import type { ModelRef, Section } from '../chat/types'
 import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
+import { CONVERSATION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
 import { jobsListText, type JobInfo } from '../tools/jobs'
 import type { PictureBudget } from './pictureBudget'
 
@@ -239,13 +239,13 @@ function appsList(apps: readonly NotesApp[]): string {
   return `\n\n${[head, ...lines].join('\n')}`
 }
 
-// The paragraph of the instruction on the compaction history
+// The paragraph of the instruction on the conversation history
 // (streams/compactionHistory.ts), for a request that offers the Dez tools:
 // with them, a later reply can search the history, so the notes can point
 // there in place of every detail. Dez saves the history after the answer,
 // and names its files in the notes by itself (`historyText`,
 // chat/compactionNotes.ts).
-const HISTORY_NOTE = `Dez also saves the messages above, word for word, in a file of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (the saved text): `
+const HISTORY_NOTE = `Dez also saves the messages above, word for word, in a file of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ (the saved text): `
   + 'each message of the user under its number, and each of your replies with its tool calls and their results as text, but not your thinking. '
   + 'Dez names that file in your notes by itself, and later you can search it with apps grep and read it with apps read. '
   + 'So your notes need not hold every detail of long work: keep in them what the work at hand needs, '

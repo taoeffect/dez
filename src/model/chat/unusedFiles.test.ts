@@ -226,7 +226,7 @@ describe('cleanupChoice', () => {
     historyNamed: [{ root: 'app' as const, path: 'assets/images/b.png', size: 200 }],
   }
 
-  it('takes what no text names, and what only a compaction history names only when the user does not count the history', () => {
+  it('takes what no text names, and what only a conversation history names only when the user does not count the history', () => {
     expect(cleanupChoice(unused, true)).toStrictEqual({ files: unused.files, bytes: 10 })
     expect(cleanupChoice(unused, false)).toStrictEqual({ files: [...unused.files, ...unused.historyNamed], bytes: 210 })
   })

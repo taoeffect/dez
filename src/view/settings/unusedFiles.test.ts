@@ -15,13 +15,13 @@ const twoFiles: UnusedFiles = {
 }
 
 // The scan of the apps `names`, and of the apps `historyNames` that only a
-// compaction history names.
+// conversation history names.
 function apps (names: string[], size = 1024, historyNames: string[] = []): UnusedFiles {
   const refs = (list: string[]) => list.map((name) => ({ root: 'app' as const, path: `apps/${name}`, size }))
   return { kind: 'apps', files: refs(names), historyNamed: refs(historyNames) }
 }
 
-// Two files that no text names, and one that only a compaction history
+// Two files that no text names, and one that only a conversation history
 // names.
 const historyFiles: UnusedFiles = { ...twoFiles, historyNamed: [{ root: 'app', path: 'assets/images/c.png', size: 2 * 1024 * 1024 }] }
 
@@ -82,7 +82,7 @@ describe('deleteQuestion', () => {
       .toBe('Are you sure you want to delete 12 unreferenced apps (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) with all their files? This frees 12 B, and it cannot be undone.')
   })
 
-  it('takes in what only a compaction history names only when the box is not checked', () => {
+  it('takes in what only a conversation history names only when the box is not checked', () => {
     expect(deleteQuestion(historyFiles, true)).toBe('Are you sure you want to delete 2 unreferenced files? This frees 4.0 MB, and it cannot be undone.')
     expect(deleteQuestion(historyFiles, false)).toBe('Are you sure you want to delete 3 unreferenced files? This frees 6.0 MB, and it cannot be undone.')
     expect(deleteQuestion(apps(['notes'], 1024, ['timer']), false))
@@ -91,11 +91,11 @@ describe('deleteQuestion', () => {
 
   // With the box checked, Yes deletes nothing: the text must not ask
   // whether to delete 0 files.
-  it('tells how to delete the candidates when a compaction history names each of them', () => {
+  it('tells how to delete the candidates when a conversation history names each of them', () => {
     expect(deleteQuestion({ ...historyFiles, files: [] }, true))
-      .toBe('The compaction history names the 1 unreferenced file, which takes 2.0 MB. Dez keeps it while the box is checked: uncheck the box to delete it.')
+      .toBe('The conversation history names the 1 unreferenced file, which takes 2.0 MB. Dez keeps it while the box is checked: uncheck the box to delete it.')
     expect(deleteQuestion(apps([], 1024, ['notes', 'timer']), true))
-      .toBe('The compaction history names each of the 2 unreferenced apps (notes, timer), which take 2 KB. Dez keeps them while the box is checked: uncheck the box to delete them.')
+      .toBe('The conversation history names each of the 2 unreferenced apps (notes, timer), which take 2 KB. Dez keeps them while the box is checked: uncheck the box to delete them.')
   })
 })
 
@@ -202,7 +202,7 @@ describe('deleteUnreferenced', () => {
     expect(deleteCalls).toEqual([{ unused: historyFiles, countHistory: false }])
   })
 
-  it('asks when only a compaction history names the candidates', async () => {
+  it('asks when only a conversation history names the candidates', async () => {
     const onlyHistory = { ...historyFiles, files: [] }
     deleteResult = { deleted: 0, bytes: 0, inUse: 0, failed: 0 }
     const run = deleteUnreferenced('files')

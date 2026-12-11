@@ -117,17 +117,17 @@ async function find (kind: CleanupKind = 'files'): Promise<{ unused: UnusedFiles
   return { unused, progress }
 }
 
-// The delete of the choice of a user who counts the compaction history as
+// The delete of the choice of a user who counts the conversation history as
 // references, unless `countHistory` is false.
 function deleteUnused (unused: UnusedFiles, countHistory = true): Promise<UnusedFilesDeleted> {
   return sbp('dez.controller/unusedFiles/delete', unused, countHistory) as Promise<UnusedFilesDeleted>
 }
 
-// The `folders` entries of the compaction history of the conversation
+// The `folders` entries of the conversation history of the conversation
 // `id`, with the files `names` (in a work folder that holds only that
 // history folder).
 function historyFolder (id: string, names: string[]): Record<string, AppFileEntry[]> {
-  return { [`app:work/${id}:folders`]: [file('compaction-history', 0)], [`app:work/${id}/compaction-history`]: names.map((name) => file(name, 1)) }
+  return { [`app:work/${id}:folders`]: [file('conversation-history', 0)], [`app:work/${id}/conversation-history`]: names.map((name) => file(name, 1)) }
 }
 
 // Runs `scan` while work of this app holds the cache entries `paths`, and
@@ -454,7 +454,7 @@ describe('dez.controller/unusedFiles/find', () => {
     expect(conversationReads).toBe(0)
   })
 
-  describe('with compaction histories', () => {
+  describe('with conversation histories', () => {
     const IMAGES = ['in-text.png', 'in-history.png', 'in-part.png', 'free.png', 'in-tab-history.png'].map((name, index) => file(name, 10 ** index))
     const image = (name: string) => ({ root: 'app', path: `assets/images/${name}`, size: IMAGES.find((entry) => entry.name === name)?.size })
 
@@ -469,16 +469,16 @@ describe('dez.controller/unusedFiles/find', () => {
         ...historyFolder('open', ['compaction-001.md']),
         ...historyFolder('gone', ['compaction-001.md']),
       }
-      trees = { 'work/gone': appTree({ 'compaction-history/compaction-001.md': 9 }) }
+      trees = { 'work/gone': appTree({ 'conversation-history/compaction-001.md': 9 }) }
       savedConversations = ['saved']
       tabConversations = ['open']
       conversations = [`![id=a](${APP_DIR}/assets/images/in-text.png)`]
       fileTexts = {
-        'work/saved/compaction-history/compaction-001.md': '## Stored files of the assets\n\n@a: in-text.png\n@b: in-history.png',
-        'work/saved/compaction-history/compaction-002-part-1.md': '## Stored files of the assets (continued)\n\n@c: in-part.png',
-        'work/saved/compaction-history/notes.md': '@d: free.png',
-        'work/open/compaction-history/compaction-001.md': '@e: in-tab-history.png',
-        'work/gone/compaction-history/compaction-001.md': '@d: free.png',
+        'work/saved/conversation-history/compaction-001.md': '## Stored files of the assets\n\n@a: in-text.png\n@b: in-history.png',
+        'work/saved/conversation-history/compaction-002-part-1.md': '## Stored files of the assets (continued)\n\n@c: in-part.png',
+        'work/saved/conversation-history/notes.md': '@d: free.png',
+        'work/open/conversation-history/compaction-001.md': '@e: in-tab-history.png',
+        'work/gone/conversation-history/compaction-001.md': '@d: free.png',
       }
 
       const { unused, progress } = await find()
@@ -490,9 +490,9 @@ describe('dez.controller/unusedFiles/find', () => {
       })
       expect(progress).toEqual([0, 1 / 4, 2 / 4, 3 / 4, 1, 1])
       expect(fileReads).toEqual([
-        'work/saved/compaction-history/compaction-001.md',
-        'work/saved/compaction-history/compaction-002-part-1.md',
-        'work/open/compaction-history/compaction-001.md',
+        'work/saved/conversation-history/compaction-001.md',
+        'work/saved/conversation-history/compaction-002-part-1.md',
+        'work/open/conversation-history/compaction-001.md',
       ])
     })
 
@@ -504,7 +504,7 @@ describe('dez.controller/unusedFiles/find', () => {
       }
       trees = { 'apps/kept': appTree({ 'main.js': 10 }), 'apps/free': appTree({ 'main.js': 20 }) }
       tabConversations = ['c1']
-      fileTexts = { 'work/c1/compaction-history/compaction-001.md': '[Tool call: apps read {"path":"/apps/kept/main.js"}]' }
+      fileTexts = { 'work/c1/conversation-history/compaction-001.md': '[Tool call: apps read {"path":"/apps/kept/main.js"}]' }
 
       expect((await find('apps')).unused).toStrictEqual({
         kind: 'apps',
@@ -518,9 +518,9 @@ describe('dez.controller/unusedFiles/find', () => {
     it('reads a history that a compaction saved during the scan', async () => {
       folders = { 'app:assets/images': [file('dropped.png', 20)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', []) }
       tabConversations = ['c1']
-      fileTexts = { 'work/c1/compaction-history/compaction-001.md': '@a: dropped.png' }
+      fileTexts = { 'work/c1/conversation-history/compaction-001.md': '@a: dropped.png' }
       let listings = 0
-      listAppFiles = async (key) => (key === 'app:work/c1/compaction-history' && ++listings > 1 ? [file('compaction-001.md', 1)] : folders[key] ?? [])
+      listAppFiles = async (key) => (key === 'app:work/c1/conversation-history' && ++listings > 1 ? [file('compaction-001.md', 1)] : folders[key] ?? [])
 
       const { unused, progress } = await find()
 
@@ -529,27 +529,27 @@ describe('dez.controller/unusedFiles/find', () => {
     })
 
     // On a file system that ignores case, Dez saves the history into a
-    // folder that the code of a run made as Compaction-History, and the
+    // folder that the code of a run made as Conversation-History, and the
     // listing gives that name.
     it('reads a history folder whose name differs in case, by its name in the listing', async () => {
       folders = {
         'app:assets/images': [file('dropped.png', 20)],
         'app:work:folders': [file('c1', 0)],
-        'app:work/c1:folders': [file('Compaction-History', 0)],
-        'app:work/c1/Compaction-History': [file('compaction-001.md', 1)],
+        'app:work/c1:folders': [file('Conversation-History', 0)],
+        'app:work/c1/Conversation-History': [file('compaction-001.md', 1)],
       }
       tabConversations = ['c1']
-      fileTexts = { 'work/c1/Compaction-History/compaction-001.md': '@a: dropped.png' }
+      fileTexts = { 'work/c1/Conversation-History/compaction-001.md': '@a: dropped.png' }
 
       expect((await find()).unused).toStrictEqual({ kind: 'files', files: [], historyNamed: [{ root: 'app', path: 'assets/images/dropped.png', size: 20 }] })
-      expect(fileReads).toEqual(['work/c1/Compaction-History/compaction-001.md'])
+      expect(fileReads).toEqual(['work/c1/Conversation-History/compaction-001.md'])
     })
 
     it('reads no history when the other texts name every old file, or when there is no old file', async () => {
       folders = { 'app:assets/images': [file('in-text.png', 1)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', ['compaction-001.md']) }
       tabConversations = ['c1']
       heldTexts = [`![id=a](${APP_DIR}/assets/images/in-text.png)`]
-      fileTexts = { 'work/c1/compaction-history/compaction-001.md': '' }
+      fileTexts = { 'work/c1/conversation-history/compaction-001.md': '' }
 
       expect((await find()).unused).toStrictEqual({ kind: 'files', files: [], historyNamed: [] })
       expect(fileReads).toEqual([])
@@ -560,7 +560,7 @@ describe('dez.controller/unusedFiles/find', () => {
         return key === 'app:assets/images' ? [] : folders[key] ?? []
       }
       await find()
-      expect(listed).not.toContain('app:work/c1/compaction-history')
+      expect(listed).not.toContain('app:work/c1/conversation-history')
     })
 
     // A scan that took the histories it could read for all of them would
@@ -569,11 +569,11 @@ describe('dez.controller/unusedFiles/find', () => {
       folders = { 'app:assets/images': [file('a.png', 5)], 'app:work:folders': [file('c1', 0)], ...historyFolder('c1', ['compaction-001.md']) }
       tabConversations = ['c1']
 
-      await expect(find()).rejects.toThrow('Failed to read work/c1/compaction-history/compaction-001.md')
+      await expect(find()).rejects.toThrow('Failed to read work/c1/conversation-history/compaction-001.md')
 
       expect(toasts).toStrictEqual([{
         title: 'Could not look for unreferenced files',
-        message: `${readFailure('file')}\n\nDetails: Failed to read work/c1/compaction-history/compaction-001.md: No such file or directory (os error 2)`,
+        message: `${readFailure('file')}\n\nDetails: Failed to read work/c1/conversation-history/compaction-001.md: No such file or directory (os error 2)`,
         variant: 'error',
       }])
     })
@@ -657,7 +657,7 @@ describe('dez.controller/unusedFiles/delete', () => {
     expect(deletedFiles).toEqual(['app:work/c1 (folder)'])
   })
 
-  it('deletes the files that only a compaction history names only when the user does not count the history', async () => {
+  it('deletes the files that only a conversation history names only when the user does not count the history', async () => {
     const scan: UnusedFiles = { kind: 'files', files: [{ root: 'app', path: 'assets/images/a.png', size: 10 }], historyNamed: [{ root: 'app', path: 'assets/images/b.png', size: 200 }] }
 
     expect(await deleteUnused(scan)).toStrictEqual({ deleted: 1, bytes: 10, inUse: 0, failed: 0 })

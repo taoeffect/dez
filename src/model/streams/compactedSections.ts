@@ -96,7 +96,7 @@ export interface CompactedSectionsInput {
   /** The inputs of the open jobs of `jobs` (`openJobInputs`): the notes
    *  tell them to the model, as their start blocks leave. */
   jobInputs: ReadonlyMap<string, readonly string[]>
-  /** The files of the compaction history that Dez saved for this
+  /** The files of the conversation history that Dez saved for this
    *  compaction, as a model names them: the notes name them. */
   history: readonly string[]
   /** The number of that saved text (`historyFileName`,

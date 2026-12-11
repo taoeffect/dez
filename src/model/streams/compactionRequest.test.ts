@@ -190,10 +190,10 @@ describe('compactionInstruction', () => {
   })
 
   // Only a request with the Dez tools can read the history later.
-  it('tells of the compaction history only in a request that offers the Dez tools', () => {
-    expect(instruction({ tools: true })).toContain('in a file of /work/compaction-history/ (the saved text): each message of the user under its number')
+  it('tells of the conversation history only in a request that offers the Dez tools', () => {
+    expect(instruction({ tools: true })).toContain('in a file of /work/conversation-history/ (the saved text): each message of the user under its number')
     expect(instruction({ tools: true })).toContain('search it with apps grep')
-    expect(instruction({ tools: false })).not.toContain('compaction-history')
+    expect(instruction({ tools: false })).not.toContain('conversation-history')
   })
 
   it('holds no path of a stored file from the asset table', () => {

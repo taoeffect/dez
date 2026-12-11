@@ -13,7 +13,7 @@ import { conversationAssets, type ConversationAssets } from '../streams/mediaReq
 import { titleOverlayArguments, VIDEO_ALIASES } from './appAliases'
 import { HIDDEN_NAMES, type AppsPath } from './appsTool'
 import { assetIdWords } from './arguments'
-import { COMPACTION_HISTORY_HOLDS, isCompactionHistoryPath, isWorkVirtualPath, WORK_VIRTUAL_ROOT } from './conversationWork'
+import { CONVERSATION_HISTORY_HOLDS, isConversationHistoryPath, isWorkVirtualPath, WORK_VIRTUAL_ROOT } from './conversationWork'
 import { ASSET_NAMES, INTERMEDIATE_PARAMETER, JOB_CALL_NOTE, jobCallLabel, jobTimeoutMs, jobTimeoutParameter, type JobCommand } from './jobs'
 import { clipInput, tellUserConsole, workPath, type ClipInput, type KeptFile, type ProgramEnd, type ShippedProgram } from './programRuns'
 import { subcommandToolDefinition, type SubcommandTool } from './subcommands'
@@ -853,7 +853,7 @@ export interface CallContext {
 // The folder of `/work` that the `save_to` of an ffmpeg call names; null
 // for a call with no `save_to`. A name of the folder that ends like a clip
 // or an image tells a model that took it for the path of one output file.
-// It refuses a folder in the compaction history.
+// It refuses a folder in the conversation history.
 function saveToArgument(args: ToolArguments, conversationId: string): AppsPath | null {
   const text = typeof args.save_to === 'string' ? args.save_to.trim() : ''
   if (text === '') return null
@@ -862,8 +862,8 @@ function saveToArgument(args: ToolArguments, conversationId: string): AppsPath |
     throw new ToolError(`\`save_to\` is ${JSON.stringify(startOf(text, 300))}, which is no folder of ${WORK_VIRTUAL_ROOT}/. ${form}`)
   }
   const path = workPath(text, 'save_to', conversationId, NOT_DONE.ffmpeg)
-  if (isCompactionHistoryPath(path.virtual)) {
-    throw new ToolError(`\`save_to\` is ${path.virtual}: ${COMPACTION_HISTORY_HOLDS}, and this subcommand saves no file there. ${form}`)
+  if (isConversationHistoryPath(path.virtual)) {
+    throw new ToolError(`\`save_to\` is ${path.virtual}: ${CONVERSATION_HISTORY_HOLDS}, and this subcommand saves no file there. ${form}`)
   }
   const hidden = path.names.find((name) => HIDDEN_NAMES.includes(name))
   if (hidden !== undefined) {
@@ -898,7 +898,7 @@ export interface FfmpegCall extends ProgramCall {
  *  fix the call, for a bad time limit, a font that Dez does not give a run
  *  (`fontsArgument`), text files that Dez does not write
  *  (`textFilesArgument`), a `save_to` that names no folder of `/work` or a
- *  folder of the compaction history, and arguments that Dez does not run
+ *  folder of the conversation history, and arguments that Dez does not run
  *  (`programCall`). */
 export function ffmpegCall(args: ToolArguments, context: CallContext): FfmpegCall {
   const timeoutMs = jobTimeoutMs(args, DEFAULT_VIDEO_TIMEOUT_SECONDS)
@@ -1288,15 +1288,15 @@ export interface SavedFiles {
  *  `saveTo` of `/work`: a file of any type, as a script can read each one.
  *  An empty file is not saved, nor a file with a name that no later result
  *  could show (`HIDDEN_NAMES`), nor a file that would take the path of the
- *  compaction history (`compaction-history` in `/work`), as the Dez tools
- *  that write files refuse it (`isCompactionHistoryPath`). */
+ *  conversation history (`conversation-history` in `/work`), as the Dez tools
+ *  that write files refuse it (`isConversationHistoryPath`). */
 export function savedOutputFiles(files: readonly WorkFile[], inputNames: ReadonlySet<string>, saveTo: AppsPath): SavedFiles {
   const names: string[] = []
   const notKept: string[] = []
   for (const { name, size } of newFiles(files, inputNames)) {
     if (size === 0) notKept.push(`${name} (it is empty)`)
     else if (HIDDEN_NAMES.includes(name)) notKept.push(`${name} (Dez takes a path with this name for a path of the user's computer)`)
-    else if (isCompactionHistoryPath(`${saveTo.virtual}/${name}`)) notKept.push(`${name} (${COMPACTION_HISTORY_HOLDS})`)
+    else if (isConversationHistoryPath(`${saveTo.virtual}/${name}`)) notKept.push(`${name} (${CONVERSATION_HISTORY_HOLDS})`)
     else names.push(name)
   }
   return { names, notKept }

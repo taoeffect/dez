@@ -4,14 +4,14 @@ import { tempMediaFile } from '../chat/mediaFiles'
 import type { Section } from '../chat/types'
 import { storedFilePath } from '../chat/unusedFiles'
 import { APPS_MAX_FILE_BYTES, READ_MAX_CHARACTERS } from '../tools/appsTool'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
+import { CONVERSATION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { countText } from '../../utils/countText'
 import { fileNameOf } from '../../utils/fileName'
 import { seriesText } from '../../utils/seriesText'
 import { foundAssetFrom, foundAssetSource, type FoundAsset } from './mediaRequest'
 import { sectionsToStreamMessages } from './messages'
 
-// The compaction history of a conversation (`COMPACTION_HISTORY_FOLDER`,
+// The conversation history of a conversation (`CONVERSATION_HISTORY_FOLDER`,
 // tools/conversationWork.ts). At each compaction, Dez saves the text that
 // the notes take the place of into the work folder of the conversation.
 // Notes cannot hold every detail of long work (how a scene was made, the
@@ -226,7 +226,7 @@ function historyHeader(number: number, part: { index: number, count: number } | 
     `Each message starts with a heading: "## <place>. User message <n>", "## <place>. Assistant", or "## 1. ${NOTES_HEADING}" for the notes of an earlier compaction. `
       + 'Here <place> is the place of the message in this text, and <n> is the number that the notes give that message of the user, for good. '
       + `The pattern "^## \\d+\\. (User message \\d+|User|Assistant|${NOTES_HEADING})" finds them.`,
-    `The files of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the text before the earlier compactions.`,
+    `The files of ${CONVERSATION_HISTORY_VIRTUAL_FOLDER}/ with smaller numbers hold the text before the earlier compactions.`,
     'An @id, an image reference, or a tag in this text can name an image, a clip, or a font that the conversation no longer has, or an app that is gone now. '
       + 'A name in this folder keeps no asset in the conversation.',
     `When the text names an image, a clip, or a font whose file Dez stored, the part "## ${ASSET_FILES_HEADING}" at its end gives the name of that file after the @id. `

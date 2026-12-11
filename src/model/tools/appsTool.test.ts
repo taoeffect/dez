@@ -377,42 +377,42 @@ describe('/libs and /work', () => {
       .toBe('/libs: 1 of 1 file matches "three" (paths after /libs/), by path.\nthree/three.module.js')
   })
 
-  const historyRefusal = (path: string) => `${path}: /work/compaction-history/ holds the text of this conversation before each of its compactions, which Dez saved there, `
+  const historyRefusal = (path: string) => `${path}: /work/conversation-history/ holds the conversation history from before each compaction, which Dez saved there, `
     + 'and no file subcommand of the apps tool makes, changes, moves, or deletes a file there. '
     + 'Read it with read and grep. To change a copy of a file of it, write the copy into another folder of /work/.'
 
   // Dez writes the history at each compaction, and a model reads it for
   // the details of earlier work: a tool call must not change that record.
-  it('refuses every call that would make, change, move, or delete a file of the compaction history', () => {
-    const file = '/work/compaction-history/compaction-001.md'
+  it('refuses every call that would make, change, move, or delete a file of the conversation history', () => {
+    const file = '/work/conversation-history/compaction-001.md'
 
     expect(refusal(() => write(file))).toBe(historyRefusal(file))
-    expect(refusal(() => write('/work/compaction-history'))).toBe(historyRefusal('/work/compaction-history'))
+    expect(refusal(() => write('/work/conversation-history'))).toBe(historyRefusal('/work/conversation-history'))
     expect(refusal(() => editCall(args('edit', { path: file, edits: [{ old_string: 'a', new_string: 'b' }] }), CONVERSATION_ID))).toBe(historyRefusal(file))
-    expect(refusal(() => mkdir('/work/compaction-history/'))).toBe(historyRefusal('/work/compaction-history'))
-    expect(refusal(() => mkdir('/work/compaction-history/notes'))).toBe(historyRefusal('/work/compaction-history/notes'))
+    expect(refusal(() => mkdir('/work/conversation-history/'))).toBe(historyRefusal('/work/conversation-history'))
+    expect(refusal(() => mkdir('/work/conversation-history/notes'))).toBe(historyRefusal('/work/conversation-history/notes'))
     // One path of the history fails the whole call: rm deletes nothing then.
-    expect(refusal(() => rmCall(args('rm', { paths: ['/work/old.json', '/work/compaction-history'] }), CONVERSATION_ID))).toBe(historyRefusal('/work/compaction-history'))
+    expect(refusal(() => rmCall(args('rm', { paths: ['/work/old.json', '/work/conversation-history'] }), CONVERSATION_ID))).toBe(historyRefusal('/work/conversation-history'))
     expect(refusal(() => mvCall(args('mv', { moves: [{ from: file, to: '/work/notes.md' }] }), CONVERSATION_ID))).toBe(historyRefusal(file))
-    expect(refusal(() => mvCall(args('mv', { moves: [{ from: '/work/notes.md', to: '/work/compaction-history/compaction-009.md' }] }), CONVERSATION_ID)))
-      .toBe(historyRefusal('/work/compaction-history/compaction-009.md'))
+    expect(refusal(() => mvCall(args('mv', { moves: [{ from: '/work/notes.md', to: '/work/conversation-history/compaction-009.md' }] }), CONVERSATION_ID)))
+      .toBe(historyRefusal('/work/conversation-history/compaction-009.md'))
     // The default macOS file system ignores case: the same folder there.
-    expect(refusal(() => write('/work/Compaction-History/compaction-001.md'))).toBe(historyRefusal('/work/Compaction-History/compaction-001.md'))
-    expect(refusal(() => rmCall(args('rm', { paths: ['/work/COMPACTION-HISTORY'] }), CONVERSATION_ID))).toBe(historyRefusal('/work/COMPACTION-HISTORY'))
+    expect(refusal(() => write('/work/Conversation-History/compaction-001.md'))).toBe(historyRefusal('/work/Conversation-History/compaction-001.md'))
+    expect(refusal(() => rmCall(args('rm', { paths: ['/work/CONVERSATION-HISTORY'] }), CONVERSATION_ID))).toBe(historyRefusal('/work/CONVERSATION-HISTORY'))
   })
 
-  it('reads, lists, counts, and searches the compaction history, and changes a folder whose name only starts like it', () => {
-    const file = '/work/compaction-history/compaction-001.md'
+  it('reads, lists, counts, and searches the conversation history, and changes a folder whose name only starts like it', () => {
+    const file = '/work/conversation-history/compaction-001.md'
 
-    expect(readCall(args('read', { path: file }), CONVERSATION_ID).path.file).toBe(`work/${CONVERSATION_ID}/compaction-history/compaction-001.md`)
-    expect(lsCall(args('ls', { path: '/work/compaction-history' }), CONVERSATION_ID).path.virtual).toBe('/work/compaction-history')
-    expect(findCall(args('find', { query: 'compaction', path: '/work/compaction-history' }), CONVERSATION_ID).path.virtual).toBe('/work/compaction-history')
-    expect(grepCall(args('grep', { pattern: 'scene', path: '/work/compaction-history' }), CONVERSATION_ID).path.virtual).toBe('/work/compaction-history')
+    expect(readCall(args('read', { path: file }), CONVERSATION_ID).path.file).toBe(`work/${CONVERSATION_ID}/conversation-history/compaction-001.md`)
+    expect(lsCall(args('ls', { path: '/work/conversation-history' }), CONVERSATION_ID).path.virtual).toBe('/work/conversation-history')
+    expect(findCall(args('find', { query: 'compaction', path: '/work/conversation-history' }), CONVERSATION_ID).path.virtual).toBe('/work/conversation-history')
+    expect(grepCall(args('grep', { pattern: 'scene', path: '/work/conversation-history' }), CONVERSATION_ID).path.virtual).toBe('/work/conversation-history')
     expect(wcCall(args('wc', { paths: [file] }), CONVERSATION_ID).paths.map((path) => path.virtual)).toStrictEqual([file])
 
-    expect(write('/work/compaction-history-old/a.md').path.virtual).toBe('/work/compaction-history-old/a.md')
-    expect(write('/work/notes/compaction-history/a.md').path.virtual).toBe('/work/notes/compaction-history/a.md')
-    expect(mvCall(args('mv', { moves: [{ from: '/work/compaction-history-old', to: '/work/old' }] }), CONVERSATION_ID).moves).toHaveLength(1)
+    expect(write('/work/conversation-history-old/a.md').path.virtual).toBe('/work/conversation-history-old/a.md')
+    expect(write('/work/notes/conversation-history/a.md').path.virtual).toBe('/work/notes/conversation-history/a.md')
+    expect(mvCall(args('mv', { moves: [{ from: '/work/conversation-history-old', to: '/work/old' }] }), CONVERSATION_ID).moves).toHaveLength(1)
   })
 })
 
