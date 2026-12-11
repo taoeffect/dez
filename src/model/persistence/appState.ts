@@ -63,7 +63,9 @@ const windowGeometrySchema = z.object({
   maximized: z.boolean(),
 }).refine((geometry) => (geometry.x === undefined) === (geometry.y === undefined))
 
-const modelPickerSizeSchema = z.object({
+// The size of a box whose height limit is a number: the model picker and
+// the jobs popup.
+const boxSizeSchema = z.object({
   width: z.number(),
   maxHeight: z.number(),
 })
@@ -71,11 +73,6 @@ const modelPickerSizeSchema = z.object({
 const modelSettingsSizeSchema = z.object({
   width: z.number(),
   maxHeight: z.number().nullable(),
-})
-
-const jobsPanelSizeSchema = z.object({
-  width: z.number(),
-  maxHeight: z.number(),
 })
 
 const modelRefSchema = z.object({ providerId: z.string(), modelId: z.string() })
@@ -182,7 +179,7 @@ function viewPlace(value: unknown): StoredViewPlace | undefined {
 // minimum, not dropped. A size that is not two finite numbers gets the
 // default.
 function modelPickerSize(value: unknown): ModelPickerSize {
-  const result = modelPickerSizeSchema.safeParse(value)
+  const result = boxSizeSchema.safeParse(value)
   return result.success ? clampModelPickerSize(result.data) : { ...MODEL_PICKER_SIZE_DEFAULT }
 }
 
@@ -196,7 +193,7 @@ function modelSettingsSize(value: unknown): ModelSettingsSize {
 // The same rule for the jobs popup, whose height limit is a number, as the
 // picker's.
 function jobsPanelSize(value: unknown): JobsPanelSize {
-  const result = jobsPanelSizeSchema.safeParse(value)
+  const result = boxSizeSchema.safeParse(value)
   return result.success ? clampJobsPanelSize(result.data) : { ...JOBS_PANEL_SIZE_DEFAULT }
 }
 
