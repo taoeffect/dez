@@ -7,13 +7,12 @@ import { SHOWN_PICTURE_FOLDER, type ShownPicture } from '../model/chat/shownPict
 import type { Section } from '../model/chat/types'
 import { invokeCommand, invokeLabel } from '../model/tools/appInvoke'
 import { APP_RUN_MAX_TOOL_CALLS } from '../model/tools/appsTool'
-import { NO_ENDED_JOBS, type JobRows } from '../model/tools/jobs'
 import { JS_EVAL_MAX_TOOL_CALLS, type JsEvalCallLine, type RunFolderForms } from '../model/tools/jsEval'
 import { APP_RUN_BRIDGE, bridgedToolCall, JS_EVAL_BRIDGE, UNEXPECTED_BRIDGE_ERROR_TEXT, type BridgeRules } from '../model/tools/toolBridge'
 import type { SubcommandArguments } from '../model/tools/types'
 import { TabJobs, type MadeAsset, type ToolJobs } from './jobs'
 import type { ProgramInputWriter } from './programRuns'
-import { callContext, heldStep, heldWork, LONG, native, resetNative, running, STOP, stubToolRuns, TOOL_DONE, toolRuns } from './testing'
+import { callContext, heldStep, heldWork, jobsWithRows, LONG, native, resetNative, running, STOP, stubToolRuns, TOOL_DONE, toolRuns } from './testing'
 import { ScriptRunBridge } from './toolBridge'
 
 // The bridge on stub tools (`toolRuns`): the real runners have their own
@@ -253,8 +252,7 @@ describe('ScriptRunBridge', () => {
   })
 
   it('starts the jobs of the calls as jobs of the job, with the handle in the label and the command and no id of the run in the inputs, and gives the open ones', async () => {
-    let shown: JobRows = { rows: [], earlier: NO_ENDED_JOBS }
-    const tabJobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
+    const { jobs: tabJobs, shown } = jobsWithRows()
     const run = heldWork()
     tabJobs.start('apps', run.work, LONG)
     const started: { id: string, number: number }[] = []
@@ -275,14 +273,13 @@ describe('ScriptRunBridge', () => {
     run.jobs().cancel([started[0].id])
 
     expect(run.jobs().list().map(({ call, inputs }) => [call.label, inputs])).toStrictEqual([['ffmpeg -i @&1 -i @a', ['a']], ['ffmpeg -i @&1 -i @a', ['a']]])
-    expect(shown.rows.slice(1).map(({ command }) => command?.text)).toStrictEqual(Array(2).fill('ffmpeg -i @&1 -i @a -filter_complex hstack /work/both.png'))
+    expect(shown().rows.slice(1).map(({ command }) => command?.text)).toStrictEqual(Array(2).fill('ffmpeg -i @&1 -i @a -filter_complex hstack /work/both.png'))
     expect(tabJobs.list()).toHaveLength(1)
     expect((await bridge.end()).jobs).toStrictEqual([started[1]])
   })
 
   it('names a handle that the code gave as a whole value in the arguments of a job, and keeps the letters of its id in a value of a call that gave no such handle', async () => {
-    let shown: JobRows = { rows: [], earlier: NO_ENDED_JOBS }
-    const tabJobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
+    const { jobs: tabJobs, shown } = jobsWithRows()
     const run = heldWork()
     tabJobs.start('js_eval', run.work, LONG)
     toolRuns.tool = async (call, _signal, toolContext) => {
@@ -305,7 +302,7 @@ describe('ScriptRunBridge', () => {
     bridge.call(callLine(3, 'dez.tools/apps/invoke', mention), write)
     await vi.waitFor(() => expect(answers).toHaveLength(3))
 
-    expect(shown.rows.slice(1).map(({ command }) => command)).toStrictEqual([invokeCommand(wholeHandle), invokeCommand(mention)])
+    expect(shown().rows.slice(1).map(({ command }) => command)).toStrictEqual([invokeCommand(wholeHandle), invokeCommand(mention)])
     await bridge.end()
   })
 

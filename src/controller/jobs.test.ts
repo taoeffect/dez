@@ -5,7 +5,7 @@ import { JOB_LIMIT_TEXT, JOB_LOST_AT_QUIT_TEXT, MAX_OPEN_JOBS, NO_ENDED_JOBS, ty
 import { jobInfo } from '../model/tools/testing'
 import { ToolError } from '../model/tools/types'
 import { discardMadeAssets, TabJobs, writeJobAssets, type EndedJob, type JobAssetWriter, type MadeAsset } from './jobs'
-import { APP_DIR, CACHE_DIR, heldWork, LONG, native, resetNative, running, settled } from './testing'
+import { APP_DIR, CACHE_DIR, heldWork, jobsWithRows, LONG, native, resetNative, running, settled } from './testing'
 
 const IMAGE = `${APP_DIR}/assets/generated/images/made.png`
 const SAVED_CLIP = `${APP_DIR}/assets/generated/audio/made.wav`
@@ -1447,12 +1447,11 @@ describe('TabJobs', () => {
     // one that a cancel or a stop ended. Each step gives the number, the
     // status, the read state, and the ids of the assets of each row.
     describe('the rows of the jobs popup', () => {
-      let shown: JobRows
-      const rows = () => shown.rows.map(({ number, status, read, assets }) => [number, status, read, assets.map(({ id }) => id)])
+      let shown: () => JobRows
+      const rows = () => shown().rows.map(({ number, status, read, assets }) => [number, status, read, assets.map(({ id }) => id)])
 
       beforeEach(() => {
-        shown = { rows: [], earlier: NO_ENDED_JOBS }
-        jobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
+        ({ jobs, shown } = jobsWithRows())
       })
 
       it('keeps a job that the reply read while the reply holds the jobs, and ends the batch when the reply hands them on with no open job', async () => {
@@ -1461,8 +1460,8 @@ describe('TabJobs', () => {
         const { id } = jobs.start('model_invoke', first.work, { ...LONG, label: 'A fox', model: MODEL, request: REQUEST })
         const second = heldWork()
         jobs.start('video', second.work, { ...LONG, command: COMMAND })
-        expect(shown.rows[0]).toStrictEqual({ id, number: 1, tool: 'model_invoke', label: 'A fox', model: MODEL, request: REQUEST, startedAt: Date.now(), endedAt: null, status: 'running', read: false, assets: [] })
-        expect(shown.rows[1].command).toStrictEqual(COMMAND)
+        expect(shown().rows[0]).toStrictEqual({ id, number: 1, tool: 'model_invoke', label: 'A fox', model: MODEL, request: REQUEST, startedAt: Date.now(), endedAt: null, status: 'running', read: false, assets: [] })
+        expect(shown().rows[1].command).toStrictEqual(COMMAND)
         first.finish()
         await settled()
         expect(rows()).toStrictEqual([[1, 'finished', false, []], [2, 'running', false, []]])
@@ -1474,7 +1473,7 @@ describe('TabJobs', () => {
         expect(rows()).toStrictEqual([[1, 'finished', true, []], [2, 'failed', true, []]])
 
         jobs.release()
-        expect(shown).toStrictEqual({ rows: [], earlier: NO_ENDED_JOBS })
+        expect(shown()).toStrictEqual({ rows: [], earlier: NO_ENDED_JOBS })
       })
 
       it('ends the batch at a stop of all the jobs, also while a reply holds them', async () => {
@@ -1487,7 +1486,7 @@ describe('TabJobs', () => {
         jobs.start('video', heldWork().work, LONG)
 
         jobs.stopAll()
-        expect(shown).toStrictEqual({ rows: [], earlier: NO_ENDED_JOBS })
+        expect(shown()).toStrictEqual({ rows: [], earlier: NO_ENDED_JOBS })
       })
 
       it('keeps the rows of a reply that hands on open jobs until the next reply hands them on, and keeps a job that a cancel ended as cancelled', async () => {
@@ -1521,7 +1520,7 @@ describe('TabJobs', () => {
         expect(rows()).toStrictEqual([[1, 'finished', false, [null, null]]])
 
         await jobs.wait(running(), { ids: [id], write: () => [{ kind: 'image', id: 'c' }, { kind: 'audio', id: null }] })
-        expect(shown.rows[0].assets).toStrictEqual([{ kind: 'image', path: IMAGE, id: 'c' }])
+        expect(shown().rows[0].assets).toStrictEqual([{ kind: 'image', path: IMAGE, id: 'c' }])
       })
 
       it('gives the asset of a job of the code of a run no id while the run runs, then the id that the writer of the run gave the same file', async () => {
@@ -1565,8 +1564,8 @@ describe('TabJobs', () => {
           { id: 'j-aaaa', number: 4, tool: 'model_invoke', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, providerJob: PROVIDER_JOB, request: REQUEST },
           { id: 'j-bbbb', number: 5, tool: 'video', label: '', inputs: [], hidesAssets: false, timeoutMs: LONG.timeoutMs, command: COMMAND },
         ], () => heldWork().work, earlier)
-        expect([rows()[0], shown.earlier]).toStrictEqual([[4, 'running', false, []], earlier])
-        expect(shown.rows.map(({ number, request, command }) => [number, request, command])).toStrictEqual([[4, REQUEST, undefined], [5, undefined, COMMAND]])
+        expect([rows()[0], shown().earlier]).toStrictEqual([[4, 'running', false, []], earlier])
+        expect(shown().rows.map(({ number, request, command }) => [number, request, command])).toStrictEqual([[4, REQUEST, undefined], [5, undefined, COMMAND]])
       })
     })
   })

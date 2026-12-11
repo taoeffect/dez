@@ -2,7 +2,7 @@ import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaTagData } from '../model/chat/mediaTags'
 import { codeRunCall, OUTPUTS_STORE_STATE, scriptOutputNotStoredText, type CodeRunCall } from '../model/tools/appInvoke'
-import { JOB_LIMIT_TEXT, jobStartedText, madeAssetText, MAX_OPEN_JOBS, NO_ENDED_JOBS, type JobRows } from '../model/tools/jobs'
+import { JOB_LIMIT_TEXT, jobStartedText, madeAssetText, MAX_OPEN_JOBS } from '../model/tools/jobs'
 import {
   CODE_RUNS_STATE,
   codeRunsAsJobText,
@@ -30,6 +30,7 @@ import {
   ENDED,
   failureOf,
   heldWork,
+  jobsWithRows,
   LONG,
   native,
   outputFolderHolds,
@@ -380,8 +381,8 @@ describe('runJsEval', () => {
 
   it('gives the job of code that still runs at the end of the wait of its call, with the whole code in its row, and the result of the job tells the whole time that the program ran', async () => {
     vi.useFakeTimers()
-    let shown: JobRows = { rows: [], earlier: NO_ENDED_JOBS }
-    jobs = new TabJobs(() => {}, () => {}, (next) => { shown = next })
+    const popup = jobsWithRows()
+    jobs = popup.jobs
     native.program = async (run, onOutput) => {
       await new Promise((resolve) => setTimeout(resolve, 2400))
       return returns('2')(run, onOutput)
@@ -393,7 +394,7 @@ describe('runJsEval', () => {
 
     expect(await call).toStrictEqual({ content: codeRunsAsJobText(job.id, 1), isError: false })
     expect(job).toMatchObject({ tool: 'js_eval', status: 'running', call: { number: 1, label: 'return 1 + 1' } })
-    expect(shown.rows.map(({ command }) => command)).toStrictEqual([{ kind: 'code', text: 'return 1 + 1' }])
+    expect(popup.shown().rows.map(({ command }) => command)).toStrictEqual([{ kind: 'code', text: 'return 1 + 1' }])
     await vi.advanceTimersByTimeAsync(2400 - JS_EVAL_CALL_WAIT_MS)
     expect(await jobs.wait(running())).toMatchObject([{ id: job.id, status: 'finished', text: '2\n\nThe code ran for 2.4 seconds.', call: { number: 1 } }])
     await vi.waitFor(() => deletedWorkFolder())

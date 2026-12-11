@@ -3,6 +3,7 @@ import { expect, vi } from 'vitest'
 import type { Tab } from '../model/chat/types'
 import { NO_CALL_PICTURE_BUDGET } from '../model/streams/pictureBudget'
 import { appManifestText, type AppKind } from '../model/tools/appManifest'
+import { NO_ENDED_JOBS, type JobRows } from '../model/tools/jobs'
 import type { JsEvalLine } from '../model/tools/jsEval'
 import { CONVERSATION_ID, protocolLine } from '../model/tools/testing'
 import { ToolError, type ToolRunResult } from '../model/tools/types'
@@ -428,6 +429,13 @@ export const LONG = { timeoutMs: 600_000 }
 /** Lets the promise callbacks that are due run, such as those of a work
  *  that ended. Only for a test with fake timers. */
 export const settled = () => vi.advanceTimersByTimeAsync(0)
+
+/** Jobs of a tab, and the last rows of the jobs popup that they gave
+ *  (`onRows`). */
+export function jobsWithRows(): { jobs: TabJobs, shown: () => JobRows } {
+  let shown: JobRows = { rows: [], earlier: NO_ENDED_JOBS }
+  return { jobs: new TabJobs(() => {}, () => {}, (next) => { shown = next }), shown: () => shown }
+}
 
 /** The work of a job that its test ends by hand. */
 export interface HeldWork {
