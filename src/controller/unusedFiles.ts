@@ -28,10 +28,9 @@ import {
   type UnusedFiles,
   type UnusedFilesDeleted,
 } from '../model/chat/unusedFiles'
-import { isHistoryFileName } from '../model/streams/compactionHistory'
 import { isAppName, isBuiltInApp } from '../model/tools/appManifest'
 import { APPS_MAX_ENTRIES, APPS_ROOT, appSize, pathIn } from '../model/tools/appsTool'
-import { CONVERSATION_WORK_ROOT, conversationWorkFolder, isInCompactionHistory } from '../model/tools/conversationWork'
+import { CONVERSATION_WORK_ROOT, conversationWorkFolder, isHistoryFileName, isInCompactionHistory } from '../model/tools/conversationWork'
 import { WORK_ROOT } from '../model/tools/workFolders'
 import { REPORT_ADVICE, errorText, explainedError, rawErrorText } from '../utils/errorText'
 import { fileNameOf } from '../utils/fileName'

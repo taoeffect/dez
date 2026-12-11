@@ -3,7 +3,7 @@ import { seriesText } from '../../utils/seriesText'
 import { usdText } from '../providers/modelPrices'
 import { APP_KINDS, APP_NAME_SOURCE, UNKNOWN_APP_KIND, type ListedAppKind } from '../tools/appManifest'
 import { APPS_VIRTUAL_ROOT } from '../tools/appsTool'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
+import { COMPACTION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { ASSET_KIND_NAME_SOURCE, ASSET_KIND_NAMES, assetKindWithArticle, jobResultLegend, jobResultState, type JobInfo, type JobResultState, type JobStatus } from '../tools/jobs'
 import type { AssetKind } from './assetMentions'
 import { labelAppTags } from './appTags'
@@ -316,7 +316,7 @@ function userMessagesIntro(saved: boolean, marks: readonly NotesMark[]): string 
       + 'and "[Dez: cut words that the work no longer needs. …]" where the work no longer needed them.')
   }
   if (marks.some((mark) => mark.compaction !== null)) {
-    sentences.push(`"The saved text of compaction <n>" is the file compaction-<n>.md of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (compaction-002.md for compaction 2), or the parts of that file.`)
+    sentences.push(`"The saved text of compaction <n>" is the file compaction-<n>.md of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2), or the parts of that file.`)
   }
   return sentences.join(' ')
 }
@@ -328,8 +328,7 @@ export interface NotesMark {
    *  null for words that the work no longer needs. */
   source: number | null
   /** The number of the saved text that holds the old words (the history
-   *  number, `historyFileName`, streams/compactionHistory.ts); null when
-   *  Dez saved none. */
+   *  number, `historyFileName`); null when Dez saved none. */
   compaction: number | null
   /** Where the mark is in its text. */
   from: number

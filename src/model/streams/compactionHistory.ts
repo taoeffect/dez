@@ -4,7 +4,7 @@ import { tempMediaFile } from '../chat/mediaFiles'
 import type { Section } from '../chat/types'
 import { storedFilePath } from '../chat/unusedFiles'
 import { APPS_MAX_FILE_BYTES, READ_MAX_CHARACTERS } from '../tools/appsTool'
-import { COMPACTION_HISTORY_VIRTUAL_FOLDER } from '../tools/conversationWork'
+import { COMPACTION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { countText } from '../../utils/countText'
 import { fileNameOf } from '../../utils/fileName'
 import { seriesText } from '../../utils/seriesText'
@@ -84,40 +84,6 @@ const LINE_NUMBER_ROOM = 10
 
 const HISTORY_LIMITS: HistoryLimits = { fileBytes: HISTORY_FILE_MAX_BYTES, lineCharacters: READ_MAX_CHARACTERS - LINE_NUMBER_ROOM }
 
-// The name of a history file is `compaction-<number>.md`, and of a part of
-// one `compaction-<number>-part-<part>.md`. The number has at least 3
-// digits, so that the names sort in the order of the compactions up to
-// 999.
-const NUMBER_DIGITS = 3
-const HISTORY_FILE_NAME = /^compaction-(\d+)(?:-part-\d+)?\.md$/
-
-/** Whether `name` has the form of the name of a history file or of a part
- *  of one (`historyFileName`). */
-export function isHistoryFileName(name: string): boolean {
-  return HISTORY_FILE_NAME.test(name)
-}
-
-/** The name of history file `number`, or of its part `part` (from 1). */
-export function historyFileName(number: number, part?: number): string {
-  const stem = `compaction-${String(number).padStart(NUMBER_DIGITS, '0')}`
-  return part === undefined ? `${stem}.md` : `${stem}-part-${part}.md`
-}
-
-/** The number of the next history file of a folder whose files have the
- *  names `names`: one more than the highest number of a history file
- *  there, or 1 for none. The count of the compaction tag is no source: a
- *  user who deletes the block starts that count again, and a name would be
- *  taken. A gap that a deleted file left stays. */
-export function nextHistoryNumber(names: Iterable<string>): number {
-  let highest = 0
-  for (const name of names) {
-    const number = Number(HISTORY_FILE_NAME.exec(name)?.[1] ?? 0)
-    // The user or code can name a file with any count of digits.
-    if (Number.isSafeInteger(number)) highest = Math.max(highest, number)
-  }
-  return highest + 1
-}
-
 /** The stored files of the assets `found` of the text of a history, in
  *  the order of the text: for each asset whose source is a stored file
  *  (`storedFilePath`, in the app folder `appDir`) or a temp copy of a clip
@@ -149,14 +115,14 @@ const CONTINUED = ' (continued)'
 // the file as U+FFFD, before `messageLines` measures the text.
 const ZERO_CHARACTER = '\u0000'
 
-/** The files of history `number` (`nextHistoryNumber`): the text of
- *  `sections`, the sections that a compaction replaces, as a request with
- *  no tools and no image parts sends them (see the top comment), and the
- *  list of `assetFiles`, the stored files of its assets
- *  (`historyAssetFiles`). `numbers` gives the number of the message of
- *  each user section, by its index (`CompactionScope.sectionNumbers`,
- *  compactionAssets.ts). One file when the text is within
- *  `limits.fileBytes`, else parts of at most that size. */
+/** The files of history `number` (`nextHistoryNumber`,
+ *  tools/conversationWork.ts): the text of `sections`, the sections that a
+ *  compaction replaces, as a request with no tools and no image parts
+ *  sends them (see the top comment), and the list of `assetFiles`, the
+ *  stored files of its assets (`historyAssetFiles`). `numbers` gives the
+ *  number of the message of each user section, by its index
+ *  (`CompactionScope.sectionNumbers`, compactionAssets.ts). One file when
+ *  the text is within `limits.fileBytes`, else parts of at most that size. */
 export function compactionHistoryFiles(sections: readonly Section[], number: number, numbers: ReadonlyMap<number, number>, assetFiles: readonly HistoryAssetFile[], limits: HistoryLimits = HISTORY_LIMITS): HistoryFile[] {
   // The header of a part names the count of parts, which only the split
   // gives. Its room is that of the largest count, so that each part stays

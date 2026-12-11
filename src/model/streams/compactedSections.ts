@@ -100,7 +100,7 @@ export interface CompactedSectionsInput {
    *  compaction, as a model names them: the notes name them. */
   history: readonly string[]
   /** The number of that saved text (`historyFileName`,
-   *  compactionHistory.ts), which the marks of Dez name; null when Dez
+   *  tools/conversationWork.ts), which the marks of Dez name; null when Dez
    *  saved none. */
   historyNumber: number | null
   /** The cost of the conversation with the compaction request. */

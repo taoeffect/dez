@@ -1,9 +1,9 @@
 import sbp from '@sbp/sbp'
 import type { Section } from '../model/chat/types'
-import { compactionHistoryFiles, historyAssetFiles, nextHistoryNumber } from '../model/streams/compactionHistory'
+import { compactionHistoryFiles, historyAssetFiles } from '../model/streams/compactionHistory'
 import type { FoundAsset } from '../model/streams/mediaRequest'
 import type { AppsPath } from '../model/tools/appsTool'
-import { COMPACTION_HISTORY_FOLDER, COMPACTION_HISTORY_VIRTUAL_FOLDER, conversationWorkFolder } from '../model/tools/conversationWork'
+import { COMPACTION_HISTORY_FOLDER, COMPACTION_HISTORY_VIRTUAL_FOLDER, conversationWorkFolder, nextHistoryNumber } from '../model/tools/conversationWork'
 import type { AppFileEntry } from './nativeTypes'
 
 // The files of the compaction history (model/streams/compactionHistory.ts)

@@ -40,6 +40,42 @@ export const COMPACTION_HISTORY_FOLDER = 'compaction-history'
 /** What a model reads for the folder of the compaction history. */
 export const COMPACTION_HISTORY_VIRTUAL_FOLDER = `${WORK_VIRTUAL_ROOT}/${COMPACTION_HISTORY_FOLDER}`
 
+// The name of a history file is `compaction-<number>.md`, and of a part of
+// one `compaction-<number>-part-<part>.md`. The number has at least 3
+// digits, so that the names sort in the order of the compactions up to
+// 999. The rules of the names are here, not with the files that have them
+// (streams/compactionHistory.ts), so that the notes of a compaction
+// (chat/compactionNotes.ts) name a file by them with no import cycle.
+const HISTORY_NUMBER_DIGITS = 3
+const HISTORY_FILE_NAME = /^compaction-(\d+)(?:-part-\d+)?\.md$/
+
+/** Whether `name` has the form of the name of a history file or of a part
+ *  of one (`historyFileName`). */
+export function isHistoryFileName(name: string): boolean {
+  return HISTORY_FILE_NAME.test(name)
+}
+
+/** The name of history file `number`, or of its part `part` (from 1). */
+export function historyFileName(number: number, part?: number): string {
+  const stem = `compaction-${String(number).padStart(HISTORY_NUMBER_DIGITS, '0')}`
+  return part === undefined ? `${stem}.md` : `${stem}-part-${part}.md`
+}
+
+/** The number of the next history file of a folder whose files have the
+ *  names `names`: one more than the highest number of a history file
+ *  there, or 1 for none. The count of the compaction tag is no source: a
+ *  user who deletes the block starts that count again, and a name would be
+ *  taken. A gap that a deleted file left stays. */
+export function nextHistoryNumber(names: Iterable<string>): number {
+  let highest = 0
+  for (const name of names) {
+    const number = Number(HISTORY_FILE_NAME.exec(name)?.[1] ?? 0)
+    // The user or code can name a file with any count of digits.
+    if (Number.isSafeInteger(number)) highest = Math.max(highest, number)
+  }
+  return highest + 1
+}
+
 /** Whether `path`, from the work folder (`compaction-history/notes.md`), is
  *  the folder of the compaction history or a path in it: the one rule of
  *  the refusals of the Dez tools (`isCompactionHistoryPath`) and of the

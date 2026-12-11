@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { COMPACTION_HISTORY_VIRTUAL_FOLDER, historyFileName } from '../tools/conversationWork'
 import { jobResultState, type JobInfo } from '../tools/jobs'
 import { jobInfo } from '../tools/testing'
 import { COMPACTION_END_LINE, compactionBlockText, readCompactionBlock } from './compaction'
@@ -763,7 +764,7 @@ describe('the marks of Dez', () => {
     return partText(text, USER_MESSAGES).split('\n\n')[0]
   }
   const MARK_SENTENCE = '"[Dez: user message <n> replaced this part. …]"'
-  const FILE_SENTENCE = '"The saved text of compaction <n>" is the file compaction-<n>.md'
+  const FILE_SENTENCE = `"The saved text of compaction <n>" is the file compaction-<n>.md of ${COMPACTION_HISTORY_VIRTUAL_FOLDER}/ (${historyFileName(2)} for compaction 2)`
 
   it.each<[string, string, boolean, boolean]>([
     ['no mark', 'Old lyrics.', false, false],
