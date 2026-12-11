@@ -222,7 +222,7 @@ describe('the details dialog of a job that runs code or a program', () => {
   })
 })
 
-describe('the request dialog of a model_invoke job', () => {
+describe('the details dialog of a model_invoke job', () => {
   const invoked = job({ tool: 'model_invoke', model: { providerId: 'venice', modelId: 'flux-2-pro' }, number: 4 })
 
   it('gives the row a details button and a dialog only for a job with a request', () => {
