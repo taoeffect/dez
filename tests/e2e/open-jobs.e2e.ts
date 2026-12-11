@@ -688,6 +688,42 @@ describe('open jobs', () => {
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 
+  // At the least width of the window (600 px, tauri.conf.json), the words
+  // of four parts do not fit next to the model picker: the tag shows the
+  // counts alone, each after a dot, and the end of the bar stays in the
+  // window. The rows go straight into the store, as only their counts
+  // matter here.
+  it('shows only the counts of the jobs tag, with a dot each, when the bottom bar is too narrow for its words, so that Submit stays in view', async () => {
+    const conversationId = await activeConversationId(browser)
+    const row = (number: number, status: string) => ({ id: `j-000${number}`, number, tool: 'js_eval', label: 'await work()', startedAt: 0, endedAt: status === 'running' ? null : 1000, status, read: status !== 'running', assets: [] })
+    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, {
+      rows: [row(1, 'finished'), row(2, 'failed'), row(3, 'cancelled'), row(4, 'running')],
+      earlier: { done: 120, failed: 10, cancelled: 3 },
+    })
+    const full = '121 done · 11 failed · 4 cancelled · 1 running'
+    await waitForValue(browser, 'the full form of the tag', tagText, full)
+    const tagForm = () => browser.execute(() => {
+      const tag = document.querySelector<HTMLElement>('.jobs-tag')!
+      const bar = document.querySelector<HTMLElement>('.bottom-bar')!
+      return {
+        counts: Array.from(tag.querySelectorAll('[class^="jobs-tag__count--"]'), (part) => [part.className.replace('jobs-tag__count--', ''), part.textContent, part.querySelector('.jobs-tag__dot') !== null]),
+        label: tag.getAttribute('aria-label'),
+        inView: bar.scrollWidth <= bar.clientWidth && document.querySelector('.submit-button')!.getBoundingClientRect().right <= window.innerWidth,
+      }
+    })
+    await withSmallerWindow(browser, ({ height }) => ({ width: 600, height }), async () => {
+      await waitForValue(browser, 'the short form of the tag', tagForm, {
+        counts: [['done', '121', true], ['failed', '11', true], ['cancelled', '4', true], ['running', '1', true]],
+        label: full,
+        inView: true,
+      })
+    })
+    await waitForValue(browser, 'the words again in the wide window', tagText, full)
+    expect(await tagForm()).toMatchObject({ label: null, inView: true })
+    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, { rows: [], earlier: { done: 0, failed: 0, cancelled: 0 } })
+    expect(await consoleErrors(browser)).toStrictEqual([])
+  })
+
   // Last: the size stays for the tests after it.
   it('resizes the popup by its top, left, and top left handles, and keeps the size for the next popup and in app_state.json', async () => {
     // Five ended jobs: rows that are taller than the smallest popup and a
@@ -736,42 +772,6 @@ describe('open jobs', () => {
     await waitFor(browser, '.jobs-popup')
     expect(await size()).toStrictEqual(kept)
     expect(await popup()).toMatchObject({ width: kept.width, height: kept.maxHeight })
-    expect(await consoleErrors(browser)).toStrictEqual([])
-  })
-
-  // At the least width of the window (600 px, tauri.conf.json), the words
-  // of four parts do not fit next to the model picker: the tag shows the
-  // counts alone, each after a dot, and the end of the bar stays in the
-  // window. The rows go straight into the store, as only their counts
-  // matter here.
-  it('shows only the counts of the jobs tag, with a dot each, when the bottom bar is too narrow for its words, so that Submit stays in view', async () => {
-    const conversationId = await activeConversationId(browser)
-    const row = (number: number, status: string) => ({ id: `j-000${number}`, number, tool: 'js_eval', label: 'await work()', startedAt: 0, endedAt: status === 'running' ? null : 1000, status, read: status !== 'running', assets: [] })
-    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, {
-      rows: [row(1, 'finished'), row(2, 'failed'), row(3, 'cancelled'), row(4, 'running')],
-      earlier: { done: 120, failed: 10, cancelled: 3 },
-    })
-    const full = '121 done · 11 failed · 4 cancelled · 1 running'
-    await waitForValue(browser, 'the full form of the tag', tagText, full)
-    const tagForm = () => browser.execute(() => {
-      const tag = document.querySelector<HTMLElement>('.jobs-tag')!
-      const bar = document.querySelector<HTMLElement>('.bottom-bar')!
-      return {
-        counts: Array.from(tag.querySelectorAll('[class^="jobs-tag__count--"]'), (part) => [part.className.replace('jobs-tag__count--', ''), part.textContent, part.querySelector('.jobs-tag__dot') !== null]),
-        label: tag.getAttribute('aria-label'),
-        inView: bar.scrollWidth <= bar.clientWidth && document.querySelector('.submit-button')!.getBoundingClientRect().right <= window.innerWidth,
-      }
-    })
-    await withSmallerWindow(browser, ({ height }) => ({ width: 600, height }), async () => {
-      await waitForValue(browser, 'the short form of the tag', tagForm, {
-        counts: [['done', '121', true], ['failed', '11', true], ['cancelled', '4', true], ['running', '1', true]],
-        label: full,
-        inView: true,
-      })
-    })
-    await waitForValue(browser, 'the words again in the wide window', tagText, full)
-    expect(await tagForm()).toMatchObject({ label: null, inView: true })
-    await sbpCall(browser, 'dez.model/jobRows/set', conversationId, { rows: [], earlier: { done: 0, failed: 0, cancelled: 0 } })
     expect(await consoleErrors(browser)).toStrictEqual([])
   })
 })
