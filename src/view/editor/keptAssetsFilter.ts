@@ -162,14 +162,18 @@ export function kindOptions(assets: readonly PanelAsset[], selected: AssetKind |
  *  each model that made an asset of the kind `kind` (any kind when null) in
  *  `assets`, by its name, each with its count of those assets. None when
  *  no asset of the kind has a model, as the select then has nothing to
- *  choose. The option `selected` is there also when its last asset went: a
- *  model that made no asset any more shows its id. */
+ *  choose. The option `selected` is there also when the last asset of the
+ *  kind that it made went, with a count of 0: a model that made assets of
+ *  other kinds only keeps its name, and a model that made no asset of any
+ *  kind any more shows its id. */
 export function modelOptions(assets: readonly PanelAsset[], kind: AssetKind | null, selected: string | null): FilterOption<string>[] {
   const models = new Map<string, { facts: ModelFacts, count: number }>()
+  let selectedFacts: ModelFacts | null = null
   let unmarked = 0
   for (const asset of assets) {
-    if (!fitsKind(asset, kind)) continue
     const facts = assetModel(asset)
+    if (facts && facts.key === selected) selectedFacts = facts
+    if (!fitsKind(asset, kind)) continue
     if (!facts) {
       unmarked++
       continue
@@ -179,6 +183,7 @@ export function modelOptions(assets: readonly PanelAsset[], kind: AssetKind | nu
     else models.set(facts.key, { facts, count: 1 })
   }
   if (models.size === 0 && selected === null) return []
+  if (selectedFacts && !models.has(selectedFacts.key)) models.set(selectedFacts.key, { facts: selectedFacts, count: 0 })
   const allFacts = [...models.values()].map(({ facts }) => facts)
   const options = [...models.values()].map(({ facts, count }) => ({ value: facts.key, name: modelOptionName(facts, allFacts), count }))
   if (selected !== null && selected !== NO_MODEL && !models.has(selected)) {

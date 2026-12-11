@@ -208,6 +208,19 @@ describe('modelOptions', () => {
     expect(modelOptions([image(null)], null, NO_MODEL)).toEqual([{ value: NO_MODEL, label: 'No model (1)' }])
   })
 
+  it('keeps the name of a selected model that made assets of other kinds only', () => {
+    expect(modelOptions([image('i1', PAINT), clip('audio', 'a', null, { made: VOICE })], 'audio', PAINT.key)).toEqual([
+      { value: PAINT.key, label: 'Paint Pro (0)' },
+      { value: VOICE.key, label: 'Voice (1)' },
+    ])
+    const venice = model('venice/flux', 'Flux', 'Venice')
+    const fal = model('fal/flux', 'Flux', 'Fal')
+    expect(modelOptions([image('i1', venice), clip('audio', 'a', null, { made: fal })], 'audio', venice.key)).toEqual([
+      { value: fal.key, label: 'Flux · Fal (1)' },
+      { value: venice.key, label: 'Flux · Venice (0)' },
+    ])
+  })
+
   // An image edit model must not show for Video, nor a lipsync model for
   // Images.
   it('gives only the models of the assets of the selected kind, with their counts', () => {
