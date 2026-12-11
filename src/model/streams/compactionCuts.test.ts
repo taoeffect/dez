@@ -190,7 +190,21 @@ describe('messageCuts of a block that Dez refuses', () => {
     const text = `Start. Lyrics: ${mark(3, 1)} and more. End.`
 
     expect(quoted([text, 'Old lyrics.', 'New lyrics.', RENDER], [replacePart(2, 1, 'Lyrics:', 'more.')])[0]).toStrictEqual([1, text])
-    expect(refusals()).toStrictEqual([refusal('its part takes a mark of a newer message than its source')])
+    expect(refusals()).toStrictEqual([refusal('it takes a mark of a newer message than its source')])
+  })
+
+  // The whole form takes every mark of its target, as a part that covers
+  // the whole message does. With no refusal, u1 would leave with the only
+  // mark of u4, and u4 would leave the notes with no log.
+  it('refuses a whole replacement of a message that holds a mark of a newer message than its source', () => {
+    const texts = [`Make a video. ${mark(4, 1)} Use a slow beat.`, 'Add a cat.', 'Make a video with a fast beat.', 'New lyrics: la la.', RENDER]
+    const numbered = texts.map((text, index): [number, string] => [index + 1, text])
+
+    // A mark of the source itself goes with the target.
+    expect(quoted(texts, [replaceWhole(4, 1)])).toStrictEqual(numbered.slice(1))
+    expect(refusals()).toStrictEqual([])
+    expect(quoted(texts, [replaceWhole(3, 1)])).toStrictEqual(numbered)
+    expect(refusals()).toStrictEqual([refusal('it takes a mark of a newer message than its source')])
   })
 
   it('keeps the words of a cut that takes the mark of a replacement, and cuts a cut mark again', () => {

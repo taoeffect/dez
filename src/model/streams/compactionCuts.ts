@@ -27,12 +27,13 @@ import type { AnswerBlock, CompactionAnswer } from './compactionRequest'
 //   the words: a name that names no message of the scope, a source that
 //   is not newer than its target, the final message as a target, a target
 //   that a block before replaced whole, words that are not found one time
-//   only, a part that cuts into a mark, a part that takes a mark of a
-//   newer message than its source (or, for a cut, a mark of a
-//   replacement), and a part that takes an image, a clip, a font, or an
-//   app.
+//   only, a part that cuts into a mark, a replacement (of a part or of
+//   the whole message) that takes a mark of a newer message than its
+//   source, a cut that takes a mark of a replacement, and a part that
+//   takes an image, a clip, a font, or an app.
 // - A part that covers the whole message replaces it whole (for a cut: it
-//   reads as a drop line).
+//   reads as a drop line). The two forms of a whole replacement get the
+//   same check of the marks.
 // - Which messages stay: the final message; the source of each block,
 //   refused or not, so that the newer words of the user are never lost;
 //   each message that a mark names; and a message that no line names. A
@@ -94,11 +95,10 @@ export function messageCuts(scope: CompactionScope, answer: CompactionAnswer, hi
       refuse('a block before it replaced its target whole')
       continue
     }
-    if (block.from === null) {
-      wholeReplaced.set(block.target, block.source)
-      continue
-    }
-    const range = partRange(text, block.from, block.to)
+    // A block that replaces its target whole is the part that is all of
+    // the text: it takes every mark of its target, so it gets the mark
+    // check of a part too.
+    const range = block.from === null ? { from: 0, to: text.length } : partRange(text, block.from, block.to)
     if (typeof range === 'string') {
       refuse(range)
       continue
@@ -174,13 +174,15 @@ function countingMarks(text: string, holder: number, known: ReadonlySet<number>)
 // target; null when it can. A part takes whole marks only. A cut takes no
 // mark of a replacement: that mark names the message that holds the new
 // words. A replacement takes no mark of a newer message than its source:
-// older words never win over newer ones.
+// older words never win over newer ones. That is so for a replacement of
+// the whole target too: when the target leaves, no mark names the newer
+// message any more, and that message would leave the notes with it.
 function markProblem(block: ResolvedBlock, range: TextRange, marks: readonly NotesMark[]): string | null {
   for (const mark of marks) {
     if (mark.to <= range.from || mark.from >= range.to) continue
     if (mark.from < range.from || mark.to > range.to) return 'its part cuts into a mark of Dez'
     if (block.kind === 'cut' && mark.source !== null) return 'its part takes a mark of a replacement'
-    if (block.kind === 'replace' && mark.source !== null && mark.source > block.source) return 'its part takes a mark of a newer message than its source'
+    if (block.kind === 'replace' && mark.source !== null && mark.source > block.source) return 'it takes a mark of a newer message than its source'
   }
   return null
 }
