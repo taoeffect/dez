@@ -9,7 +9,7 @@ import PickerHandles from '../model-selector/PickerHandles.vue'
 import { usePickerResize } from '../model-selector/pickerResize'
 import { useModelState } from '../modelState'
 import { showJobRequest } from './jobRequestDialog'
-import { CANCEL_ALL_JOBS_QUESTION, earlierJobsText, jobCommandTexts, jobRequestTexts, jobRowTexts, jobsTagTexts, popupJobOrder, type JobChipTexts, type JobsWheelSegment } from './jobsLabel'
+import { CANCEL_ALL_JOBS_QUESTION, earlierJobsText, jobDetailsTexts, jobRowTexts, jobsTagTexts, popupJobOrder, type JobChipTexts, type JobsWheelSegment } from './jobsLabel'
 
 // `barRoom`: how many pixels the right end of the bottom bar can still
 // grow (AppLayout.vue); below 0 when the bar is too narrow already.
@@ -134,10 +134,7 @@ async function cancelAll(): Promise<void> {
 // or the button.
 function showDetails(id: string): void {
   const row = jobRows.value.find((job) => job.id === id)
-  if (!row) return
-  const texts = row.request
-    ? jobRequestTexts({ ...row, request: row.request }, modelDisplayNames.value)
-    : row.command && jobCommandTexts({ ...row, command: row.command })
+  const texts = row && jobDetailsTexts(row, modelDisplayNames.value)
   if (!texts) return
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   showJobRequest(texts, opener)

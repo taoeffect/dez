@@ -1,5 +1,5 @@
 import type { ModelDisplayNames } from '../../model/providers/types'
-import { ENDED_JOB_CANCEL_TEXT, hasJobResult, JOB_OUTCOMES, jobOutcome, RUNNING_JOB_CANCEL_TEXT, type EndedJobCounts, type EndedJobOutcome, type JobCommand, type JobRow, type JobRowAsset, type JobStatus } from '../../model/tools/jobs'
+import { ENDED_JOB_CANCEL_TEXT, hasJobResult, JOB_OUTCOMES, jobOutcome, RUNNING_JOB_CANCEL_TEXT, type EndedJobCounts, type EndedJobOutcome, type JobCommand, type JobRequest, type JobRow, type JobRowAsset, type JobStatus } from '../../model/tools/jobs'
 import { countOf, countText } from '../../utils/countText'
 import { liveDuration, longDuration, longLiveDuration, shortDuration } from '../../utils/durationText'
 import { modelFactLines, modelFacts } from '../modelLabel'
@@ -222,7 +222,8 @@ export function popupJobOrder(rows: readonly JobRow[]): JobRow[] {
   return [...rows].sort((a, b) => popupRank(a) - popupRank(b) || a.startedAt - b.startedAt || a.number - b.number)
 }
 
-// The details button of `row`, whose title is `title`.
+// The details button of `row`, whose title is `title`. It names what the
+// dialog shows (`jobDetailsTexts`): keep the two choices the same.
 function detailsButton(row: JobRow, title: string): JobRowTexts['details'] {
   if (row.request) return { label: `Show the prompt and the parameters of ${title.toLowerCase()}`, tooltip: 'Show the prompt and the parameters' }
   if (row.command) return { label: `Show the ${row.command.kind} of ${title.toLowerCase()}`, tooltip: `Show the ${row.command.kind}` }
@@ -269,16 +270,16 @@ export interface JobRequestTexts {
   note: string
 }
 
-/** The details dialog of `row`, a row with a request, with the model names
- *  `names`. */
-export function jobRequestTexts(row: JobRow & { request: NonNullable<JobRow['request']> }, names: ModelDisplayNames): JobRequestTexts {
+// The details dialog of `row`, a `model_invoke` job with the request
+// `request`, with the model names `names`.
+function jobRequestTexts(row: JobRow, request: JobRequest, names: ModelDisplayNames): JobRequestTexts {
   const facts = row.model ? modelFacts(row.model, names) : null
-  const parameters = Object.entries(row.request.parameters).map(([name, value]) => ({ name, value: String(value) }))
+  const parameters = Object.entries(request.parameters).map(([name, value]) => ({ name, value: String(value) }))
   return {
     kind: 'request',
     title: `Job ${row.number} · ${row.tool}`,
     model: facts && { name: facts.name, tooltip: modelFactLines(facts).join('\n') },
-    prompt: row.request.prompt === '' ? null : row.request.prompt,
+    prompt: request.prompt === '' ? null : request.prompt,
     parameters,
     note: parameters.length > 0
       ? 'The values of the call, over the values that you chose for the model. The model uses its own defaults for the other parameters.'
@@ -311,10 +312,9 @@ const COMMAND_NOTES: Readonly<Record<JobCommand['kind'], string>> = {
   arguments: 'The arguments of the call, as the model wrote them.',
 }
 
-/** The details dialog of `row`, a row with the call of a job that runs code
- *  or a program. */
-export function jobCommandTexts(row: JobRow & { command: JobCommand }): JobCommandTexts {
-  const { kind, text } = row.command
+// The details dialog of `row`, a job that runs code or a program with the
+// call `command`.
+function jobCommandTexts(row: JobRow, { kind, text }: JobCommand): JobCommandTexts {
   return {
     kind: 'command',
     title: `Job ${row.number} · ${row.tool}`,
@@ -323,6 +323,15 @@ export function jobCommandTexts(row: JobRow & { command: JobCommand }): JobComma
     wrap: kind === 'command line',
     note: COMMAND_NOTES[kind],
   }
+}
+
+/** The details dialog of `row`, with the model names `names`: its request,
+ *  else its call; null for a job with neither, whose row has no details
+ *  button (`detailsButton`). */
+export function jobDetailsTexts(row: JobRow, names: ModelDisplayNames): JobDetailsTexts | null {
+  if (row.request) return jobRequestTexts(row, row.request, names)
+  if (row.command) return jobCommandTexts(row, row.command)
+  return null
 }
 
 /** The question of Cancel All, one paragraph (the confirm prompt keeps no

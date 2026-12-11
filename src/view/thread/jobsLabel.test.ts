@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelDisplayNames } from '../../model/providers/types'
 import { NO_ENDED_JOBS, type JobRow } from '../../model/tools/jobs'
-import { earlierJobsText, jobCommandTexts, jobRequestTexts, jobRowTexts, jobsTagTexts, LEAST_WHEEL_PART, popupJobOrder } from './jobsLabel'
+import { earlierJobsText, jobDetailsTexts, jobRowTexts, jobsTagTexts, LEAST_WHEEL_PART, popupJobOrder } from './jobsLabel'
 
 const NAMES: ModelDisplayNames = {
   providers: new Map([['venice', 'Venice']]),
@@ -188,15 +188,17 @@ describe('the details dialog of a job that runs code or a program', () => {
   const ffmpegJob = job({ command: { kind: 'command line', text: 'ffmpeg -i @a -vf scale=640:-2 /work/out.mp4' } })
   const invokeJob = job({ tool: 'apps', number: 5, command: { kind: 'arguments', text: '{\n  "name": "notes"\n}' } })
 
-  it('gives the row a details button that names the kind of its call, and none to a job with no request and no call text', () => {
+  it('gives the row a details button that names the kind of its call, and no button and no dialog to a job with no request and no call text', () => {
     expect(jobRowTexts(evalJob, 0, NAMES).details).toStrictEqual({ label: 'Show the code of job 3', tooltip: 'Show the code' })
     expect(jobRowTexts(ffmpegJob, 0, NAMES).details).toStrictEqual({ label: 'Show the command line of job 2', tooltip: 'Show the command line' })
     expect(jobRowTexts(invokeJob, 0, NAMES).details).toStrictEqual({ label: 'Show the arguments of job 5', tooltip: 'Show the arguments' })
-    expect(jobRowTexts(job({ label: 'join_clips @a @b' }), 0, NAMES).details).toBeNull()
+    const joinJob = job({ label: 'join_clips @a @b' })
+    expect(jobRowTexts(joinJob, 0, NAMES).details).toBeNull()
+    expect(jobDetailsTexts(joinJob, NAMES)).toBeNull()
   })
 
   it('shows the whole text of the call under the heading of its kind; only a command line wraps', () => {
-    expect(jobCommandTexts({ ...evalJob, command: evalJob.command! })).toStrictEqual({
+    expect(jobDetailsTexts(evalJob, NAMES)).toStrictEqual({
       kind: 'command',
       title: 'Job 3 · js_eval',
       heading: 'Code',
@@ -204,14 +206,14 @@ describe('the details dialog of a job that runs code or a program', () => {
       wrap: false,
       note: 'The code of the call, as the model wrote it.',
     })
-    expect(jobCommandTexts({ ...ffmpegJob, command: ffmpegJob.command! })).toMatchObject({
+    expect(jobDetailsTexts(ffmpegJob, NAMES)).toMatchObject({
       title: 'Job 2 · video',
       heading: 'Command line',
       text: 'ffmpeg -i @a -vf scale=640:-2 /work/out.mp4',
       wrap: true,
       note: 'The command line of the call, as the model wrote it. ffmpeg got a copy of each input in place of its @ name or its /work path.',
     })
-    expect(jobCommandTexts({ ...invokeJob, command: invokeJob.command! })).toMatchObject({
+    expect(jobDetailsTexts(invokeJob, NAMES)).toMatchObject({
       heading: 'Arguments',
       text: '{\n  "name": "notes"\n}',
       wrap: false,
@@ -223,25 +225,26 @@ describe('the details dialog of a job that runs code or a program', () => {
 describe('the request dialog of a model_invoke job', () => {
   const invoked = job({ tool: 'model_invoke', model: { providerId: 'venice', modelId: 'flux-2-pro' }, number: 4 })
 
-  it('gives the row a details button only for a job with a request', () => {
+  it('gives the row a details button and a dialog only for a job with a request', () => {
     expect(jobRowTexts({ ...invoked, request: { prompt: 'A fox', parameters: {} } }, 0, NAMES).details).toStrictEqual({ label: 'Show the prompt and the parameters of job 4', tooltip: 'Show the prompt and the parameters' })
     expect(jobRowTexts(invoked, 0, NAMES).details).toBeNull()
+    expect(jobDetailsTexts(invoked, NAMES)).toBeNull()
   })
 
   it('shows the whole prompt, the model, and each parameter value as text, in the order of the request', () => {
     const prompt = `A fox in the snow, as in @a.\n\n${'Soft light. '.repeat(50)}`
-    const texts = jobRequestTexts({ ...invoked, request: { prompt, parameters: { size: '1024x1024', steps: 30, safe_mode: false } } }, NAMES)
+    const texts = jobDetailsTexts({ ...invoked, request: { prompt, parameters: { size: '1024x1024', steps: 30, safe_mode: false } } }, NAMES)
     expect(texts).toMatchObject({
       title: 'Job 4 · model_invoke',
       model: { name: 'FLUX.2 Pro' },
       prompt,
       parameters: [{ name: 'size', value: '1024x1024' }, { name: 'steps', value: '30' }, { name: 'safe_mode', value: 'false' }],
     })
-    expect(texts.note).toMatch(/^The values of the call, over the values that you chose/)
+    expect(texts?.note).toMatch(/^The values of the call, over the values that you chose/)
   })
 
   it('tells a call with no prompt and a request with no parameter value', () => {
-    const texts = jobRequestTexts({ ...invoked, request: { prompt: '', parameters: {} } }, NAMES)
+    const texts = jobDetailsTexts({ ...invoked, request: { prompt: '', parameters: {} } }, NAMES)
     expect(texts).toMatchObject({ prompt: null, parameters: [], note: 'The request sent no parameter values: the model uses its own defaults.' })
   })
 })
