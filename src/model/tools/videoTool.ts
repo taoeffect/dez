@@ -1280,8 +1280,8 @@ export interface SavedFiles {
  *  `saveTo` of `/work`: a file of any type, as a script can read each one.
  *  An empty file is not saved, nor a file with a name that no later result
  *  could show (`HIDDEN_NAMES`), nor a file that would take the path of the
- *  compaction history (`compaction-history` in `/work`), as no Dez tool
- *  changes it. */
+ *  compaction history (`compaction-history` in `/work`), as the Dez tools
+ *  that write files refuse it (`isCompactionHistoryPath`). */
 export function savedOutputFiles(files: readonly WorkFile[], inputNames: ReadonlySet<string>, saveTo: AppsPath): SavedFiles {
   const names: string[] = []
   const notKept: string[] = []

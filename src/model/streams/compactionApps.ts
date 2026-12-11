@@ -33,8 +33,9 @@ import { isInCompactionHistory, WORK_VIRTUAL_ROOT } from '../tools/conversationW
 // would keep every asset that the conversation ever had. So the scan
 // leaves it out (`workMentionFolder`), and the header of each history file
 // tells the model that a name there keeps no asset in the conversation.
-// The two cleanups of Settings read it only while the user counts it as
-// references (controller/unusedFiles.ts).
+// The two cleanups of Settings read it, and a name in it keeps a file or
+// an app only while the user counts it as references
+// (controller/unusedFiles.ts).
 //
 // All pure; controller/compactionApps.ts reads the folders and the files.
 

@@ -777,7 +777,8 @@ function onOverlayClick(event: MouseEvent) {
                  the Dez tools that write files refuse it), `workMentionFolder`
                  (src/model/streams/compactionApps.ts: the mention scan of a
                  compaction leaves it out), and src/controller/unusedFiles.ts
-                 (the two cleanups read it while the box is checked). -->
+                 (the scan of each cleanup reads it; the box of the question
+                 chooses whether its names count). -->
             <p>
               At each compaction (see the
               <button type="button" class="help-link" @click="page = 'general'">General</button>
