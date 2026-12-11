@@ -120,8 +120,9 @@ describe('TabJobs', () => {
     const random = vi.spyOn(Math, 'random').mockImplementation(() => (draws++ < 4 ? 0 : 0.99))
     jobs = new TabJobs(undefined, undefined, undefined, () => new Set(['j-aaaa']))
 
-    expect(jobs.start('model_invoke', heldWork().work, LONG).id).toBe('j-9999')
+    const { id } = jobs.start('model_invoke', heldWork().work, LONG)
     random.mockRestore()
+    expect(id).toBe('j-9999')
   })
 
   it('gives no result at once when the reply has no job', async () => {
