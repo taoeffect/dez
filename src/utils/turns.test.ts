@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Turns } from './clipReads'
+import { Turns } from './turns'
 
 /** One piece of work for `Turns.take`: `work` notes its start in `started`
  *  under `name`, and ends when the test calls `end` or `fail`. */

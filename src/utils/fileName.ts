@@ -19,3 +19,10 @@ export function safeFileName(name: string, fallback: string): string {
 export function fileNameOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
+
+/** The extension at the end of `path`, in lower case (`/a/clip.MOV` →
+ *  `mov`); null for a name with none. A neutral copy of a file for a
+ *  bundled program keeps it, which helps the program find the format. */
+export function fileExtensionOf(path: string): string | null {
+  return /\.([A-Za-z0-9]{1,10})$/.exec(path)?.[1].toLowerCase() ?? null
+}

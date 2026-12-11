@@ -1,3 +1,5 @@
+import { fileExtensionOf } from '../../utils/fileName'
+
 // The copy that a local video clip plays from when this computer cannot
 // play its file: controller/playCopies.ts has ffmpeg make it, and
 // MediaPlayer.vue plays it. Dez's own clips with an alpha channel are PNG
@@ -89,7 +91,7 @@ const TARGET_CODECS: Readonly<Record<PlayCopyTarget, readonly string[]>> = {
  *  copy that is too large ends soon and shows as one. The input keeps the
  *  extension of the file, which helps ffmpeg find its format. */
 export function playCopyRun(target: PlayCopyTarget, src: string): PlayCopyRun {
-  const extension = /\.([A-Za-z0-9]{1,10})$/.exec(src)?.[1].toLowerCase() ?? 'bin'
+  const extension = fileExtensionOf(src) ?? 'bin'
   const inputName = `play_input.${extension}`
   const name = `play_copy.${target}`
   return {

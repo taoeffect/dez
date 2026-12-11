@@ -3,9 +3,8 @@ import sbp from '@sbp/sbp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as PlayCopyRules from '../model/chat/playCopies'
 import { PLAY_COPY_KEEP_MS, PLAY_COPY_MAX_BYTES, PLAY_COPY_MEMO_MAX_BYTES, type PlayCopyTarget } from '../model/chat/playCopies'
-import type { BundledToolEnd } from './nativeTypes'
 import { movePlayCopy } from './playCopies'
-import { APP_DIR, CACHE_DIR, ENDED, failureOf, native, resetNative, STOP, writes } from './testing'
+import { APP_DIR, CACHE_DIR, ENDED, failureOf, heldRuns, native, resetNative, STOP, writes } from './testing'
 
 // A cap of the memo that a test reaches with small copies. The copies of
 // the other tests have 3 bytes each, far under it.
@@ -32,14 +31,6 @@ function player(): AbortController {
 
 function playCopy(clip: { src: string, size: number, target: PlayCopyTarget }, signal = player().signal): Promise<Blob | null> {
   return sbp('dez.controller/media/playCopy', clip, { signal }) as Promise<Blob | null>
-}
-
-// A program whose runs end when the test ends them, in the order of the
-// runs.
-function heldRuns(): ((end: BundledToolEnd) => void)[] {
-  const ends: ((end: BundledToolEnd) => void)[] = []
-  native.program = () => new Promise((resolve) => { ends.push(resolve) })
-  return ends
 }
 
 beforeEach(() => {

@@ -522,6 +522,20 @@ export function writes(stream: BundledToolOutput['stream'], text: string, end: B
   }
 }
 
+/** A program whose runs end when the test ends them, in the order of the
+ *  runs: each with its end, after it wrote `stdout` to its standard output
+ *  when the test gives one. */
+export function heldRuns(): ((end: BundledToolEnd, stdout?: string) => void)[] {
+  const ends: ((end: BundledToolEnd, stdout?: string) => void)[] = []
+  native.program = (_run, onOutput) => new Promise((resolve) => {
+    ends.push((end, stdout) => {
+      if (stdout !== undefined) onOutput({ stream: 'stdout', text: stdout })
+      resolve(end)
+    })
+  })
+  return ends
+}
+
 /** A program of a script run whose code returned `text`. */
 export function returns(text: string): StubProgram {
   return writes('stdout', protocolLine({ type: 'result', text }))
