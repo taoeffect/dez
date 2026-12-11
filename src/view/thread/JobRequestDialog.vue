@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useOverlayPress } from '../composables/useOverlayPress'
 import { closeJobRequest, shownJobRequest } from './jobRequestDialog'
 
 const closeButton = ref<HTMLButtonElement | null>(null)
 const promptBlock = ref<HTMLElement | null>(null)
 
-// Whether the last press started on the overlay itself, as in
-// ConfirmDialog.vue: a drag that selects text of the prompt and ends
-// outside the dialog does not close it.
-let pressOnOverlay = false
+const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(closeJobRequest)
 
 // `post`: the dialog is in the DOM when this runs, so its button can take
 // the focus. The focus goes back to the opener in `closeJobRequest`.
@@ -34,21 +32,12 @@ function onKeydown(event: KeyboardEvent) {
     : (index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length
   stops[next]?.focus()
 }
-
-function onOverlayMouseDown(event: MouseEvent) {
-  pressOnOverlay = event.target === event.currentTarget
-}
-
-function onOverlayClick(event: MouseEvent) {
-  if (pressOnOverlay && event.target === event.currentTarget) closeJobRequest()
-  pressOnOverlay = false
-}
 </script>
 
 <template>
-  <div v-if="shownJobRequest" class="job-request-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
+  <div v-if="shownJobRequest" class="dialog-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
     <div
-      class="job-request-dialog"
+      class="dialog-box job-request-dialog"
       role="dialog"
       aria-modal="true"
       aria-labelledby="job-request-title"
@@ -84,37 +73,17 @@ function onOverlayClick(event: MouseEvent) {
         <p class="job-request-muted job-request-note">{{ shownJobRequest.note }}</p>
       </div>
       <div class="job-request-actions">
-        <button ref="closeButton" class="job-request-btn" @click="closeJobRequest">Close</button>
+        <button ref="closeButton" class="dialog-btn dialog-btn--primary" @click="closeJobRequest">Close</button>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* At the z-index of the confirm prompt: above Settings (100) and History
-   (90), below the toasts (120). The confirm prompt comes after this dialog
-   in AppLayout.vue, so a prompt shows over it. */
-.job-request-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 110;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.4);
-}
-
+/* The overlay, the box, and the Close button are the shared dialog classes
+   of AppLayout.vue. */
 .job-request-dialog {
-  display: flex;
-  flex-direction: column;
   width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-  padding: 20px;
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
-  outline: none;
   font-size: 13px;
   line-height: 18px;
 }
@@ -211,29 +180,5 @@ function onOverlayClick(event: MouseEvent) {
   display: flex;
   justify-content: flex-end;
   margin-top: 20px;
-}
-
-/* The one button, drawn as the default button of the confirm prompt. */
-.job-request-btn {
-  min-width: 72px;
-  padding: 6px 14px;
-  border: 1px solid var(--color-text);
-  border-radius: 6px;
-  background: var(--color-text);
-  color: var(--color-bg);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-
-.job-request-btn:hover {
-  opacity: 0.85;
-}
-
-.job-request-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 </style>

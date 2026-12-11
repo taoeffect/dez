@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import sbp from '@sbp/sbp'
+import { useOverlayPress } from '../composables/useOverlayPress'
 import { useModelState } from '../modelState'
 import { DATA_FILE_EXTENSIONS, MAX_DATA_FILE_BYTES, dataFileText, nextDataFileName } from '../../model/chat/dataFiles'
 import { FONT_PREVIEW_CACHE_FOLDER } from '../../model/chat/fontPreviews'
@@ -223,19 +224,7 @@ function onClose() {
   sbp('dez.model/settings/helpClose')
 }
 
-// Whether the last press started on the overlay itself. A drag that starts
-// in the modal (a text selection) and ends outside it also gives the
-// overlay a click; only a press that started outside closes the panel.
-let pressOnOverlay = false
-
-function onOverlayMouseDown(event: MouseEvent) {
-  pressOnOverlay = event.target === event.currentTarget
-}
-
-function onOverlayClick(event: MouseEvent) {
-  if (pressOnOverlay && event.target === event.currentTarget) onClose()
-  pressOnOverlay = false
-}
+const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(onClose)
 </script>
 
 <template>

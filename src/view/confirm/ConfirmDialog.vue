@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useOverlayPress } from '../composables/useOverlayPress'
 import { giveFocusBack } from '../focusBack'
 import { answerConfirm, answerDefault, confirmMessage, confirmRequest } from './request'
 
@@ -15,11 +16,8 @@ const message = computed(() => (confirmRequest.value ? confirmMessage(confirmReq
 // focus back when the prompt closes, so the user can go on typing.
 let opener: Element | null = null
 
-// Whether the last press started on the overlay itself. A drag that starts
-// in the dialog (a text selection) and ends outside it also gives the
-// overlay a click; only a press that started outside closes the prompt,
-// with no answer, as Esc does.
-let pressOnOverlay = false
+// A press outside the dialog closes the prompt with no answer, as Esc does.
+const { onOverlayMouseDown, onOverlayClick } = useOverlayPress(() => answerConfirm(null))
 
 // `post`: the dialog is in the DOM when this runs, so its default button
 // can take the focus. A prompt that takes the place of an open one keeps
@@ -69,21 +67,12 @@ function onCheckboxChange(event: Event) {
   const checkbox = confirmRequest.value?.checkbox
   if (checkbox && event.target instanceof HTMLInputElement) checkbox.checked.value = event.target.checked
 }
-
-function onOverlayMouseDown(event: MouseEvent) {
-  pressOnOverlay = event.target === event.currentTarget
-}
-
-function onOverlayClick(event: MouseEvent) {
-  if (pressOnOverlay && event.target === event.currentTarget) answerConfirm(null)
-  pressOnOverlay = false
-}
 </script>
 
 <template>
-  <div v-if="confirmRequest" class="confirm-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
+  <div v-if="confirmRequest" class="dialog-overlay" @mousedown="onOverlayMouseDown" @click="onOverlayClick">
     <div
-      class="confirm-dialog"
+      class="dialog-box confirm-dialog"
       role="alertdialog"
       aria-modal="true"
       aria-describedby="confirm-message"
@@ -104,12 +93,12 @@ function onOverlayClick(event: MouseEvent) {
         <button
           v-if="confirmRequest.cancelLabel !== null"
           ref="cancelButton"
-          class="confirm-btn confirm-btn--cancel"
+          class="dialog-btn confirm-btn--cancel"
           @click="answerConfirm(false)"
         >
           {{ confirmRequest.cancelLabel }}
         </button>
-        <button ref="confirmButton" class="confirm-btn confirm-btn--confirm" @click="answerConfirm(true)">
+        <button ref="confirmButton" class="dialog-btn dialog-btn--primary confirm-btn--confirm" @click="answerConfirm(true)">
           {{ confirmRequest.confirmLabel }}
         </button>
       </div>
@@ -118,32 +107,14 @@ function onOverlayClick(event: MouseEvent) {
 </template>
 
 <style scoped>
-/* Above Settings (100) and History (90), below the toasts (120). */
-.confirm-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 110;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.4);
+/* The overlay, the box, and the buttons are the shared dialog classes of
+   AppLayout.vue. */
+.confirm-dialog {
+  width: min(400px, calc(100vw - 48px));
 }
 
 /* A long question (the names of many apps) scrolls inside the dialog, so
    the buttons stay on screen. */
-.confirm-dialog {
-  display: flex;
-  flex-direction: column;
-  width: min(400px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-  padding: 20px;
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
-  outline: none;
-}
-
 .confirm-message {
   min-height: 0;
   overflow-y: auto;
@@ -177,40 +148,5 @@ function onOverlayClick(event: MouseEvent) {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
-}
-
-.confirm-btn {
-  min-width: 72px;
-  padding: 6px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s, opacity 0.15s;
-}
-
-.confirm-btn--cancel:hover {
-  background: var(--color-border);
-}
-
-/* The default button: the text and background colors swapped, which reads
-   well in both themes. */
-.confirm-btn--confirm {
-  border-color: var(--color-text);
-  background: var(--color-text);
-  color: var(--color-bg);
-  font-weight: 500;
-}
-
-.confirm-btn--confirm:hover {
-  opacity: 0.85;
-}
-
-.confirm-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 </style>

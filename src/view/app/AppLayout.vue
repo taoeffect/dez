@@ -224,3 +224,73 @@ onUnmounted(() => {
   opacity: 0.8;
 }
 </style>
+
+<!-- The look of the dialogs over the whole window that this layout mounts:
+     the confirm prompt (ConfirmDialog.vue) and the request dialog of a job
+     (JobRequestDialog.vue). Each dialog sets the width of its box. Not
+     scoped, because a parent's scoped styles do not reach elements inside a
+     child component. -->
+<style>
+/* Above Settings (100) and History (90), below the toasts (120). Of two
+   open dialogs, the one later in the template above shows on top: the
+   confirm prompt over the job request dialog. */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+/* A column no taller than the window: a long part scrolls inside the box,
+   so the buttons stay on screen. */
+.dialog-box {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+  padding: 20px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  outline: none;
+}
+
+.dialog-btn {
+  min-width: 72px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.dialog-btn:not(.dialog-btn--primary):hover {
+  background: var(--color-border);
+}
+
+/* The primary button (the confirm button of the prompt, Close of the job
+   request dialog): the text and background colors swapped, which reads
+   well in both themes. */
+.dialog-btn--primary {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-weight: 500;
+}
+
+.dialog-btn--primary:hover {
+  opacity: 0.85;
+}
+
+.dialog-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+</style>

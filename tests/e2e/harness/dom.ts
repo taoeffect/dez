@@ -482,7 +482,7 @@ export async function promptMessage (browser: E2EBrowser): Promise<string | null
 export async function promptButtons (browser: E2EBrowser): Promise<string[] | null> {
   return browser.execute(() => {
     const dialog = document.querySelector('.confirm-dialog')
-    return dialog && Array.from(dialog.querySelectorAll('.confirm-btn'), (button) => button.textContent?.trim() ?? '')
+    return dialog && Array.from(dialog.querySelectorAll('.dialog-btn'), (button) => button.textContent?.trim() ?? '')
   })
 }
 
