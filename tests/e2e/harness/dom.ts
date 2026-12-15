@@ -462,19 +462,37 @@ export interface WindowSize {
  * until the page has its old size again: the later tests of a spec need it.
  * WebDriver's window rect sets back the exact size that it read. The window
  * API's sizes do not, under the kwin recipe's client-side decorations.
+ *
+ * After each size change, this also waits until the page draws the new
+ * size, as it does at each step of a real resize. WebKit sets `innerWidth`
+ * and lays out the page at once, but the `scroll` events of that layout
+ * (a scroll box that the new size cut) and the `ResizeObserver` calls come
+ * only with the next frame. With the slow frames of software GL, the next
+ * size change came first, and the page saw the cut only at that size: the
+ * tab strip took it as a scroll of the user (`onStripScroll`, `TabBar.vue`).
+ * In each frame the `scroll` events run before the frame callbacks, and the
+ * `ResizeObserver` calls after them, so the wait is two frames. Do not call
+ * it between `holdFrames` and `releaseFrames`.
  */
 export async function withSmallerWindow (browser: E2EBrowser, resize: (size: WindowSize) => WindowSize, work: () => Promise<void>): Promise<void> {
   const pageSize = (): Promise<string> => browser.execute(() => `${window.innerWidth}x${window.innerHeight}`)
+  const sizeDrawn = async (): Promise<void> => {
+    await browser.execute(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    }))
+  }
   const page = await pageSize()
   const { width, height } = await browser.getWindowRect()
   try {
     const smaller = resize({ width, height })
     await browser.setWindowRect(null, null, smaller.width, smaller.height)
     await waitForValue(browser, 'a smaller page', async () => await pageSize() !== page, true)
+    await sizeDrawn()
     await work()
   } finally {
     await browser.setWindowRect(null, null, width, height)
     await waitForValue(browser, 'page size after the window size is back', pageSize, page)
+    await sizeDrawn()
   }
 }
 

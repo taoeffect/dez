@@ -66,6 +66,10 @@ function takeStripPlace() {
 // cut can come before or after the observer's call for the same width, so
 // the rule reads only what is true at both times. A user who scrolls a cut
 // strip to its end also keeps the place: the cut put the strip there too.
+// The rule reads the width of the bar at the event, so a cut whose event
+// comes after the bar is narrow again counts as a place. That takes two
+// widths in one frame, which a user does not make (`withSmallerWindow`,
+// `tests/e2e/harness/dom.ts`, waits for each frame).
 function onStripScroll() {
   const bar = barElement.value
   const strip = stripElement.value
