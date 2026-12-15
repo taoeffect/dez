@@ -6,6 +6,8 @@
 
 Talk with AI in a fully editable plaintext document.
 
+<img width="1792" height="1707" alt="Dez UI" src="https://github.com/user-attachments/assets/423470e1-c610-44c6-a24a-20bc6bc84909" />
+
 # Full Feature List 🌟
 
 - 📝 Saved prompts via `/prompt`
@@ -13,7 +15,7 @@ Talk with AI in a fully editable plaintext document.
 - 🤖 Supports Venice, TrustedRouter, NanoGPT, OpenRouter, APIMart, Charm Hyper, Z.ai, Anthropic Console, MiniMax, Kimi, and GitHub Copilot
 - 🏠 Local models: add any OpenAI- or Anthropic-compatible server as a [custom provider](docs/CUSTOM_PROVIDERS.md)
 - 🎨 Create and edit images, video, music, and voice overs with hundreds of models
-- 🛠️ Scripts and mini-apps, like games and video effects
+- 🛠️ Scripts and mini-apps, like games, video effects, captions, and math explainer videos
 - 🧩 Everything AI needs to create beat-matched music videos with fancy font overlays built-in
 - 🔒 Sandboxed: Dez won't harm your computer. (Seatbelt on macOS, Landlock on Linux)
 - 🤫 Private: Dez hides your system file paths from providers
@@ -35,6 +37,10 @@ Talk with AI in a fully editable plaintext document.
 
 # Examples
 
+Dez v0.70 announce video:
+
+https://github.com/user-attachments/assets/fa9f16a3-f7bb-4d4d-a396-b396b5e09210
+
 Music video made with Dez in ~35 minutes:
 
 https://github.com/user-attachments/assets/36c4a447-6ab3-4dc0-b2cc-27190f65ba61
@@ -49,8 +55,6 @@ And so much more!
 
 - [Custom providers](docs/CUSTOM_PROVIDERS.md): add any OpenAI- or Anthropic-compatible server, such as llama-server, LM Studio, or Ollama
 - [Packaging](docs/PACKAGING.md): build the Linux AppImage and the macOS DMG, make a tagged release, and open a macOS build that is not notarized
-
-https://github.com/user-attachments/assets/6980f983-bfcf-4146-9cfb-6658b37774d5
 
 # Tech Stack
 
