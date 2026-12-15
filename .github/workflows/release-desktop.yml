@@ -259,12 +259,12 @@ jobs:
           path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
-  # Writes the release body: the notes template, then the changes that the
+  # Writes the release body: the notes template, with the changes that the
   # REVIEW_MODEL model writes from the commits since the previous release
-  # (scripts/release-notes.js). REVIEW_MODEL and REVIEW_PROVIDER are
-  # variables of the Default environment. ZAI_API_KEY is also a repository
-  # secret, so the environment does not limit it: only the "Write release
-  # notes" step may reference it. Never reference it, or use
+  # in place of its marker line (scripts/release-notes.js). REVIEW_MODEL and
+  # REVIEW_PROVIDER are variables of the Default environment. ZAI_API_KEY is
+  # also a repository secret, so the environment does not limit it: only the
+  # "Write release notes" step may reference it. Never reference it, or use
   # `secrets: inherit`, in another job. This job runs no npm ci: the script
   # uses only Node built-ins, so no third-party package code runs next to
   # the key. If it fails, publish-release does not run, so no release is
