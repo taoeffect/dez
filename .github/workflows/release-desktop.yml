@@ -276,7 +276,11 @@ jobs:
     name: Write release notes
     runs-on: ubuntu-22.04
     needs: e2e
-    timeout-minutes: 4
+    # Not 3x the v0.13.0 run time: the model can reason for minutes (the
+    # v0.70.0 request ran past the old 4-minute limit). Keep this above the
+    # request timeout of scripts/release-notes.js (REQUEST_TIMEOUT_MS), so
+    # that a slow request fails with the script's own error.
+    timeout-minutes: 20
     environment: Default
     permissions:
       contents: read
